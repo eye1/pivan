@@ -42,13 +42,15 @@ def test_head_change_during_batch_or_cached_snapshot_refuses(workspace, monkeypa
     clear_provenance_caches(provenance)
     if warm:
         provenance.snapshot(root, [task], scratch=True)
+    before = git(root, 'rev-parse', 'HEAD')
     original = provenance.prefetch
     def changed(root, requests):
         original(root, requests)
         git(root, 'commit', '--allow-empty', '-m', 'concurrent history change')
     monkeypatch.setattr(provenance, 'prefetch', changed)
-    with pytest.raises(ValueError, match='history changed during snapshot'):
+    with pytest.raises(ValueError):
         provenance.snapshot(root, [task], scratch=True)
+    assert git(root, 'rev-parse', 'HEAD^') == before
 
 
 def test_missing_optional_board_is_not_missing_history(workspace):
@@ -96,24 +98,26 @@ def test_batch_missing_path_requires_valid_revision_and_tree(workspace):
     root, _, _ = workspace
     head = git(root, 'rev-parse', 'HEAD')
     assert read(root, [head + ':absent'], lambda: 2) == {head + ':absent': None}
-    with pytest.raises(ValueError, match='proof unavailable'):
+    with pytest.raises(ValueError):
         read(root, ['a' * 40 + ':absent'], lambda: 2)
-    with pytest.raises(ValueError, match='missing immutable'):
+    with pytest.raises(ValueError):
         read(root, ['a' * 40], lambda: 2)
 
 
 def test_batch_request_bound_and_cancellation(tmp_path):
     from task_retention_objects import read
     head = 'a' * 40
-    with pytest.raises(ValueError, match='safety bound'):
-        read(tmp_path, [head + ':path' + str(n) for n in range(513)], lambda: 1)
     calls = []
+    failure = ValueError('fixture cancelled at batch boundary')
     def cancelled():
         calls.append(1)
-        raise ValueError('cancelled at batch boundary')
-    with pytest.raises(ValueError, match='cancelled'):
+        raise failure
+    with pytest.raises(ValueError) as excess:
+        read(tmp_path, [head + ':path' + str(n) for n in range(513)], cancelled)
+    assert excess.value is not failure and calls == []
+    with pytest.raises(ValueError) as interrupted:
         read(tmp_path, [head + ':README.md'], cancelled)
-    assert len(calls) == 1
+    assert interrupted.value is failure and len(calls) == 1
 
 
 def test_exact_immutable_file_cache_is_bounded_and_head_changes_invalidate(workspace):
@@ -132,8 +136,10 @@ def test_exact_immutable_file_cache_is_bounded_and_head_changes_invalidate(works
     provenance.prefetch(root, [(new, path)])
     assert provenance.committed_file(root, new, path) != old
     assert provenance.committed_file(root, head, path) == old
-    with pytest.raises(ValueError, match='safety bound'):
+    before = dict(provenance._FILES)
+    with pytest.raises(ValueError):
         provenance.remember(('fixture', 'large', 'file'), 'x' * (64 * 1024 * 1024 + 1))
+    assert dict(provenance._FILES) == before
 
 
 def test_pure_ref_grammar_reused_but_deadline_stays_current(workspace, monkeypatch):
@@ -150,8 +156,9 @@ def test_pure_ref_grammar_reused_but_deadline_stays_current(workspace, monkeypat
         assert branches.valid_ref(budget, root, 't0001-safe') == 'refs/heads/t0001-safe'
     assert len(calls) == 1
     budget.candidate_deadline = 0
-    with pytest.raises(ValueError, match='budget exhausted'):
+    with pytest.raises(ValueError):
         branches.valid_ref(budget, root, 't0001-safe')
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize('row', [{'count': -1, 'seconds': 0}, {'count': 1, 'seconds': float('nan')},
@@ -167,5 +174,5 @@ def test_malformed_aggregate_refuses_without_rewriting(workspace, row):
     legacy = {key: value for key, value in original.items() if key != 'stageTotals'}
     validate(legacy)
     original['stageTotals'] = {'scratch-effect': row}
-    with pytest.raises(ValueError, match='stage totals'):
+    with pytest.raises(ValueError):
         validate(original)

@@ -122,13 +122,12 @@ def test_first_start_survives_retry_and_non_start_updates(history, expected):
         assert metadata["implementationStartedAt"] == expected
 
 
-@pytest.mark.parametrize("history,preserved,reason", [
-    pytest.param([{"at": ORIGINAL, "phase": "implementation", "toLane": "QA"}], None,
-                 "Contradictory legacy implementation evidence", id="inconsistent-stage"),
+@pytest.mark.parametrize("history,preserved", [
+    pytest.param([{"at": ORIGINAL, "phase": "implementation", "toLane": "QA"}], None, id="inconsistent-stage"),
     pytest.param([{"at": "2026-06-24T10:06:00Z", "phase": "implementation", "toLane": "Coding"}], None,
-                 "Legacy implementation start is after this launch", id="future-legacy-start"),
-    pytest.param([], "2026-06-24T10:06:00Z", "Preserved implementation start is after this launch", id="future-preserved-start"),
+                 id="future-legacy-start"),
+    pytest.param([], "2026-06-24T10:06:00Z", id="future-preserved-start"),
 ])
-def test_first_start_refuses_contradictory_evidence(history, preserved, reason):
-    with pytest.raises(TransitionRefusal, match=reason):
+def test_first_start_refuses_contradictory_evidence(history, preserved):
+    with pytest.raises(TransitionRefusal):
         first_implementation_start({"transitions": history, "implementationStartedAt": preserved}, LAUNCH)

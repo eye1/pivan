@@ -46,13 +46,12 @@ def test_folder_and_index_numbers_reserve_gaps(tmp_path):
     assert allocate_next_task_id(epic) == "T0008"
 
 
-@pytest.mark.parametrize("ids,diagnostic", [
-    *(([task_id], "migration required") for task_id in ("T001", "T0000", "T10000", "T٠٠٠١", "T0001junk")),
-    pytest.param(["T001", "T0001"], "migration required", id="mixed-width"),
-    pytest.param(["T0005", "T0005"], "Duplicate task IDs found", id="duplicate"),
+@pytest.mark.parametrize("ids", [
+    *([task_id] for task_id in ("T001", "T0000", "T10000", "T٠٠٠١", "T0001junk")),
+    pytest.param(["T001", "T0001"], id="mixed-width"), pytest.param(["T0005", "T0005"], id="duplicate"),
 ])
 @pytest.mark.parametrize("domain", ["folder", "index"])
-def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, diagnostic, domain):
+def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, domain):
     epic = make_epic(tmp_path)
     if domain == "folder":
         for index, task_id in enumerate(ids):
@@ -60,7 +59,7 @@ def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, diagnostic, dom
     else:
         (epic / "INDEX.md").write_text("".join(f"| {task_id} | old |\n" for task_id in ids))
     before = sorted(epic.iterdir())
-    with pytest.raises(ReservationError, match=diagnostic):
+    with pytest.raises(ReservationError):
         reserve(epic, "new-task", workspace=tmp_path)
     assert sorted(epic.iterdir()) == before
 
@@ -89,10 +88,24 @@ def test_concurrent_reservations_are_unique(tmp_path):
     ]
 
 
-def test_invalid_epic_cli_refusal(tmp_path):
-    result = run_reserve(tmp_path / "not-an-epic")
+@pytest.mark.parametrize("kind,action", [
+    ("invalid-epic", "Invalid epic path"), ("invalid-slug", "lowercase"),
+    ("migration", "migration required"), ("duplicate", "Duplicate task IDs found"),
+])
+def test_operator_wording(tmp_path, kind, action):
+    epic = make_epic(tmp_path)
+    slug = "new-task"
+    if kind == "invalid-epic":
+        epic = tmp_path / "not-an-epic"
+    elif kind == "invalid-slug":
+        slug = "UPPER"
+    elif kind == "migration":
+        (epic / "T001-legacy").mkdir()
+    else:
+        (epic / "INDEX.md").write_text("| T0001 | one |\n| T0001 | two |\n")
+    result = run_reserve(epic, slug)
     assert result.returncode == 1 and not result.stdout
-    assert "Invalid epic path" in result.stderr
+    assert action in result.stderr
 
 
 def test_symlink_task_refused(tmp_path):

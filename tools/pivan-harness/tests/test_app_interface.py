@@ -411,7 +411,11 @@ def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypat
     assert all(path.read_bytes() == content for path, content in before.items())
     repaired = app.respond(request(root, "workspace.check-and-repair"), "test")
     assert repaired["ok"] and repaired["result"]["exitCode"] == 0, repaired
-    assert "generated progress repair completed" in repaired["result"]["stdout"]
+    index = root / 'epics/E9998-other-epic/INDEX.md'
+    old_row = f"| T0001 | [other](T0001-other/checklist.md) | {fixtures.bar(0)} | 🟡 Not started |"
+    new_row = f"| T0001 | [other](T0001-other/checklist.md) | {fixtures.bar(10)} | 🟡 In progress |"
+    assert old_row in before[index].decode().splitlines()
+    assert new_row in index.read_text().splitlines()
     snapshot = {path: path.read_bytes() for path in root.rglob("*.md")}
     repeated = app.respond(request(root, "workspace.check-and-repair"), "test")
     assert repeated["result"]["exitCode"] == 0
@@ -472,7 +476,6 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
     result = check()
     assert result["exitCode"] == 0, result
     assert "close-eligible task lock" in result["stdout"]
-    assert "generated progress repair completed" in result["stdout"]
     assert not marker.exists()
     assert all(path.read_bytes() == content for path, content in before.items())
     task = root / "epics/E9999-test-epic/T0001-one"

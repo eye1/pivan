@@ -316,7 +316,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
             for _ in range(2):
                 result = self.run_transition(task, "done")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Implementation / Done evidence pending (succeeded)", result.stdout)
                 metadata = json.loads((task / "kanban.json").read_text())
                 self.assertEqual(metadata["currentLane"], "Coding")
                 self.assertEqual(metadata["substate"], "Done evidence pending")

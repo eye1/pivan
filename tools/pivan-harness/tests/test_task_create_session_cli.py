@@ -64,14 +64,10 @@ def main(tmp_path, monkeypatch, capsys, workspace):
     return invoke
 
 
-def test_help_explains_the_brief_and_refinable_slug_without_channel(monkeypatch):
+def test_help_requires_no_channel(monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     result = run([sys.executable, str(MODULE), "--help"], check=True)
-    assert "optional slug" in result.stdout
-    assert "Pass a proposed slug" in result.stdout
-    assert "guided Create can refine it" in result.stdout
-    assert "optional brief" in result.stdout and "not creator context" in result.stdout
-    assert "epic ID (E0005) or exact folder name (E0005-pivan)" in result.stdout
+    assert result.stderr == ""
 
 
 @pytest.mark.parametrize("kind", ["missing", "directory", "denied", "stdin"])
@@ -90,7 +86,7 @@ def test_input_io_names_the_resolved_path_but_not_the_os_error(kind, channel, ma
         monkeypatch.setattr(sys, "stdin", type("Stdin", (), {"buffer": BrokenInput()})())
         source = "-"
     code, result = main(source=source)
-    assert code == 1 and "Local input read failed" in result["message"]
+    assert code == 1 and result["status"] == "rejected"
     assert (str(source) in result["message"]) == (kind != "stdin") and "Errno" not in result["message"]
     assert not list(channel.glob("create-request-*"))
 
@@ -130,8 +126,32 @@ def test_public_cli_dispatch_preserves_escaped_stdin(channel, workspace):
 def test_unknown_epic_selectors_are_rejected_before_publication(epic, channel, main):
     code, result = main(json.dumps({**VALUE, "epicId": epic}).encode())
     assert code == 1 and result["status"] == "rejected"
-    assert "ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)" in result["message"]
     assert not list(channel.glob("create-request-*"))
+
+
+@pytest.mark.parametrize("kind,actions", [
+    ("epic", ("ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)",)),
+    ("input-json", ("json.dumps", "line 1, column 17", "No request published")),
+    ("channel", ("New AI Session → Create task",)),
+    ("slug", ("upgrade app/runtime together or omit slug",)),
+    ("brief", ("upgrade app/runtime together or omit brief",)),
+    ("retained-conflict", ("exact request ID and unchanged input", "Never blindly retry with a new ID")),
+])
+def test_operator_wording(kind, actions, channel, main, monkeypatch):
+    raw = json.dumps(VALUE).encode()
+    if kind == "epic":
+        raw = json.dumps({**VALUE, "epicId": "E9999"}).encode()
+    elif kind == "input-json":
+        raw = MALFORMED_INPUT
+    elif kind == "channel":
+        monkeypatch.delenv("PIVAN_TASK_START_CHANNEL")
+    elif kind in {"slug", "brief"}:
+        raw = json.dumps({**VALUE, kind: "billing"}).encode()
+    elif kind == "retained-conflict":
+        (channel / f"create-request-{REQUEST_ID}.json").write_bytes(b"{")
+    code, result = main(raw)
+    assert code == 1
+    assert all(action in result["message"] for action in actions)
 
 
 @pytest.mark.parametrize("extra", [("--input", "-"), ("--request-id", REQUEST_ID), ("--observe",)])
@@ -166,7 +186,6 @@ def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeyp
     result = capsys.readouterr()
     if omit_autostart:
         assert result.out == ""
-        assert result.err == "No launch questions remain.\n"
     else:
         assert result.err == ""
         assert [q["id"] for q in json.loads(result.out)["questions"]] == ["autostart"]

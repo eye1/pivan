@@ -436,12 +436,15 @@ def test_store_observation_single_flight_and_interrupted_replace(workspace, monk
         store.update(lambda value: health.enroll(value, "other/source"))
     import branch_health_store
     replace = branch_health_store.os.replace
+    unchanged = store.load()
+    failure = OSError("fixture interrupted publication")
     def interrupted(*args, **kwargs):
-        raise OSError("interrupted publication")
+        raise failure
     monkeypatch.setattr(branch_health_store.os, "replace", interrupted)
-    with pytest.raises(OSError, match="interrupted"):
+    with pytest.raises(OSError) as raised:
         store.update(lambda value: health.enroll(value, "third/source"))
-    assert "third/source" not in store.load()["repositories"]
+    assert raised.value is failure
+    assert store.load() == unchanged
     monkeypatch.setattr(branch_health_store.os, "replace", replace)
     store.update(lambda value: health.enroll(value, "fourth/source"))
     assert store.load()["generation"] > before["generation"]
@@ -456,7 +459,7 @@ def test_busy_store_refuses_publication_without_changing_state(workspace):
     fd = os.open(workspace / ".git/pivan-branch-health", os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        with pytest.raises(StoreBusy, match="nothing changed"):
+        with pytest.raises(StoreBusy):
             store.update(lambda value: health.enroll(value, "blocked/source"))
         with pytest.raises(OSError):
             store.load()

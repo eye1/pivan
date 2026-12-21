@@ -227,7 +227,6 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     args = ["--close-authorized"] + (["--next-action", next_action] if next_action is not None else [])
     result = public_finalize(workspace, task, *args, synthetic_channels=env)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "RESULT: finalized" in result.stdout
     after = json.loads((task / "kanban.json").read_text())
     assert after["currentLane"] == "Done" and after["substate"] == "Complete"
     assert after["handoffNextAction"] == (metadata["handoffNextAction"] if next_action is None else next_action)
@@ -344,7 +343,6 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     recovered = public_finalize(workspace, task, "--close-authorized", "--pr-json", str(pr), synthetic_channels=env)
     assert recovered.returncode == 0, recovered.stdout + recovered.stderr
     assert "Lifecycle preexisting: yes" in recovered.stdout
-    assert "Lifecycle written this invocation: no" in recovered.stdout
     assert (task / "checklist.md").read_bytes() == closed
     assert not (task / ".lock").exists()
     saved = json.loads(path.read_text())

@@ -22,7 +22,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_frontend_only_selects_frontend_profile(self):
         result = self.assert_decision(["src/App.tsx", "src/__tests__/App.test.tsx"], profile="frontend", domains=("frontend",))
-        self.assertIn("narrow Node/frontend", result.reason)
         self.assertNotIn("Rust clippy", result.stages_for("final"))
         self.assertNotIn("Frontend coverage", result.stages_for("final"))
 
@@ -91,7 +90,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_multi_domain_fails_closed_to_full_profile(self):
         result = self.assert_decision(["src/App.tsx", "src-tauri/src/lib.rs"], profile="full", domains=("frontend", "rust"))
-        self.assertIn("multiple heavyweight domains", result.reason)
         self.assertIn("Tauri app build (no raw DMG)", result.stages_for("final"))
         self.assertNotIn("Frontend coverage", result.stages_for("final"))
 
@@ -99,7 +97,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         for path in ["package.json", "package-lock.json", ".github/workflows/ci.yaml", "scripts/local-full-ci.sh", "assets/icon.png"]:
             with self.subTest(path=path):
                 result = self.assert_decision([path], profile="full")
-                self.assertIn("fail closed", result.reason)
+                self.assertEqual(result.files, (path,))
 
     def test_exact_owned_scripts_select_domain_stages_in_both_tiers(self):
         ownership = {
@@ -144,7 +142,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         ):
             with self.subTest(path=unknown):
                 result = self.assert_decision(["vitest.config.ts", unknown], profile="full", domains=("frontend",))
-                self.assertIn(unknown, result.reason)
+                self.assertIn(unknown, result.files)
                 for tier in ("fast", "final"):
                     self.assertEqual(result.stages_for(tier), local_ci.fail_closed("error").stages_for(tier))
 
@@ -286,7 +284,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertTrue(result.required)
         self.assertEqual(result.profile, "full")
         self.assertTrue(result.classification_failed)
-        self.assertIn("fail closed", result.reason)
 
 
 class TestLocalCiBytecodeIntegration(unittest.TestCase):

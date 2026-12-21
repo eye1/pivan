@@ -120,12 +120,13 @@ class InstallScriptTests(unittest.TestCase):
         rows = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         return [args for name, *args in rows if name == tool]
 
-    def assert_rejected(self, result, message):
+    def assert_rejected(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("install:", result.stderr)
-        self.assertIn(message, result.stderr)
         self.assertEqual(self.calls("sudo"), [])
         self.assertEqual(self.calls("installer"), [])
+
+    def downloads(self):
+        return [args[-1] for args in self.calls("curl")]
 
     def test_piped_install_uses_sudo_once_after_verification(self):
         result = self.install()
@@ -139,24 +140,23 @@ class InstallScriptTests(unittest.TestCase):
         installer = ["-pkg", hashed[-1], "-target", "/"]
         self.assertEqual(self.calls("sudo"), [["installer", *installer]])
         self.assertEqual(self.calls("installer"), [installer])
-        for text in ("Checksum verified", "/Applications/Pivan.app", "/Library/Pivan",
-                     "/usr/local/bin/pivan-harness", "open /Applications/Pivan.app", "#first-launch"):
-            self.assertIn(text, result.stdout)
 
-    def test_prerequisites_refuse_before_network(self):
-        for env, message in (({"FAKE_SYSTEM": "Linux"}, "macOS"),
-                             ({"FAKE_ARM64": "0"}, "Apple Silicon")):
-            with self.subTest(env=env):
-                self.assert_rejected(self.install(**env), message)
-                self.assertEqual(self.calls("curl"), [])
-        self.assert_rejected(self.install("--help"), "takes no arguments")
-        self.assertEqual(self.calls("curl"), [])
-        (self.bin / "brew").unlink()
-        self.assert_rejected(self.install(), "https://brew.sh")
-        self.assertEqual(self.calls("curl"), [])
+    def test_operator_wording(self):
         (self.root / "running").touch()
-        self.assert_rejected(self.install(FAKE_STANDARD_BREW="1"), "quit it")
-        self.assertEqual(self.calls("curl"), [])
+        (self.bin / "brew").unlink()
+        cases = (
+            (("--help",), {}, "takes no arguments"),
+            ((), {"FAKE_SYSTEM": "Linux"}, "macOS"),
+            ((), {"FAKE_ARM64": "0"}, "Apple Silicon"),
+            ((), {}, "https://brew.sh"),
+            ((), {"FAKE_STANDARD_BREW": "1"}, "quit it, then run this command again"),
+        )
+        for args, env, action in cases:
+            with self.subTest(action=action):
+                result = self.install(*args, **env)
+                self.assert_rejected(result)
+                self.assertEqual(self.downloads(), [])
+                self.assertIn(action, result.stderr)
 
     def test_brew_in_standard_location_is_enough(self):
         (self.bin / "brew").unlink()
@@ -164,51 +164,58 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_refuses_app_started_during_download(self):
-        self.assert_rejected(self.install(FAKE_STARTS_DURING_DOWNLOAD="1"), "quit it")
-        self.assertEqual(len(self.calls("curl")), 3)
+        self.assert_rejected(self.install(FAKE_STARTS_DURING_DOWNLOAD="1"))
+        self.assertEqual(self.downloads(), [LATEST, DOWNLOADS + ASSET, DOWNLOADS + ASSET + ".sha256"])
+        self.assertEqual(len(self.calls("shasum")), 1)
+        self.assertEqual(self.calls("pgrep"), [["-x", "Pivan"], ["-x", "Pivan"]])
 
     def test_release_metadata_failure_or_invalid_json(self):
         metadata = self.root / "latest.json"
         metadata.unlink()
-        self.assert_rejected(self.install(), "could not read the latest release")
-        self.assertEqual(len(self.calls("curl")), 1)
+        self.assert_rejected(self.install())
+        self.assertEqual(self.downloads(), [LATEST])
         metadata.write_text('{"assets":[')
-        self.assert_rejected(self.install(), "invalid latest-release metadata")
-        self.assertEqual(len(self.calls("curl")), 1)
+        self.assert_rejected(self.install())
+        self.assertEqual(self.downloads(), [LATEST])
 
     def test_rejects_missing_ambiguous_or_unsafe_asset(self):
-        for assets, message in (
-            ([self.asset(ASSET + ".sha256")], "exactly one"),
-            ([self.asset(), self.asset()], "exactly one"),
-            ([self.asset(url="https://github.com/another/repo/releases/download/v1/" + ASSET)], "PKG URL"),
-            ([self.asset(url=DOWNLOADS + "other.pkg")], "PKG URL"),
-            ([self.asset(url=DOWNLOADS + "../" + ASSET)], "PKG URL"),
-            ([self.asset("Install.Pivan_hi there_aarch64.pkg")], "PKG filename"),
+        for assets in (
+            [self.asset(ASSET + ".sha256")],
+            [self.asset(), self.asset()],
+            [self.asset(url="https://github.com/another/repo/releases/download/v1/" + ASSET)],
+            [self.asset(url=DOWNLOADS + "other.pkg")],
+            [self.asset(url=DOWNLOADS + "../" + ASSET)],
+            [self.asset("Install.Pivan_hi there_aarch64.pkg")],
         ):
             with self.subTest(assets=assets):
                 self.publish(assets)
-                self.assert_rejected(self.install(), message)
-                self.assertEqual(len(self.calls("curl")), 1)
+                self.assert_rejected(self.install())
+                self.assertEqual(self.downloads(), [LATEST])
 
     def test_refuses_missing_package_or_checksum(self):
         self.sidecar.unlink()
-        self.assert_rejected(self.install(), "could not download the published checksum; nothing was installed")
+        self.assert_rejected(self.install())
+        self.assertEqual(self.downloads(), [LATEST, DOWNLOADS + ASSET, DOWNLOADS + ASSET + ".sha256"])
+        self.assertEqual(self.calls("shasum"), [])
         (self.root / "package").unlink()
-        self.assert_rejected(self.install(), "PKG download failed; nothing was installed")
+        self.assert_rejected(self.install())
+        self.assertEqual(self.downloads(), [LATEST, DOWNLOADS + ASSET])
+        self.assertEqual(self.calls("shasum"), [])
 
     def test_refuses_malformed_or_wrong_checksum(self):
         for checksum in (f"g{'0' * 63}  {ASSET}\n", f"{DIGEST[:-1]}  {ASSET}\n",
                          f"{DIGEST}  other.pkg\n", f"{DIGEST}  {ASSET}\nextra\n"):
             with self.subTest(checksum=checksum):
                 self.sidecar.write_text(checksum)
-                self.assert_rejected(self.install(), "checksum is malformed; nothing was installed")
+                self.assert_rejected(self.install())
+                self.assertEqual(self.calls("shasum"), [])
         self.sidecar.write_text(f"{'0' * 64}  {ASSET}\n")
-        self.assert_rejected(self.install(), "does not match its published checksum; nothing was installed")
+        self.assert_rejected(self.install())
+        self.assertEqual(len(self.calls("shasum")), 1)
 
     def test_installer_failure_cleans_up_without_printing_launch_step(self):
         result = self.install(FAKE_INSTALL_STATUS="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("installer did not complete successfully", result.stderr)
         self.assertNotIn("open /Applications/Pivan.app", result.stdout)
         self.assertEqual(len(self.calls("installer")), 1)
 

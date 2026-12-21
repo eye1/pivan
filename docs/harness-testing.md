@@ -76,7 +76,9 @@ The patch is local to this process and restored on exit. Don't launch a new harn
 
 ## Assert structure; check wording once
 
-Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes. For shipped Markdown, follow [Tests for prompts and guidance](development-testing.md#tests-for-prompts-and-guidance); put command and option references in the shared source CLI scan, not in command policy tests.
+Check operator-facing wording in one `test_operator_wording` table per command, with one row per refusal kind that gives the operator or agent a distinct next action. Other tests assert exit status, typed reasons, parsed fields or effects. A `reason` field is structural only if it carries a stable code, not prose. Fixture data passed through unchanged, protocol records and redaction are behavior, not wording pins.
+
+Do not replace a check for a distinct refusal, a recovery step or a race with a generic nonzero exit. If prose is the only witness and the change is test-only, leave the check in place and record the missing structural witness. For shipped Markdown, follow [Tests for prompts and guidance](development-testing.md#tests-for-prompts-and-guidance); put command and option references in the shared source CLI scan, not in command policy tests.
 
 ## Shared kit
 

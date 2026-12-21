@@ -76,7 +76,6 @@ def test_allocation_writes_no_spotlight_marker(fixture):
     result = run("--task", "T1009-helper")
     assert result.returncode == 0, result.stderr
     worktree = root / "pivan/t1009-helper"
-    assert str(worktree) in result.stdout
     assert str(worktree) in git("worktree", "list", "--porcelain").stdout
     assert sorted(path.name for path in root.iterdir()) == ["pivan"]
     assert sorted(path.name for path in (root / "pivan").iterdir()) == ["t1009-helper"]
@@ -143,11 +142,10 @@ def test_canonical_context_and_explicit_choices_reuse_existing_source(fixture, c
     env["PIVAN_TASK_PATH"] = str(task)
     first = run("--task", task.name, *choice)
     assert first.returncode == 0, first.stderr
-    assert "Branch:        " + expected in first.stdout
+    assert git('worktree', 'list', '--porcelain').stdout.splitlines().count(f'branch refs/heads/{expected}') == 1
     inventory = git("worktree", "list", "--porcelain").stdout
     again = run("--task", task.name)
     assert again.returncode == 0, again.stderr
-    assert "Branch:        " + expected in again.stdout
     assert git("worktree", "list", "--porcelain").stdout == inventory
     before = git("show-ref").stdout
     mismatch = run("--task", "T9999-unrelated")
@@ -204,7 +202,6 @@ def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
     assert result.returncode == 0, result.stderr
     worktree = root / "pivan/t1009-dirty"
     assert "untracked=2" in result.stderr
-    assert "committed base" in result.stderr
     assert primary_snapshot(repo, git) == before
     assert not (worktree / "epics").exists()
     assert subprocess.check_output(["git", "-C", str(worktree), "rev-parse", "HEAD"],
@@ -532,7 +529,6 @@ def test_explicit_override_remains_explicit_and_committed_base_isolated(fixture)
     before = primary_snapshot(repo, git)
     result = run("--branch", "t1354-explicit", "--base", base, "--allow-dirty-primary")
     assert result.returncode == 0, result.stderr
-    assert "explained dirt accepted" in result.stdout
     assert primary_snapshot(repo, git) == before
     feature = root / "pivan/t1354-explicit"
     assert not (feature / "local-commit.txt").exists()

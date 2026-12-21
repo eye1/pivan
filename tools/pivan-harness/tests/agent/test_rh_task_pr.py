@@ -161,20 +161,6 @@ class TaskPrTest(unittest.TestCase):
             "    raise AssertionError('PR outcomes must not import the registrar shell')\n"
         )
 
-    def test_unpushed_or_diverged_branch_refuses_before_any_pr_query(self):
-        (self.repo / "later.txt").write_text("not pushed\n")
-        self.git("add", "later.txt")
-        self.git("commit", "-m", "local only")
-        result = self.run_helper("--repo", str(self.repo), "--title", "T", "--body", "b")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("push your branch first", result.stderr)
-        self.assertEqual(self.pr_calls(), [])
-        self.git("switch", "-c", "task/never-pushed")
-        result = self.run_helper("--repo", str(self.repo), "--title", "T", "--body", "b")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("is not on origin", result.stderr)
-        self.assertEqual(self.pr_calls(), [])
-
     def test_dry_run_and_view_dry_run_never_call_gh(self):
         body = self.root / "body file.md"
         body.write_text("body\n")
@@ -211,7 +197,8 @@ class TaskPrTest(unittest.TestCase):
                                  env={**self.env, "GH_VIEW_RAW": json.dumps(metadata)})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.create_count(), 1)
-        self.assertIn("IN_PROGRESS", result.stdout)
+        receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
+        self.assertEqual(receipt['statusCheckRollup'], metadata['statusCheckRollup'])
         self.assertFalse(any(call["args"][:2] == ["pr", "merge"] for call in self.calls()))
 
     def test_caller_relative_body_task_and_kanban_file(self):
@@ -222,7 +209,8 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--title", "helper", "--body-file", body.name,
                                      *task_arg, cwd=self.root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('"monitoring": "protected-branches"', result.stdout)
+            receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+            self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
         create = next(c["args"] for c in self.calls() if c["args"][:2] == ["pr", "create"])
         self.assertEqual(create[create.index("--body-file") + 1], str(body.resolve()))
         self.assertEqual(self.create_count(), 1)
@@ -263,8 +251,8 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "follow-up",
                                      env={**self.env, "GH_EXISTING": "1", "GH_PR_STATE": "MERGED"})
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"{REPO_URL}/pull/43", result.stdout)
-            self.assertNotIn(f"{REPO_URL}/pull/42", result.stdout)
+            receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
+            self.assertEqual(receipt['url'], f'{REPO_URL}/pull/43')
         self.assertEqual(self.create_count(), 1)
         self.assertEqual(self.pr_calls()[2]["args"][2], f"{REPO_URL}/pull/43")
 
@@ -277,8 +265,9 @@ class TaskPrTest(unittest.TestCase):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--view-only",
                                      env={**self.env, "GH_EXISTING": "1", "GH_PR_STATE": state})
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(state, result.stdout)
-            self.assertNotIn("Registering", result.stdout)
+            receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
+            self.assertEqual(receipt['state'], state)
+            self.assertFalse((self.root / 'registrar-called').exists())
         calls = self.calls()
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -294,7 +283,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertIn("no existing PR found", result.stderr)
         self.assertEqual(self.create_count(), 0)
 
-    def test_head_view_keeps_json_and_adds_open_facts(self):
+    def test_head_view_returns_open_pr_facts(self):
         result = self.run_helper("--repo", str(self.repo), "--view-only", "--head", "task/quoted-path",
                                  env={**self.env, "GH_EXISTING": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -305,7 +294,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(metadata["number"], 42)
         self.assertIsNone(metadata["mergeCommit"])
         self.assertIsNone(metadata["mergedAt"])
-        self.assertIn(f"PR #42 OPEN head={'a' * 40} base=main", lines)
+        self.assertEqual((metadata['state'], metadata['headRefOid'], metadata['baseRefName']), ('OPEN', 'a' * 40, 'main'))
         self.assertFalse((self.workspace / "scratch.noindex").exists())
 
     def test_numbered_snapshots_preserve_previous_bytes_and_do_not_record_or_enroll(self):
@@ -336,10 +325,8 @@ class TaskPrTest(unittest.TestCase):
             self.assertEqual(metadata["number"], 41)
             self.assertEqual(metadata["mergeCommit"], {"oid": "b" * 40})
             self.assertEqual(metadata["mergedAt"], "2026-12-15T10:00:00Z")
-            self.assertIn(f"PR #41 MERGED head={'a' * 40} base=main merge={'b' * 40} mergedAt=2026-12-15T10:00:00Z", lines)
-            saved = Path(next(line.removeprefix("Saved PR evidence: ") for line in lines
-                              if line.startswith("Saved PR evidence: ")))
-            self.assertEqual(saved.parent, expected_dir)
+            self.assertEqual((metadata['state'], metadata['headRefOid'], metadata['baseRefName']), ('MERGED', 'a' * 40, 'main'))
+            saved, = set(expected_dir.glob("*.json")) - snapshots.keys()
             self.assertRegex(saved.name, r"^pr-41-merged-[0-9a-f]+\.json$")
             self.assertEqual(json.loads(saved.read_text()), metadata)
             self.assertNotIn(saved, snapshots)
@@ -370,7 +357,6 @@ class TaskPrTest(unittest.TestCase):
             with self.subTest(args=args, env=env):
                 result = self.run_helper("--repo", str(self.repo), *args, env={**self.env, **env})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertNotIn("Saved PR evidence:", result.stdout)
                 self.assertFalse((self.workspace / "scratch.noindex").exists())
         self.assertEqual(self.create_count(), 0)
 
@@ -499,7 +485,8 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
                 if kanban:
-                    self.assertIn('"monitoring": "protected-branches"', result.stdout)
+                    receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+                    self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
                     self.assertNotIn('remoteCi', json.loads((task / 'kanban.json').read_text()))
                 else:
                     self.assertIn('Kanban-only', result.stderr)
@@ -518,7 +505,8 @@ class TaskPrTest(unittest.TestCase):
                     result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper",
                                              env={**self.env, "GH_EXISTING": existing})
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn('"monitoring": "protected-branches"', result.stdout)
+                    receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{')]
+                    self.assertEqual(receipts[-1]['monitoring'], 'protected-branches')
                     lines = result.stdout.splitlines()
                     advisory = [line for line in lines if line.startswith(("CHECKLIST:", "WARN:"))]
                     self.assertEqual(advisory, lines[len(lines) - len(advisory):])
@@ -552,7 +540,8 @@ class TaskPrTest(unittest.TestCase):
                 self.assertIn("PR exists", result.stderr)
                 expected = "registration failed with exit 7" if status else "could not verify the feature remote-CI registration receipt"
                 self.assertIn(expected, result.stderr)
-                self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
+                receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
+                self.assertEqual(receipt['url'], f'{REPO_URL}/pull/42')
                 saved = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"]
                 self.assertEqual(saved[0]["ci"], "pending")
         self.assertEqual(self.create_count(), 1)
@@ -561,7 +550,6 @@ class TaskPrTest(unittest.TestCase):
         task = self.task({"stopConditions": ["hosted-ci"]})
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("Repository monitoring enrolled; explicit hosted-CI gate still requires", result.stderr)
         board = json.loads((task / "kanban.json").read_text())
         pr = board["repositories"][0]["pullRequests"][0]
         state = json.loads((self.workspace / ".git/pivan-branch-health/state.json").read_text())
@@ -653,29 +641,47 @@ class TaskPrTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("enrollment/workflow contract", result.stderr)
 
-    def test_preflight_paths_branches_and_missing_title(self):
-        missing = self.run_helper("--view-only")
-        self.assertIn("--repo is required", missing.stderr)
+    def test_operator_wording(self):
+        target = ("--repo", str(self.repo))
         not_repo = self.root / "not repo"
         not_repo.mkdir()
-        self.assertIn("not a git repository", self.run_helper("--repo", str(not_repo), "--view-only").stderr)
-        for args, message in [(["--base", "task/quoted-path"], "head branch and base branch"),
-                              (["--base", "missing"], "base branch was not found"),
-                              (["--head", "missing"], "head branch was not found"),
-                              (["--head", "bad branch"], "invalid head branch"),
-                              (["--body-file", "missing body.md"], "body file not found"),
-                              (["--task", str(self.root / "missing task")], "task path does not exist")]:
-            result = self.run_helper("--repo", str(self.repo), *args, cwd=self.root)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(message, result.stderr)
         note = self.root / "task.txt"
         note.write_text("not kanban")
-        result = self.run_helper("--repo", str(self.repo), "--task", str(note))
-        self.assertIn("task path must be a directory or kanban.json", result.stderr)
-        self.assertEqual(self.calls(), [])
-        result = self.run_helper("--repo", str(self.repo))
+        cases = (
+            (("--view-only",), "--repo is required"),
+            (("--repo", str(not_repo), "--view-only"), "not a git repository"),
+            ((*target, "--base", "task/quoted-path"), "head branch and base branch"),
+            ((*target, "--base", "missing"), "base branch was not found"),
+            ((*target, "--head", "missing"), "head branch was not found"),
+            ((*target, "--head", "bad branch"), "invalid head branch"),
+            ((*target, "--body-file", "missing body.md"), "body file not found"),
+            ((*target, "--task", str(self.root / "missing task")), "task path does not exist"),
+            ((*target, "--task", str(note)), "task path must be a directory or kanban.json"),
+        )
+        for args, action in cases:
+            with self.subTest(action=action):
+                result = self.run_helper(*args, cwd=self.root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(action, result.stderr)
+                self.assertEqual(self.calls(), [])
+        result = self.run_helper(*target)
+        self.assertNotEqual(result.returncode, 0)
         self.assertIn("--title is required", result.stderr)
         self.assertEqual([call["args"][1] for call in self.pr_calls()], ["list"])
+        self.log.unlink()
+
+        (self.repo / "later.txt").write_text("not pushed\n")
+        self.git("add", "later.txt")
+        self.git("commit", "-m", "local only")
+        publish = (*target, "--title", "T", "--body", "b")
+        for branch, action in ((None, "push your branch first"), ("task/never-pushed", "is not on origin")):
+            with self.subTest(action=action):
+                if branch is not None:
+                    self.git("switch", "-c", branch)
+                result = self.run_helper(*publish)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(action, result.stderr)
+                self.assertEqual(self.pr_calls(), [])
 
     def task_with_checklist(self, text):
         task = self.task()

@@ -177,12 +177,10 @@ class Entrypoint(unittest.TestCase):
         files = {".gitignore": "build/\n", "build/out.py": "x = 1  # note\n", "a.py": "x = 1\n"}
         code, out, _ = self.run_check(files, stage=False)
         self.assertEqual(code, 0)
-        self.assertIn("No comments in 1 covered file(s).", out)
 
     def test_clean_tree_passes(self):
         code, out, _ = self.run_check({"a.py": "x = 1\n", "notes.md": "<!-- fine -->\n"})
         self.assertEqual(code, 0)
-        self.assertIn("No comments", out)
 
 
 class PrePushHook(unittest.TestCase):
@@ -341,8 +339,6 @@ class PrePushHook(unittest.TestCase):
     def test_clean_push_succeeds(self):
         result = self.push("HEAD:refs/heads/topic")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("No comments in", result.stdout + result.stderr)
-        self.assertIn("Markdown links: ", result.stdout + result.stderr)
         self.assertEqual(self.git("rev-parse", "refs/heads/topic", cwd=self.remote).stdout,
                          self.git("rev-parse", "HEAD").stdout)
 

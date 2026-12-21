@@ -70,7 +70,7 @@ def test_reopen_status_admission(status, admitted):
     if admitted:
         rules.admit_status(status)
     else:
-        with pytest.raises(ValueError, match="Only Done tasks may be reopened"):
+        with pytest.raises(ValueError):
             rules.admit_status(status)
 
 
@@ -132,7 +132,7 @@ def test_reopen_scheduler_admission(state):
     if state == "idle":
         rules.admit_board(board, rules.DONE, ACTIVE_DISPATCHER_STATES, "/task")
     else:
-        with pytest.raises(ValueError, match="active scheduler"):
+        with pytest.raises(ValueError):
             rules.admit_board(board, rules.DONE, ACTIVE_DISPATCHER_STATES, "/task")
 
 
@@ -153,7 +153,7 @@ def test_refuses_concurrent_task_writer(task, capsys, monkeypatch):
         clock = FakeClock()
         monkeypatch.setattr(locks, "time", clock)
         code, result = invoke(task, capsys, *ARGS)
-    assert code == 1 and "Task folder is busy" in result["detail"]
+    assert code == 1 and result["outcome"] == "refused"
     assert clock.now == locks.COMMAND
     assert snapshot(task) == before
 

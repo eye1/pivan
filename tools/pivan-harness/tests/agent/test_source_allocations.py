@@ -87,7 +87,6 @@ def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(reso
         assert "source-allocations/source-worktree" not in trace
         assert "$PIVAN_SOURCE_WORKTREE" not in trace
         assert str(scratch / "source-worktree") + "\n" not in result.stdout
-        assert "The default is unchanged." in result.stdout and "The default is unchanged." in trace
     second = target.parent / "second-allocation"
     assert git(second, "branch", "--show-current") == "second-allocation"
     assert ownership.owner(second)["task"] == ownership.owner(target)["task"]

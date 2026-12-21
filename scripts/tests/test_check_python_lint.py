@@ -65,7 +65,6 @@ class TestPythonLint(unittest.TestCase):
         self.manifest(self.entry())
         status, output, error, _ = self.invoke([diagnostic(str(self.root / "sample.py"))])
         self.assertEqual(status, 0, error)
-        self.assertIn("1 entries, 1 findings", output)
 
     def test_current_repository_manifest_with_stubbed_findings(self):
         entries = json.loads((ROOT / lint.MANIFEST).read_text())["entries"]

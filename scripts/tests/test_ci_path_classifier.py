@@ -59,7 +59,7 @@ class TestCiPathClassifier(unittest.TestCase):
             full=False,
             docs=True,
         )
-        self.assertIn("skip heavyweight CI", result.reason)
+        self.assertEqual(result.files, ['README.md', 'docs/dev-bridge.md'])
 
     def test_unsafe_invariant_record_selects_rust_but_other_adrs_stay_docs(self):
         self.assert_jobs(["docs/adr/0005-unsafe-ffi-invariants.md"], full=True, docs=False, rust=True)
@@ -158,7 +158,7 @@ class TestCiPathClassifier(unittest.TestCase):
         for path in ("src-tauri/src/lib.rs", "src-tauri/crates/pivan-domain/src/task/identity.rs"):
             with self.subTest(path=path):
                 result = self.assert_jobs([path], full=True, docs=False, rust=True, harness=True)
-                self.assertIn("harness tooling", result.reason)
+                self.assertEqual(result.files, [path])
 
     def test_rust_config_outside_source_keeps_rust_jobs_only(self):
         self.assert_jobs(
@@ -200,7 +200,7 @@ class TestCiPathClassifier(unittest.TestCase):
                         "scripts/production-file-sizes-extra.json", "scripts/python-lint-extra.json"):
             with self.subTest(path=unknown):
                 result = self.assert_jobs([unknown], full=True, docs=False, node=True, rust=True, harness=True)
-                self.assertIn("fail closed", result.reason)
+                self.assertEqual(result.files, [unknown])
 
     def test_doc_budget_manifest_update_with_guide_stays_docs_only(self):
         self.assert_jobs(["docs/guide.md", "docs/doc-budgets.json"], full=False, docs=True)
@@ -224,7 +224,7 @@ class TestCiPathClassifier(unittest.TestCase):
             rust=True,
             harness=True,
         )
-        self.assertIn("fail closed", result.reason)
+        self.assertEqual(result.files, ['.github/workflows/ci.yaml', 'scripts/ci_path_classifier.py'])
 
     def test_unknown_or_dependency_config_changes_fail_closed_to_all_heavy_jobs(self):
         self.assert_jobs(
@@ -256,7 +256,7 @@ class TestCiPathClassifier(unittest.TestCase):
                             harness=source in extra and source.startswith("src-tauri/src/"),
                             **{domain: True},
                         )
-                        self.assertIn("narrow allowlists", result.reason)
+                        self.assertIn(path, result.files)
         for a, b in itertools.combinations(ownership, 2):
             with self.subTest(pair=(a, b)):
                 self.assert_jobs([a, b], full=True, docs=False,
@@ -277,8 +277,7 @@ class TestCiPathClassifier(unittest.TestCase):
                     ["vitest.config.ts", unknown], full=True, docs=False,
                     node=True, rust=True, harness=True,
                 )
-                self.assertIn("fail closed", result.reason)
-                self.assertIn(unknown, result.reason)
+                self.assertIn(unknown, result.files)
 
     def test_neutral_guidance_does_not_add_jobs_in_mixed_sets(self):
         guidance = ["src-tauri/workspace-scaffold/AGENTS.md",

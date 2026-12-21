@@ -321,7 +321,6 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
     result = subprocess.run(["/bin/bash", str(HARNESS_ROOT / "runtime/ci/validate-harness.sh"), *args],
                             cwd=ws, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Usage: pivan-harness validate-harness" in result.stdout
     for option in ("--help", "-h", "--scope", "--repair-generated-progress", "--local-check-noise-policy"):
         assert option in result.stdout
     assert not result.stderr
@@ -352,7 +351,6 @@ def test_clean_validation_is_noop(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "INDEX.md audit clean" in result.stdout
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
 
 
@@ -368,9 +366,7 @@ def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "WARN:" not in result.stdout
-    assert "warnings: 0" in result.stdout
     assert result.stderr == ""
-    assert "failures: 0" in result.stdout
 
 @pytest.mark.parametrize("noise_policy,scoped,status,run_state,substate", [
     (False, False, "🟡 In progress", "running", "Running"),
@@ -398,9 +394,7 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "WARN:" not in result.stdout
-    assert "warnings: 0" in result.stdout
     assert result.stderr == ""
-    assert "failures: 0" in result.stdout
     assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
 
 
@@ -431,9 +425,7 @@ def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, sco
     result = run(args, cwd=ws)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "valid: 4" in result.stdout
-    assert "warnings: 0" in result.stdout
     assert "WARN:" not in result.stdout
-    assert "failures: 0" in result.stdout
     assert result.stderr == ""
     assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
 
@@ -495,7 +487,6 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "WARN PROGRESS_MISMATCH" in result.stdout
-    assert "active progress warning" in result.stdout
     assert bar(10) in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
@@ -528,7 +519,6 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "generated progress repair completed" in result.stdout
     assert "20%" in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
@@ -589,4 +579,3 @@ def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
                  ["--scope", str(tmp_path)], ["--bogus"]):
         result = run(["bash", "scripts/ci/validate-harness.sh", *args], cwd=ws)
         assert result.returncode == 2 and "validate-harness" in result.stderr, args
-        assert "harness valid" not in result.stdout

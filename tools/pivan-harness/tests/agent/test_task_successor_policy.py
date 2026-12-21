@@ -14,15 +14,14 @@ def test_saved_directory_bindings_ignore_device_but_not_inode_or_malformed_value
         assert not same_directory(bad, "1:99")
 
 
-@pytest.mark.parametrize("updates,error", [
-    ({}, None), ({"schemaVersion": 2}, "incompatible"), ({"extra": 2}, "incompatible"),
-    ({"runId": ""}, "invalid successor context"), ({"sessionPath": None}, "invalid successor context"),
+@pytest.mark.parametrize("updates", [
+    {}, {"schemaVersion": 2}, {"extra": 2}, {"runId": ""}, {"sessionPath": None},
 ])
-def test_successor_wire_context(updates, error):
+def test_successor_wire_context(updates):
     assert set(WIRE["binding"]) == FIELDS
     context = {**WIRE["binding"], **updates}
-    if error:
-        with pytest.raises(ValueError, match=error):
+    if updates:
+        with pytest.raises(ValueError):
             validate_context(context)
     else:
         validate_context(context)

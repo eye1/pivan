@@ -111,7 +111,9 @@ def test_comment_failure_still_records_and_next_event_posts_it(scene):
     result = record.record_merge(scene.task, repository=REPOSITORY, number=42, merge_commit=scene.merge,
                                  checkout=scene.source, strategy="squash", gh=broken)
     assert result["record"] == "recorded" and result["comment"] == "failed"
-    assert any("comment not posted" in line for line in result["warnings"]) and stored(scene.task)
+    assert result["warnings"] and stored(scene.task)
+    assert sum(call[0] == "api" and "--paginate" in call for call in broken.calls) == 1
+    assert not broken.posted("POST") and not broken.comments
     healthy = FakeGh(merge_commit=scene.merge)
     retry = record.record_merge(scene.task, repository=REPOSITORY, number=42, merge_commit=scene.merge,
                                 gh=healthy, checkout=scene.source)

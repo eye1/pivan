@@ -269,8 +269,7 @@ class RequiredCiTests(unittest.TestCase):
                 self.assertIsInstance(error, ci.ListingRefused)
                 self.assertEqual((reads, naps), (len(ci.LISTING_RETRY_DELAYS) + 1, list(ci.LISTING_RETRY_DELAYS)))
                 self.assertLessEqual(len(error.summary), ci.SUMMARY_LIMIT)
-                self.assertIn(f"after {reads} reads", str(error))
-                self.assertIn('"entries_per_page":[', error.summary)
+                self.assertEqual(json.loads(error.summary)['entries_per_page'], [len(listing)])
         for error_read in (OSError("provider 403"), [{"total_count": total, "jobs": jobs[:3]}]):
             error, naps, reads = self.run_settled(needs, [error_read])
             self.assertIsInstance(error, ci.ListingRefused)

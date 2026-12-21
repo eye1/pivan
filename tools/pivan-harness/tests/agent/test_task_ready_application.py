@@ -96,8 +96,9 @@ def test_supported_metadata_is_not_an_engineering_quality_gate(ticket, tmp_path)
 
 def test_no_channel_never_starts(ticket, monkeypatch):
     monkeypatch.delenv("PIVAN_TASK_CREATED_CHANNEL", raising=False)
-    with pytest.raises(ValueError, match="manual Kanban"):
+    with pytest.raises(ready.Refusal) as caught:
         ready.handoff(ticket)
+    assert caught.value.reason == "origin-channel-missing"
 
 
 def test_replay_reads_outcome_without_reverify_or_republishing(ticket, tmp_path, monkeypatch):

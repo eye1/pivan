@@ -370,11 +370,9 @@ class TestLocalCiToolchain(unittest.TestCase):
                                                    ("backend-unittest", 43, 4)):
             count = len(REPOSITORY_CHECKS) + after_repo_checks
             with self.subTest(failure=failure):
-                output = self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
+                self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
                 self.assertEqual(self.last_result.returncode, status)
                 self.assertEqual(self.selected_checks(), early[:count])
-                self.assertIn(f"outcome=failed status={status}", output)
-                self.assertNotIn("profile passed", output)
                 self.assertFalse(any(c["args"][:3] == ["-m", "pytest", "tools/pivan-harness/tests"]
                                      for c in self.commands()))
                 self.assertEqual(list(self.root.glob("pivan-local-ci-decision.*")), [])
@@ -382,7 +380,7 @@ class TestLocalCiToolchain(unittest.TestCase):
 
     @unittest.skipUnless(BASH_32, "complete harness profiles require macOS Bash 3.2")
     def test_full_success_runs_all_checks_exactly_once_in_order(self):
-        output = self.run_ci(profile="full")
+        self.run_ci(profile="full")
         self.assertEqual(self.selected_checks(), [
             *REPOSITORY_CHECKS,
             ("npm", ("ci", "--no-audit", "--no-fund")),
@@ -405,27 +403,24 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("cargo", ("udeps", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--all-targets")),
             ("npm", ("fixture-app-build", "--bundles", "app")),
         ])
-        self.assertIn("profile passed (full)", output)
 
     def test_clippy_ratchet_failure_blocks_later_rust_stages(self):
-        output = self.run_ci(scenario="rust-clippy", success=False)
+        self.run_ci(scenario="rust-clippy", success=False)
         self.assertEqual(self.last_result.returncode, 49)
-        self.assertIn("stage=Rust clippy", output)
         self.assertEqual(self.selected_checks()[-1], ("python3", ("scripts/check_rust_lint.py",)))
 
     def test_python_analysis_runs_once_and_failure_blocks_expensive_delivery(self):
         for profile in ("frontend", "rust", "harness", "full"):
-            for scenario, script, stage, status in (
-                ("python-analysis", "check_python_dead_code.py", "Python dead code", 46),
-                ("python-lint", "check_python_lint.py", "Python correctness lint", 48),
+            for scenario, script, status in (
+                ("python-analysis", "check_python_dead_code.py", 46),
+                ("python-lint", "check_python_lint.py", 48),
             ):
                 with self.subTest(profile=profile, scenario=scenario):
                     (self.root / "commands.jsonl").unlink(missing_ok=True)
-                    output = self.run_ci(profile=profile, scenario=scenario, success=False)
+                    self.run_ci(profile=profile, scenario=scenario, success=False)
                     commands = self.commands()
                     self.assertEqual(sum(c["args"] == [f"scripts/{script}"] for c in commands), 1)
                     self.assertEqual(self.last_result.returncode, status)
-                    self.assertIn(f"stage={stage}", output)
                     self.assertFalse(any(c["name"] in ("npm", "cargo", "rustup") for c in commands))
 
     def test_adr_check_failure_blocks_docs_only_profile(self):
@@ -433,14 +428,12 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertEqual(self.last_result.returncode, 47)
         self.assertIn("stage=ADR code locations", output)
         self.assertNotIn("━━━ Release-note fragments", output)
-        self.assertNotIn("profile not applicable", output)
 
     def test_harness_layer_failure_blocks_docs_only_profile(self):
         output = self.run_ci(profile="exempt", scenario="harness-layers", success=False)
         self.assertEqual(self.last_result.returncode, 1)
         self.assertIn("stage=Harness layers", output)
         self.assertEqual(self.selected_checks(), [("python3", ("scripts/check_harness_layers.py",))])
-        self.assertNotIn("profile not applicable", output)
 
     def test_production_file_size_failure_blocks_docs_only_profile(self):
         output = self.run_ci(profile="exempt", scenario="production-file-sizes", success=False)
@@ -448,7 +441,6 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertIn("stage=Production file sizes", output)
         self.assertNotIn(("python3", ("-m", "unittest", "scripts.tests.test_check_production_file_sizes")),
                          self.selected_checks())
-        self.assertNotIn("profile not applicable", output)
 
     def test_repository_doc_guard_failure_blocks_docs_only_profile(self):
         for scenario, stage, failed_command in (
@@ -462,7 +454,6 @@ class TestLocalCiToolchain(unittest.TestCase):
                 self.assertIn(f"stage={stage}", output)
                 stop = REPOSITORY_CHECKS.index(("python3", (failed_command,))) + 1
                 self.assertEqual(self.selected_checks(), REPOSITORY_CHECKS[:stop])
-                self.assertNotIn("profile not applicable", output)
 
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
