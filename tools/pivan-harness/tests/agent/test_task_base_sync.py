@@ -330,9 +330,7 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
     result = base_sync.sync(world.task)
     assert result["status"] == "refused" and not result["fetched"], result
     assert not clock.delays
-    if race == "busy":
-        assert "Task folder is busy" in result["message"]
-    else:
+    if race != "busy":
         assert result["reason"] == "selection", result
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
 

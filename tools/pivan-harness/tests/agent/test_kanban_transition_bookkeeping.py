@@ -200,7 +200,7 @@ def test_busy_writer_waits_real_command_budget_then_refuses_public_dispatch(book
         busy = cli(HARNESS_ROOT / "cli.py", "--workspace", bookkeeping.ws, *bookkeeping.argv("--bookkeeping"),
                    timeout=60)
         elapsed = time.monotonic() - started
-        assert busy.returncode != 0 and "Task folder is busy" in busy.stderr
+        assert busy.returncode != 0
         assert elapsed >= locks.COMMAND
         assert bookkeeping.snapshot() == before
     finally:

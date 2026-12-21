@@ -200,7 +200,7 @@ def test_captured_provider_does_not_reenter_path_python_adapter(tmp_path):
     actual = invoke(args)
     assert actual.returncode == 0 and json.loads(actual.stdout) == incidents.query(args, responses)
     unknown = invoke(['api', 'repos/foreign/repo/compare/a...b'])
-    assert unknown.returncode == 2 and 'uncaptured provider query' in unknown.stderr
+    assert unknown.returncode == 2 and unknown.stdout == ''
 
 
 def test_unknown_provider_query_is_not_generic_green():

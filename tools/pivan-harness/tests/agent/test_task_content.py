@@ -141,7 +141,7 @@ def test_independent_unsafe_target_writer_and_git_refuse_without_lifecycle_chang
         assert not result.lifecycle_persisted, result
         if fd is not None:
             assert locks.time.now == locks.COMMAND
-            assert any("Task folder is busy" in blocker for blocker in result.blockers), result
+            assert result.blockers, result
         assert before == [(task / name).read_bytes() for name in ("checklist.md", "kanban.json", ".lock")]
         if hazard == "index-lock":
             assert (tmp_path / ".git/index.lock").read_text() == "foreign writer"

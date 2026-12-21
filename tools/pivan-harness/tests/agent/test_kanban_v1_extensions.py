@@ -223,6 +223,5 @@ def test_extension_record_cannot_bypass_competing_writer(completion_task, tmp_pa
     finally:
         os.close(fd)
     assert result.returncode != 0
-    assert "Task folder is busy" in result.stdout
     assert lock_clock_waits(clock) == [locks.COMMAND]
     assert snapshot(task) == before

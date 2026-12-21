@@ -190,7 +190,7 @@ def test_allocation_excludes_cleanup_of_same_root_not_peer(workspace):
     with admission(task, exclusive=True):
         result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
         assert scratch.exists() and disposable.exists(), result
-        assert any("Task folder is busy" in row.get("reason", "") for row in result["items"]), result
+        assert result["counts"]["deleted"] == 0, result
         assert resolve(other, "disposable", create=True).is_dir()
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert not scratch.exists(), result

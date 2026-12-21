@@ -280,7 +280,6 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         result = self.run_helper("--repo", str(self.repo), "--view-only")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("no existing PR found", result.stderr)
         self.assertEqual(self.create_count(), 0)
 
     def test_head_view_returns_open_pr_facts(self):
@@ -406,7 +405,6 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(self.create_count(), before + 1)
                 self.assertEqual(kanban.read_bytes(), original)
                 self.assertFalse((self.root / "registrar-called").exists())
-                self.assertIn("recording and monitoring registration were not reached", result.stderr)
                 if "GH_VIEW_ERROR" in controls or "GH_VIEW_RAW" in controls:
                     self.assertIn(f"{REPO_URL}/pull/42", result.stderr)
 
@@ -535,9 +533,6 @@ class TaskPrTest(unittest.TestCase):
                 self.fake_registrar(output, status)
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("PR exists", result.stderr)
-                expected = "registration failed with exit 7" if status else "could not verify the feature remote-CI registration receipt"
-                self.assertIn(expected, result.stderr)
                 receipt = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
                 self.assertEqual(receipt['url'], f'{REPO_URL}/pull/42')
                 saved = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"]
@@ -691,6 +686,23 @@ class TaskPrTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(action, result.stderr)
                 self.assertEqual(self.pr_calls(), [])
+
+    def test_operator_wording_for_pr_outcomes(self):
+        target = ("--repo", str(self.repo))
+        absent = self.run_helper(*target, "--view-only")
+        self.assertNotEqual(absent.returncode, 0)
+        self.assertIn("no existing PR found", absent.stderr)
+        self.log.unlink(missing_ok=True)
+        uncertain = self.run_helper(*target, "--task", str(self.task()), "--title", "helper",
+                                    env={**self.env, "GH_CREATE_ERROR": "1"})
+        self.assertEqual(uncertain.returncode, 1)
+        self.assertIn("recording and monitoring registration were not reached", uncertain.stderr)
+        (self.root / "pr-created").unlink(missing_ok=True)
+        self.fake_registrar("not JSON", 0)
+        failed = self.run_helper(*target, "--task", str(self.task()), "--title", "helper")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("PR exists", failed.stderr)
+        self.assertIn("could not verify the feature remote-CI registration receipt", failed.stderr)
 
     def task_with_checklist(self, text):
         task = self.task()

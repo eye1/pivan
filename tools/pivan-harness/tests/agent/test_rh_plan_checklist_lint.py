@@ -92,9 +92,7 @@ def test_rejects_plan_list_items_that_duplicate_checklist_actions(tmp_path: Path
     version = _write_pair(tmp_path, plan=PLAN_DUPLICATED)
     result = _lint(version)
     assert result.returncode == 1
-    assert "RPL1" in result.stderr
-    assert "plan line" in result.stderr
-    assert "Inspect the current helper wording" in result.stderr
+    assert result.stderr.startswith(("RPL1", str(version))) or "RPL1" in result.stderr
 
 
 def test_accepts_concise_plan_with_shared_phase_names_but_no_action_step_mirror(tmp_path: Path):
@@ -114,7 +112,6 @@ def test_missing_pair_returns_usage_error(tmp_path: Path):
     plan.write_text(PLAN_CONCISE)
     result = _lint(plan)
     assert result.returncode == 2
-    assert "missing required file" in result.stderr
 
 
 def _checklist_with_goal(words: int) -> str:
@@ -130,15 +127,14 @@ def test_goal_of_fifty_words_has_no_warning(tmp_path: Path):
 def test_goal_above_fifty_words_warns_without_changing_exit_status(tmp_path: Path):
     result = _lint(_write_pair(tmp_path, checklist=_checklist_with_goal(51)))
     assert result.returncode == 0
-    assert "warning: checklist Goal has 51 words; keep the brief ≤ 50" in result.stderr
+    assert result.stderr.startswith("warning:")
 
 
 def test_goal_warning_accompanies_duplicate_step_failure(tmp_path: Path):
     version = _write_pair(tmp_path, plan=PLAN_DUPLICATED, checklist=_checklist_with_goal(51))
     result = _lint(version)
     assert result.returncode == 1
-    assert "RPL1" in result.stderr
-    assert "51 words" in result.stderr
+    assert "RPL1" in result.stderr and "warning:" in result.stderr
 
 
 def test_goal_link_targets_do_not_count_and_missing_goal_is_silent(tmp_path: Path):
@@ -150,3 +146,13 @@ def test_goal_link_targets_do_not_count_and_missing_goal_is_silent(tmp_path: Pat
     no_goal = CHECKLIST.replace("## Goal\n\nExercise the lint helper.\n\n", "")
     result = _lint(_write_pair(tmp_path / "b", checklist=no_goal))
     assert result.returncode == 0 and result.stderr == ''
+
+
+def test_operator_wording(tmp_path: Path):
+    duplicate = _lint(_write_pair(tmp_path / "duplicate", plan=PLAN_DUPLICATED))
+    assert "plan line" in duplicate.stderr and "Inspect the current helper wording" in duplicate.stderr
+    plan = tmp_path / "plan.md"
+    plan.write_text(PLAN_CONCISE)
+    assert "missing required file" in _lint(plan).stderr
+    long_goal = _lint(_write_pair(tmp_path / "goal", checklist=_checklist_with_goal(51)))
+    assert "warning: checklist Goal has 51 words; keep the brief ≤ 50" in long_goal.stderr
