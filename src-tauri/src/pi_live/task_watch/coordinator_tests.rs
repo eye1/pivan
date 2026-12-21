@@ -25,6 +25,25 @@ fn revocation_invalidates_a_stale_control_and_clears_all_shared_observations() -
     Ok(())
 }
 
+fn start_channel(workspace: &Path) -> Result<crate::task_start::Channel, String> {
+    let runtime = workspace.join("runtime");
+    fs::create_dir(&runtime).map_err(|e| e.to_string())?;
+    fs::write(
+        runtime.join("task-start-protocol.json"),
+        br#"{"taskStart":1}"#,
+    )
+    .map_err(|e| e.to_string())?;
+    crate::task_start::Channel::provision(
+        &workspace.join("start"),
+        workspace,
+        "caller",
+        None,
+        None,
+        &runtime,
+    )?
+    .ok_or_else(|| "missing start channel".into())
+}
+
 #[test]
 fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
 ) -> Result<(), String> {
@@ -33,6 +52,12 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
     let world = TaskWorld::new(&workspace);
     let target = world.task("E0001-demo", "T0001-first", "🟡 Not started");
     let next = world.task("E0001-demo", "T0002-next", "🟡 Not started");
+    let last = world.task("E0001-demo", "T0003-last", "🟡 Not started");
+    fs::write(
+        next.join("kanban.json"),
+        br#"{"successor":"epics/E0001-demo/T0003-last"}"#,
+    )
+    .map_err(|e| e.to_string())?;
     fs::write(
         target.join("kanban.json"),
         br#"{"successor":"epics/E0001-demo/T0002-next"}"#,
@@ -48,53 +73,75 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         control: Some(control.clone()),
         origin_task: None,
     };
-    watch.subscribe(target.to_str().ok_or("target path")?)?;
-    let runtime = workspace.join("runtime");
-    fs::create_dir(&runtime).map_err(|e| e.to_string())?;
-    fs::write(
-        runtime.join("task-start-protocol.json"),
-        br#"{"taskStart":1}"#,
-    )
-    .map_err(|e| e.to_string())?;
-    let mut channel = crate::task_start::Channel::provision(
-        &workspace.join("start"),
-        &workspace,
-        "caller",
-        None,
-        None,
-        &runtime,
-    )?
-    .ok_or("missing start channel")?;
+    watch.subscribe(&[target.to_str().ok_or("target path")?])?;
+    let mut channel = start_channel(&workspace)?;
     let target = target.to_str().ok_or("target path")?;
     let snapshot = crate::task_successor::chain_snapshot(&workspace, target)?;
-    let claim = |channel: &mut crate::task_start::Channel, token: &str, grant: &str| {
-        let id = token.repeat(64);
-        let payload = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant,"target":target,
+    let claim =
+        |channel: &mut crate::task_start::Channel, token: &str, grant: &str, no_subscribe: bool| {
+            let id = token.repeat(64);
+            let payload = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant,"target":target,
             "targetIdentity":crate::task_successor::directory_identity(Path::new(target))?,
-            "action":"approve-chain","snapshot":snapshot,"noSubscribe":true});
-        fs::write(
-            channel.directory.join(format!("request-{id}.json")),
-            payload.to_string(),
-        )
-        .map_err(|e| e.to_string())?;
-        channel.operation_with_watch(&workspace, "claim", Some(&id), None, Some(&watch), |_| {
-            Ok(())
-        })
-    };
-    assert_eq!(claim(&mut channel, "a", "forged")?["status"], "rejected");
+            "action":"approve-chain","snapshot":snapshot,"noSubscribe":no_subscribe});
+            fs::write(
+                channel.directory.join(format!("request-{id}.json")),
+                payload.to_string(),
+            )
+            .map_err(|e| e.to_string())?;
+            channel.operation_with_watch(
+                &workspace,
+                "claim",
+                Some(&id),
+                None,
+                Some(&watch),
+                |tasks| watch.subscribe(tasks),
+            )
+        };
+    assert_eq!(
+        claim(&mut channel, "a", "forged", false)?["status"],
+        "rejected"
+    );
     control.set(&control.view()?.revision, true, "caller")?;
     let grant = control.grant().ok_or("missing grant")?;
-    assert!(claim(&mut channel, "b", &grant.grant_id)?["message"]
+    assert!(claim(&mut channel, "b", &grant.grant_id, false)?["message"]
         .as_str()
         .is_some_and(|message| message.contains("T0002-next")));
-    watch.subscribe(next.to_str().ok_or("next path")?)?;
-    let outcome = claim(&mut channel, "c", &grant.grant_id)?;
+    store::update(&watch.binding.store, &watch.binding.workspace, |w| {
+        for task in [&next, &last] {
+            let path = task_reference(&workspace, task.to_str().ok_or("member path")?, true)?;
+            w.bind_creator(
+                &watch.binding.transcript,
+                &path,
+                &crate::task_successor::directory_identity(task)?,
+            )?;
+        }
+        Ok(())
+    })?;
+    let watched = || {
+        store::read(&watch.binding.store, &watch.binding.workspace, |w| {
+            w.tasks("/caller").map(str::to_owned).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        claim(&mut channel, "c", &grant.grant_id, true)?["status"],
+        "applied"
+    );
+    assert_eq!(watched()?.len(), 1);
+    let outcome = claim(&mut channel, "d", &grant.grant_id, false)?;
+    assert_eq!(
+        watched()?,
+        [
+            "epics/E0001-demo/T0001-first",
+            "epics/E0001-demo/T0002-next",
+            "epics/E0001-demo/T0003-last"
+        ]
+    );
     assert_eq!(outcome["status"], "applied");
     assert_eq!(outcome["coordinator"]["sessionId"], "caller");
     assert_eq!(outcome["coordinator"]["grantId"], grant.grant_id);
     control.revoke();
     assert_eq!(
-        claim(&mut channel, "d", &grant.grant_id)?["status"],
+        claim(&mut channel, "e", &grant.grant_id, false)?["status"],
         "rejected"
     );
     Ok(())

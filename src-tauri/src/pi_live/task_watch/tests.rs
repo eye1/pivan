@@ -1,8 +1,9 @@
 use super::*;
 use crate::test_support::task_world::TaskWorld;
+use pivan_domain::pi_live::task_watch::turn::Input;
 use serde_json::json;
 
-fn event(task: &str, role: Role, response: &str) -> IdleEvent {
+pub(super) fn event(task: &str, role: Role, response: &str) -> IdleEvent {
     IdleEvent {
         version: 1,
         kind: "session.idle".into(),
@@ -11,6 +12,7 @@ fn event(task: &str, role: Role, response: &str) -> IdleEvent {
         source: Source {
             task: task.into(),
             task_id: "T0001".into(),
+            creator_request_id: None,
             session_id: "source".into(),
             role,
         },
@@ -73,17 +75,13 @@ fn offline_events_survive_reopen_and_keep_latest_per_task_and_role() {
     .unwrap();
 }
 
-fn run_turn(
-    turn: &mut Turn,
-    generated: bool,
-    text: &str,
-) -> Option<(&'static str, turn::Response)> {
-    turn.observe(&json!({"type":"agent_start"}), false);
+fn run_turn(turn: &mut Turn, input: Input, text: &str) -> Option<(&'static str, turn::Response)> {
+    turn.observe(&json!({"type":"agent_start"}), Input::Direct);
     turn.observe(
         &json!({"type":"message_start","message":{"role":"user"}}),
-        generated,
+        input,
     );
-    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":text}]}}), false);
+    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":text}]}}), Input::Direct);
     turn.settle(false)
 }
 
@@ -91,50 +89,99 @@ fn run_turn(
 fn mutual_watch_stops_after_real_input_and_one_delivery() {
     let mut a = Turn::default();
     let mut b = Turn::default();
-    assert!(run_turn(&mut a, false, "real operator activity").is_some());
-    assert!(run_turn(&mut b, true, "answer to A's event").is_none());
+    assert!(run_turn(&mut a, Input::Direct, "real operator activity").is_some());
+    assert!(run_turn(&mut b, Input::WatchEvents, "answer to A's event").is_none());
     assert!(a.settle(false).is_none());
-    assert!(run_turn(&mut b, false, "new real activity").is_some());
-    assert!(run_turn(&mut a, true, "answer to B's event").is_none());
+    assert!(run_turn(&mut b, Input::Direct, "new real activity").is_some());
+    assert!(run_turn(&mut a, Input::WatchEvents, "answer to B's event").is_none());
+}
+
+#[test]
+fn a_message_gets_a_reply_but_the_reply_event_does_not_bounce() {
+    let mut worker = Turn::default();
+    let mut coordinator = Turn::default();
+    let (ending, reply) = run_turn(&mut worker, Input::TaskMessage, "Questionnaire").unwrap();
+    assert_eq!(ending, "normal");
+    assert_eq!(reply.text, "Questionnaire");
+    assert!(run_turn(&mut coordinator, Input::WatchEvents, "Planning next action").is_none());
+}
+
+#[test]
+fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
+    for mixed in [false, true] {
+        let mut entries = vec![Queued::Message {
+            sender: "caller".into(),
+            decision: mixed,
+            text: "Next step".into(),
+        }];
+        if mixed {
+            entries.push(Queued::Event(Box::new(event(
+                "task",
+                Role::Planning,
+                "plan",
+            ))));
+        }
+        for ending in ["normal", "error", "stop"] {
+            let mut turn = Turn::default();
+            turn.observe(
+                &json!({"type":"message_start","message":{"role":"user"}}),
+                delivery::delivery_input(&entries),
+            );
+            turn.observe(
+                &json!({"type":"message_end","message":{"role":"assistant","content":"worker reply"}}),
+                Input::Direct,
+            );
+            if ending == "error" {
+                turn.observe(&json!({"type":"error"}), Input::Direct);
+            }
+            assert!(turn.injected(), "never start automatic continuation");
+            assert!(!turn.event_only(), "allow Start and successor settlement");
+            let (actual, reply) = turn.settle(ending == "stop").unwrap();
+            assert_eq!(actual, ending);
+            assert_eq!(reply.text, "worker reply");
+        }
+    }
 }
 
 #[test]
 fn a_delivered_follow_up_does_not_replace_the_real_turn_response() {
     let mut turn = Turn::default();
-    turn.observe(&json!({"type":"agent_start"}), false);
-    turn.observe(
-        &json!({"type":"message_start","message":{"role":"user"}}),
-        false,
-    );
-    turn.observe(
-        &json!({"type":"message_end","message":{"role":"assistant","content":"real"}}),
-        false,
-    );
-    turn.observe(
-        &json!({"type":"message_start","message":{"role":"user"}}),
-        true,
-    );
-    turn.observe(
-        &json!({"type":"message_end","message":{"role":"assistant","content":"injected"}}),
-        false,
-    );
-    assert!(turn.injected());
-    assert!(!turn.delivered_only());
-    assert_eq!(turn.settle(false).unwrap().1.text, "real");
-    assert!(turn.settle(false).is_none());
+    for input in [Input::WatchEvents, Input::TaskMessage] {
+        turn.observe(&json!({"type":"agent_start"}), Input::Direct);
+        turn.observe(
+            &json!({"type":"message_start","message":{"role":"user"}}),
+            Input::Direct,
+        );
+        turn.observe(
+            &json!({"type":"message_end","message":{"role":"assistant","content":"real"}}),
+            Input::Direct,
+        );
+        turn.observe(
+            &json!({"type":"message_start","message":{"role":"user"}}),
+            input,
+        );
+        turn.observe(
+            &json!({"type":"message_end","message":{"role":"assistant","content":"injected"}}),
+            Input::Direct,
+        );
+        assert!(turn.injected());
+        assert!(!turn.event_only());
+        assert_eq!(turn.settle(false).unwrap().1.text, "real");
+        assert!(turn.settle(false).is_none());
+    }
 }
 
 #[test]
 fn response_is_unchanged_except_for_utf8_cap_and_uses_settlement_facts() {
     let mut turn = Turn::default();
     let text = format!("  Stop?\n{}", "🍏".repeat(3000));
-    let (ended, response) = run_turn(&mut turn, false, &text).unwrap();
+    let (ended, response) = run_turn(&mut turn, Input::Direct, &text).unwrap();
     assert_eq!(ended, "normal");
     assert!(response.truncated);
     assert!(text.starts_with(&response.text));
     assert!(response.text.len() <= 8192);
-    turn.observe(&json!({"type":"agent_start"}), false);
-    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","content":"partial  "}}), false);
+    turn.observe(&json!({"type":"agent_start"}), Input::Direct);
+    turn.observe(&json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","content":"partial  "}}), Input::Direct);
     let (ended, response) = turn.settle(false).unwrap();
     assert_eq!(ended, "error");
     assert_eq!(response.text, "partial  ");
@@ -144,12 +191,42 @@ fn response_is_unchanged_except_for_utf8_cap_and_uses_settlement_facts() {
 fn delegated_watch_binds_to_the_published_task_without_watching_other_creators() {
     let mut watches = pivan_domain::pi_live::task_watch::Watches::default();
     let task = "epics/E0001-demo/T0001-one";
+    let request = "a".repeat(32);
     watches
-        .delegate("/creator".into(), "/caller".into(), true)
+        .delegate("/creator".into(), "/caller".into(), request.clone(), true)
         .unwrap();
+    assert_eq!(
+        watches.creator_watch("/creator"),
+        Some((request.as_str(), "/caller"))
+    );
+    let binding = Binding {
+        workspace: String::new(),
+        transcript: "/creator".into(),
+        store: PathBuf::new(),
+    };
+    let question = idle_event(
+        &binding,
+        String::new(),
+        Some(request.clone()),
+        "creator",
+        Role::Planning,
+        "normal",
+        turn::Response::default(),
+    );
+    let source = serde_json::to_value(&question.source).unwrap();
+    assert_eq!(source["task"], "");
+    assert_eq!(source["taskId"], "");
+    assert_eq!(source["creatorRequestId"], request);
+    watches.retain("/stranger", question.clone());
+    watches.retain("/caller", question);
+    assert!(watches.pending("/stranger").is_empty());
+    assert_eq!(watches.pending("/caller").len(), 1);
     watches.bind_creator("/other", task, "identity").unwrap();
     assert!(!watches.contains(task, "/caller"));
     watches.bind_creator("/creator", task, "identity").unwrap();
+    assert!(watches.creator_watch("/creator").is_none());
+    assert!(watches.pending("/caller").is_empty());
+    assert_eq!(watches.subscribers(task).count(), 1);
     assert!(watches.contains(task, "/caller"));
     watches.unsubscribe(task, "/caller");
     watches.bind_creator("/creator", task, "identity").unwrap();
@@ -163,8 +240,9 @@ fn no_subscribe_keeps_created_scope_without_adding_a_watch() {
     let mut watches = pivan_domain::pi_live::task_watch::Watches::default();
     let task = "epics/E0001-demo/T0001-one";
     watches
-        .delegate("/creator".into(), "/caller".into(), false)
+        .delegate("/creator".into(), "/caller".into(), "a".repeat(32), false)
         .unwrap();
+    assert!(watches.creator_watch("/creator").is_none());
     watches.bind_creator("/creator", task, "identity").unwrap();
     assert!(watches.created(task, "/caller", "identity"));
     assert!(!watches.created(task, "/other", "identity"));

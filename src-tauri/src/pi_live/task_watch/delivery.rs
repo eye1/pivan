@@ -8,7 +8,9 @@ use tauri::Runtime;
 
 const MERGE_WINDOW: Duration = Duration::from_millis(125);
 const LIVE_CAPACITY: usize = 64;
-use pivan_domain::pi_history::activity::SESSION_DELIVERY_HEADER;
+use pivan_domain::{
+    pi_history::activity::SESSION_DELIVERY_HEADER, pi_live::task_watch::turn::Input,
+};
 
 pub(super) enum Queued {
     Event(Box<IdleEvent>),
@@ -26,6 +28,17 @@ pub(super) struct Delivery {
     retained: Vec<IdleEvent>,
     sequence: u64,
     was_busy: bool,
+}
+
+pub(super) fn delivery_input(entries: &[Queued]) -> Input {
+    if entries
+        .iter()
+        .any(|entry| matches!(entry, Queued::Message { .. }))
+    {
+        Input::TaskMessage
+    } else {
+        Input::WatchEvents
+    }
 }
 
 impl WatchSession {
@@ -90,10 +103,15 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
                 error.classify()
             )
         })?;
+        let source = if event.source.creator_request_id.is_some() {
+            "a delegated creator"
+        } else {
+            &event.source.task_id
+        };
         writeln!(
             prompt,
-            "\nSession event from {} ({role}, session {}):\n{envelope}",
-            event.source.task_id, event.source.session_id
+            "\nSession event from {source} ({role}, session {}):\n{envelope}",
+            event.source.session_id
         )
         .map_err(|_| "Cannot render the task session event")?;
     }
@@ -269,8 +287,10 @@ impl PiRpcSessionHandle {
                         || value.pointer("/data/disposition").and_then(Value::as_str)
                             == Some("handled"))
             });
+        let mut input = Input::Direct;
         if delivered {
             if let Some(delivery) = self.task_watch.delivery.take() {
+                input = delivery_input(&delivery.entries);
                 self.acknowledge_watch_events(&delivery, emitter);
                 progress(emitter, sid, "task_session_delivery", delivery.prompt);
             }
@@ -302,7 +322,7 @@ impl PiRpcSessionHandle {
                 }
             }
         }
-        self.task_watch.turn.observe(value, delivered);
+        self.task_watch.turn.observe(value, input);
         self.observe_watch_identity(emitter, value);
     }
 
@@ -369,3 +389,7 @@ impl PiRpcSessionHandle {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "settlement_tests.rs"]
+mod settlement_tests;

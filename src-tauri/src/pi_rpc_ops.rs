@@ -1295,7 +1295,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             .lock()
             .map_err(|e| e.to_string())?
             .get(&self.emitter.sid)
-            .is_some_and(|h| h.notification.notification_turn || h.task_watch.delivered_only())
+            .is_some_and(|h| h.notification.notification_turn || h.task_watch.event_only())
         {
             return Ok(());
         }
@@ -1323,8 +1323,8 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             .map_err(|e| e.to_string())?
             .get_mut(&self.emitter.sid)
         {
-            let delivered_only =
-                handle.notification.notification_turn || handle.task_watch.delivered_only();
+            let event_only =
+                handle.notification.notification_turn || handle.task_watch.event_only();
             if handle.notification.notification_turn || handle.task_watch.injected_turn() {
                 handle.notification.notification_turn = false;
                 handle.notification.busy = false;
@@ -1332,7 +1332,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                     recovery.auto_continue.take_ready();
                 }
             }
-            if delivered_only {
+            if event_only {
                 return Ok(());
             }
         }

@@ -58,6 +58,9 @@ def create_tickets(workspace, root, message):
         creator_metadata = [line for line in checklist.read_text().splitlines() if line.startswith(("**Created by:", "**Created at:"))]
         finalize(task)
         checklist.write_text(checklist.read_text().replace("**Task creation state:", "\n".join(creator_metadata) + "\n**Task creation state:", 1))
+        if "loop-questionnaire" in idea and (root / "coordinator-loop-smoke").is_file():
+            with checklist.open("a") as packet:
+                packet.write("\n## Phases\n\n### Phase 1 — Isolated chain smoke\n\n- [ ] Verify disposable fixture behavior.\n")
         if "incomplete" in idea or "proposed" in idea:
             path = task / "checklist.md"
             path.write_text(path.read_text().replace("finalized", "creating") if "incomplete" in idea else path.read_text().replace("🟡 Not started", "🔵 Proposed"))

@@ -81,7 +81,12 @@ pub(super) fn available(watches: &Watches, workspace: &str, subscriber: &str) ->
     watches
         .pending(subscriber)
         .iter()
-        .filter(|event| task_reference(Path::new(workspace), &event.source.task, true).is_ok())
+        .filter(|event| match event.source.creator_request_id.as_deref() {
+            Some(request) => {
+                watches.creator_watch(&event.payload.transcript) == Some((request, subscriber))
+            }
+            None => task_reference(Path::new(workspace), &event.source.task, true).is_ok(),
+        })
         .cloned()
         .collect()
 }

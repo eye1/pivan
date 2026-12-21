@@ -100,6 +100,17 @@ impl Channel {
             .then_some(!request.no_subscribe)
     }
 
+    pub(crate) fn creator_message_allowed(&self, id: &str) -> bool {
+        !self.flags.invalidated
+            && self
+                .creation
+                .attempts
+                .get(id)
+                .is_some_and(|(request, result)| {
+                    !request.no_subscribe && result["status"] == "started"
+                })
+    }
+
     fn creator_observable(&self, workspace: &Path) -> Result<(), String> {
         if !self.creation.enabled || self.context.workspace_root != workspace {
             return Err("Creator caller/workspace is no longer live; inspect retained session, never relaunch automatically".into());

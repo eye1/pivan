@@ -208,9 +208,11 @@ marker and keeps the old timeout behavior.
 
 ## Guidance and authority
 
-The caller [watches the task](session-event-workflows.md#watch-a-task-and-message-its-session)
-when the delegated creator is assigned its published ticket. Use `--no-subscribe`
-to opt out and keep the same choice when reconciling that request.
+The caller watches its creator from launch unless it passes `--no-subscribe`.
+Keep that choice when reconciling the request. The caller can receive planning questions
+and [message the live creator by request ID](session-event-workflows.md#watch-a-task-and-message-its-session)
+before a task exists. Confirmed publication and task assignment replace the temporary
+link with the task watch; the same settlement is not sent through both routes.
 
 App-owned common GUI context applies to ordinary/epic, task worker, harness/CI
 repair and both wrench modes. The explicit standard guided-create launch contract,
@@ -254,3 +256,12 @@ request `launch questionnaire` again. Both rows should now offer `worker`, but n
 the old, unused or removed models. Select worker, App default and No,
 then confirm the fixture creator received provider `fixture`, model `worker` and no
 autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>`, `watch unsubscribe <task>` and `watch message <task>`; the creator can send `watch settle <fixture reply>`. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl`, `watch-followups.jsonl` and `watch-deliveries.jsonl` in that root. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
+
+For the coordinator loop, also add `coordinator-smoke` and `coordinator-loop-smoke`.
+Enable **Act as operator** in the fixture caller and use `delegate loop-questionnaire`.
+Check the question in the caller's notice before any ticket exists; `watch answer-creator <requestId>`
+drives the attributed answer and publication. Use a disposable running predecessor with
+its `successor` pointing to the new ticket. After removing the new ticket's watch,
+`watch approve-chain <predecessor>` restores it, and `watch finalize <predecessor>`
+messages the worker to finalize through the canonical helper. Assert the new worker's
+implementation event reaches the caller without a separate Start.

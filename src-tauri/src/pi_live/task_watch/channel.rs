@@ -38,7 +38,9 @@ enum Request {
     List,
     Delegation,
     Message {
-        task: String,
+        task: Option<String>,
+        #[serde(rename = "creatorRequestId")]
+        creator_request_id: Option<String>,
         role: Option<Role>,
         text: String,
     },
@@ -164,6 +166,10 @@ pub(in super::super) fn attach<R: Runtime>(
     write_json(
         &directory.join("capability.json"),
         &json!({"taskSessionWatch":1}),
+    )?;
+    write_json(
+        &directory.join("creator-message.json"),
+        &json!({"creatorMessage":1}),
     )
 }
 
@@ -282,45 +288,44 @@ fn apply(
                 .and_then(super::coordinator::Control::grant);
             json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
         }
-        Request::Message { task, role, text } => {
+        Request::Message {
+            task,
+            creator_request_id,
+            role,
+            text,
+        } => {
             if text.trim().is_empty() || text.len() > TEXT_LIMIT {
                 return Err(
                     "Supply nonblank direction text (maximum 8192 UTF-8 bytes) on stdin".into(),
                 );
             }
-            let task = task_reference(workspace, &task, true)?;
-            let grant = handles
-                .get(sid)
+            let caller = handles.get(sid);
+            let decision = caller
                 .and_then(|handle| handle.task_watch.coordinator.as_ref())
-                .and_then(super::coordinator::Control::grant);
-            let (subscribed, created) = super::coordinator::scope(binding, &task)?;
-            if !(subscribed || grant.is_some() && created) {
-                return Err(if grant.is_some() {
-                    "Task is outside this coordinator's created or subscribed tasks"
-                } else {
-                    "This session is not subscribed to that task; use task-subscribe first"
+                .and_then(super::coordinator::Control::grant)
+                .is_some();
+            let (target, key, reference) = match (task, creator_request_id) {
+                (Some(task), None) => {
+                    let task = task_reference(workspace, &task, true)?;
+                    (
+                        task_target(handles, binding, &task, role, decision)?,
+                        "task",
+                        task,
+                    )
                 }
-                .into());
-            }
-            if grant.is_some() {
-                if let Some(origin_task) = handles
-                    .get(sid)
-                    .and_then(|handle| handle.task_path.as_deref())
-                {
+                (None, Some(request)) => (
+                    creator_target(handles, caller, binding, &request, role)?,
+                    "creatorRequestId",
+                    request,
+                ),
+                _ => return Err("Supply exactly one task path or creator request ID".into()),
+            };
+            let target = target.to_owned();
+            if decision {
+                if let Some(origin_task) = caller.and_then(|handle| handle.task_path.as_deref()) {
                     crate::task_start::check_worker_controls(origin_task)?;
                 }
             }
-            let target = select_target(
-                handles.iter().filter_map(|(id, handle)| {
-                    let target = handle.task_watch.binding()?;
-                    let path = handle.task_path.as_deref()?;
-                    (target.workspace == binding.workspace
-                        && task_reference(workspace, path, true).ok().as_deref() == Some(&task))
-                    .then(|| (id.as_str(), handle.watch_role()))
-                }),
-                role,
-            )?
-            .to_owned();
             let handle = handles
                 .get_mut(&target)
                 .ok_or("Target session no longer live")?;
@@ -330,17 +335,88 @@ fn apply(
             if !handle.task_watch.enqueue(Queued::Message {
                 sender: sid.to_owned(),
                 text,
-                decision: grant.is_some(),
+                decision,
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
-            return Ok((
-                json!({"status":"ok", "task":task, "sessionId":target, "delivery":"queued"}),
-                Some(target),
-            ));
+            let receipt =
+                json!({"status":"ok", "delivery":"queued", "sessionId":target, (key):reference});
+            return Ok((receipt, Some(target)));
         }
     };
     Ok((result, None))
+}
+
+fn task_target<'a>(
+    handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
+    binding: &Binding,
+    task: &str,
+    role: Option<Role>,
+    decision: bool,
+) -> Result<&'a str, String> {
+    let (subscribed, created) = super::coordinator::scope(binding, task)?;
+    if !(subscribed || decision && created) {
+        return Err(if decision {
+            "Task is outside this coordinator's created or subscribed tasks"
+        } else {
+            "This session is not subscribed to that task; use task-subscribe first"
+        }
+        .into());
+    }
+    let workspace = Path::new(&binding.workspace);
+    select_target(
+        handles.iter().filter_map(|(id, handle)| {
+            let target = handle.task_watch.binding()?;
+            let path = handle.task_path.as_deref()?;
+            (target.workspace == binding.workspace
+                && task_reference(workspace, path, true).ok().as_deref() == Some(task))
+            .then(|| (id.as_str(), handle.watch_role()))
+        }),
+        role,
+    )
+}
+
+fn creator_target<'a>(
+    handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
+    caller: Option<&PiRpcSessionHandle>,
+    binding: &Binding,
+    request: &str,
+    role: Option<Role>,
+) -> Result<&'a str, String> {
+    if !pivan_domain::task_authority::creation::valid_id(request) {
+        return Err("Invalid creator request ID".into());
+    }
+    let unavailable = || {
+        "No live session for that watched creator request; use the task path after publication"
+            .to_owned()
+    };
+    if role == Some(Role::Implementation)
+        || !caller
+            .and_then(|handle| handle.start_channel.as_ref())
+            .is_some_and(|channel| {
+                channel
+                    .lock()
+                    .is_ok_and(|origin| origin.creator_message_allowed(request))
+            })
+    {
+        return Err(unavailable());
+    }
+    let id = format!("guided-create-task-request-{request}");
+    let (id, creator) = handles.get_key_value(&id).ok_or_else(unavailable)?;
+    let target = creator
+        .task_watch
+        .binding()
+        .filter(|target| target.workspace == binding.workspace)
+        .filter(|_| creator.task_path.is_none() && creator.watch_role() == Role::Planning)
+        .filter(|_| creator.task_watch.creator_request_id.as_deref() == Some(request))
+        .ok_or_else(unavailable)?;
+    let watched = store::read(&binding.store, &binding.workspace, |w| {
+        w.creator_watch(&target.transcript) == Some((request, binding.transcript.as_str()))
+    })?;
+    if !watched {
+        return Err(unavailable());
+    }
+    Ok(id)
 }
 
 fn select_target<'a>(

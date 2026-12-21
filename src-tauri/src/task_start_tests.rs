@@ -12,7 +12,7 @@ mod contract {
             operation: &str,
             id: Option<&str>,
             outcome: Option<&str>,
-            subscribe: impl FnOnce(&str) -> Result<(), String>,
+            subscribe: impl FnOnce(&[&str]) -> Result<(), String>,
         ) -> Result<Value, String> {
             self.operation_with_watch(workspace, operation, id, outcome, None, subscribe)
         }
@@ -523,8 +523,8 @@ mod contract {
                 "finish",
                 Some(&id),
                 Some("started"),
-                |task| {
-                    watched.push(task.to_owned());
+                |tasks| {
+                    watched.extend(tasks.iter().map(|task| (*task).to_owned()));
                     Ok(())
                 },
             )
@@ -716,8 +716,8 @@ mod contract {
             let mut watched = Vec::new();
             let result = f
                 .channel
-                .operation_with_subscription(&workspace, "claim", Some(&id), None, |task| {
-                    watched.push(task.to_owned());
+                .operation_with_subscription(&workspace, "claim", Some(&id), None, |tasks| {
+                    watched.extend(tasks.iter().map(|task| (*task).to_owned()));
                     Ok(())
                 })
                 .unwrap();
