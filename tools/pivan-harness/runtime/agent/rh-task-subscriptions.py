@@ -24,6 +24,7 @@ def main(command, argv):
         target.add_argument("--creator", metavar="REQUEST_ID", help="Request ID of a watched delegated creator before publication")
         parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both task roles are live")
         parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
+        parser.epilog += " Task watchers receive the reply to the latest message in session.idle."
     elif action != "list":
         parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
     args = parser.parse_args(argv)
