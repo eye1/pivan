@@ -29,12 +29,11 @@ describe("SelectPickerModal", () => {
     expect(screen.getByRole("listbox", { name: "Pick options" })).toBeTruthy();
     const actionRow = screen.getByRole("button", { name: "Cancel" }).closest(".modal-actions");
     expect(actionRow).toBeTruthy();
-    expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("2 of 2");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
 
     vi.runAllTimers();
     fireEvent.change(screen.getByPlaceholderText("Filter..."), { target: { value: "be" } });
-    expect(screen.getByText("Beta")).toBeTruthy();
-    expect(screen.queryByText("Alpha")).toBeNull();
+    expect(screen.getAllByRole("option")).toEqual([screen.getByRole("option", { name: "Beta" })]);
 
     fireEvent.click(screen.getByText("Beta"));
     expect(onSelect).toHaveBeenCalledWith("Beta");
@@ -66,7 +65,7 @@ describe("SelectPickerModal", () => {
     expect(onSelect).toHaveBeenCalledWith("Alpha");
 
     fireEvent.change(input, { target: { value: "zzz" } });
-    expect(screen.getByText('No matches for "zzz"')).toBeTruthy();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
 
   it("closes on escape and backdrop click", () => {

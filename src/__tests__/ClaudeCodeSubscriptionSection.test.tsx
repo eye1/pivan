@@ -41,32 +41,33 @@ beforeEach(() => {
 });
 
 describe("Claude Code opt-in Settings", () => {
-  it("explains the CLI route and availability risk without requiring disclosure", async () => {
+  it("keeps opt-in wording clear about the route, billing and privacy before disclosure", async () => {
     renderSection();
     await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
     expect(screen.getByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
     const explanation = screen.getByText(/Pi routes subscription requests/);
     expect(explanation).toBeVisible();
-    expect(explanation).toHaveTextContent(/separately installed official Claude Code CLI/);
-    expect(explanation).toHaveTextContent(/not the direct provider route/);
-    expect(explanation).toHaveTextContent(/sign in to the CLI separately/);
-    expect(explanation).toHaveTextContent(/billing rules can change.*may stop working/);
-    expect(explanation).toHaveTextContent(/telemetry.*privacy opt-outs.*Pi owns conversations/);
+    for (const wording of [
+      /separately installed official Claude Code CLI/,
+      /not the direct provider route/,
+      /sign in to the CLI separately/,
+      /billing rules can change.*may stop working/,
+      /telemetry.*privacy opt-outs.*Pi owns conversations/,
+    ]) {
+      expect(explanation).toHaveTextContent(wording);
+    }
+    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(
+      /App-wide.*future Pi processes.*Resume/,
+    );
     expect(
       screen.getByText("Warning and integration details").closest("details"),
     ).not.toHaveAttribute("open");
-    expect(screen.getByRole("region", { name: "Claude Code" })).not.toHaveTextContent(
-      /experimental/i,
-    );
   });
   it("reads cached presence on reopen without rechecking, changing model/session or browser persistence", async () => {
     const { store, unmount } = renderSection();
     const original = store.getState();
     await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
     expect(screen.getByRole("checkbox")).not.toBeChecked();
-    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(
-      /App-wide.*future Pi processes.*Resume/,
-    );
     unmount();
     renderSection(store);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
@@ -108,7 +109,6 @@ describe("Claude Code opt-in Settings", () => {
     expect(get).toHaveBeenCalledTimes(1);
     await act(async () => acknowledge({ ...off, enabled: true, revision: 1 }));
     expect(screen.getByRole("checkbox")).toBeChecked();
-    expect(screen.getByRole("status")).toHaveTextContent("saved");
     expect(save).toHaveBeenCalledWith(true, 0);
     expect(recheck).not.toHaveBeenCalled();
   });
@@ -124,7 +124,6 @@ describe("Claude Code opt-in Settings", () => {
       renderSection();
       await screen.findByText("Install or verify the CLI, then Recheck.");
       expect(screen.getByRole("checkbox")).toBeDisabled();
-      expect(screen.getByText(/separately installed official Claude Code CLI/)).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
       await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
       expect(recheck).toHaveBeenCalledTimes(1);

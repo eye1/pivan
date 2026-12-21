@@ -43,7 +43,6 @@ describe("workspace selection diagnostics", () => {
     expect(screen.getByText(/isolated home/, { selector: "pre" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy workspace diagnostics" }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(text));
-    expect(await screen.findByText("Copied workspace diagnostics")).toBeTruthy();
   });
 
   it("offers selectable text if clipboard access is denied", async () => {

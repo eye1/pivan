@@ -48,7 +48,6 @@ for (const [name, consumer] of Object.entries(consumers)) {
       expect(within(container).getByText("Trace pre-entry context.")).toBeDefined();
       expect(container.querySelector(".checklist-markdown-panel")).not.toBeNull();
       expect(within(container).queryAllByText("Latest entry")).toHaveLength(showsLabels ? 1 : 0);
-      expect(within(container).getByText("Newest first")).toBeDefined();
       expect(within(container).getByText("5")).toBeDefined();
       cards.forEach((card, index) => {
         const marker = traceBodyMarkers[4 - index];

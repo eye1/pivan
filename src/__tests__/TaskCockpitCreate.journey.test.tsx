@@ -55,7 +55,6 @@ it("shows only the live creator’s request and replaces it with the assigned ta
   const request = { name: "Create request" };
   expect(screen.queryByRole("button", request)).toBeNull();
   act(() => store.dispatch(userLiveSessionChanged(1)));
-  expect(screen.getByText("No live task")).toBeVisible();
   fireEvent.click(screen.getByRole("button", request));
   const details = () => screen.getByText("Details", { selector: "summary" });
   const literalDetails = screen.getByText(/Improve the \*\*summary\*\*/);

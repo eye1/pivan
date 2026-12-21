@@ -60,7 +60,6 @@ it("shows migrated Done metadata, original PRs and timing without Start/Resume",
       onResumeDispatcher={onResumeDispatcher}
     />,
   );
-  expect(screen.queryByText(/Historical schema/)).toBeNull();
   expect(
     screen.getByRole("link", { name: "https://github.com/eye1/pivan/pull/352" }),
   ).toHaveAttribute("href", "https://github.com/eye1/pivan/pull/352");

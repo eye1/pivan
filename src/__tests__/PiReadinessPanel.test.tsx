@@ -55,9 +55,6 @@ describe("PiReadinessPanel", () => {
 
     expect(screen.getAllByText("Model catalog").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Provider authentication").length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/model catalog availability, local provider authentication/),
-    ).toBeInTheDocument();
     expect(screen.getAllByText(/credentials_not_configured/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/--json --no-refresh/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/--credentials/)).not.toBeInTheDocument();

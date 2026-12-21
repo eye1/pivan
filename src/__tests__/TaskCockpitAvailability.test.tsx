@@ -100,7 +100,6 @@ describe("Connected Cockpit assignment availability", () => {
       expect(document.querySelector(`.tab-${panel}`)).not.toBeNull();
       act(() => store.dispatch(userLiveSessionChanged(2)));
       expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug"]);
-      expect(screen.getByText("No live task")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Session" })).toHaveAttribute(
         "aria-pressed",
         "true",

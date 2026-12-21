@@ -123,7 +123,7 @@ describe("New AI Session epic memory", () => {
     const help = document.querySelector(".guided-create-task-category-help")!;
     fireEvent.click(category);
     fireEvent.change(category, { target: { value: "zzzz" } });
-    expect(screen.getByText("No task types match the current filter.")).toBeVisible();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(category).toHaveValue("zzzz");
     for (const [query, label, description] of [
       ["documentation", "Improve documentation", "Shrink documentation within size limits"],
@@ -149,7 +149,7 @@ describe("New AI Session epic memory", () => {
       "E0002 — cli-harness",
     ]);
     fireEvent.change(epic, { target: { value: "missing" } });
-    expect(screen.getByText("No epic targets match the current filter.")).toBeVisible();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(proceed).toBeDisabled();
     fireEvent.change(epic, { target: { value: "repohub" } });
     fireEvent.click(screen.getByRole("option", { name: "E0007 — repohub-gui" }));

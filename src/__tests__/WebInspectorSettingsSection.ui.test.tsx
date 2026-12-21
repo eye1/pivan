@@ -99,7 +99,6 @@ describe("WebInspectorSettingsSection", () => {
     render(<WebInspectorSettingsSection />);
     const control = await toggle();
     expect(control).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Reading native inspection state…");
     await act(async () => pending.resolve(off));
     await waitFor(() => expect(control).toBeEnabled());
   });

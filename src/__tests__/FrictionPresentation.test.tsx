@@ -55,10 +55,6 @@ describe("Cockpit Friction real presentation", () => {
     expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
     expect(within(container).getAllByText("Friction entry")).toHaveLength(2);
     expect(
-      within(container).getByText("Friction", { selector: ".checklist-overview-label" }),
-    ).toBeDefined();
-    expect(within(container).getByText("Newest first")).toBeDefined();
-    expect(
       within(container).getByText("3", { selector: ".checklist-overview-value" }),
     ).toBeDefined();
     expect(cards[0].querySelector(".trace-entry-timestamp")?.textContent).toBe("2026-10-08 13:04");

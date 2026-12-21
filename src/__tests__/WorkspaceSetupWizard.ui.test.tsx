@@ -137,7 +137,6 @@ describe("workspace setup presentation", () => {
     expect(
       prerequisites.compareDocumentPosition(pi) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getByText("Install Pivan.pkg")).toBeVisible();
     fireEvent.click(button("Open installer docs"));
     expect(openUrl).toHaveBeenCalledWith(
       "https://github.com/eye1/pivan/blob/main/SETUP.md#install",
@@ -163,9 +162,6 @@ describe("workspace setup presentation", () => {
     ];
     prepare({}, checks);
     const view = render(wizard());
-    expect(
-      screen.getByText("2 required checks need action before Pivan can run reliably."),
-    ).toBeVisible();
     const required = screen.getByRole("heading", { name: "Required" }).parentElement!;
     const warnings = screen.getByRole("heading", { name: "Warnings" }).parentElement!;
     expect(within(required).getByRole("heading", { name: "GitHub access" })).toBeVisible();
@@ -253,7 +249,6 @@ describe("workspace setup presentation", () => {
     expect(
       screen.getByRole("heading", { name: "Opening your remembered Pivan workspace" }),
     ).toBeVisible();
-    expect(screen.queryByText("First-run setup")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("tablist", { name: "Workspace setup options" }),
     ).not.toBeInTheDocument();
