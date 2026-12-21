@@ -13,14 +13,16 @@ enum PivanNotifyResult {
     PivanNotifyNoIdentity = 3,
     PivanNotifySettingsUnknown = 4,
     PivanNotifyDeliveryUnknown = 5,
+    PivanNotifyUnavailable = 6,
 };
 
 static NSString *const PivanNotifyTargetKey = @"pivanNeedsYouTarget";
 static NSString *pivan_notify_run;
 static bool pivan_notify_has_identity;
-static UNUserNotificationCenter *pivan_notify_center;
+static UNUserNotificationCenter *pivan_notify_center API_AVAILABLE(macos(10.14));
 static PivanNotifyClick pivan_notify_click;
 
+API_AVAILABLE(macos(10.14))
 @interface PivanNeedsYouDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
 
@@ -32,8 +34,10 @@ static PivanNotifyClick pivan_notify_click;
         if (@available(macOS 11.0, *)) {
             complete(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList |
                      UNNotificationPresentationOptionSound);
-            return;
+        } else {
+            complete(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
         }
+        return;
     }
     complete(0);
 }
@@ -51,7 +55,8 @@ static PivanNotifyClick pivan_notify_click;
 }
 @end
 
-void pivan_needs_you_install(PivanNotifyClick clicked) {
+API_AVAILABLE(macos(10.14))
+static void pivan_needs_you_install_available(PivanNotifyClick clicked) {
     static PivanNeedsYouDelegate *delegate;
     NSBundle *bundle = NSBundle.mainBundle;
     if (!bundle.bundleIdentifier || ![bundle.bundlePath.pathExtension isEqualToString:@"app"]) {
@@ -70,10 +75,15 @@ void pivan_needs_you_install(PivanNotifyClick clicked) {
     }
 }
 
+void pivan_needs_you_install(PivanNotifyClick clicked) {
+    if (@available(macOS 10.14, *)) pivan_needs_you_install_available(clicked);
+}
+
 static dispatch_time_t pivan_notify_deadline(void) {
     return dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC);
 }
 
+API_AVAILABLE(macos(10.14))
 static enum PivanNotifyResult pivan_notify_authorize(UNUserNotificationCenter *center) {
     dispatch_semaphore_t received = dispatch_semaphore_create(0);
     __block UNAuthorizationStatus authorization;
@@ -103,7 +113,8 @@ static enum PivanNotifyResult pivan_notify_authorize(UNUserNotificationCenter *c
     }
 }
 
-int pivan_needs_you_post(const char *body, const char *target) {
+API_AVAILABLE(macos(10.14))
+static int pivan_needs_you_post_available(const char *body, const char *target) {
     @autoreleasepool {
         UNUserNotificationCenter *center = pivan_notify_center;
         if (!center) return pivan_notify_has_identity ? PivanNotifySettingsUnknown : PivanNotifyNoIdentity;
@@ -132,4 +143,9 @@ int pivan_needs_you_post(const char *body, const char *target) {
         }
         return PivanNotifyDeliveryUnknown;
     }
+}
+
+int pivan_needs_you_post(const char *body, const char *target) {
+    if (@available(macOS 10.14, *)) return pivan_needs_you_post_available(body, target);
+    return PivanNotifyUnavailable;
 }

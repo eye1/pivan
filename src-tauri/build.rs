@@ -278,7 +278,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         build.compile("dock_icon");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
         println!("cargo:rustc-link-lib=framework=ImageIO");
-        println!("cargo:rustc-link-lib=framework=UserNotifications");
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,UserNotifications");
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,Network");
     }
 

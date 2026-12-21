@@ -68,6 +68,7 @@ fn native_result(code: c_int) -> Outcome {
         2 => Outcome::NotPermitted("Allow Pivan notifications in macOS System Settings."),
         3 => Outcome::Unknown("This Pivan build has no macOS notification bundle identity."),
         4 => Outcome::Unknown("Could not confirm macOS notification permission."),
+        6 => Outcome::Unknown("This macOS version does not support Pivan notifications."),
         _ => Outcome::Unknown("macOS did not confirm notification delivery."),
     }
 }

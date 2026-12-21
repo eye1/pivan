@@ -9,6 +9,7 @@ fn status_is_delivered_only_for_os_acceptance() {
         (3, "unknown"),
         (4, "unknown"),
         (5, "unknown"),
+        (6, "unknown"),
         (-1, "unknown"),
     ] {
         let result = serde_json::json!(native_result(code));

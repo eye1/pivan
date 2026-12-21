@@ -180,8 +180,8 @@ Neither watch events nor messages become native chat references or reset or trig
 pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 ```
 
-Any live Pivan session with a matching app and runtime can send one macOS
-notification without **Act as operator**. Write a nonblank reason (up to 256
+Any live Pivan session with a matching app and runtime can send one notification
+on macOS 10.14 or later without **Act as operator**. Write a nonblank reason (up to 256
 UTF-8 bytes) to stdin. Control characters are stripped; overlong input is
 rejected, not truncated. Keep secrets out of reasons: macOS can show them on the
 lock screen. The defaults are the calling session and its task, if known. Each
