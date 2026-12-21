@@ -633,9 +633,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   async function resume({
     task,
     sendContinue = true,
+    taskStartClaim,
   }: {
     task: TaskSummary;
     sendContinue?: boolean;
+    taskStartClaim?: TaskStartClaim;
   }) {
     try {
       const kanbanPath = taskFilePath(task, "kanban.json");
@@ -686,6 +688,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
+        ...(taskStartClaim ? { taskStartClaim } : {}),
       });
       await ports.preferences.restoreResume({
         sessionId: rpcSessionId,

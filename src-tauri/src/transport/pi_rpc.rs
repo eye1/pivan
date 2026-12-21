@@ -480,6 +480,15 @@ pub(crate) fn pi_rpc_send_answer(
 }
 
 #[tauri::command]
+pub(crate) fn pi_rpc_operator_delegation(
+    session_id: String,
+    change: Option<crate::pi_rpc_ops::task_watch::coordinator::Change>,
+    state: State<'_, RpcGlobalState>,
+) -> Result<Option<crate::pi_rpc_ops::task_watch::coordinator::View>, String> {
+    crate::pi_rpc_ops::task_watch::coordinator::view_or_set(&session_id, change, &state)
+}
+
+#[tauri::command]
 pub(crate) fn pi_rpc_send_abort(
     session_id: String,
     state: State<RpcGlobalState>,

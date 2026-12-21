@@ -78,13 +78,33 @@ fn approvable(path: &Path) -> Result<(), String> {
     Err("Approve only an unstarted task or its current running session; never replay terminal/recovery tasks".into())
 }
 
+pub(crate) type ScopeCheck<'a> = dyn Fn(&str) -> Result<(), String> + 'a;
+
 pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<Value, String> {
+    approve_chain_scoped(workspace, snapshot, None)
+}
+
+pub(crate) fn approve_chain_scoped(
+    workspace: &Path,
+    snapshot: &[ChainNode],
+    scope: Option<&ScopeCheck<'_>>,
+) -> Result<Value, String> {
     let start = snapshot.first().ok_or("Missing chain snapshot")?;
     bounded(workspace, |root, ledger| {
         if chain_snapshot(workspace, &start.task_path)? != snapshot {
             return Err("Declared chain changed since approval; review the new snapshot".into());
         }
         for node in snapshot {
+            if let Some(check_scope) = scope {
+                check_scope(&node.task_path)?;
+                for edge in ledger.edges.iter().filter(|edge| {
+                    edge.enabled
+                        && edge.predecessor == node.task_path
+                        && Some(&edge.successor) != node.successor.as_ref()
+                }) {
+                    check_scope(&edge.successor)?;
+                }
+            }
             approvable(Path::new(&node.task_path))?;
         }
         let additional = snapshot

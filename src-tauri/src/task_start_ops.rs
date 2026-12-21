@@ -175,18 +175,29 @@ pub(crate) async fn task_start_operation<R: tauri::Runtime>(
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
     let channel = state.start_channel(&session_id)?;
-    let subscribe =
-        crate::pi_rpc_ops::task_watch::start_subscription(&state, &session_id, &channel);
+    let watch = crate::pi_rpc_ops::task_watch::coordinator::StartWatch::for_channel(
+        &state,
+        &session_id,
+        &channel,
+    );
     tauri::async_runtime::spawn_blocking(move || {
         let result = channel
             .lock()
             .map_err(|e| e.to_string())?
-            .operation_with_subscription(
+            .operation_with_watch(
                 &crate::workspace_ops::current_workspace_root()?,
                 &operation,
                 Some(&request_id),
                 outcome.as_deref(),
-                subscribe,
+                watch
+                    .as_ref()
+                    .map(|watch| watch as &dyn crate::task_start::CoordinatorAuthority),
+                |task| {
+                    watch
+                        .as_ref()
+                        .ok_or("The starting conversation changed before task subscription")?
+                        .subscribe(task)
+                },
             )?;
         if let Some(message) = result.get("subscriptionWarning").and_then(Value::as_str) {
             crate::pi_rpc_ops::task_watch::subscription_warning(app, session_id, message);

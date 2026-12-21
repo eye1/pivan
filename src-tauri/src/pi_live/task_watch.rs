@@ -13,6 +13,8 @@ use tauri::Runtime;
 
 #[path = "task_watch/channel.rs"]
 mod channel;
+#[path = "task_watch/coordinator.rs"]
+pub(crate) mod coordinator;
 #[path = "task_watch/delivery.rs"]
 mod delivery;
 #[path = "task_watch/store.rs"]
@@ -28,6 +30,7 @@ const MAX_PATH: usize = 4096;
 #[derive(Default)]
 pub(crate) struct WatchSession {
     binding: Option<Binding>,
+    coordinator: Option<coordinator::Control>,
     turn: Turn,
     queued: Vec<Queued>,
     delivery: Option<Delivery>,
@@ -93,6 +96,7 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
+        self.revoke_operator();
         self.retain_undelivered();
     }
 }
@@ -177,21 +181,25 @@ pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcrip
         handle
             .task_watch
             .configure(&startup.workspace_root, transcript)?;
+        handle.task_watch.coordinator = Some(coordinator::Control::new(
+            startup.app_handle.clone(),
+            startup.session_id.to_owned(),
+        ));
         handle.task_watch.startup_input_pending = startup.session_prompt.is_some();
         if let super::LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
                 let binding = origin.task_watch.binding()?;
-                origin
+                let subscribe = origin
                     .start_channel
                     .as_ref()?
                     .lock()
                     .ok()?
-                    .watch_creator(&claim.request_id)
-                    .then(|| binding.clone())
+                    .creator_subscription_choice(&claim.request_id)?;
+                Some((binding.clone(), subscribe))
             });
-            if let Some(binding) = binding {
+            if let Some((binding, subscribe)) = binding {
                 store::update(&binding.store, &binding.workspace, |w| {
-                    w.delegate(transcript.into(), binding.transcript.clone())
+                    w.delegate(transcript.into(), binding.transcript.clone(), subscribe)
                 })?;
             }
         }
@@ -201,25 +209,6 @@ pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcrip
         diagnostic(&emitter, startup.session_id, error);
     }
     schedule(&startup.state, &emitter, startup.session_id);
-}
-
-pub(crate) fn start_subscription(
-    state: &super::RpcGlobalState,
-    sid: &str,
-    origin: &super::SharedStartChannel,
-) -> impl FnOnce(&str) -> Result<(), String> {
-    let binding = state.0.lock().ok().and_then(|handles| {
-        let handle = handles.get(sid)?;
-        let live = handle.start_channel.as_ref()?;
-        Arc::ptr_eq(live, origin)
-            .then(|| handle.task_watch.binding().cloned())
-            .flatten()
-    });
-    move |task| {
-        let binding =
-            binding.ok_or("The starting conversation changed before task subscription")?;
-        channel::subscribe(&binding, task).map(|_| ())
-    }
 }
 
 pub(crate) fn subscription_warning<R: Runtime>(
@@ -239,16 +228,26 @@ pub(super) fn bind_creator(handle: &PiRpcSessionHandle) -> Result<(), String> {
     let Some((binding, task)) = handle.task_watch.binding().zip(handle.task_path.as_deref()) else {
         return Ok(());
     };
-    if handle.watch_role() != Role::Planning
-        || !store::read(&binding.store, &binding.workspace, |w| {
-            w.has_creator(&binding.transcript)
-        })?
-    {
+    if handle.watch_role() != Role::Planning {
         return Ok(());
     }
-    let task = task_reference(Path::new(&binding.workspace), task, true)?;
+    let workspace = Path::new(&binding.workspace);
+    let relative = task_reference(workspace, task, true)?;
+    if !handle.task_created_channel.as_ref().is_some_and(|channel| {
+        channel
+            .lock()
+            .is_ok_and(|channel| channel.published_task(workspace, &relative))
+    }) {
+        return Ok(());
+    }
+    let identity = crate::task_successor::directory_identity(&workspace.join(&relative))?;
+    if !store::read(&binding.store, &binding.workspace, |w| {
+        w.needs_creator_binding(&binding.transcript, &relative, &identity)
+    })? {
+        return Ok(());
+    }
     store::update(&binding.store, &binding.workspace, |w| {
-        w.bind_creator(&binding.transcript, &task)
+        w.bind_creator(&binding.transcript, &relative, &identity)
     })
 }
 

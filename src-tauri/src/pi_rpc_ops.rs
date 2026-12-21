@@ -88,6 +88,7 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn terminate_child(&self) {
+        self.task_watch.revoke_operator();
         if let Some(channel) = &self.start_channel {
             if let Ok(mut channel) = channel.lock() {
                 channel.invalidate();
@@ -102,36 +103,6 @@ impl PiRpcSessionHandle {
             crate::task_successor::settle(channel, None, true).inspect_err(|_| {
                 eprintln!("[pi-rpc] Could not cancel pending successor");
             })?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
-        let val: JsonValue =
-            serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
-        let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
-        if matches!(cmd_type, "switch_session" | "resume_session") {
-            if let Some(owner) = &self.ownership {
-                owner.transcript(Path::new(
-                    val.get("sessionPath")
-                        .and_then(JsonValue::as_str)
-                        .unwrap_or(""),
-                ))?;
-            }
-        }
-        self.notification.command(&val);
-        let identity = commands::identity_wire_kind(cmd_type);
-        pi_live::send(
-            commands::intent(cmd_type),
-            &mut NativeCommand {
-                handle: self,
-                json,
-                value: val,
-            },
-        )?;
-        if let Some(kind) = identity {
-            self.task_watch.leaving();
-            self.delegation.sent(kind);
         }
         Ok(())
     }
@@ -167,6 +138,7 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
+        self.task_watch.revoke_operator();
         drop(self.cancel_successor());
         let payload = serde_json::json!({"type": "abort"});
         if let Ok(mut recovery) = self.recovery.lock() {
@@ -185,54 +157,8 @@ impl PiRpcSessionHandle {
     }
 }
 
-struct NativeCommand<'a> {
-    handle: &'a mut PiRpcSessionHandle,
-    json: &'a str,
-    value: JsonValue,
-}
-
-impl pi_live::CommandChannel for NativeCommand<'_> {
-    fn cancel_successor(&mut self) -> Result<(), String> {
-        self.handle.cancel_successor()
-    }
-    fn invalidate_start(&mut self) -> Result<(), String> {
-        if let Some(channel) = &self.handle.start_channel {
-            channel
-                .lock()
-                .map_err(|error| error.to_string())?
-                .invalidate();
-        }
-        Ok(())
-    }
-    fn invalidate_creation(&mut self) -> Result<(), String> {
-        self.handle.guided_images = None;
-        self.handle.prompt_images = Default::default();
-        if let Some(channel) = &self.handle.task_created_channel {
-            channel
-                .lock()
-                .map_err(|error| error.to_string())?
-                .invalidate()?;
-        }
-        Ok(())
-    }
-    fn write(&mut self) -> Result<(), String> {
-        let encoded = commands::encode(self.json, &self.value)?;
-        if let Ok(mut recovery) = self.handle.recovery.lock() {
-            recovery.command(&self.value);
-        }
-        if let Some(kind) = self
-            .value
-            .get("type")
-            .and_then(JsonValue::as_str)
-            .and_then(commands::identity_wire_kind)
-        {
-            self.handle
-                .chat_files
-                .begin_reset(kind, self.value.get("id").cloned());
-        }
-        self.handle.write_stdin(&encoded)
-    }
-}
+#[path = "pi_rpc_ops/command_input.rs"]
+mod command_input;
 
 pub(crate) struct RpcGlobalState(pub(crate) Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
 
@@ -871,6 +797,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                     task.ok_or("Missing task-start target")?,
                     session_id,
                     session_file_path.ok_or("Missing task-start session identity")?,
+                    crate::pi_history::resolve_session_path,
                     |origin| spawn(Some(origin)),
                 );
                 result?

@@ -36,6 +36,7 @@ enum Request {
         task: String,
     },
     List,
+    Delegation,
     Message {
         task: String,
         role: Option<Role>,
@@ -274,6 +275,13 @@ fn apply(
             })?;
             json!({"status":"ok", "subscriptions":tasks})
         }
+        Request::Delegation => {
+            let grant = handles
+                .get(sid)
+                .and_then(|handle| handle.task_watch.coordinator.as_ref())
+                .and_then(super::coordinator::Control::grant);
+            json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
+        }
         Request::Message { task, role, text } => {
             if text.trim().is_empty() || text.len() > TEXT_LIMIT {
                 return Err(
@@ -281,12 +289,26 @@ fn apply(
                 );
             }
             let task = task_reference(workspace, &task, true)?;
-            if !store::read(&binding.store, &binding.workspace, |w| {
-                w.contains(&task, &binding.transcript)
-            })? {
-                return Err(
-                    "This session is not subscribed to that task; use task-subscribe first".into(),
-                );
+            let grant = handles
+                .get(sid)
+                .and_then(|handle| handle.task_watch.coordinator.as_ref())
+                .and_then(super::coordinator::Control::grant);
+            let (subscribed, created) = super::coordinator::scope(binding, &task)?;
+            if !(subscribed || grant.is_some() && created) {
+                return Err(if grant.is_some() {
+                    "Task is outside this coordinator's created or subscribed tasks"
+                } else {
+                    "This session is not subscribed to that task; use task-subscribe first"
+                }
+                .into());
+            }
+            if grant.is_some() {
+                if let Some(origin_task) = handles
+                    .get(sid)
+                    .and_then(|handle| handle.task_path.as_deref())
+                {
+                    crate::task_start::check_worker_controls(origin_task)?;
+                }
             }
             let target = select_target(
                 handles.iter().filter_map(|(id, handle)| {
@@ -308,6 +330,7 @@ fn apply(
             if !handle.task_watch.enqueue(Queued::Message {
                 sender: sid.to_owned(),
                 text,
+                decision: grant.is_some(),
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }

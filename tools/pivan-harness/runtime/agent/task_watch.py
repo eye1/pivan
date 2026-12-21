@@ -31,8 +31,8 @@ def inbox():
         raise ValueError(UNAVAILABLE) from None
 
 
-def request(payload, wait=10):
-    directory = inbox()
+def request(payload, wait=10, *, directory=None):
+    directory = directory if directory is not None else inbox()
     request_id = uuid.uuid4().hex
     path = directory / f"request-{request_id}.json"
     outcome = directory / f"outcome-{request_id}.json"

@@ -5,6 +5,23 @@ mod contract {
     use pivan_domain::task::metadata::{KanbanHitlGates, KanbanScheduler};
     use std::os::unix::fs::PermissionsExt;
 
+    impl Channel {
+        fn operation_with_subscription(
+            &mut self,
+            workspace: &Path,
+            operation: &str,
+            id: Option<&str>,
+            outcome: Option<&str>,
+            subscribe: impl FnOnce(&str) -> Result<(), String>,
+        ) -> Result<Value, String> {
+            self.operation_with_watch(workspace, operation, id, outcome, None, subscribe)
+        }
+    }
+
+    fn unexpected_history_resolver(_: Option<&str>) -> Result<Option<String>, String> {
+        Err("Fresh Start must not resolve history".into())
+    }
+
     #[test]
     fn metadata_and_protocol_encoded_bounds_include_actual_read_sentinel() {
         let root = tempfile::tempdir().unwrap();
@@ -342,6 +359,7 @@ mod contract {
                 task_start: 1,
                 id: id.clone(),
                 operator_message_id: self.channel.messages.last().unwrap().clone(),
+                coordinator_grant_id: None,
                 target: target.to_string_lossy().into_owned(),
                 target_identity: crate::task_successor::directory_identity(target).unwrap(),
                 action: action.into(),
@@ -478,6 +496,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "next",
                 "/session/b.jsonl",
+                unexpected_history_resolver,
                 |_| {
                     assert_eq!(read(&outcome_path).unwrap()["status"], "launching");
                     Ok(())
@@ -491,6 +510,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "next",
                 "/session/b.jsonl",
+                unexpected_history_resolver,
                 |_| -> Result<(), String> { panic!("replay") }
             )
             .is_err());
@@ -573,6 +593,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "repair",
                 "/session/repair.jsonl",
+                unexpected_history_resolver,
                 |_| {
                     std::process::Command::new("/bin/echo")
                         .arg("authorized worker reached")
@@ -629,6 +650,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "next",
                 "/session/b.jsonl",
+                unexpected_history_resolver,
                 |_| -> Result<(), String> { panic!("paused worker must not spawn") }
             )
             .unwrap_err()

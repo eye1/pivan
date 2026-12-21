@@ -44,4 +44,4 @@ Questions are single-choice by default. When a question genuinely allows several
 }
 ```
 
-Wait for a `Questionnaire answers:` message; do not repeat the questionnaire's questions or options verbatim in the Markdown above. Use another input path only if the operator asks for one.
+Wait for `Questionnaire answers:` from the operator or as a scoped coordinator decision (`task/SKILL.md` → Operator authority for session actions). Do not repeat the questions or options above. Use another input path only if the operator asks for one.

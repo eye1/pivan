@@ -220,6 +220,7 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
         f.target.to_str().unwrap(),
         "next",
         "/fixture/next.jsonl",
+        |_| Err("Fresh Start must not resolve history".into()),
         |origin| {
             assert!(channel.try_lock().is_err());
             assert!(state.0.try_lock().is_ok());

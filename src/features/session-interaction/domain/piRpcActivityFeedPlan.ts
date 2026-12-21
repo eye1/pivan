@@ -33,6 +33,8 @@ function buildActivityFeedExpansionPlan(
   );
   const currentTurnStart = Math.max(0, renderPlan.latestUserInputIdx);
   let completedActivityIndex = -1;
+  let pendingQuestionnaire: number | undefined;
+  const coordinatorAnswered = new Set<number>();
 
   for (let i = 0; i < activityLog.length; i++) {
     const entry = activityLog[i];
@@ -41,6 +43,22 @@ function buildActivityFeedExpansionPlan(
       i >= currentTurnStart &&
       (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
     if (isStreaming) streamingIndexes.add(i);
+
+    if (
+      entry.type === "user-input" ||
+      (entry.type === "compact" && entry.originalType === "user-input")
+    ) {
+      pendingQuestionnaire = undefined;
+    } else if (
+      entry.type === "status" &&
+      pendingQuestionnaire !== undefined &&
+      isCoordinatorAnswer(entry.status)
+    ) {
+      coordinatorAnswered.add(pendingQuestionnaire);
+      pendingQuestionnaire = undefined;
+    } else if (entry.type === "tool-use" && entry.name === "questionnaire") {
+      pendingQuestionnaire = i;
+    }
 
     if (entry.type === "tool-result") {
       const useIndex = toolUseIndexByResultIndex.get(i);
@@ -55,8 +73,12 @@ function buildActivityFeedExpansionPlan(
     }
     if (entry.type === "text") {
       const parts = parsePivanQuestionnaireMessageParts(entry.delta);
-      if (parts) protocolPartsByIndex.set(i, parts);
-      else if (entry.delta.length > 0) {
+      if (parts) {
+        protocolPartsByIndex.set(i, parts);
+        if (parts.filter((part) => part.type === "questionnaire").length === 1)
+          pendingQuestionnaire = i;
+        else pendingQuestionnaire = undefined;
+      } else if (entry.delta.length > 0) {
         completedActivityIndex = -1;
         if (!isStreaming) completedAssistantIndexes.push(i);
       }
@@ -74,11 +96,19 @@ function buildActivityFeedExpansionPlan(
     completedActivityIndex,
     streamingIndexes,
     protocolPartsByIndex,
+    coordinatorAnswered,
     recentAssistantIndexes: new Set(completedAssistantIndexes.slice(-COMPLETED_ASSISTANT_WINDOW)),
     recentVisibleNonUserIndexes: new Set(
       visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
     ),
   };
+}
+
+function isCoordinatorAnswer(status: string) {
+  if (!status.startsWith("[Pivan session delivery]\n")) return false;
+  return /\nOperator decision via coordinator [^\n]+:\n\{"text":"Questionnaire answers:\\n- /.test(
+    status,
+  );
 }
 
 const ACTIONABLE_STATUS_PATTERN =
@@ -222,12 +252,18 @@ type ActivityFeedRow = { index: number } & (
       isReadTool: boolean;
       expandCompletedResult: boolean;
     } & ToolPair)
-  | ({ kind: "questionnaire-pair"; collapsed: boolean; instanceKey: string } & ToolPair)
+  | ({
+      kind: "questionnaire-pair";
+      collapsed: boolean;
+      instanceKey: string;
+      coordinatorAnswered: boolean;
+    } & ToolPair)
   | {
       kind: "questionnaire-protocol";
       entry: Extract<PiRpcActivityEntry, { type: "text" }>;
       protocolParts: QuestionnaireMessageParts;
       collapsed: boolean;
+      coordinatorAnswered: boolean;
     }
   | {
       kind: "entry";
@@ -249,6 +285,7 @@ export function buildActivityFeedPresentationPlan(
     completedActivityIndex,
     streamingIndexes,
     protocolPartsByIndex,
+    coordinatorAnswered,
     recentAssistantIndexes,
     recentVisibleNonUserIndexes,
   } = buildActivityFeedExpansionPlan(activityLog, renderPlan, isRunning, hideThinking);
@@ -267,15 +304,22 @@ export function buildActivityFeedPresentationPlan(
     }
 
     const recent = recentVisibleNonUserIndexes.has(index);
+    const answered = coordinatorAnswered.has(index);
     if (entry.type === "tool-use") {
       const instanceKey = entry.name === "questionnaire" ? `tool:${entry.id}` : undefined;
-      if (instanceKey && !recent) collapsedQuestionnaireKeys.push(instanceKey);
+      if (instanceKey && (!recent || answered)) collapsedQuestionnaireKeys.push(instanceKey);
       const resultIndex = renderPlan.pairedResultIndexByToolUseIndex.get(index);
       const result = resultIndex === undefined ? undefined : activityLog[resultIndex];
       if (result?.type === "tool-result") {
         const pair = { index, tu: entry, tr: result };
         if (instanceKey) {
-          rows.push({ kind: "questionnaire-pair", ...pair, collapsed: !recent, instanceKey });
+          rows.push({
+            kind: "questionnaire-pair",
+            ...pair,
+            collapsed: !recent || answered,
+            instanceKey,
+            coordinatorAnswered: answered,
+          });
         } else {
           const toolFilePath = filePathFromToolInput(entry.input as Record<string, unknown>);
           if (isSuccessfulReadFile(entry.name, result.isError, toolFilePath)) {
@@ -299,7 +343,7 @@ export function buildActivityFeedPresentationPlan(
     if (entry.type === "text") {
       const protocolParts = protocolPartsByIndex.get(index);
       if (protocolParts) {
-        if (!recent) {
+        if (!recent || answered) {
           protocolParts.forEach((part, partIndex) => {
             if (part.type === "questionnaire") {
               collapsedQuestionnaireKeys.push(
@@ -313,7 +357,8 @@ export function buildActivityFeedPresentationPlan(
           index,
           entry,
           protocolParts,
-          collapsed: !recent,
+          collapsed: !recent || answered,
+          coordinatorAnswered: answered,
         });
         continue;
       }

@@ -416,18 +416,7 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         .directory
         .join(format!("create-request-{old}.json"))
         .exists());
-    fresh.operator_input("new consent?").unwrap();
-    assert!(fresh.messages.is_empty());
-    assert_eq!(
-        fresh.operation(&workspace, "pending", None, None).unwrap(),
-        json!([])
-    );
-    assert!(fresh
-        .operation(&workspace, "claim", Some(&"7".repeat(32)), None)
-        .is_err());
-    assert!(fresh
-        .launch::<()>("7".repeat(32).as_str(), "t", "r", "s", |_| panic!("start"))
-        .is_err());
+    assert_no_inherited_start(&mut fresh, &workspace);
     let new = "8".repeat(32);
     submit(&fresh, &new);
     let pending = fresh.creator_pending(&workspace).unwrap();
@@ -473,6 +462,22 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         "rejected"
     );
 }
+fn assert_no_inherited_start(fresh: &mut Channel, workspace: &Path) {
+    fresh.operator_input("new consent?").unwrap();
+    assert!(fresh.messages.is_empty());
+    assert_eq!(
+        fresh.operation(workspace, "pending", None, None).unwrap(),
+        json!([])
+    );
+    let id = "7".repeat(32);
+    assert!(fresh
+        .operation(workspace, "claim", Some(&id), None)
+        .is_err());
+    assert!(fresh
+        .launch::<()>(&id, "t", "r", "s", |_| Ok(None), |_| panic!("start"))
+        .is_err());
+}
+
 #[test]
 fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry() {
     let (_root, mut channel, workspace) = fixture();

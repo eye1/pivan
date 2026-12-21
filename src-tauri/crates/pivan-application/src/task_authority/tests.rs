@@ -6,7 +6,7 @@ use super::{
 };
 use pivan_domain::task_authority::{
     successor::{Binding, Edge, Ledger, Run},
-    ChainNode, ReadyRequest, Receipt, StartAttempt, StartRequest,
+    ChainNode, CoordinatorGrant, ReadyRequest, Receipt, ResumeBinding, StartAttempt, StartRequest,
 };
 use serde_json::Value;
 use std::cell::RefCell;
@@ -47,10 +47,22 @@ impl StartEvidence for Evidence {
     fn verify_target(&self, _: &str) -> Result<(), String> {
         self.observe("target")
     }
+    fn resume_binding(&self, _: &str) -> Result<ResumeBinding, String> {
+        self.observe("resume binding")?;
+        Ok(ResumeBinding {
+            run_id: "run".into(),
+            previous_rpc: "old".into(),
+            session_path: "session".into(),
+        })
+    }
+    fn resolve_resume_path(&self, recorded: &str) -> Result<String, String> {
+        self.observe("resolve history")?;
+        Ok(recorded.into())
+    }
     fn approve_chain(&self, _: &[ChainNode]) -> Result<(), String> {
         self.observe("approve")
     }
-    fn revoke(&self, _: &str) -> Result<(), String> {
+    fn revoke(&self, _: &str, _: &[ChainNode]) -> Result<(), String> {
         self.observe("revoke")
     }
     fn task_metadata(&self, _: &str) -> Result<Value, String> {
@@ -60,7 +72,14 @@ impl StartEvidence for Evidence {
     fn verify_ready(&self, _: &str) -> Result<(), String> {
         self.observe("ready")
     }
-    fn persist_launch(&self, _: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
+    fn persist_launch(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: Option<&CoordinatorGrant>,
+    ) -> Result<(), String> {
         self.observe("commit")?;
         *self.committed.borrow_mut() = Some(serde_json::json!({"status":"launching"}));
         Ok(())
@@ -71,6 +90,7 @@ fn request() -> StartRequest {
         task_start: 1,
         id: "a".repeat(64),
         operator_message_id: "message".into(),
+        coordinator_grant_id: None,
         target: "target".into(),
         target_identity: "inode".into(),
         action: "start".into(),
@@ -82,6 +102,8 @@ fn request() -> StartRequest {
 fn attempt() -> StartAttempt {
     StartAttempt {
         request: request(),
+        coordinator: None,
+        resume: None,
         status: "claimed".into(),
         launch_identity: None,
     }
@@ -109,18 +131,27 @@ fn selection_schema_and_action_validation_fail_closed() {
         let mut value = original.clone();
         value["selection"] = selection;
         let decoded: StartRequest = serde_json::from_value(value).unwrap();
-        assert!(
-            start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_err()
-        );
+        assert!(start::validate_request(
+            &evidence,
+            &decoded,
+            &decoded.id,
+            &["message".into()],
+            None
+        )
+        .is_err());
     }
     let mut value = original;
     value["selection"] =
         serde_json::json!({"model":{"provider":"p","id":"family/model"},"thinkingLevel":"max"});
     let mut decoded: StartRequest = serde_json::from_value(value).unwrap();
-    assert!(start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_ok());
+    assert!(
+        start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()], None)
+            .is_ok()
+    );
     decoded.action = "revoke".into();
     assert!(
-        start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_err()
+        start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()], None)
+            .is_err()
     );
 }
 
@@ -128,17 +159,79 @@ fn selection_schema_and_action_validation_fail_closed() {
 fn native_message_and_directory_observations_precede_action() {
     let e = Evidence::default();
     let r = request();
-    assert!(start::validate_request(&e, &r, &r.id, &[]).is_err());
+    assert!(start::validate_request(&e, &r, &r.id, &[], None).is_err());
     assert!(e.calls.borrow().is_empty());
     let mut replaced = r.clone();
     replaced.target_identity = "old-inode".into();
-    assert!(start::validate_request(&e, &replaced, &r.id, &["message".into()]).is_err());
+    assert!(start::validate_request(&e, &replaced, &r.id, &["message".into()], None).is_err());
     assert_eq!(*e.calls.borrow(), ["canonical", "identity"]);
     e.calls.borrow_mut().clear();
-    start::validate_request(&e, &r, &r.id, &["message".into()]).unwrap();
+    start::validate_request(&e, &r, &r.id, &["message".into()], None).unwrap();
     start::apply_request(&e, &r).unwrap();
     assert_eq!(*e.calls.borrow(), ["canonical", "identity", "target"]);
 }
+#[test]
+fn a_helper_claim_is_not_a_native_coordinator_grant() {
+    let evidence = Evidence::default();
+    let grant = CoordinatorGrant {
+        session_id: "rpc".into(),
+        grant_id: "grant".into(),
+        enabled_at: "now".into(),
+    };
+    let mut request = request();
+    request.operator_message_id.clear();
+    request.coordinator_grant_id = Some("forged".into());
+    assert!(start::validate_request(&evidence, &request, &request.id, &[], Some(&grant)).is_err());
+    request.coordinator_grant_id = Some(grant.grant_id.clone());
+    assert!(start::validate_request(&evidence, &request, &request.id, &[], None).is_err());
+    assert!(evidence.calls.borrow().is_empty());
+    assert!(start::validate_request(&evidence, &request, &request.id, &[], Some(&grant)).is_ok());
+    request.operator_message_id = "message".into();
+    assert!(start::validate_request(
+        &evidence,
+        &request,
+        &request.id,
+        &["message".into()],
+        Some(&grant)
+    )
+    .is_err());
+}
+
+#[test]
+fn delegated_resume_rechecks_the_exact_retained_session_before_commit() {
+    let evidence = Evidence::default();
+    let mut attempt = attempt();
+    attempt.request.action = "resume".into();
+    attempt.resume = start::apply_request(&evidence, &attempt.request).unwrap();
+    let request = attempt.request.clone();
+    assert!(start::launch(
+        &evidence,
+        &mut attempt,
+        &request,
+        "target",
+        "new",
+        "different",
+        || -> Result<(), String> {
+            unreachable!("a different transcript must not launch");
+        }
+    )
+    .is_err());
+    assert_eq!(attempt.status, "claimed");
+    assert!(evidence.committed.borrow().is_none());
+    start::launch(
+        &evidence,
+        &mut attempt,
+        &request,
+        "target",
+        "new",
+        "session",
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(attempt.status, "launching");
+    assert!(evidence.committed.borrow().is_some());
+}
+
 #[test]
 fn declaration_is_not_implicit_start_approval() {
     let e = Evidence::default();

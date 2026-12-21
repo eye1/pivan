@@ -1,5 +1,8 @@
 mod chain;
-pub(crate) use chain::{approve_chain, chain_snapshot, complete_session};
+pub(crate) use chain::{
+    approve_chain, approve_chain_scoped, chain_snapshot, complete_session, ScopeCheck,
+};
+use pivan_domain::task_authority::ChainNode;
 
 use pivan_application::task_authority::successor;
 use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
@@ -405,10 +408,29 @@ fn identity(root: &Path) -> Result<String, String> {
 }
 
 pub(crate) fn revoke(workspace: &Path, predecessor: &str) -> Result<Value, String> {
+    revoke_scoped(workspace, predecessor, None)
+}
+
+pub(crate) fn revoke_scoped(
+    workspace: &Path,
+    predecessor: &str,
+    scope: Option<(&[ChainNode], &ScopeCheck<'_>)>,
+) -> Result<Value, String> {
     task(workspace, predecessor)?;
     bounded(workspace, |_, ledger| {
+        if let Some((snapshot, check_scope)) = scope {
+            if chain_snapshot(workspace, predecessor)? != snapshot {
+                return Err("Declared chain changed since revocation was requested".into());
+            }
+            for node in snapshot {
+                check_scope(&node.task_path)?;
+            }
+        }
         for edge in &mut ledger.edges {
             if edge.predecessor == predecessor {
+                if let Some((_, check_scope)) = scope.filter(|_| edge.enabled) {
+                    check_scope(&edge.successor)?;
+                }
                 edge.enabled = false;
             }
         }

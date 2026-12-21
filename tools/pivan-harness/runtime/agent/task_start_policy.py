@@ -57,15 +57,27 @@ def validate_operator_message(message):
         raise ValueError("Cite a native-recorded operator message; generated prompts are not consent")
 
 
-def start_request(task_path, identity, message, action, snapshot, selection, no_subscribe=False):
-    payload = {"taskStart": 1, "operatorMessageId": message, "target": task_path,
-               "targetIdentity": identity, "action": action, "snapshot": snapshot}
+def start_request(task_path, identity, message, action, snapshot, selection, no_subscribe=False, *, grant_id=None, nonce=None):
+    payload = {"taskStart": 1, "target": task_path, "targetIdentity": identity,
+               "action": action, "snapshot": snapshot}
+    if grant_id is None:
+        payload["operatorMessageId"] = message
+    else:
+        payload["coordinatorGrantId"] = grant_id
     if selection is not None:
         payload["selection"] = selection
     if no_subscribe:
         payload["noSubscribe"] = True
-    payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    identity_input = json.dumps(payload, sort_keys=True) + (nonce or "")
+    payload["id"] = hashlib.sha256(identity_input.encode()).hexdigest()
     return payload
+
+
+def delegation_grant(outcome):
+    grant = outcome.get("grantId")
+    if outcome.get("status") == "ok" and outcome.get("enabled") is True and isinstance(grant, str) and re.fullmatch(r"[0-9a-f]{32}", grant):
+        return grant
+    return None
 
 
 def finalizer_released_run(metadata, binding):

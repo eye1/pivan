@@ -48,6 +48,8 @@ pub struct IdleEvent {
 pub struct Watches {
     subscribers: BTreeMap<String, BTreeSet<String>>,
     delegated_creators: BTreeMap<String, String>,
+    creators_without_watch: BTreeSet<String>,
+    created_tasks: BTreeMap<String, (String, String)>,
     inbox: BTreeMap<String, Vec<IdleEvent>>,
 }
 
@@ -102,23 +104,59 @@ impl Watches {
             .map(|(task, _)| task.as_str())
     }
 
-    pub fn delegate(&mut self, creator: String, subscriber: String) -> Result<(), String> {
+    pub fn delegate(
+        &mut self,
+        creator: String,
+        subscriber: String,
+        subscribe: bool,
+    ) -> Result<(), String> {
         if self.delegated_creators.len() >= MAX_LINKS {
             return Err("Pending creator subscription limit reached".into());
+        }
+        if !subscribe {
+            self.creators_without_watch.insert(creator.clone());
         }
         self.delegated_creators.insert(creator, subscriber);
         Ok(())
     }
 
-    pub fn has_creator(&self, creator: &str) -> bool {
+    pub fn needs_creator_binding(&self, creator: &str, task: &str, identity: &str) -> bool {
         self.delegated_creators.contains_key(creator)
+            || self
+                .created_tasks
+                .get(task)
+                .is_none_or(|(_, original)| original != identity)
     }
 
-    pub fn bind_creator(&mut self, creator: &str, task: &str) -> Result<(), String> {
-        if let Some(subscriber) = self.delegated_creators.remove(creator) {
-            self.subscribe(task, &subscriber)?;
+    pub fn bind_creator(
+        &mut self,
+        creator: &str,
+        task: &str,
+        identity: &str,
+    ) -> Result<(), String> {
+        if !self.needs_creator_binding(creator, task, identity) {
+            return Ok(());
         }
+        if self.created_tasks.len() >= MAX_LINKS && !self.created_tasks.contains_key(task) {
+            return Err("Created-task ownership storage is full".into());
+        }
+        let owner = if let Some(subscriber) = self.delegated_creators.remove(creator) {
+            if !self.creators_without_watch.remove(creator) {
+                self.subscribe(task, &subscriber)?;
+            }
+            subscriber
+        } else {
+            creator.into()
+        };
+        self.created_tasks
+            .insert(task.into(), (owner, identity.into()));
         Ok(())
+    }
+
+    pub fn created(&self, task: &str, subscriber: &str, identity: &str) -> bool {
+        self.created_tasks
+            .get(task)
+            .is_some_and(|(owner, original)| owner == subscriber && original == identity)
     }
 
     pub fn retain(&mut self, subscriber: &str, event: IdleEvent) {

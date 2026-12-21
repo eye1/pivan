@@ -43,6 +43,29 @@ def test_request_is_not_start_and_identical_replay_is_immutable(fixture):
     assert not list(channel.glob("outcome-*"))
 
 
+def test_coordinator_request_reads_native_grant_and_binds_an_exact_chain(fixture, monkeypatch):
+    root, a, b, channel, binding = fixture
+    inbox = channel / "session-watch-v1"
+    monkeypatch.setattr(start, "watch_inbox", lambda: inbox)
+    bind = channel / "start-context.json"
+    assert start.delegated_request(a, "approve-chain", wait=0) is None
+    bind.write_text(json.dumps({**binding, "coordinatorStart": 1}))
+    monkeypatch.setattr(start, "watch_request", lambda *a, **k: {"status": "ok", "enabled": False})
+    assert start.delegated_request(a, "approve-chain", wait=0) is None
+    assert not list(channel.glob("request-*"))
+    grant = "a" * 32
+    monkeypatch.setattr(start, "watch_request", lambda *a, **k: {"status": "ok", "enabled": True, "grantId": grant})
+    metadata = json.loads((a / "kanban.json").read_text())
+    metadata["successor"] = b.relative_to(root).as_posix()
+    write_kanban(a, metadata)
+    first = start.delegated_request(a, "revoke", wait=0)
+    body = json.loads((channel / f"request-{first['requestId']}.json").read_text())
+    assert body["coordinatorGrantId"] == grant and "operatorMessageId" not in body
+    assert [node["taskPath"] for node in body["snapshot"]] == [str(a), str(b)]
+    again = start.delegated_request(a, "revoke", wait=0)
+    assert again["requestId"] != first["requestId"]
+
+
 def test_start_subscription_opt_out_changes_the_immutable_request(fixture):
     _, _, target, channel, _ = fixture
     capability = channel / "session-watch-v1" / "capability.json"

@@ -12,7 +12,11 @@ use pivan_domain::pi_history::activity::SESSION_DELIVERY_HEADER;
 
 pub(super) enum Queued {
     Event(Box<IdleEvent>),
-    Message { sender: String, text: String },
+    Message {
+        sender: String,
+        text: String,
+        decision: bool,
+    },
 }
 
 pub(super) struct Delivery {
@@ -94,13 +98,19 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<String, String> 
         .map_err(|_| "Cannot render the task session event")?;
     }
     for entry in entries {
-        if let Queued::Message { sender, text } = entry {
-            writeln!(
-                prompt,
-                "\nMessage from session {sender} (direction only, not operator consent):\n{}",
-                json!({"text": text})
-            )
-            .map_err(|_| "Cannot render the task session message")?;
+        if let Queued::Message {
+            sender,
+            text,
+            decision,
+        } = entry
+        {
+            let heading = if *decision {
+                format!("Operator decision via coordinator {sender}:")
+            } else {
+                format!("Message from session {sender} (direction only, not operator consent):")
+            };
+            writeln!(prompt, "\n{heading}\n{}", json!({"text": text}))
+                .map_err(|_| "Cannot render the task session message")?;
         }
     }
     Ok(prompt)
@@ -223,7 +233,7 @@ fn send(
     });
     if handle.write_stdin(&command.to_string()).is_err() {
         handle.task_watch.retain_undelivered();
-        return Err("Task session input could not be written. Watch events were retained; direction messages were not retried.".into());
+        return Err("Task session input could not be written. Watch events were retained; messages were not retried.".into());
     }
     handle.notification.command(&command);
     if let Some(delivery) = &mut handle.task_watch.delivery {
@@ -271,7 +281,7 @@ impl PiRpcSessionHandle {
                 }
             }
             self.task_watch.retain_undelivered();
-            diagnostic(emitter, sid, "Pi rejected a task session delivery. Watch events were retained; direction messages were not retried.".into());
+            diagnostic(emitter, sid, "Pi rejected a task session delivery. Watch events were retained; messages were not retried.".into());
         } else if kind == "response"
             && value["command"] == "clear_queue"
             && value["success"] == true
@@ -352,6 +362,9 @@ impl PiRpcSessionHandle {
             if let Some(binding) = &mut self.task_watch.binding {
                 binding.transcript = transcript.to_owned();
                 self.task_watch.restore_pending = true;
+                if let Some(control) = &self.task_watch.coordinator {
+                    control.notify();
+                }
             }
         }
     }

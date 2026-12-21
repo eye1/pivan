@@ -53,8 +53,8 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 50157,
-      "reason": "Attachment prompt assembly is separate from the live Pi process adapter."
+      "bytes": 47774,
+      "reason": "Pi command input and conversation-change revocation are separate from the process adapter."
     },
     {
       "path": "src-tauri/src/prerequisite_ops.rs",

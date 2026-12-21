@@ -4,7 +4,7 @@ import { kanbanSessionOperations } from "../adapters/sessionOperations";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../../services/taskReady";
 import { taskSuccessorOperation } from "../../../services/taskSuccessor";
-import { taskStartOperation } from "../../../services/taskStart";
+import { taskStartOperation, type TaskStartClaim } from "../../../services/taskStart";
 import { type TaskSummary } from "../../../types";
 import {
   createWorkspaceFile,
@@ -216,7 +216,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
 );
 export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
   void,
-  { task: TaskSummary; restore?: { sendContinue: boolean } }
+  { task: TaskSummary; restore?: { sendContinue: boolean }; taskStartClaim?: TaskStartClaim }
 >("kanban/resumeSchedulerDispatcher", async (input, { dispatch, getState, rejectWithValue }) => {
   try {
     const workspace = await scanCurrentWorkspace([input.task.path]);
@@ -256,6 +256,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
     await createKanbanRunWorkflows(capabilities).resume({
       task,
       sendContinue: input.restore?.sendContinue ?? true,
+      taskStartClaim: input.taskStartClaim,
     });
   } catch (error) {
     if (typeof error === "string") return rejectWithValue(error);

@@ -23,6 +23,7 @@ import { QuestionnaireToolWidget, type QuestionnaireLinkProps } from "./Question
 
 export interface ActivityQuestionnaireProps {
   isRunning: boolean;
+  coordinatorAnswered?: boolean;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
@@ -45,6 +46,7 @@ function QuestionnaireProtocolDetails({
   summaryControl,
   defaultOpen,
   isRunning,
+  coordinatorAnswered,
   onSubmitQuestionnaireAnswers,
   questionnaireDrafts,
   onQuestionnaireDraftChange,
@@ -85,26 +87,32 @@ function QuestionnaireProtocolDetails({
         <>
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
-          <span className="pi-tool-meta">{meta}</span>
+          <span className="pi-tool-meta">
+            {coordinatorAnswered ? "Answered by coordinator" : meta}
+          </span>
           {summaryControl}
         </>
       }
     >
       <div className="pi-entry-body pi-tool-body">
-        <QuestionnaireToolWidget
-          input={payload}
-          disabled={isRunning}
-          showHeader={false}
-          onSubmitAnswers={onSubmitQuestionnaireAnswers}
-          onOpenMarkdownLink={onOpenMarkdownLink}
-          resolveFileReference={resolveFileReference}
-          draft={onQuestionnaireDraftChange ? draft : undefined}
-          onDraftChange={
-            onQuestionnaireDraftChange
-              ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
-              : undefined
-          }
-        />
+        {coordinatorAnswered ? (
+          <span>See the attributed decision in this conversation.</span>
+        ) : (
+          <QuestionnaireToolWidget
+            input={payload}
+            disabled={isRunning}
+            showHeader={false}
+            onSubmitAnswers={onSubmitQuestionnaireAnswers}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+            draft={onQuestionnaireDraftChange ? draft : undefined}
+            onDraftChange={
+              onQuestionnaireDraftChange
+                ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
+                : undefined
+            }
+          />
+        )}
       </div>
     </LazyActivityDetails>
   );
@@ -116,6 +124,7 @@ export function QuestionnaireToolPairEntry({
   collapseQuestionnaire,
   instanceKey,
   isRunning,
+  coordinatorAnswered,
   onInspectTool,
   onSubmitQuestionnaireAnswers,
   questionnaireDrafts,
@@ -150,7 +159,9 @@ export function QuestionnaireToolPairEntry({
         <>
           <span className="pi-tool-icon">❔</span>
           <strong>{questionnaireLabel}</strong>
-          <span className="pi-tool-meta">{questionnaireMeta}</span>
+          <span className="pi-tool-meta">
+            {coordinatorAnswered ? "Answered by coordinator" : questionnaireMeta}
+          </span>
           <ToolRouteIndicator
             status={tr.isError ? "error" : "done"}
             onInspect={onInspectTool ? () => onInspectTool(tu.id) : undefined}
@@ -159,26 +170,30 @@ export function QuestionnaireToolPairEntry({
       }
     >
       <div className="pi-entry-body pi-tool-body">
-        <QuestionnaireToolWidget
-          input={tu.input}
-          resultContent={tr.content}
-          isError={tr.isError}
-          disabled={isRunning}
-          showHeader={false}
-          onSubmitAnswers={onSubmitQuestionnaireAnswers}
-          onOpenMarkdownLink={onOpenMarkdownLink}
-          resolveFileReference={resolveFileReference}
-          draft={
-            onQuestionnaireDraftChange
-              ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
-              : undefined
-          }
-          onDraftChange={
-            onQuestionnaireDraftChange
-              ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
-              : undefined
-          }
-        />
+        {coordinatorAnswered ? (
+          <span>See the attributed decision in this conversation.</span>
+        ) : (
+          <QuestionnaireToolWidget
+            input={tu.input}
+            resultContent={tr.content}
+            isError={tr.isError}
+            disabled={isRunning}
+            showHeader={false}
+            onSubmitAnswers={onSubmitQuestionnaireAnswers}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+            draft={
+              onQuestionnaireDraftChange
+                ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
+                : undefined
+            }
+            onDraftChange={
+              onQuestionnaireDraftChange
+                ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
+                : undefined
+            }
+          />
+        )}
       </div>
     </LazyActivityDetails>
   );
@@ -190,6 +205,7 @@ export function QuestionnaireProtocolEntry({
   protocolParts,
   collapseQuestionnaire,
   isRunning,
+  coordinatorAnswered,
   onInspectMessage,
   onOpenMarkdownLink,
   resolveFileReference,
@@ -224,6 +240,7 @@ export function QuestionnaireProtocolEntry({
         summaryControl={<MessageTraceControl entry={entry} onInspect={onInspectMessage} />}
         defaultOpen={!collapseQuestionnaire}
         isRunning={isRunning}
+        coordinatorAnswered={coordinatorAnswered}
         onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
         questionnaireDrafts={questionnaireDrafts}
         onQuestionnaireDraftChange={onQuestionnaireDraftChange}
@@ -273,6 +290,7 @@ export function QuestionnaireProtocolEntry({
             payload={part.payload}
             defaultOpen={!collapseQuestionnaire}
             isRunning={isRunning}
+            coordinatorAnswered={coordinatorAnswered}
             onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
             questionnaireDrafts={questionnaireDrafts}
             onQuestionnaireDraftChange={onQuestionnaireDraftChange}

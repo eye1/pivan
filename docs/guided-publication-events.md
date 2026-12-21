@@ -150,7 +150,7 @@ For restart coverage, use `idle-only hold-before-idle` for two opted-in creators
 
 [Task chains and shared starts](task-successors.md) separate optional Kanban declarations from native snapshot-bound approval. Manual Start offers whole-chain or task-only; an already-authorized planner start approves its unchanged snapshot. Fresh task runs receive a completion channel even without an edge; successful finalizer-tail acknowledgment plus authoritative Pi settlement registers continuation automatically. App-level reconciliation reuses normal background Start and its exclusive claim.
 
-Coding requests cite a native-recorded operator-message identity in the same live session ([operator-directed coding requests](task-successors.md#operator-directed-coding-requests)); native code owns message/session binding, directory/snapshot checks, immutable request claims and final RPC commitment. Publication assignment/cost tracking remains independent. Revoked/stopped/failed/uncertain requests fail closed; no background event changes navigation, and [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
+[Authorized coding requests](task-successors.md#operator-directed-coding-requests) bind to the same live conversation; native code owns provenance, directory/snapshot checks, immutable request claims and final RPC commitment. Publication assignment/cost tracking remains independent. Revoked/stopped/failed/uncertain requests fail closed; no background event changes navigation, and [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 ## Executable isolated app smoke
 
