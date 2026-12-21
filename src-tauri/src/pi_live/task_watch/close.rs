@@ -159,7 +159,7 @@ fn check_idle(handle: &PiRpcSessionHandle) -> Result<(), String> {
     let obstruction = handle
         .recovery
         .lock()
-        .map_err(|_| "Cannot confirm the target is idle")?
+        .map_err(|error| format!("Cannot confirm the target is idle: {error}"))?
         .selection_obstruction();
     let watch = &handle.task_watch;
     let reason = if handle.notification.question {
@@ -307,7 +307,7 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
             }
         }
         Err(reason) => {
-            let _ = pending.result.send(refused(Some(sid), &reason));
+            drop(pending.result.send(refused(Some(sid), &reason)));
             false
         }
     }
@@ -317,7 +317,7 @@ pub(crate) fn confirm_removed(mut handle: PiRpcSessionHandle, sid: &str) {
     let pending = handle.task_watch.pending_close.take();
     drop(handle);
     if let Some(pending) = pending {
-        let _ = pending.result.send(closed(sid));
+        drop(pending.result.send(closed(sid)));
     }
 }
 

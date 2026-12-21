@@ -239,20 +239,10 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         .creator_operation(&workspace, &request, "started")
         .unwrap();
     assert!(with_binding(&binding).is_err(), "no creator watch");
-    let try_close = || {
-        apply(
-            &mut state.0.lock().unwrap(),
-            "caller",
-            &binding,
-            Request::Close {
-                task: None,
-                creator_request_id: Some(request.clone()),
-                role: None,
-            },
-        )
-        .unwrap()
-    };
-    assert_eq!(try_close().0["reason"], "Act as operator is off");
+    assert_eq!(
+        request_creator_close(&state, &binding, &request).0["reason"],
+        "Act as operator is off"
+    );
     store::update(&binding.store, &binding.workspace, |w| {
         w.delegate(
             "/creator.jsonl".into(),
@@ -289,15 +279,48 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         );
     }
     assert_creator_selection_is_bound(&state, app.handle().clone(), &binding, &request);
-    set_grant(&state);
-    assert!(matches!(try_close().1, Some(FollowUp::Close(_))));
-    state.0.lock().unwrap().remove(&creator);
-    assert_eq!(try_close().0["status"], "refused");
+    assert_creator_close_routing(&state, &binding, &request, &creator);
     assert!(with_binding(&binding).is_err(), "closed creator");
     state.0.lock().unwrap().clear();
     for mut child in children {
         assert!(child.wait().unwrap().success());
     }
+}
+
+fn request_creator_close(
+    state: &RpcGlobalState,
+    binding: &Binding,
+    request: &str,
+) -> (Value, Option<FollowUp>) {
+    apply(
+        &mut state.0.lock().unwrap(),
+        "caller",
+        binding,
+        Request::Close {
+            task: None,
+            creator_request_id: Some(request.into()),
+            role: None,
+        },
+    )
+    .unwrap()
+}
+
+fn assert_creator_close_routing(
+    state: &RpcGlobalState,
+    binding: &Binding,
+    request: &str,
+    creator: &str,
+) {
+    set_grant(state);
+    assert!(matches!(
+        request_creator_close(state, binding, request).1,
+        Some(FollowUp::Close(_))
+    ));
+    state.0.lock().unwrap().remove(creator);
+    assert_eq!(
+        request_creator_close(state, binding, request).0["status"],
+        "refused"
+    );
 }
 
 fn assert_creator_selection_is_bound<R: Runtime>(

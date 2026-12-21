@@ -22,7 +22,10 @@ def append(path, value):
 
 
 def append_history(path, entry):
-    lines = path.read_text().splitlines()
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
     previous = json.loads(lines[-1]) if lines else {}
     parent = None if previous.get("type") == "session" else previous.get("id")
     append(path, {**entry, "parentId": parent})
