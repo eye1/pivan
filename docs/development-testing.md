@@ -23,23 +23,20 @@ before validation.
 
 ## Validation
 
-This core applies to every repository change. Also read
-[sequencing](#early-behavior-feedback-and-stable-head-validation) and
-[adaptive evidence selection](#adaptive-validation-and-parallel-worktrees) for delivery.
-[Compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) applies when
-preparing, building or running compiler-writing checks; [focused recovery](#isolated-focused-checks-and-failure-recovery)
-applies to diagnosis. CI tooling changes additionally read the complete
-[CI infrastructure](ci-infrastructure.md) reference. Docs-only work keeps the core,
-sequencing, adaptive and [PR](#propose-a-change) obligations without unrelated compiler internals.
+Every repository change follows this core, [sequencing](#early-behavior-feedback-and-stable-head-validation),
+[adaptive evidence selection](#adaptive-validation-and-parallel-worktrees) and [PR guidance](#propose-a-change).
+Read [compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) when preparing, building or running compiler-writing checks,
+[focused recovery](#isolated-focused-checks-and-failure-recovery) for diagnosis, and the complete
+[CI infrastructure](ci-infrastructure.md) reference for CI tooling changes. Docs-only work does not need unrelated compiler internals.
 
 [CI](../.github/workflows/ci.yaml) owns actual hosted jobs and applicability; do not reconstruct its matrix from this guide. Routine push proves neither coverage nor macOS behavior.
 
-The default delivery split is **targeted local evidence for publication, required hosted success before merge**:
+Default: **targeted local evidence for publication, required hosted success before merge**:
 
 - **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. Review the whole branch, incoming base, local changes (including untracked, renamed and deleted files), and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
   - The enabled pre-push hook checks code comments, ADR code locations, harness layers, production file sizes, doc budgets, Markdown links and Python lint. Run the same guards; only Markdown links are limited to tracked files.
-  - Run the applicable hosted ratchets from the checkout being pushed: `python3 scripts/check_rust_lint.py` for Rust, `python3 scripts/check_python_dead_code.py` for Python, and `npx knip --production` for frontend. The hook selects them from the pushed changes (new refs use the merge-base with local `origin/main`). Uncertain paths run all three; docs-only changes run none; ref deletions alone skip the hook checks.
-  - The hook reports failures together and refuses the push. It uses PATH Python and prints an install hint for missing tools rather than installing them; a skip is not a pass. Use the [checkout recipe](contributor-setup.md#prepare-a-checkout) to run the check with the pinned tools.
+  - Run the hosted ratchets for changed languages: Rust (`python3 scripts/check_rust_lint.py`), Python (`python3 scripts/check_python_dead_code.py`), frontend (`npx knip --production`). The hook uses pushed ranges (new refs start at the merge-base with local `origin/main`). Unknown scope runs all three, docs-only changes run none, and ref deletions alone skip the hook.
+  - The hook checks the current checkout with PATH Python, reports failures together and refuses the push. Missing tools print an install hint, not a pass. See the [pinned setup](contributor-setup.md#prepare-a-checkout).
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 
@@ -51,20 +48,22 @@ npm run ci:local-full                  # explicit stronger profile, not a defaul
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
-Both tiers include committed, staged, unstaged and untracked changes against `origin/main`, with both rename sides. Neutral docs/fragments do not broaden a single-domain profile; mixed, unknown or failed discovery stays conservative. **Embedded skills, Pi, icons and public resources are production inputs even when named Markdown**; moving them into docs does not erase assembly risk. Local tiers are non-coverage; missing prerequisites and failed stages block.
+Both tiers include committed, staged, unstaged and untracked changes against `origin/main`, including both rename sides. Neutral docs/fragments do not broaden a single-domain profile; mixed, unknown or failed discovery stays conservative. **Embedded skills, Pi, icons and public resources remain production inputs**, even as Markdown or under docs. Local tiers are non-coverage; missing prerequisites and failed stages block.
 
 Two additions apply on top of the selected profile:
 
 - Final `app_build_required` adds one `./build-prod.sh --bundles app`, including the npm dependencies a narrow Rust assembly needs, not unrelated suites. Fast never adds assembly.
 - Scaffold changes, including Markdown, also require `python3 scripts/check_workspace_scaffold_drift.py --check-manifest`: schema, roles and complete enrollment, with no live-workspace comparison or Tauri build. Adds, deletes and renames must match the manifest. This cheap check does not replace applicable Rust/build validation for non-prose/runtime inputs.
 
-Review guidance meaning separately from machine-observable path/schema/navigation, rendering and selected safety tests. Neither prose snapshots nor passing tests certify policy quality.
+Review meaning separately from path/schema/navigation, rendering and safety checks. Snapshots and passing tests do not certify policy quality.
 
 **Docs-only changes** use formatting or targeted Prettier, `git diff --check`, `python3 scripts/check_markdown_links.py` ([scope](ci-infrastructure.md#markdown-links)), and release-note validation when a fragment is added. Record skipped source, local-full-profile and nightly-only jobs as not applicable, not as passed.
 
 [Frontend testing](frontend-testing.md) owns placement, fixtures, assertions and manifest checks. Run full Vitest locally; see [shard enrollment](ci-infrastructure.md#test-suites) for hosted CI.
 
-Useful targeted commands from the repo root:
+When running the full frontend suite on a busy workstation, you can cap Vitest workers for that invocation with `npm test -- --maxWorkers=4`. Four is a starting point, not a default. The cap changes concurrency only; it does not skip tests, relax timeouts, or replace a required full local CI profile or hosted check.
+
+Targeted commands from the repo root:
 
 ```bash
 git diff --check
@@ -232,7 +231,7 @@ Rendering and reference checks cannot establish whether a model follows an instr
 
 Runner, classifier, environment-isolation, toolchain/preflight and hosted-job changes read the complete [CI infrastructure](ci-infrastructure.md) page, which also owns local timing diagnostics and serial Rust test-cost attribution. Inspect current source and tests before changing behavior; code is not authority to waive policy.
 
-Profile, stage and path inventories have executable owners: [`LocalCiDecision`, `FAST_STAGES`, `FINAL_STAGES`, `is_app_assembly_input`](../scripts/local_full_ci_applicability.py), the [path classifier](../scripts/ci_path_classifier.py), the [runner](../scripts/local-full-ci.sh) and the [decision regression tests](../scripts/tests/test_local_full_ci_applicability.py). Use the applicability output for the current decision, not a prose whitelist. It selects profiles, **not evidence sufficiency**.
+Profile, stage and path inventories live in [`LocalCiDecision`, `FAST_STAGES`, `FINAL_STAGES`, `is_app_assembly_input`](../scripts/local_full_ci_applicability.py), the [classifier](../scripts/ci_path_classifier.py), [runner](../scripts/local-full-ci.sh) and [regression tests](../scripts/tests/test_local_full_ci_applicability.py). Use applicability output, not a prose whitelist: it selects profiles, **not evidence sufficiency**.
 
 ## Isolated focused checks and failure recovery
 
