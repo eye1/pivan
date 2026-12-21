@@ -3,6 +3,11 @@ from __future__ import annotations
 import re
 
 
+_RAW_STRING = re.compile(r'(?:br|cr|r)(\#*)"')
+_QUOTED_LITERAL = re.compile(r'''(?:b|c)?"(?:\\.|[^"\\])*"|b?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])' ''', re.S | re.X)
+_WORD = re.compile(r'(?:r#)?[^\W\d]\w*|::')
+
+
 def rust_tokens(text: str, offsets: list[int] | None = None) -> list[str]:
     tokens = []
     i = 0
@@ -31,24 +36,24 @@ def rust_tokens(text: str, offsets: list[int] | None = None) -> list[str]:
             continue
         if offsets is not None:
             offsets.append(i)
-        raw = re.match(r'(?:br|cr|r)(\#*)"', text[i:])
+        raw = _RAW_STRING.match(text, i)
         if raw:
-            end = text.find('"' + raw[1], i + raw.end())
+            end = text.find('"' + raw[1], raw.end())
             if end < 0:
                 raise ValueError('unterminated raw string')
             end += 1 + len(raw[1])
             tokens.append(text[i:end])
             i = end
             continue
-        literal = re.match(r'''(?:b|c)?"(?:\\.|[^"\\])*"|b?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])' ''', text[i:], re.S | re.X)
+        literal = _QUOTED_LITERAL.match(text, i)
         if literal:
             tokens.append(literal[0])
-            i += literal.end()
+            i = literal.end()
             continue
-        word = re.match(r'(?:r#)?[^\W\d]\w*|::', text[i:])
+        word = _WORD.match(text, i)
         if word:
             tokens.append(word[0].removeprefix('r#'))
-            i += word.end()
+            i = word.end()
         else:
             if text[i] == '"':
                 raise ValueError('unterminated string')
