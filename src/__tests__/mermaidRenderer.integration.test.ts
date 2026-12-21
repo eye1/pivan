@@ -32,11 +32,11 @@ function decode(result: string) {
 }
 
 describe("real bundled Mermaid", () => {
-  it("renders the overview graph and keeps the product overview copy identical", async () => {
+  it("renders the canonical graph linked from the product overview", async () => {
     const doc = readFileSync("docs/components-overview.md", "utf8");
     const source = doc.split("```mermaid\n")[1].split("```")[0];
-    const copy = readFileSync("docs/product-overview.md", "utf8");
-    expect(copy.split("```mermaid\n")[1].split("```")[0]).toBe(source);
+    const productOverview = readFileSync("docs/product-overview.md", "utf8");
+    expect(productOverview).toContain("(components-overview.md)");
     const svg = decode(await renderMermaid(source));
     const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
     const labels = Array.from(parsed.querySelectorAll("text"), (node) => node.textContent).join(

@@ -556,7 +556,7 @@
     "src/__tests__/kanbanScheduler.test.ts": 48923,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6350,
-    "src/__tests__/mermaidRenderer.integration.test.ts": 2500,
+    "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
     "src/__tests__/mermaidRenderer.loadFailure.test.ts": 503,
     "src/__tests__/mermaidRenderer.test.ts": 3571,
     "src/__tests__/modelChoicesService.test.ts": 958,
