@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -39,10 +39,11 @@ describe("compatible rendered stage filters", () => {
       const assertDelivery = () => {
         expect(screen.getAllByRole("region", { name: / lane$/ })).toHaveLength(1);
         const delivery = screen.getByLabelText("Delivery lane");
-        expect(within(delivery).getAllByTestId("kanban-card")).toHaveLength(2);
-        expect(within(delivery).getByText("T2000")).toBeDefined();
-        expect(within(delivery).getByText("T2001")).toBeDefined();
-        expect(screen.queryByText("T2002")).toBeNull();
+        expect(
+          Array.from(delivery.querySelectorAll("[data-task-id]"), (card) =>
+            card.getAttribute("data-task-id"),
+          ).sort(),
+        ).toEqual(["T2000", "T2001"]);
         expect(screen.queryByLabelText("Integrate lane")).toBeNull();
       };
       assertDelivery();

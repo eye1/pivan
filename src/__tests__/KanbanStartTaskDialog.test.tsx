@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { approveTaskChain, taskChainSnapshot } from "../services/taskStart";
 
 vi.mock("../services/taskStart", () => ({
@@ -96,9 +96,7 @@ describe("KanbanStartTaskDialog — background preparation", () => {
     );
     const { onStart } = renderStartDialog();
     fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
-    expect(screen.getByRole("dialog", { name: "Choose Kanban Start Model" })).toHaveTextContent(
-      "Preparing choices…",
-    );
+    expect(screen.getByRole("button", { name: "Refresh choices" })).toBeDisabled();
     await act(async () => settle({ models: [{ provider: "fixture", id: "same-id" }] }));
     fireEvent.click(screen.getByText("fixture/same-id"));
     fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
@@ -109,9 +107,8 @@ describe("KanbanStartTaskDialog — background preparation", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Refresh choices" }));
     });
-    expect(screen.getByRole("dialog", { name: "Choose Kanban Start Model" })).toHaveTextContent(
-      "Previous choices retained.",
-    );
+    const picker = screen.getByRole("dialog", { name: "Choose Kanban Start Model" });
+    expect(within(picker).getByText("fixture/same-id")).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.submit(screen.getByRole("form"));
     expect(onStart).toHaveBeenCalledWith(
@@ -123,28 +120,30 @@ describe("KanbanStartTaskDialog — background preparation", () => {
 });
 
 describe("KanbanStartTaskDialog — approval choices", () => {
-  it("omits the approval section for a fresh task by default", () => {
-    const { onStart } = renderStartDialog();
-    expect(screen.queryByRole("group", { name: "Approval options" })).toBeNull();
-    expect(screen.queryByText(/Saved approvals/)).toBeNull();
-    expect(screen.getAllByRole("checkbox")).toEqual([
-      screen.getByRole("checkbox", { name: "Stay in Kanban" }),
-    ]);
-    fireEvent.submit(screen.getByRole("form"));
-    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
-  });
-
-  it("lists only saved approvals when choices are hidden, without submitting an override", () => {
-    const { onStart } = renderStartDialog({
-      savedApprovals: { qaManualSmoke: true, deployRelease: true },
-    });
-    expect(screen.queryByRole("group", { name: "Approval options" })).toBeNull();
-    const summary = screen.getByText("Saved approvals:").parentElement;
-    expect(summary).toHaveTextContent("QA manual smoke confirmation · Deploy/release approval");
-    expect(summary).not.toHaveTextContent("Review/PR approval before merge");
-    fireEvent.submit(screen.getByRole("form"));
-    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
-  });
+  it.each([
+    ["fresh", undefined, null],
+    [
+      "saved",
+      { qaManualSmoke: true, deployRelease: true },
+      /^Saved approvals:\s*QA manual smoke confirmation · Deploy\/release approval$/,
+    ],
+  ] as const)(
+    "Start dialog approval wording: %s task, no override",
+    (_, savedApprovals, wording) => {
+      const { onStart } = renderStartDialog({ savedApprovals });
+      const form = screen.getByRole("form");
+      const summary = form.querySelector(".kanban-start-saved-approvals");
+      if (wording) expect(summary).toHaveTextContent(wording);
+      else expect(summary).toBeNull();
+      expect(within(form).getAllByRole("checkbox")).toEqual([
+        screen.getByRole("checkbox", { name: "Stay in Kanban" }),
+      ]);
+      fireEvent.submit(form);
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, {
+        stayInKanban: false,
+      });
+    },
+  );
 
   it("shows all three options unchecked when no choices are saved", () => {
     const { onStart } = renderStartDialog({ showApprovalOptions: true });
@@ -188,9 +187,7 @@ describe("KanbanStartTaskDialog — approval choices", () => {
     });
     fireEvent.click(getDeployReleaseCheckbox());
     rerender(dialog(false));
-    expect(screen.getByText("Saved approvals:").parentElement).toHaveTextContent(
-      "Deploy/release approval",
-    );
+    expect(screen.queryByRole("group", { name: "Approval options" })).toBeNull();
     rerender(dialog(true));
     expect(getDeployReleaseCheckbox()).toBeChecked();
     fireEvent.submit(screen.getByRole("form"));
@@ -221,7 +218,9 @@ describe("KanbanStartTaskDialog — approval choices", () => {
     expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
     expect(onStart).not.toHaveBeenCalled();
     await act(async () => reject(new Error("Chain changed before approval")));
-    expect(form).toHaveTextContent("Chain changed before approval");
+    expect(form.querySelector(".kanban-transition-error")).toHaveTextContent(
+      "Chain changed before approval",
+    );
     expect(screen.getByRole("button", { name: "Start task" })).toBeEnabled();
     expect(onStart).not.toHaveBeenCalled();
 

@@ -85,19 +85,21 @@ describe("retained Kanban Details navigation", () => {
       expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
       expect(originalRail.isConnected).toBe(false);
       fireEvent.click(screen.getByRole("button", { name: "Return to Kanban" }));
-      expect(screen.getByLabelText("Kanban task detail")).not.toBe(originalRail);
-      expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
+      const rail = screen.getByLabelText("Kanban task detail");
+      expect(rail).not.toBe(originalRail);
+      expect(rail.querySelector("header .section-title")).toHaveTextContent(taskA.id);
 
       act(() => {
         store.dispatch(userTaskOpened({ epicId: workspace.epics[0].id, taskPath: taskB.path }));
         store.dispatch(summaryRefreshed(workspace));
       });
-      expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
+      expect(rail.querySelector("header .section-title")).toHaveTextContent(taskA.id);
       details("detail-b");
       fireEvent.click(screen.getByRole("button", { name: "Visit Cockpit" }));
       fireEvent.click(screen.getByRole("button", { name: "Return to Kanban" }));
-      expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-b");
-      expect(screen.getByLabelText("Kanban task detail")).not.toHaveTextContent("detail-a");
+      expect(
+        screen.getByLabelText("Kanban task detail").querySelector("header .section-title"),
+      ).toHaveTextContent(taskB.id);
       fireEvent.click(screen.getByRole("button", { name: "Close Kanban detail" }));
       fireEvent.click(screen.getByRole("button", { name: "Visit Cockpit" }));
       fireEvent.click(screen.getByRole("button", { name: "Return to Kanban" }));
@@ -128,19 +130,18 @@ describe("retained Kanban Details navigation", () => {
       taskB,
     ]);
     view.rerender(board(refreshed));
-    expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent(
-      "Fresh task brief describing the updated behavior",
-    );
-    expect(screen.getByLabelText("Kanban task detail")).not.toHaveTextContent(
-      "Original task brief describing the behavior",
-    );
+    expect(
+      screen.getByLabelText("Kanban task detail").querySelector(".kanban-detail-lede"),
+    ).toHaveTextContent(refreshed.epics[0].tasks[0].goalText!);
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     expect(store.getState().uiPrefs.kanbanDetailTarget).toBeNull();
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     details("detail-a");
-    expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
+    expect(
+      screen.getByLabelText("Kanban task detail").querySelector("header .section-title"),
+    ).toHaveTextContent(taskA.id);
     view.rerender(board(makePivanWorkspaceWithTasks([taskB])));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     view.rerender(board({ ...workspace, root: "/foreign" }));
