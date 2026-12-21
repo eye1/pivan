@@ -1,5 +1,3 @@
-"""Reviewed routing for repository documentation that test suites consume."""
-
 from dataclasses import dataclass
 import json
 from pathlib import Path

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Require every discoverable test read of a repo doc to select its suite."""
-
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
 import re

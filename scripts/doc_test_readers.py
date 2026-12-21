@@ -1,5 +1,3 @@
-"""Bounded source discovery for CI test reads of repository documentation."""
-
 import ast
 from collections import defaultdict
 from pathlib import PurePosixPath
