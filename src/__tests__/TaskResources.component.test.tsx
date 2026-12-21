@@ -440,7 +440,7 @@ describe("Task resources UI contract", () => {
       "Task is not present in the selected workspace.",
     );
     view.rerender(view.content({ ...task, kanban: null }));
-    expect(view.button(worktreeButton)).toBeDisabled();
+    expect(view.button("Reveal Worktree in Sources")).toBeDisabled();
     expect(view.resources().queryByText(/Old catalog error/)).toBeNull();
     view.rerender(view.content(next));
     await view.enabled(/^Reveal Scratch/);

@@ -398,7 +398,7 @@
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
     "src/__tests__/TaskCockpitTabs.test.tsx": 20205,
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": 5035,
-    "src/__tests__/TaskResources.component.test.tsx": 20083,
+    "src/__tests__/TaskResources.component.test.tsx": 20097,
     "src/__tests__/ThinkingFallbackLaunch.test.tsx": 6197,
     "src/__tests__/ThinkingLevelPickerModal.test.tsx": 1789,
     "src/__tests__/TraceConsumers.test.tsx": 4976,
