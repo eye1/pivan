@@ -170,8 +170,8 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26721,
-      "reason": "JSON index access converted to checked access"
+      "bytes": 27466,
+      "reason": "Report the existing live recovery activity that bars an idle-only coordinator settings change."
     },
     {
       "path": "src/pi_live/wire.rs",

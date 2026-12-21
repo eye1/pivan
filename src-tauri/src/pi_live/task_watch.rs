@@ -26,6 +26,8 @@ pub(crate) mod coordinator;
 mod delivery;
 #[path = "task_watch/relations.rs"]
 pub(crate) mod relations;
+#[path = "task_watch/selection.rs"]
+mod selection;
 #[path = "task_watch/store.rs"]
 mod store;
 
@@ -42,6 +44,7 @@ enum InputHold {
     None,
     InitialPrompt,
     CoordinatorSelection,
+    InPlaceSelection(uuid::Uuid),
 }
 
 #[derive(Default)]
@@ -91,7 +94,10 @@ impl WatchSession {
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.scheduled = false;
-        if self.input_hold == InputHold::CoordinatorSelection {
+        if matches!(
+            self.input_hold,
+            InputHold::CoordinatorSelection | InputHold::InPlaceSelection(_)
+        ) {
             self.input_hold = InputHold::None;
         }
         self.channel = None;

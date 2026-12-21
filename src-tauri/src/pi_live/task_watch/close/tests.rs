@@ -192,12 +192,18 @@ fn refuses_each_native_mechanical_blocker() {
     world.authorize();
     world.watch();
     for (event, reason) in [
-        (json!({"type":"agent_start"}), "Session is mid-turn"),
+        (
+            json!({"type":"agent_start"}),
+            "The target has an active turn or pending continuation",
+        ),
         (
             json!({"type":"tool_execution_start", "toolCallId":"tool"}),
-            "Session is running a tool",
+            "The target has a running tool",
         ),
-        (json!({"type":"compaction_start"}), "Session is compacting"),
+        (
+            json!({"type":"compaction_start"}),
+            "The target is compacting its context",
+        ),
         (
             json!({"type":"extension_ui_request", "method":"input", "id":"q", "title":"Wait"}),
             "Session has a pending question",
@@ -271,7 +277,7 @@ fn revalidates_on_acknowledgement_and_expires_without_closing() {
     assert!(!answer(&offer, false));
     assert_eq!(
         offer.result.try_recv().unwrap()["reason"],
-        "Session is mid-turn"
+        "The target has an active turn or pending continuation"
     );
     world.observe(json!({"type":"agent_settled"}));
     let offer = world.offer().unwrap();

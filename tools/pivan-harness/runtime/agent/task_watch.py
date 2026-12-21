@@ -5,6 +5,7 @@ import uuid
 from creator_channel import RECORD_ERRORS, origins
 from task_channel_io import canonical_channel, channel_value
 from task_channel_records import publish, read_record
+from task_start_policy import delegation_grant
 
 TEXT_LIMIT = 8192
 REQUEST_LIMIT = 65536
@@ -29,6 +30,20 @@ def inbox():
         return directory
     except RECORD_ERRORS:
         raise ValueError(UNAVAILABLE) from None
+
+
+def request_selection_message(payload):
+    directory = inbox()
+    try:
+        supported = read_record(directory / "message-selection.json") == {"taskMessageSelection": 1}
+    except RECORD_ERRORS:
+        supported = False
+    if not supported:
+        raise ValueError("Message choices need a matching app/runtime upgrade; no message was sent.")
+    grant = delegation_grant(request({"action": "delegation"}, directory=directory))
+    if grant is None:
+        raise ValueError("Model and thinking choices require Act as operator; no message was sent.")
+    return request({**payload, "coordinatorGrantId": grant}, wait=24, directory=directory)
 
 
 def request(payload, wait=10, *, directory=None):

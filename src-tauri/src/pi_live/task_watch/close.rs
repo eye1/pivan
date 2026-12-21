@@ -156,18 +156,14 @@ fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String> {
 }
 
 fn check_idle(handle: &PiRpcSessionHandle) -> Result<(), String> {
-    let (question, tool, compacting, running) = handle
+    let obstruction = handle
         .recovery
         .lock()
         .map_err(|_| "Cannot confirm the target is idle")?
-        .close_activity();
+        .selection_obstruction();
     let watch = &handle.task_watch;
-    let reason = if question || handle.notification.question {
+    let reason = if handle.notification.question {
         "Session has a pending question"
-    } else if tool {
-        "Session is running a tool"
-    } else if compacting {
-        "Session is compacting"
     } else if watch.input_hold != InputHold::None
         || watch
             .queued
@@ -177,7 +173,9 @@ fn check_idle(handle: &PiRpcSessionHandle) -> Result<(), String> {
         "Session has queued or unsent input"
     } else if delivery::blocked(handle) || !watch.queued.is_empty() {
         "Session has an undelivered watch delivery"
-    } else if running || handle.notification.busy {
+    } else if let Some(reason) = obstruction {
+        reason
+    } else if handle.notification.busy {
         "Session is mid-turn"
     } else {
         let binding = watch

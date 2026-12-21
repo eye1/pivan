@@ -175,13 +175,20 @@ impl LiveRecovery {
         ))
     }
 
-    pub(super) fn close_activity(&self) -> (bool, bool, bool, bool) {
-        (
-            self.question.is_some(),
-            !self.tools.is_empty(),
-            self.flags.compacting,
-            self.running,
-        )
+    pub(super) fn selection_obstruction(&self) -> Option<&'static str> {
+        if self.flags.timing_closed || self.invalid.is_some() {
+            Some("The target's current activity could not be confirmed")
+        } else if self.flags.compacting {
+            Some("The target is compacting its context")
+        } else if self.question.is_some() || self.auto_continue.input_question_pending() {
+            Some("The target has an unanswered question")
+        } else if !self.tools.is_empty() {
+            Some("The target has a running tool")
+        } else if self.running || self.auto_continue.has_pending() {
+            Some("The target has an active turn or pending continuation")
+        } else {
+            None
+        }
     }
 
     pub(super) fn auto_continue_healthy(&self) -> bool {

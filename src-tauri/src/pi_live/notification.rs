@@ -5,6 +5,7 @@ use std::sync::mpsc::Sender;
 #[derive(Default)]
 pub(crate) struct NotificationRpc {
     pub(crate) sequence: u64,
+    pub(super) command_revision: u64,
     pub(crate) busy: bool,
     pub(crate) question: bool,
     pub(crate) history: Option<String>,
@@ -20,6 +21,7 @@ impl NotificationRpc {
             return;
         }
         self.sequence = self.sequence.wrapping_add(1);
+        self.command_revision = self.command_revision.wrapping_add(1);
         if matches!(kind, "prompt" | "steer" | "follow_up" | "compact" | "bash") {
             self.busy = true;
         }
@@ -32,6 +34,14 @@ impl NotificationRpc {
         if kind == "extension_ui_response" {
             self.question = false;
         }
+    }
+
+    pub(super) fn wait_for_response(&mut self, id: String, sender: Sender<Value>) {
+        self.waiters.insert(id, sender);
+    }
+
+    pub(super) fn forget_response(&mut self, id: &str) {
+        self.waiters.remove(id);
     }
 
     pub(super) fn observe(&mut self, value: &Value) {
