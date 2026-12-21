@@ -26,6 +26,10 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
+    "task-subscribe": "agent/rh-task-subscriptions.py",
+    "task-unsubscribe": "agent/rh-task-subscriptions.py",
+    "task-subscriptions": "agent/rh-task-subscriptions.py",
+    "task-message": "agent/rh-task-subscriptions.py",
     "task-create-name": "agent/rh-task-create-name.py",
     "models": "agent/rh-models.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
@@ -66,6 +70,10 @@ HELP_GROUPS = (
         ("lock", "Acquire or refresh a task lock."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
+        ("task-subscribe", "Watch a task for session idle events."),
+        ("task-unsubscribe", "Stop watching a task from this conversation."),
+        ("task-subscriptions", "List the calling conversation’s watched tasks."),
+        ("task-message", "Send direction, not consent, to one live session of a watched task."),
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),
         ("models", "List the live GUI model catalog as JSON (read-only)."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
@@ -646,6 +654,8 @@ def main(argv: list[str] | None = None) -> int:
     relative = COMMANDS[command]
     path = runtime_path(relative)
     policy = workspace_policy(command, args)
+    if relative == "agent/rh-task-subscriptions.py":
+        args = [command, *args]
     if policy == "none":
         with execution_environment(None, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode

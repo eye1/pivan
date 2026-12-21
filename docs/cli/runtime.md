@@ -183,6 +183,10 @@ are never touched.
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                | `sync-progress`                |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                 | `task-ci-wait`                 |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`          | `task-create-session`          |
+| — | `runtime/agent/rh-task-subscriptions.py` | `task-subscribe` |
+| — | `runtime/agent/rh-task-subscriptions.py` | `task-unsubscribe` |
+| — | `runtime/agent/rh-task-subscriptions.py` | `task-subscriptions` |
+| — | `runtime/agent/rh-task-subscriptions.py` | `task-message` |
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`             | `task-create-name`             |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                       | `models`                       |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                | `task-finalize`                |

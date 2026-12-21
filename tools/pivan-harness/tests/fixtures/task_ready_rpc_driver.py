@@ -125,27 +125,40 @@ def run(prompt_handler=None):
     thinking = "medium"
     output_lock = threading.Lock()
     running = threading.Event()
+    watch_smoke = (root / "session-watch-smoke").is_file()
+    followups = []
+    queue_lock = threading.Lock()
 
     def emit(value):
         with output_lock:
             print(json.dumps(value), flush=True)
 
     def prompt(message):
-        try:
-            emit({"type": "agent_start"})
-            if prompt_handler is not None:
-                prompt_handler(workspace, root, message, emit, session, model, thinking)
-            elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
-                creator_prompt(workspace, root, session, message)
-            else:
-                append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
-        except Exception as error:
-            append(root / "fixture-errors.jsonl", {"error": str(error)})
-            emit({"type": "error", "message": str(error)})
-        finally:
-            running.clear()
+        while True:
+            try:
+                emit({"type": "agent_start"})
+                if watch_smoke:
+                    user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
+                    emit({"type": "message_start", "message": user})
+                    append(session, {"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": user})
+                if prompt_handler is not None:
+                    prompt_handler(workspace, root, message, emit, session, model, thinking)
+                elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
+                    creator_prompt(workspace, root, session, message)
+                else:
+                    append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
+            except Exception as error:
+                append(root / "fixture-errors.jsonl", {"error": str(error)})
+                emit({"type": "error", "message": str(error)})
             emit({"type": "agent_end", "messages": []})
-            emit({"type": "agent_settled"})
+            with queue_lock:
+                if followups:
+                    message = followups.pop(0)
+                    emit({"type": "queue_update", "steering": [], "followUp": list(followups)})
+                else:
+                    running.clear()
+                    emit({"type": "agent_settled"})
+                    return
 
     for line in sys.stdin:
         request = json.loads(line)
@@ -191,12 +204,18 @@ def run(prompt_handler=None):
             data = {"cost": 0, "tokens": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
         elif kind == "set_model":
             data = model
-        emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
-        if kind == "prompt":
-            if running.is_set():
-                raise RuntimeError("fixture received overlapping prompts")
-            running.set()
-            threading.Thread(target=prompt, args=(request.get("message", ""),), daemon=True).start()
+        with queue_lock:
+            if watch_smoke and kind == "prompt" and running.is_set() and request.get("streamingBehavior") == "followUp":
+                followups.append(request.get("message", ""))
+                append(root / "watch-followups.jsonl", {"session": str(session), "message": followups[-1]})
+                emit({"type": "queue_update", "steering": [], "followUp": list(followups)})
+                data = {"disposition": "queued"}
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
+            if kind == "prompt" and data.get("disposition") != "queued":
+                if running.is_set():
+                    raise RuntimeError("fixture received overlapping prompts")
+                running.set()
+                threading.Thread(target=prompt, args=(request.get("message", ""),), daemon=True).start()
 
 
 def prepare_ready(root):

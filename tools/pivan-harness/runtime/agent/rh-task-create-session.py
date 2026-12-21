@@ -81,12 +81,13 @@ def main():
     mode.add_argument("--input", help="UTF-8 JSON file, or - for stdin; never interpolate rough idea as shell code")
     mode.add_argument("--questionnaire", action="store_true", help="Print a pivan-questionnaire object for the unstated launch choices")
     parser.add_argument("--omit", action="append", choices=CHOICES, default=[], help="Omit an already stated choice (repeatable; requires --questionnaire)")
+    parser.add_argument("--no-subscribe", action="store_true", help="Do not watch the delegated creator’s eventual task; use the same choice when reconciling")
     parser.add_argument("--request-id", default=None, help="32 lowercase hex characters; reuse exact ID and input only for reconciliation")
     parser.add_argument("--observe", action="store_true", help="Read the exact retained request's outcome only (requires --request-id and the original input); never submits")
     args = parser.parse_args()
     if args.questionnaire:
-        if args.request_id is not None or args.observe:
-            parser.error("--questionnaire cannot be combined with --request-id or --observe")
+        if args.request_id is not None or args.observe or args.no_subscribe:
+            parser.error("--questionnaire cannot be combined with --request-id, --observe or --no-subscribe")
         return print_questionnaire(set(args.omit))
     if args.omit:
         parser.error("--omit requires --questionnaire")
@@ -95,7 +96,8 @@ def main():
     request_id = args.request_id or uuid.uuid4().hex
     try:
         value = read_input(args.input)
-        result = request(value, request_id, observe=args.observe)
+        options = {"no_subscribe": True} if args.no_subscribe else {}
+        result = request(value, request_id, observe=args.observe, **options)
         print(json.dumps(result))
         return 1 if result.get("status") in {"rejected", "unavailable", "not-found"} else 0
     except LocalError as error:

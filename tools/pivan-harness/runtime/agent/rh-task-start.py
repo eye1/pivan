@@ -35,6 +35,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", type=resolve_arg, help="Absolute canonical task directory (epics/E000N-*/TNNNN-*)")
     parser.add_argument("--operator-message", help="Native message ID or latest; you attest that this explicit operator message names this action and target")
+    parser.add_argument("--no-subscribe", action="store_true", help="Do not watch the task after a successful Start or chain approval")
     parser.add_argument("--model", help="Explicit provider/model identity for this start")
     parser.add_argument("--thinking-level", help="Explicit Pi thinking level: " + ", ".join(THINKING_LEVELS))
     actions = parser.add_mutually_exclusive_group()
@@ -47,7 +48,10 @@ def main():
                                     args.approve_chain or args.revoke)
         if args.operator_message:
             action = "approve-chain" if args.approve_chain else "revoke" if args.revoke else "start"
-            result = request(args.task, args.operator_message, action, selection=selection) if selection else request(args.task, args.operator_message, action)
+            options = {"selection": selection} if selection else {}
+            if args.no_subscribe:
+                options["no_subscribe"] = True
+            result = request(args.task, args.operator_message, action, **options)
         elif args.approve_chain or args.revoke:
             raise ValueError("Link approval/revocation requires explicit operator-message consent")
         else:

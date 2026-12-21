@@ -1,0 +1,403 @@
+use super::{EventLoopEmitter, NativeLiveStream, PiRpcSessionHandle};
+use pivan_domain::pi_live::task_watch::{
+    turn::{self, Turn},
+    IdleEvent, Payload, Role, Source,
+};
+use std::{
+    collections::HashMap,
+    io::Read,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use tauri::Runtime;
+
+#[path = "task_watch/channel.rs"]
+mod channel;
+#[path = "task_watch/delivery.rs"]
+mod delivery;
+#[path = "task_watch/store.rs"]
+mod store;
+
+pub(super) use channel::attach;
+pub(super) use delivery::schedule;
+use delivery::{Delivery, Queued};
+
+type Sessions = Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>;
+const MAX_PATH: usize = 4096;
+
+#[derive(Default)]
+pub(crate) struct WatchSession {
+    binding: Option<Binding>,
+    turn: Turn,
+    queued: Vec<Queued>,
+    delivery: Option<Delivery>,
+    scheduled: bool,
+    restore_pending: bool,
+    identity_probe: Option<String>,
+    startup_input_pending: bool,
+    channel: Option<channel::Listener>,
+}
+
+#[derive(Clone)]
+struct Binding {
+    workspace: String,
+    transcript: String,
+    store: PathBuf,
+}
+
+impl WatchSession {
+    pub(super) fn configure(&mut self, workspace: &Path, transcript: &str) -> Result<(), String> {
+        let store = crate::app_paths::pivan_app_support_dir()
+            .ok_or("Task subscription storage unavailable")?;
+        self.binding = Some(Binding {
+            workspace: workspace
+                .to_str()
+                .ok_or("Invalid workspace path")?
+                .to_owned(),
+            transcript: transcript.to_owned(),
+            store: store.join("task-session-watch-v1.json"),
+        });
+        self.restore_pending = true;
+        Ok(())
+    }
+
+    pub(super) fn leaving(&mut self) {
+        self.retain_undelivered();
+        if let Some(binding) = &mut self.binding {
+            binding.transcript.clear();
+        }
+        self.identity_probe = None;
+        self.turn = Turn::default();
+        self.scheduled = false;
+        self.channel = None;
+    }
+
+    pub(super) fn startup_input_sent(&mut self) {
+        self.startup_input_pending = false;
+    }
+
+    pub(super) fn injected_turn(&self) -> bool {
+        self.turn.injected()
+    }
+
+    pub(super) fn delivered_only(&self) -> bool {
+        self.turn.delivered_only()
+    }
+
+    fn binding(&self) -> Option<&Binding> {
+        self.binding
+            .as_ref()
+            .filter(|binding| !binding.transcript.is_empty())
+    }
+}
+
+impl Drop for WatchSession {
+    fn drop(&mut self) {
+        self.retain_undelivered();
+    }
+}
+
+impl PiRpcSessionHandle {
+    fn watch_role(&self) -> Role {
+        if self.task_created_channel.as_ref().is_some_and(|channel| {
+            channel
+                .lock()
+                .is_ok_and(|channel| channel.is_live_planner())
+        }) {
+            Role::Planning
+        } else {
+            Role::Implementation
+        }
+    }
+}
+
+fn task_reference(workspace: &Path, task: &str, existing: bool) -> Result<String, String> {
+    let task_path = Path::new(task);
+    let path = if task_path.is_absolute() {
+        task_path.to_owned()
+    } else {
+        workspace.join(task_path)
+    };
+    let reference = path
+        .strip_prefix(workspace)
+        .ok()
+        .and_then(Path::to_str)
+        .filter(|reference| {
+            reference.len() <= MAX_PATH
+                && pivan_domain::task::identity::valid_task_reference(reference)
+        })
+        .ok_or("Use a canonical task path in this workspace (epics/E000N-*/TNNNN-*)")?;
+    if existing && (!path.is_dir() || path.canonicalize().ok().as_deref() != Some(&path)) {
+        return Err("Task directory is missing or not canonical; list subscriptions to inspect stale entries".into());
+    }
+    Ok(reference.to_owned())
+}
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)
+}
+
+fn owns_conversation(handle: &PiRpcSessionHandle, binding: &Binding) -> bool {
+    handle.task_watch.binding().is_some_and(|live| {
+        live.workspace == binding.workspace && live.transcript == binding.transcript
+    })
+}
+
+fn progress<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, kind: &str, message: String) {
+    super::events::emit_event(
+        &emitter.app,
+        "pi-rpc:progress",
+        super::events::PiRpcEventPayload {
+            session_id: sid.to_owned(),
+            event_type: Some(kind.to_owned()),
+            message: Some(message),
+            ..Default::default()
+        },
+    );
+}
+
+pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, error: String) {
+    progress(emitter, sid, "task_session_diagnostic", error);
+}
+
+pub(super) fn start<R: Runtime>(startup: &super::NativeStartup<'_, R>, transcript: &str) {
+    let emitter = EventLoopEmitter::new(
+        startup.app_handle.clone(),
+        startup.session_id.to_owned(),
+        startup.numeric_id,
+    );
+    let result = (|| {
+        let mut handles = startup
+            .state
+            .lock()
+            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+        let Some(handle) = handles.get_mut(startup.session_id) else {
+            return Ok(());
+        };
+        handle
+            .task_watch
+            .configure(&startup.workspace_root, transcript)?;
+        handle.task_watch.startup_input_pending = startup.session_prompt.is_some();
+        if let super::LaunchOrigin::Creator(claim) = startup.origin {
+            let binding = handles.get(&claim.session_id).and_then(|origin| {
+                let binding = origin.task_watch.binding()?;
+                origin
+                    .start_channel
+                    .as_ref()?
+                    .lock()
+                    .ok()?
+                    .watch_creator(&claim.request_id)
+                    .then(|| binding.clone())
+            });
+            if let Some(binding) = binding {
+                store::update(&binding.store, &binding.workspace, |w| {
+                    w.delegate(transcript.into(), binding.transcript.clone())
+                })?;
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = result.and_then(|()| attach(&startup.state, &emitter)) {
+        diagnostic(&emitter, startup.session_id, error);
+    }
+    schedule(&startup.state, &emitter, startup.session_id);
+}
+
+pub(crate) fn start_subscription(
+    state: &super::RpcGlobalState,
+    sid: &str,
+    origin: &super::SharedStartChannel,
+) -> impl FnOnce(&str) -> Result<(), String> {
+    let binding = state.0.lock().ok().and_then(|handles| {
+        let handle = handles.get(sid)?;
+        let live = handle.start_channel.as_ref()?;
+        Arc::ptr_eq(live, origin)
+            .then(|| handle.task_watch.binding().cloned())
+            .flatten()
+    });
+    move |task| {
+        let binding =
+            binding.ok_or("The starting conversation changed before task subscription")?;
+        channel::subscribe(&binding, task).map(|_| ())
+    }
+}
+
+pub(crate) fn subscription_warning<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    sid: String,
+    message: &str,
+) {
+    let emitter = EventLoopEmitter::new(app, sid, 0);
+    diagnostic(
+        &emitter,
+        &emitter.sid,
+        format!("Task started or chain approved, but could not subscribe: {message}"),
+    );
+}
+
+pub(super) fn bind_creator(handle: &PiRpcSessionHandle) -> Result<(), String> {
+    let Some((binding, task)) = handle.task_watch.binding().zip(handle.task_path.as_deref()) else {
+        return Ok(());
+    };
+    if handle.watch_role() != Role::Planning
+        || !store::read(&binding.store, &binding.workspace, |w| {
+            w.has_creator(&binding.transcript)
+        })?
+    {
+        return Ok(());
+    }
+    let task = task_reference(Path::new(&binding.workspace), task, true)?;
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.bind_creator(&binding.transcript, &task)
+    })
+}
+
+impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
+    pub(super) fn settle_task_watch(&mut self, ended: pivan_application::pi_live::Settlement) {
+        let source = &self.emitter.sid;
+        let result = self.route_idle(ended);
+        if let Err(error) = result {
+            diagnostic(&self.emitter, source, error);
+        }
+        delivery::schedule(&self.state, &self.emitter, source);
+    }
+
+    fn route_idle(&self, ended: pivan_application::pi_live::Settlement) -> Result<(), String> {
+        use pivan_application::pi_live::Settlement;
+        let sid = &self.emitter.sid;
+        let mut handles = self
+            .state
+            .lock()
+            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+        let Some(handle) = handles
+            .get_mut(sid)
+            .filter(|handle| handle.child_pid == self.child.id())
+        else {
+            return Ok(());
+        };
+        let Some((mut ended_with, response)) =
+            handle.task_watch.turn.settle(ended == Settlement::Stop)
+        else {
+            return Ok(());
+        };
+        if ended == Settlement::Error {
+            ended_with = "error";
+        }
+        let Some((binding, task)) = handle.task_watch.binding().zip(handle.task_path.as_deref())
+        else {
+            return Ok(());
+        };
+        let binding = binding.clone();
+        let workspace = Path::new(&binding.workspace);
+        let task = task_reference(workspace, task, true)?;
+        bind_creator(handle)?;
+        let subscribers = store::read(&binding.store, &binding.workspace, |w| {
+            w.subscribers(&task).cloned().collect::<Vec<_>>()
+        })?;
+        if subscribers.is_empty() {
+            return Ok(());
+        }
+        let event = idle_event(
+            &binding,
+            task,
+            sid,
+            handle.watch_role(),
+            ended_with,
+            response,
+        );
+        let mut offline = Vec::new();
+        let mut wake = Vec::new();
+        for subscriber in subscribers
+            .into_iter()
+            .filter(|target| target != &binding.transcript)
+        {
+            let target = Binding {
+                transcript: subscriber.clone(),
+                ..binding.clone()
+            };
+            if let Some((target_sid, handle)) = handles.iter_mut().find(|(target_sid, handle)| {
+                *target_sid != sid && owns_conversation(handle, &target)
+            }) {
+                if handle
+                    .task_watch
+                    .enqueue(Queued::Event(Box::new(event.clone())))
+                {
+                    wake.push(target_sid.clone());
+                } else {
+                    offline.push(subscriber);
+                    handle.task_watch.restore_pending = true;
+                }
+            } else {
+                offline.push(subscriber);
+            }
+        }
+        let retained = if offline.is_empty() {
+            Ok(())
+        } else {
+            store::update(&binding.store, &binding.workspace, |w| {
+                for subscriber in offline {
+                    w.retain(&subscriber, event.clone());
+                }
+                Ok(())
+            })
+        };
+        drop(handles);
+        for target in wake {
+            delivery::schedule(&self.state, &self.emitter, &target);
+        }
+        retained
+    }
+}
+
+fn idle_event(
+    binding: &Binding,
+    task: String,
+    sid: &str,
+    role: Role,
+    ended_with: &str,
+    response: turn::Response,
+) -> IdleEvent {
+    let lane = channel::read_json(
+        &Path::new(&binding.workspace)
+            .join(&task)
+            .join("kanban.json"),
+        1024 * 1024,
+    )
+    .ok()
+    .and_then(|value| {
+        value
+            .get("currentLane")
+            .and_then(serde_json::Value::as_str)
+            .filter(|lane| lane.len() <= 64)
+            .map(str::to_owned)
+    });
+    IdleEvent {
+        version: 1,
+        kind: "session.idle".into(),
+        id: uuid::Uuid::new_v4().to_string(),
+        time: now(),
+        source: Source {
+            task_id: task
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(5)
+                .collect(),
+            task,
+            session_id: sid.to_owned(),
+            role,
+        },
+        payload: Payload {
+            lane,
+            ended_with: ended_with.into(),
+            last_response: response.text,
+            truncated: response.truncated,
+            transcript: binding.transcript.clone(),
+        },
+    }
+}
+
+#[cfg(test)]
+#[path = "task_watch/tests.rs"]
+mod tests;

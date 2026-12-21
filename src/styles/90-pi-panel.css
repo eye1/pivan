@@ -326,6 +326,26 @@
   padding: 2px 0;
 }
 
+.pi-entry-session-notice > summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 0.65em 0.1em 0.2em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.pi-entry-session-notice[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.pi-entry-session-notice > summary:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .pi-entry-user {
   justify-content: flex-start;
   text-align: left;

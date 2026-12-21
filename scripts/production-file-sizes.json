@@ -53,7 +53,7 @@
     },
     {
       "path": "src-tauri/src/pi_rpc_ops.rs",
-      "bytes": 51408,
+      "bytes": 50157,
       "reason": "Attachment prompt assembly is separate from the live Pi process adapter."
     },
     {

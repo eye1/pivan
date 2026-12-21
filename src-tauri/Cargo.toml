@@ -88,6 +88,7 @@ base64 = "0.22"
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 chrono = "0.4"
+uuid = { version = "1", features = ["v4"] }
 rayon = "1"
 tempfile = "3"
 tauri-plugin-dialog = "2.9.0"

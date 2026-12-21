@@ -43,6 +43,20 @@ def test_request_is_not_start_and_identical_replay_is_immutable(fixture):
     assert not list(channel.glob("outcome-*"))
 
 
+def test_start_subscription_opt_out_changes_the_immutable_request(fixture):
+    _, _, target, channel, _ = fixture
+    capability = channel / "session-watch-v1" / "capability.json"
+    capability.parent.mkdir()
+    capability.write_text('{"taskSessionWatch":1}')
+    opt_out = start.request(target, "latest", "start", wait=0, no_subscribe=True)
+    default = start.request(target, "latest", "start", wait=0)
+    assert opt_out["requestId"] != default["requestId"]
+    body = json.loads((channel / f"request-{opt_out['requestId']}.json").read_text())
+    assert body["noSubscribe"] is True
+    body = json.loads((channel / f"request-{default['requestId']}.json").read_text())
+    assert "noSubscribe" not in body
+
+
 @pytest.mark.parametrize("selection", [
     {"model": {"provider": "openai", "id": "family/model+v1"}},
     {"thinkingLevel": "high"},

@@ -209,6 +209,10 @@ marker and keeps the old timeout behavior.
 
 ## Guidance and authority
 
+The caller [watches the task](session-event-workflows.md#watch-a-task-and-message-its-session)
+when the delegated creator is assigned its published ticket. Use `--no-subscribe`
+to opt out and keep the same choice when reconciling that request.
+
 App-owned common GUI context applies to ordinary/epic, task worker, harness/CI
 repair and both wrench modes. The explicit standard guided-create launch contract,
 not channel presence or a name prefix, identifies the dedicated creator exception.
@@ -250,5 +254,4 @@ both rows with no recent matches. Run the fixture script with
 request `launch questionnaire` again. Both rows should now offer `worker`, but not
 the old, unused or removed models. Select worker, App default and No,
 then confirm the fixture creator received provider `fixture`, model `worker` and no
-autostart. Captures are inspected/local-only;
-this proves integration, not live-model compliance or installed adoption.
+autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>`, `watch unsubscribe <task>` and `watch message <task>`; the creator can send `watch settle <fixture reply>`. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl`, `watch-followups.jsonl` and `watch-deliveries.jsonl` in that root. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.

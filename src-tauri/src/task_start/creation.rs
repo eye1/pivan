@@ -78,7 +78,7 @@ impl Requests {
         if enabled {
             write(
                 &directory.join("create-context.json"),
-                &json!({"taskCreateSession":1,"slugHint":1,"briefHint":1,"workspaceRoot":workspace}),
+                &json!({"taskCreateSession":1,"slugHint":1,"briefHint":1,"watchHint":1,"workspaceRoot":workspace}),
             )?;
         }
         Ok(Self {
@@ -91,6 +91,18 @@ impl Requests {
     }
 }
 impl Channel {
+    pub(crate) fn watch_creator(&self, id: &str) -> bool {
+        !self.flags.invalidated
+            && self
+                .creation
+                .attempts
+                .get(id)
+                .is_some_and(|(request, result)| {
+                    !request.no_subscribe
+                        && matches!(result["status"].as_str(), Some("launching" | "started"))
+                })
+    }
+
     fn creator_observable(&self, workspace: &Path) -> Result<(), String> {
         if !self.creation.enabled || self.context.workspace_root != workspace {
             return Err("Creator caller/workspace is no longer live; inspect retained session, never relaunch automatically".into());

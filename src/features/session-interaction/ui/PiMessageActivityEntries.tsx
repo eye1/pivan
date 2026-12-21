@@ -228,6 +228,23 @@ export function InitialPromptEntry({
 }
 
 export function StatusEntry({ entry }: { entry: Extract<PiRpcActivityEntry, { type: "status" }> }) {
+  if (entry.status.startsWith("[Pivan session delivery]\n")) {
+    const inputs = entry.status
+      .split("\n")
+      .filter((line) => /^(Session event from|Message from session) /.test(line));
+    const summary =
+      inputs.length === 1
+        ? inputs[0].replace(/, session [^)]+\):$/, ")").replace(/:$/, "")
+        : `${inputs.length || "New"} session inputs`;
+    return (
+      <details className="pi-entry-collapsible pi-entry-session-notice">
+        <summary className="pi-entry-summary">{summary}</summary>
+        <div className="pi-entry-body">
+          {entry.status.replace(/^\[Pivan session delivery\]\n/, "")}
+        </div>
+      </details>
+    );
+  }
   return (
     <div className="pi-entry pi-entry-status">
       <span className="pi-entry-body muted">{entry.status}</span>

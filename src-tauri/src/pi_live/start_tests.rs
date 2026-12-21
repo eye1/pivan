@@ -108,6 +108,7 @@ impl Fixture {
             "a".repeat(64),
             "claim".into(),
             None,
+            self.app.handle().clone(),
             self.app.state(),
         ))
         .unwrap();
@@ -158,6 +159,7 @@ impl Fixture {
                 )),
                 command,
                 shell_context_path: self.workspace.join("unused-context"),
+                watch_transcript: String::new(),
                 task_created_channel: None,
                 successor_channel: None,
                 start_channel: None,

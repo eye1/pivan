@@ -76,6 +76,7 @@ fn request() -> StartRequest {
         action: "start".into(),
         selection: None,
         snapshot: vec![],
+        no_subscribe: false,
     }
 }
 fn attempt() -> StartAttempt {
