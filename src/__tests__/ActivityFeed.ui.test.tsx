@@ -3,6 +3,18 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
+import {
+  activityLoaded,
+  messageFinalized,
+  piRpcSlice,
+  sessionConnecting,
+  textReceived,
+  toolUseEnded,
+  toolUseStarted,
+  turnAborted,
+  turnRunning,
+  userInputSent,
+} from "../features/session-interaction/state/piRpcSlice";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
@@ -265,6 +277,78 @@ it("switches text and thinking between Markdown and raw output without interpret
   open(container.querySelector<HTMLDetailsElement>("details.pi-entry-thinking")!);
   expect(screen.getByText(/done thinking/)).toBeVisible();
   expect(screen.getByText("still thinking")).toBeVisible();
+});
+
+it("keeps three finalized replies formatted while later tools and replies run", async () => {
+  const { writeText } = installClipboardMock();
+  const sessionId = "markdown";
+  let state = piRpcSlice.reducer(undefined, sessionConnecting(sessionId));
+  const [emphasis, listAndLink, table, latest] = [
+    "**First decision**",
+    "- [Second reference](https://example.com)",
+    "| Third result |\n| --- |\n| Ready |",
+    "**Latest decision**",
+  ];
+  const props = () => ({
+    isRunning: state.sessions[sessionId].isRunning,
+    copyAssistantReply: true,
+  });
+  const log = () => state.sessions[sessionId].activityLog;
+  const view = show(log(), props());
+  const send = (...actions: Parameters<typeof piRpcSlice.reducer>[1][]) => {
+    state = actions.reduce(piRpcSlice.reducer, state);
+    view.rerender(feed(log(), props()));
+  };
+  const streamText = (delta: string) => textReceived({ sessionId, delta });
+  const finish = (text: string, messageId: string) =>
+    messageFinalized({ sessionId, text, messageId });
+  const startTool = (id: string) => toolUseStarted({ sessionId, id, name: "bash", input: {} });
+  const endTool = (toolUseId: string) =>
+    toolUseEnded({ sessionId, toolUseId, content: "ok", isError: false });
+  const formatting = () => ({
+    emphasis: Boolean(screen.queryByText("First decision", { selector: "strong" })),
+    listLink: Boolean(
+      screen.queryByRole("listitem") && screen.queryByRole("button", { name: "Second reference" }),
+    ),
+    table: Boolean(screen.queryByRole("cell", { name: "Ready" })),
+  });
+  const formatted = { emphasis: true, listLink: true, table: true };
+
+  send(activityLoaded({ sessionId, entries: [user("Original request"), text("**Saved reply**")] }));
+  send(turnRunning(sessionId));
+  send(streamText(emphasis), finish(emphasis, "m1"), startTool("first"), endTool("first"));
+  send(streamText(listAndLink), finish(listAndLink, "m2"), startTool("second"), endTool("second"));
+  send(streamText(table), finish(table, "m3"));
+  const before = formatting();
+  send(startTool("later"));
+  expect(screen.getByLabelText("Tool route: executing")).toBeVisible();
+  const duringTool = formatting();
+  send(endTool("later"), streamText(latest));
+  expect(screen.getByText(latest, { selector: "pre" })).toBeVisible();
+  expect({ before, duringTool, duringStream: formatting() }).toEqual({
+    before: formatted,
+    duringTool: formatted,
+    duringStream: formatted,
+  });
+  expect(screen.getByText("Saved reply", { selector: "strong" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Copy message" })).toHaveLength(4);
+  const firstReply = screen.getByText("First decision", { selector: "strong" }).closest("details")!;
+  fireEvent.click(within(firstReply).getByRole("button", { name: "Copy message" }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(emphasis);
+  expect(await screen.findByText("Copied")).toBeVisible();
+  send(finish(latest, "m4"));
+  expect(formatting()).toEqual(formatted);
+  expect(screen.getByText("Latest decision", { selector: "strong" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Copy message" })).toHaveLength(5);
+
+  send(userInputSent({ sessionId, text: "Next request" }), turnRunning(sessionId));
+  send(streamText("**Interrupted reply**"));
+  expect(formatting()).toEqual(formatted);
+  expect(screen.getByText("**Interrupted reply**", { selector: "pre" })).toBeVisible();
+  send(turnAborted(sessionId));
+  expect(formatting()).toEqual(formatted);
+  expect(screen.getByText("Latest decision", { selector: "strong" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Copy message" })).toHaveLength(5);
 });
 
 it("renders loose Markdown lists without falling back to a code block", () => {
