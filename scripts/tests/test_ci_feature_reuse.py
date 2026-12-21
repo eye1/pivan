@@ -183,6 +183,16 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         with self.assertRaises(reuse.ReuseUnavailable):
             reuse.feature_coverage(evidence.__getitem__, run, self.head, self.green, self.tree, merged, selection)
 
+    def test_older_feature_attempt_with_extra_coordinator_falls_back_to_main_ci(self):
+        evidence = self.evidence(self.squash)
+        listing = evidence[self.jobs]
+        listing["jobs"].append({**listing["jobs"][0], "id": 999, "name": "Harness tooling (Linux)", "steps": []})
+        listing["total_count"] += 1
+        outputs, summary, _ = self.dispatch(self.squash, evidence)
+        self.assert_domains(outputs, "true")
+        self.assertEqual(outputs["feature_reuse"], "none")
+        self.assertIn("feature jobs did not cover the main selection", summary)
+
     def test_unproved_push_keeps_existing_main_selection(self):
         for case, after, push, env, reason in (
                 ("forced", self.squash, {"forced": True}, {}, "not an ordinary"),
