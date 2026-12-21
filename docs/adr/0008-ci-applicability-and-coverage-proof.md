@@ -14,7 +14,7 @@ Hosted CI runs only the jobs a change needs. Treating a skipped job or an unclas
 
 ## Consequences
 
-- Test reads of documentation are covered by the [doc test input registry and check](../ci-infrastructure.md#doc-test-inputs).
+- Test reads of documentation or another domain's source are covered by the [test input registry and check](../ci-infrastructure.md#test-input-routing).
 
 ## Code location
 

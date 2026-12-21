@@ -63,6 +63,19 @@ class TestCiPathClassifier(unittest.TestCase):
         self.assert_jobs(['docs/product-overview.md', 'src-tauri/src/lib.rs'], full=True,
                          docs=False, node=True, rust=True, harness=True)
 
+    def test_native_launch_split_in_pr_1740_selects_packaging_vitest_without_dropping_rust_or_harness(self):
+        incident = ['src-tauri/src/pi_rpc_ops.rs', 'src-tauri/src/pi_rpc_ops/session_launch.rs', 'docs/backend-architecture.md']
+        self.assert_jobs(incident, full=True, docs=False, node=True, rust=True, harness=True)
+        self.assert_jobs(['src/shared/piResumeContinue.ts'], full=True, docs=False, node=True, rust=True)
+        self.assert_jobs(['src-tauri/src/lib.rs'], full=True, docs=False, rust=True, harness=True)
+
+    def test_registry_does_not_make_an_unknown_path_narrow(self):
+        path = 'scripts/unowned.py'
+        registry = (doc_test_inputs.DocTestInput(path, False, frozenset({'node'}), 'src/__tests__/reader.repo.test.ts'),)
+        with patch.object(doc_test_inputs, 'load_doc_test_inputs', return_value=registry):
+            self.assert_jobs([path], full=True, docs=False, node=True, rust=True, harness=True)
+            self.assertEqual(evaluate([path]).profile, 'full')
+
     def test_missing_registry_selects_all_domains_and_keeps_release_note_flag(self):
         with patch.object(doc_test_inputs, 'REGISTRY', Path(__file__).with_suffix('.nonexistent.json')):
             decision = self.assert_jobs(['docs/guide.md', 'release-notes/note.md'], full=True, docs=False,
@@ -179,17 +192,19 @@ class TestCiPathClassifier(unittest.TestCase):
 
     def test_rust_config_outside_source_keeps_rust_jobs_only(self):
         self.assert_jobs(
-            ["src-tauri/Cargo.toml", "src-tauri/tauri.conf.json"],
+            ["src-tauri/Cargo.toml", "src-tauri/Cargo.lock"],
             full=True,
             docs=False,
             rust=True,
         )
+        self.assert_jobs(["src-tauri/tauri.conf.json"], full=True, docs=False, node=True, rust=True)
 
     def test_rust_lint_inputs_select_rust_only(self):
         for path in ("scripts/check_rust_lint.py", "scripts/rust-lint.json", "scripts/tests/test_check_rust_lint.py",
-                     "rust-toolchain.toml", "src-tauri/clippy.toml"):
+                     "src-tauri/clippy.toml"):
             with self.subTest(path=path):
                 self.assert_jobs([path, "docs/guide.md"], full=True, docs=False, rust=True)
+        self.assert_jobs(["rust-toolchain.toml"], full=True, docs=False, rust=True, harness=True)
 
     def test_harness_only_runs_harness_job_not_node_or_rust(self):
         self.assert_jobs(
@@ -312,9 +327,10 @@ class TestCiPathClassifier(unittest.TestCase):
             with self.subTest(path=path):
                 result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path,
                                            "src-tauri/workspace-scaffold/AGENTS.md"],
-                                          full=True, docs=False, rust=True, harness=True)
+                                          full=True, docs=False, rust=True, harness=True,
+                                          node=path == "scaffold-ownership.json")
                 self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
-        self.assert_jobs(["src-tauri/build.rs"], full=True, docs=False, rust=True)
+        self.assert_jobs(["src-tauri/build.rs"], full=True, docs=False, rust=True, node=True)
         self.assert_jobs(["src-tauri/src/workspace_ops/lifecycle.rs"], full=True, docs=False, rust=True, harness=True)
 
     def test_scaffold_integrity_is_selected_even_for_pure_markdown(self):

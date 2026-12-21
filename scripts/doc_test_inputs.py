@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -16,15 +17,19 @@ class DocTestInput:
     reader: str
 
     def matches(self, path: str) -> bool:
-        return path.startswith(self.path) if self.prefix else path == self.path
+        return is_routable_doc(path) and path.startswith(self.path) if self.prefix else path == self.path
 
 
 def is_doc_class(path: str) -> bool:
     return path.endswith('.md') or path.startswith(('docs/', 'release-notes/', '.github/pr-assets/'))
 
 
+def is_neutral_asset(path: str) -> bool:
+    return path == 'RELEASE_NOTES.md' or path.startswith(('release-notes/', '.github/pr-assets/'))
+
+
 def is_routable_doc(path: str) -> bool:
-    return is_doc_class(path) and path != 'RELEASE_NOTES.md' and not path.startswith(('release-notes/', '.github/pr-assets/'))
+    return is_doc_class(path) and not is_neutral_asset(path)
 
 
 def repo_path(value: object) -> bool:
@@ -78,8 +83,8 @@ def parse_row(row: object) -> DocTestInput:
     path, domains = row[kind], row['domains']
     if (not isinstance(path, str) or not repo_path(path.removesuffix('/') if prefix else path)
             or (prefix and (not path.endswith('/') or not isinstance(row['reason'], str) or not row['reason'].strip()))
-            or not is_routable_doc(path + 'example.md' if prefix else path)):
-        raise ValueError('expected a repository documentation path or a reasoned directory prefix, not a release note or PR asset')
+            or is_neutral_asset(path)):
+        raise ValueError('expected an exact repository path or reasoned documentation prefix, not a release note or PR asset')
     if (not isinstance(domains, list) or not domains or any(not isinstance(domain, str) or domain not in DOMAINS
                                                             for domain in domains)
             or len(domains) != len(set(domains))):
@@ -87,7 +92,14 @@ def parse_row(row: object) -> DocTestInput:
     return DocTestInput(path, prefix, frozenset(domains), row['reader'])
 
 
-def doc_input_domains(paths: list[str] | tuple[str, ...]) -> dict[str, set[str]]:
-    registry = load_doc_test_inputs()
-    return {path: {domain for row in registry if row.matches(path) for domain in row.domains}
-            for path in paths if is_routable_doc(path)}
+def registered_input_domains(paths: list[str] | tuple[str, ...]) -> dict[str, set[str]]:
+    exact = defaultdict(set)
+    prefixes = []
+    for row in load_doc_test_inputs():
+        if row.prefix:
+            prefixes.append(row)
+        else:
+            exact[row.path].update(row.domains)
+    return {path: domains for path in paths
+            if (domains := exact.get(path, set()) | {domain for row in prefixes if row.matches(path)
+                                                    for domain in row.domains})}
