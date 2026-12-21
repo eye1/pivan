@@ -237,13 +237,15 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
             {"field":"scheduler", "value": {"runState":"running", "runId":"run-0", "piSession":"rpc cockpit:9", "executionModel":"fixture/prior", "started":"2026-12-14T12:00:00Z"}},
             {"field":"scheduler", "value": {"runState":"starting", "runId":"run-2", "piSession":"rpc cockpit:10", "executionModel":"fixture/unconfirmed", "started":"2026-12-15T11:00:00Z"}},
             {"field":"scheduler", "value": {"runState":"running", "runId":"run-3", "piSession":"rpc cockpit:11", "executionModel":"fixture/future", "started":"2026-12-15T12:00:00.001Z"}},
-            {"field":"scheduler", "value": {"runState":"running", "runId":"run-4", "piSession":"rpc cockpit:12", "executionModel":"fixture/bad-clock", "started":"invalid"}}
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-4", "piSession":"rpc cockpit:12", "executionModel":"fixture/bad-clock", "started":"invalid"}},
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-5", "piSession":"rpc cockpit:13", "executionModel":"fixture/inside", "started":"2026-12-08T12:00:00.001Z"}},
+            {"field":"scheduler", "value": {"runState":"running", "runId":"run-6", "piSession":"rpc cockpit:14", "executionModel":"fixture/outside", "started":"2026-12-08T11:59:59.999Z"}}
         ]"#).unwrap(),
         ..KanbanMetadata::default()
     };
     catalog.file(
         &format!("{FIRST_TASK}/checklist.md"),
-        "**Created at:** 2026-12-01T12:00:00Z\n## Goal\nFirst",
+        "**Created at:** 2026-12-08T12:00:00Z\n## Goal\nFirst",
     );
     catalog.file(
         &format!("{FIRST_TASK}/kanban.json"),
@@ -257,7 +259,7 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
     };
     catalog.file(
         &format!("{SECOND_TASK}/checklist.md"),
-        "**Created at:** 2026-12-01T11:59:59Z\n## Goal\nOther",
+        "**Created at:** 2026-12-08T11:59:59Z\n## Goal\nOther",
     );
     catalog.file(
         &format!("{SECOND_TASK}/kanban.json"),
@@ -270,9 +272,10 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
     cache.scan(&catalog, repos, Duration::ZERO, false).unwrap();
     task_reads(&catalog);
     catalog.stamp_reads.set(0);
-    let expected: BTreeSet<String> = ["fixture/planner", "fixture/prior", "fixture/worker"]
+    let mut expected: BTreeSet<String> = ["fixture/planner", "fixture/prior", "fixture/worker"]
         .map(str::to_owned)
         .into();
+    expected.insert("fixture/inside".into());
     for _ in 0..2 {
         assert_eq!(
             cache.recent_task_models(now, &pending),
@@ -297,9 +300,10 @@ fn recent_task_models_reuse_the_warm_cache_and_skip_unrefreshed_cards() {
     let reads = task_reads(&catalog);
     assert!(!reads.is_empty());
     assert!(reads.iter().all(|path| path.starts_with(FIRST_TASK)));
-    let expected: BTreeSet<String> = ["fixture/new", "fixture/prior", "fixture/worker"]
+    let mut expected: BTreeSet<String> = ["fixture/new", "fixture/prior", "fixture/worker"]
         .map(str::to_owned)
         .into();
+    expected.insert("fixture/inside".into());
     assert_eq!(
         cache.recent_task_models(now, &pending),
         Some((expected, true))
