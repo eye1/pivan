@@ -59,11 +59,24 @@ def watch_smoke(workspace, root, message, emit, session):
     if not message.startswith("watch "):
         return False
     command, _, target = message.removeprefix("watch ").partition(" ")
-    if command == "hold":
-        append(root / "watch-held.jsonl", {"session": str(session)})
+    if command in {"hold", "hold-tool", "hold-compaction", "hold-question"}:
+        start, end = {
+            "hold": (None, None),
+            "hold-tool": ({"type": "tool_execution_start", "toolName": "read", "toolCallId": "held-tool", "args": {}},
+                          {"type": "tool_execution_end", "toolName": "read", "toolCallId": "held-tool", "result": {"content": []}}),
+            "hold-compaction": ({"type": "compaction_start", "reason": "manual"},
+                                {"type": "compaction_end", "reason": "manual", "willRetry": False}),
+            "hold-question": ({"type": "extension_ui_request", "method": "confirm", "id": "held-question", "title": "Fixture question"},
+                              {"type": "ui_prompt_end"}),
+        }[command]
+        if start:
+            emit(start)
+        append(root / "watch-held.jsonl", {"session": str(session), "hold": command})
         deadline = time.monotonic() + 40
         while time.monotonic() < deadline and not (root / "release-watch").exists():
             time.sleep(0.1)
+        if end:
+            emit(end)
         assistant(emit, session, "Busy smoke turn released.")
     elif command == "settle":
         assistant(emit, session, target)
@@ -73,6 +86,9 @@ def watch_smoke(workspace, root, message, emit, session):
                 "start": ["task-start", target], "resume": ["task-start", target, "--resume"],
                 "answer": ["task-message", target, "--role", "implementation", "--stdin"],
                 "answer-creator": ["task-message", "--creator", target, "--stdin"],
+                "close-creator": ["task-session-close", "--creator", target],
+                "close-planner": ["task-session-close", target, "--role", "planning"],
+                "close-worker": ["task-session-close", target, "--role", "implementation"],
                 "approve-chain": ["task-start", target, "--approve-chain"],
                 "finalize": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
         text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE}
@@ -221,6 +237,9 @@ def handle(workspace, root, message, emit, session, model, thinking):
             if "pivan-harness task-create-name --slug <slug>" not in message:
                 raise RuntimeError("fixture creator did not receive the self-naming rule")
             name_creator(workspace, root, "temporary-billing")
+        if "Delegated creator smoke close-prepublish" in rough_idea(message):
+            assistant(emit, session, "Fixture creator finished without publishing.")
+            return
         questionnaire = {"type": "pivan-questionnaire", "questions": [{"id": "scope", "label": "Delegated creator", "prompt": "Confirm the disposable integration ticket?", "options": [{"value": "yes", "label": "Create fixture ticket"}], "allowOther": False}]}
         assistant(emit, session, "Background guided creator is ready.\n\n~~~json\n" + json.dumps(questionnaire) + "\n~~~")
         return

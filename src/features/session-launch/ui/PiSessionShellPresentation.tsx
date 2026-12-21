@@ -39,6 +39,7 @@ interface HarnessActions {
   commandRenamePiSession: (sessionId: string, name: string) => Promise<void>;
   generateDefaultSessionName: () => string;
   setInputDraftForSession: (sessionId: string, value: string) => void;
+  registerCloseInputCheck?: (sessionId: string, check: () => boolean) => () => void;
   setQuestionnaireDraftForSession: (
     sessionId: string,
     instanceKey: string,
@@ -73,6 +74,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
       onRename: (name: string) => actions.renamePiSession(id, name),
       onCommandRename: (name: string) => actions.commandRenamePiSession(id, name),
       onDraftTextChange: (value: string) => actions.setInputDraftForSession(id, value),
+      registerCloseInputCheck: actions.registerCloseInputCheck?.bind(null, id),
       onQuestionnaireDraftChange: (key: string, value: QuestionnaireDraft) =>
         actions.setQuestionnaireDraftForSession(id, key, value),
       onClearQuestionnaireDraft: (key: string) =>
@@ -113,6 +115,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
   commandRenamePiSession,
   generateDefaultSessionName,
   setInputDraftForSession,
+  registerCloseInputCheck,
   setQuestionnaireDraftForSession,
   clearQuestionnaireDraftForSession,
   onResponseListenerReady,
@@ -131,6 +134,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
       commandRenamePiSession,
       generateDefaultSessionName,
       setInputDraftForSession,
+      registerCloseInputCheck,
       setQuestionnaireDraftForSession,
       clearQuestionnaireDraftForSession,
       onResponseListenerReady,
@@ -141,6 +145,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
       commandRenamePiSession,
       generateDefaultSessionName,
       setInputDraftForSession,
+      registerCloseInputCheck,
       setQuestionnaireDraftForSession,
       clearQuestionnaireDraftForSession,
       onResponseListenerReady,

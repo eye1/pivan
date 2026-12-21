@@ -143,6 +143,7 @@
         "src/services/piReadiness.ts",
         "src/services/piChatDrop.ts",
         "src/services/piRpc.ts",
+        "src/services/piRpcCloseRequests.ts",
         "src/services/piRpcEvents.ts",
         "src/services/piRpcMutations.ts",
         "src/services/piRpcRefresh.ts",

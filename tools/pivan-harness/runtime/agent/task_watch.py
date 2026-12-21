@@ -33,6 +33,14 @@ def inbox():
 
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
+    closing = payload.get("action") == "close"
+    if closing:
+        try:
+            supported = read_record(directory / "session-close.json") == {"sessionClose": 1}
+        except RECORD_ERRORS:
+            supported = False
+        if not supported:
+            raise ValueError("Task session closing needs a matching app/runtime upgrade.")
     if "creatorRequestId" in payload:
         try:
             supported = read_record(directory / "creator-message.json") == {"creatorMessage": 1}
@@ -50,7 +58,8 @@ def request(payload, wait=10, *, directory=None):
         while time.monotonic() < deadline:
             if outcome.exists():
                 result = read_record(outcome, limit=OUTCOME_LIMIT)
-                if not isinstance(result, dict) or result.get("status") not in ("ok", "rejected"):
+                statuses = ("closed", "refused", "unknown", "rejected") if closing else ("ok", "rejected")
+                if not isinstance(result, dict) or result.get("status") not in statuses:
                     raise ValueError()
                 for record in (claim, outcome):
                     try:
@@ -61,5 +70,8 @@ def request(payload, wait=10, *, directory=None):
             time.sleep(0.1)
     except RECORD_ERRORS:
         pass
+    if closing:
+        return {"status": "unknown", "requestId": request_id,
+                "reason": "Close could not be confirmed. Inspect the tab and retained request before trying again."}
     return {"status": "unknown", "requestId": request_id,
             "message": "Task session request outcome is unknown. Check the conversation and retained request before sending a new message."}

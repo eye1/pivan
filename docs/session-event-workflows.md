@@ -174,6 +174,19 @@ In the Session view, the operator can turn on **Act as operator** for a live con
 
 With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For [Start and Resume](task-successors.md#coordinator-start-and-resume) and [automatic continuation](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop), see their owning contracts.
 
+## Close a helper tab
+
+After reading the helper's final reply, a coordinator with **Act as operator** can close it from that conversation:
+
+```bash
+pivan-harness task-session-close epics/E0005-pivan/T0123-example --role implementation
+pivan-harness task-session-close --creator <requestId>
+```
+
+Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the coordinator's created or watched scope. Pivan does not decide when the work is finished.
+
+`closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the coordinator's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, a pending question, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
+
 ## Subscription disposal and failed setup
 
 The shared transport releases session handlers and its failed setup promise when a

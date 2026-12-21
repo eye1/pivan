@@ -145,7 +145,7 @@ fn render(entries: &[Queued], retained: &[IdleEvent]) -> Result<(String, Session
     Ok((prompt, SessionDelivery { inputs }))
 }
 
-fn blocked(handle: &PiRpcSessionHandle) -> bool {
+pub(super) fn blocked(handle: &PiRpcSessionHandle) -> bool {
     handle.task_watch.input_hold != InputHold::None
         || handle.notification.question
         || handle.task_watch.delivery.is_some()

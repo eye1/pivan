@@ -231,6 +231,20 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         .creator_operation(&workspace, &request, "started")
         .unwrap();
     assert!(with_binding(&binding).is_err(), "no creator watch");
+    let try_close = || {
+        apply(
+            &mut state.0.lock().unwrap(),
+            "caller",
+            &binding,
+            Request::Close {
+                task: None,
+                creator_request_id: Some(request.clone()),
+                role: None,
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(try_close().0["reason"], "Act as operator is off");
     store::update(&binding.store, &binding.workspace, |w| {
         w.delegate(
             "/creator.jsonl".into(),
@@ -250,7 +264,7 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
             set_grant(&state);
         }
         let (receipt, wake) = with_binding(&binding).unwrap();
-        assert_eq!(wake.as_deref(), Some(creator.as_str()));
+        assert!(matches!(wake, Some(FollowUp::Deliver(target)) if target == creator));
         assert_eq!(receipt["creatorRequestId"], request);
         let queued = state
             .0
@@ -266,7 +280,9 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
             matches!(queued, Queued::Message { sender, text, decision: actual } if sender == "caller" && text.starts_with("Questionnaire answers:") && actual == decision)
         );
     }
+    assert!(matches!(try_close().1, Some(FollowUp::Close(_))));
     state.0.lock().unwrap().remove(&creator);
+    assert_eq!(try_close().0["status"], "refused");
     assert!(with_binding(&binding).is_err(), "closed creator");
     state.0.lock().unwrap().clear();
     for mut child in children {

@@ -175,6 +175,15 @@ impl LiveRecovery {
         ))
     }
 
+    pub(super) fn close_activity(&self) -> (bool, bool, bool, bool) {
+        (
+            self.question.is_some(),
+            !self.tools.is_empty(),
+            self.flags.compacting,
+            self.running,
+        )
+    }
+
     pub(super) fn auto_continue_healthy(&self) -> bool {
         !self.flags.timing_closed
             && !self.flags.compacting
