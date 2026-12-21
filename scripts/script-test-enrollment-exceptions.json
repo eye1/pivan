@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "path": "scripts/test-claude-code-interrupted-replay.mjs",
+      "reason": "The subscription smoke runner imports this fixture against the prepared bundled Pi and Claude Code extension; routine push CI does not assemble that runtime."
+    },
+    {
+      "path": "scripts/test-claude-code-signal-exit.mjs",
+      "reason": "The subscription smoke runner imports this signal-exit fixture against prepared bundled Pi; routine push CI does not assemble the bundle it exercises."
+    }
+  ]
+}

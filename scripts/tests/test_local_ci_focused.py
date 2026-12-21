@@ -132,6 +132,7 @@ class TestPortableDiagnostics(unittest.TestCase):
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
 
     def test_slow_pass_and_failure_keep_real_pytest_status_and_caller_options(self):
+        (self.repo / "scripts/script-tests.txt").write_text("")
         self.executable(self.bin / "python3", '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" python3 "$@"\n')
         driver = self.bin / "python3.py"
         driver.write_text(fixtures.DRIVER + '''

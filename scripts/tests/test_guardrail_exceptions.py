@@ -17,6 +17,7 @@ DEAD = "scripts/python-dead-code.json"
 LINT = "scripts/python-lint.json"
 RUST_LINT = "scripts/rust-lint.json"
 RUST_LAYERS = "src-tauri/rust-layers.json"
+SCRIPT_ENROLLMENT = "scripts/script-test-enrollment-exceptions.json"
 FRONTEND_DECISIONS = "frontend-tooling/frontend-decisions.json"
 PANEL = "src/features/sample/ui/Panel.tsx"
 SPECIFIC = "Existing parser keeps its grammar tables together."
@@ -50,6 +51,7 @@ class GuardrailExceptions(unittest.TestCase):
         self.write_json(LINT, {"entries": [{"path": "x.py", "rule": "B007", "count": 1, "reason": SPECIFIC}]})
         self.write_json(RUST_LINT, {"entries": [{"path": "src-tauri/src/lib.rs", "lint": "clippy::indexing_slicing",
                                                "count": 1, "reason": SPECIFIC}]})
+        self.write_json(SCRIPT_ENROLLMENT, {"entries": [{"path": "scripts/test-prepared-runtime.mjs", "reason": why("runtime")}]})
         self.write_json(RUST_LAYERS, {"flagAllowlist": [{"flag": "domainInside", "path": "src/lib.rs", "reason": SPECIFIC}],
                                      "sizes": [size_row("src/lib.rs")]})
         self.write_json(FRONTEND_DECISIONS, {
@@ -95,7 +97,7 @@ class GuardrailExceptions(unittest.TestCase):
         counts = {(item["file"], item["list"]): item["count"] for item in data["registries"]}
         self.assertEqual(counts, {(LAYERS, "flagAllowlist"): 1, (LAYERS, "sizes"): 1, (BUDGETS, "exceptions"): 2,
                                   (BUDGETS, "procedurePrompts"): 1, (SIZES, "entries"): 1, (DEAD, "entries"): 2,
-                                  (LINT, "entries"): 1, (RUST_LINT, "entries"): 1,
+                                  (LINT, "entries"): 1, (RUST_LINT, "entries"): 1, (SCRIPT_ENROLLMENT, "entries"): 1,
                                   (RUST_LAYERS, "flagAllowlist"): 1, (RUST_LAYERS, "sizes"): 1,
                                   (FRONTEND_DECISIONS, "flagAllowlist"): 1, (FRONTEND_DECISIONS, "sizes"): 1})
         self.assertIsNone(data["ref"])
@@ -103,7 +105,7 @@ class GuardrailExceptions(unittest.TestCase):
         self.assertIn("eslint.config.mjs", [item["source"] for item in data["uncovered"]])
         status, text, _ = self.run_report()
         self.assertEqual(status, 0)
-        self.assertTrue(text.startswith("Guardrail exceptions: 14 registry rows in 12 lists\n"))
+        self.assertTrue(text.startswith("Guardrail exceptions: 15 registry rows in 13 lists\n"))
         self.assertIn([f"{RUST_LINT}:entries", "1"], [line.split() for line in text.splitlines()])
         self.assertIn("Not read by this report", text)
 

@@ -469,6 +469,11 @@ fn drop_source_error_classification_separates_macos_permission_missing_and_link_
         drop_storage::classify_source_error(&Error::from_raw_os_error(libc::ELOOP), true),
         "only regular files are supported (no folders or links)"
     );
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        drop_storage::classify_source_error(&Error::from_raw_os_error(libc::EFTYPE), true),
+        "only regular files are supported (no folders or links)"
+    );
     assert_eq!(
         drop_storage::classify_source_error(&Error::from_raw_os_error(libc::ELOOP), false),
         "could not resolve file path (symbolic link loop)"

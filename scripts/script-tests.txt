@@ -1,0 +1,13 @@
+scripts/tests/test_connection_recovery_fixture.py
+scripts/tests/test_guardrail_exceptions.py
+scripts/tests/test_guardrail_report.py
+scripts/tests/test_installer_git_tools.py
+scripts/tests/test_kanban_session_transition.py
+scripts/tests/test_local_screenshot_capture.py
+scripts/tests/test_nightly_macos_gate.py
+scripts/tests/test_operator_message_fixture.py
+scripts/tests/test_release_artifact.py
+scripts/tests/test_release_full.py
+scripts/tests/test_simple_kanban_smoke.py
+scripts/tests/test_smoke_guided_prompt_capture.py
+scripts/tests/test_text_measurement_fixture.py

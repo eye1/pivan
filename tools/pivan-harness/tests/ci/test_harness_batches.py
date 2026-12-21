@@ -51,6 +51,13 @@ def test_unknown_files_enroll_with_a_count_based_estimate():
     assert owners == ({"new.py"}, {"known.py"})
 
 
+def test_additional_script_modules_stay_in_batch_one_without_reshuffling_existing_tests():
+    existing = ["tools/pivan-harness/tests/slow.py::test_a", "tools/pivan-harness/tests/fast.py::test_b"]
+    added = ["scripts/tests/test_example.py::test_c", "scripts/tests/test_example.py::test_d"]
+    original = partition(existing)
+    assert partition(existing + added) == [original[0] + added, original[1]]
+
+
 def test_duplicate_identity_refuses_instead_of_hiding_work():
     with pytest.raises(ValueError):
         partition(["a.py::test_a", "a.py::test_a"])

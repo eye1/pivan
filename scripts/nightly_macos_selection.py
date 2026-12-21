@@ -38,12 +38,18 @@ RUST_FILTERS = (
     "source_browser_ops::",
     "workspace_ops::adapters",
     "workspace_ops::storage_change",
+    "pi_attachments::guided_tests::drop_source_error_classification_",
+    "workspace_ops::dropped_entries::tests::moves_on_the_same_device_",
+    "workspace_ops::template_repair::tests::missing_restore_is_exclusive_",
 )
 RUST_REQUIRED_EXECUTED = (
     "actual_vnode_registration_excludes_churn_and_reports_partial_failure",
     "representative_vnode_scope_preserves_child_stdio_spawn",
     "source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity",
     "allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only",
+    "drop_source_error_classification_separates_macos_permission_missing_and_link_failures",
+    "moves_on_the_same_device_and_keeps_a_top_level_symlink_as_a_link",
+    "missing_restore_is_exclusive_and_leaves_other_drift_for_recheck",
 )
 RUST_CFG_OWNERS = {
     "src-tauri/src/lib.rs": "application wiring; native launch is outside this evidence",
@@ -56,6 +62,8 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/lifecycle_diagnostics.rs": "lifecycle_diagnostics::",
     "src-tauri/src/lifecycle_diagnostics/tests.rs": "lifecycle_diagnostics::",
     "src-tauri/src/memory_ops/tests.rs": "memory_ops::",
+    "src-tauri/src/pi_attachments/drop_storage.rs": "pi_attachments::guided_tests::drop_source_error_classification_",
+    "src-tauri/src/pi_attachments/guided_tests.rs": "pi_attachments::guided_tests::drop_source_error_classification_",
     "src-tauri/src/pi_live/connection_recovery.rs": "native wake/connectivity bridge smoke is outside this evidence",
     "src-tauri/src/pi_live/connection_recovery/connectivity.rs": "platform resolver bridge smoke is outside this evidence",
     "src-tauri/src/quit_confirmation.rs": "native quit confirmation bridge smoke is outside this evidence",
@@ -69,7 +77,9 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/task_retention_ops/tests.rs": "task_retention_ops::",
     "src-tauri/src/web_inspector_ops.rs": "web_inspector_ops::",
     "src-tauri/src/workspace_ops/adapters.rs": "workspace_ops::adapters",
+    "src-tauri/src/workspace_ops/dropped_entries.rs": "workspace_ops::dropped_entries::tests::moves_on_the_same_device_",
     "src-tauri/src/workspace_ops/storage_change/inventory.rs": "workspace_ops::storage_change",
+    "src-tauri/src/workspace_ops/template_repair/files.rs": "workspace_ops::template_repair::tests::missing_restore_is_exclusive_",
 }
 
 
