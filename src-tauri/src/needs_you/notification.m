@@ -34,10 +34,12 @@ API_AVAILABLE(macos(10.14))
         if (@available(macOS 11.0, *)) {
             complete(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList |
                      UNNotificationPresentationOptionSound);
-        } else {
-            complete(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
+            return;
         }
+#if __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
+        complete(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
         return;
+#endif
     }
     complete(0);
 }
