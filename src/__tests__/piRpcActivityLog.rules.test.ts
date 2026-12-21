@@ -35,6 +35,39 @@ describe("piRpcActivityLog helpers", () => {
     expect(compacted[2]).toEqual(log[2]);
   });
 
+  it("keeps structured deliveries on aged status entries", () => {
+    const entry: PiRpcActivityEntry = {
+      type: "status",
+      status: "Delivery",
+      ts: 0,
+      delivery: {
+        inputs: [
+          {
+            kind: "message",
+            sender: "S",
+            decision: false,
+            text: "Review",
+            raw: '{"text":"Review"}',
+          },
+        ],
+      },
+    };
+    const log: PiRpcActivityEntry[] = [
+      entry,
+      ...Array.from({ length: 200 }, (_, ts) => ({
+        type: "text" as const,
+        delta: "Later activity",
+        ts: ts + 1,
+      })),
+    ];
+    expect(trimAndCompactActivity(log)[0]).toMatchObject({
+      type: "compact",
+      originalType: "status",
+      detail: entry.status,
+      delivery: entry.delivery,
+    });
+  });
+
   it("retains compact metadata for older tool results without preserving read bodies as exact rows", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 201 }, (_, index) =>
       index === 0

@@ -97,6 +97,7 @@ export interface PiRpcToolOutputUpdatePayload {
 export interface PiRpcProgressPayload {
   sessionId: string;
   measurement?: import("../shared/piResponseMeasurement").PiResponseMeasurement;
+  delivery?: import("../shared/piSessionDelivery").PiSessionDelivery;
   eventType?: string;
   message?: string;
   reason?: string;

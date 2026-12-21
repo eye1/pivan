@@ -281,6 +281,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         id: `status:${entry.traceId ?? entry.ts}`,
         title: "Status",
         detail: entry.status,
+        ...(entry.delivery ? { delivery: entry.delivery } : {}),
         ...(entry.traceId ? { traceId: entry.traceId } : {}),
         ...(entry.debugOnly ? { debugOnly: true } : {}),
         originalType: entry.type,

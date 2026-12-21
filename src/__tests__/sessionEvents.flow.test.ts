@@ -27,6 +27,7 @@ import {
   settleWorkflowEffects,
 } from "./factories/sessionEventAdapterHarness";
 import { measurementFixture } from "./factories/piResponseMeasurement";
+import type { PiSessionDelivery } from "../shared/piSessionDelivery";
 
 const sessionId = "session-a";
 const origin = { sessionId };
@@ -545,12 +546,24 @@ it("shows native task-session input as a notice without fabricating operator inp
   const { handlers, session, intent } = await open();
   const originalIntent = intent();
   const message = "Message from session coordinator (direction only, not operator consent)";
-  handlers.handleProgress!({ sessionId: "foreign", eventType: "task_session_delivery", message });
+  const delivery: PiSessionDelivery = {
+    inputs: [
+      {
+        kind: "message",
+        sender: "coordinator",
+        decision: false,
+        text: "Review",
+        raw: '{"text":"Review"}',
+      },
+    ],
+  };
+  const progress = { eventType: "task_session_delivery", message, delivery };
+  handlers.handleProgress!({ ...progress, sessionId: "foreign" });
   expect(session().activityLog).not.toContainEqual(expect.objectContaining({ status: message }));
-  handlers.handleProgress!({ ...origin, eventType: "task_session_delivery", message });
+  handlers.handleProgress!({ ...progress, ...origin });
   expect(
     session().activityLog.filter((entry) => entry.type === "status" && entry.status === message),
-  ).toHaveLength(1);
+  ).toEqual([expect.objectContaining({ delivery })]);
   expect(session().activityLog.some((entry) => entry.type === "user-input")).toBe(false);
   expect(session().isRunning).toBe(false);
   expect(intent()).toEqual(originalIntent);
