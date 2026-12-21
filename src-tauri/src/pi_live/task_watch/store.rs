@@ -5,7 +5,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Read},
     os::unix::fs::OpenOptionsExt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -13,6 +13,12 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 static ACCESS: Mutex<()> = Mutex::new(());
 
 type Workspaces = BTreeMap<String, Watches>;
+
+pub(super) fn path() -> Result<PathBuf, String> {
+    crate::app_paths::pivan_app_support_dir()
+        .map(|root| root.join("task-session-watch-v1.json"))
+        .ok_or_else(|| "Task subscription storage unavailable".into())
+}
 
 pub(super) fn read<T>(
     path: &Path,
@@ -31,7 +37,16 @@ pub(super) fn update<T>(
     workspace: &str,
     action: impl FnOnce(&mut Watches) -> Result<T, String>,
 ) -> Result<T, String> {
-    let _guard = ACCESS
+    update_with_hint(path, workspace, action, super::relations::notify)
+}
+
+pub(super) fn update_with_hint<T>(
+    path: &Path,
+    workspace: &str,
+    action: impl FnOnce(&mut Watches) -> Result<T, String>,
+    notify: impl FnOnce(),
+) -> Result<T, String> {
+    let guard = ACCESS
         .lock()
         .map_err(|error| format!("Task subscriptions unavailable: {error}"))?;
     let mut all = load(path)?;
@@ -43,6 +58,8 @@ pub(super) fn update<T>(
     }
     crate::atomic_file::replace(path, &bytes)
         .map_err(|error| format!("Cannot save task subscriptions: {}", error.kind()))?;
+    drop(guard);
+    notify();
     Ok(result)
 }
 

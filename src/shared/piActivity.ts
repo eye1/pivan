@@ -124,7 +124,14 @@ export type PiRpcHydratableActivityEntry =
 export type PiRpcActivityEntry =
   | PiRpcHydratableActivityEntry
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
-  | { type: "status"; status: string; ts: number; debugOnly?: boolean; traceId?: string }
+  | {
+      type: "status";
+      status: string;
+      ts: number;
+      debugOnly?: boolean;
+      traceId?: string;
+      delivery?: import("./piSessionDelivery").PiSessionDelivery;
+    }
   | {
       type: "tool-call-streaming";
       origin?: ToolLogOrigin;
@@ -155,6 +162,7 @@ export type PiRpcActivityEntry =
       readArguments?: import("./piToolEvidence").ReadArguments;
       meta?: string;
       originalType: string;
+      delivery?: import("./piSessionDelivery").PiSessionDelivery;
       debugOnly?: boolean;
       operatorKey?: string;
       initialPrompt?: PiInitialPromptContext;
