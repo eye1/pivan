@@ -477,6 +477,9 @@ if [ "$profile" != "none" ]; then
   step "Markdown links"
   python3 scripts/check_markdown_links.py
   python3 -m unittest scripts.tests.test_check_markdown_links
+  step "Doc test inputs"
+  python3 scripts/check_doc_test_inputs.py
+  python3 -m unittest scripts.tests.test_check_doc_test_inputs scripts.tests.test_documentation_routes
 fi
 
 if [ "$applicable" != "true" ]; then

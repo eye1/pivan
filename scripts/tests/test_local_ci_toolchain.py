@@ -26,6 +26,8 @@ REPOSITORY_CHECKS = [
     ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_budgets")),
     ("python3", ("scripts/check_markdown_links.py",)),
     ("python3", ("-m", "unittest", "scripts.tests.test_check_markdown_links")),
+    ("python3", ("scripts/check_doc_test_inputs.py",)),
+    ("python3", ("-m", "unittest", "scripts.tests.test_check_doc_test_inputs", "scripts.tests.test_documentation_routes")),
 ]
 
 
@@ -124,7 +126,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         (runtime / "fixture.sh").write_text("true\n")
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
-        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py", "cargo_worktree.sh"):
+        for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py",
+                     "cargo_worktree.sh", "doc_test_inputs.py", "doc-test-inputs.json"):
             shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
@@ -349,6 +352,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                                ["scripts/check_production_file_sizes.py"],
                                ["scripts/check_doc_budgets.py"],
                                ["scripts/check_markdown_links.py"],
+                               ["scripts/check_doc_test_inputs.py"],
                                ["scripts/collect_release_note_fragments.py"],
                                ["tools/pivan-harness/cli.py"])
             ):
@@ -444,6 +448,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         for scenario, stage, failed_command in (
             ("doc-budgets", "Doc budgets", "scripts/check_doc_budgets.py"),
             ("markdown-links", "Markdown links", "scripts/check_markdown_links.py"),
+            ("doc-test-inputs", "Doc test inputs", "scripts/check_doc_test_inputs.py"),
         ):
             with self.subTest(stage=stage):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
@@ -465,6 +470,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                     if profile != "none":
                         expected = (
                             "ADR code locations", "Harness layers", "Production file sizes", "Doc budgets", "Markdown links",
+                            "Doc test inputs",
                         ) + expected
                     self.assertEqual(stages, ["Classification", *expected])
                     for args in (("scripts/check_adr_code_locations.py",), *(args for _, args in REPOSITORY_CHECKS)):

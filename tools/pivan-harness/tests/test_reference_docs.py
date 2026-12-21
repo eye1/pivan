@@ -136,9 +136,13 @@ def guidance_cli(monkeypatch, tmp_path):
 
 
 def test_bundled_guidance_names_only_live_harness_commands_and_options(guidance_cli):
-    directories = (RH_TASK.parent, ROOT / "src-tauri/harness-prompts", ROOT / "src-tauri/workspace-scaffold")
-    files = [path for directory in directories for path in directory.rglob("*.md")]
-    files.extend([ROOT / "docs/cli/kanban.md", ROOT / "src-tauri/src/bundled_skills.rs"])
+    files = [
+        *(ROOT / "src-tauri/harness-skills/.agents/skills").rglob("*.md"),
+        *(ROOT / "src-tauri/harness-prompts").rglob("*.md"),
+        *(ROOT / "src-tauri/workspace-scaffold").rglob("*.md"),
+        ROOT / "docs/cli/kanban.md",
+        ROOT / "src-tauri/src/bundled_skills.rs",
+    ]
     violations = [f"{path.relative_to(ROOT)}:{error}" for path in sorted(files)
                   for error in guidance_command_errors(path.read_text(encoding="utf-8"), *guidance_cli)]
     assert not violations, "Invalid pivan-harness references:\n" + "\n".join(violations)

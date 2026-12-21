@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import cleanCode from "../../src-tauri/harness-skills/.agents/skills/clean-code/SKILL.md?raw";
+import taskState from "../../src-tauri/harness-skills/.agents/skills/task/task-state.md?raw";
+import dispatcher from "../../src-tauri/harness-prompts/kanban-dispatcher.md?raw";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BuiltInsPanel } from "../features/workspace/ui/BuiltInsPanel";
@@ -41,30 +43,33 @@ vi.mock("@monaco-editor/react", () => ({
     />
   ),
 }));
-const assets: BuiltInAsset[] = [
+const corpus: { asset: BuiltInAsset; content: string }[] = [
   {
-    key: "pivan-bundled://harness-skills/.agents/skills/clean-code/SKILL.md",
-    category: "skill",
-    relativePath: "clean-code/SKILL.md",
+    asset: {
+      key: "pivan-bundled://harness-skills/.agents/skills/clean-code/SKILL.md",
+      category: "skill",
+      relativePath: "clean-code/SKILL.md",
+    },
+    content: cleanCode,
   },
   {
-    key: "pivan-bundled://harness-skills/.agents/skills/task/task-state.md",
-    category: "skill",
-    relativePath: "task/task-state.md",
+    asset: {
+      key: "pivan-bundled://harness-skills/.agents/skills/task/task-state.md",
+      category: "skill",
+      relativePath: "task/task-state.md",
+    },
+    content: taskState,
   },
   {
-    key: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
-    category: "prompt",
-    relativePath: "kanban-dispatcher.md",
+    asset: {
+      key: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
+      category: "prompt",
+      relativePath: "kanban-dispatcher.md",
+    },
+    content: dispatcher,
   },
 ];
-const corpus = assets.map((asset) => ({
-  asset,
-  content: readFileSync(
-    `src-tauri/${asset.category === "skill" ? "harness-skills/.agents/skills" : "harness-prompts"}/${asset.relativePath}`,
-    "utf8",
-  ),
-}));
+const assets = corpus.map(({ asset }) => asset);
 function ConnectedEditor() {
   const tab = useAppSelector(selectActiveTab);
   return tab ? <TabEditorPane key={tab.id} tab={tab} markdownMode="source" /> : null;
