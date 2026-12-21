@@ -76,7 +76,7 @@ The patch is local to this process and restored on exit. Don't launch a new harn
 
 ## Assert structure; check wording once
 
-Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes.
+Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes. For shipped Markdown, follow [Tests for prompts and guidance](development-testing.md#tests-for-prompts-and-guidance); put command and option references in the shared source CLI scan, not in command policy tests.
 
 ## Shared kit
 

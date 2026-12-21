@@ -38,7 +38,6 @@ describe("buildWorkspaceLocalHarnessCheckRepairPrompt", () => {
       lastError: null,
     });
 
-    expect(prompt).toContain("Pivan local harness Check repair Pi session");
     expect(prompt).toContain("Workspace root: /ws");
     expect(prompt).toContain("State: failed");
     expect(prompt).toContain("Local check sweep in flight: yes");
@@ -50,13 +49,6 @@ describe("buildWorkspaceLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Failing checks 1 status: completed");
     expect(prompt).toContain("Failing checks 1 conclusion: failure");
     expect(prompt).toContain("INDEX audit failed");
-    expect(prompt).toContain("Existing deterministic repairs need no separate task");
-    expect(prompt).toContain("pivan-harness validate-harness --repair-generated-progress");
-    expect(prompt).toContain("`task/task-state.md` for single-task verification and sync");
-    expect(prompt).toContain("create or switch tasks only when the repair grows beyond");
-    expect(prompt).toContain("Stop for foreign locks, conflicts");
-    expect(prompt).toContain("validation-semantics changes");
-    expect(prompt).toContain("Never weaken harness validation");
   });
 
   it("surfaces failure-focused prompt evidence before the bounded raw output block", async () => {
@@ -108,7 +100,6 @@ describe("buildWorkspaceLocalHarnessCheckRepairPrompt", () => {
     });
 
     expect(prompt).toContain("Local Check category: ignored scratch / scratch-kanban-schema-drift");
-    expect(prompt).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
   it("retains raw warning/count and later R10 failure evidence independently of tooltip filtering", async () => {

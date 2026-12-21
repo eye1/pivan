@@ -4,8 +4,9 @@
 This is a repository guard, not a CommonMark renderer. Check inline links and
 images and reference definitions outside code. File and directory targets must
 be tracked; check fragments on regular Markdown files only (other formats have
-renderer-specific fragments). Bundled prompts are not scanned as link sources:
-their relative links are resolved after rendering in an operator's workspace.
+renderer-specific fragments). Prompt links to bundled skills use the source
+bundle, including explicit `skill/file.md` → Heading routes. Examples into a
+live workspace and templated destinations are not checked.
 """
 
 from __future__ import annotations
@@ -27,6 +28,12 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPTS = "src-tauri/harness-prompts/"
+SKILL_ROUTE = ".agents/skills/"
+SKILL_BUNDLE = f"src-tauri/harness-skills/{SKILL_ROUTE}"
+WORKSPACE_PATHS = ("epics/", "artifacts/", "scratch.noindex/")
+PROMPT_SKILL_FILE = re.compile(r"[a-z][a-z0-9-]*/[A-Za-z0-9_-]+\.md")
+ROUTE_HEADING = re.compile(r"[ \t]+→[ \t]+(?:\*\*(.+?)\*\*|([^\n]+))")
+ROUTE_QUALIFIER = re.compile(r"[,;.)]|\s+\(|\s+(?:and|before|for|own|owns|to)\s+")
 QUOTE = re.compile(r"(?: {0,3}>[ \t]?)+")
 FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
 FENCE_INDENT = re.compile(r"^ {0,3}(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]{1,4})?")
@@ -233,6 +240,30 @@ class Scan:
     errors: list[str]
 
 
+def prompt_skill_routes(text: str) -> Iterator[tuple[int, str, str, set[str]]]:
+    for start, end, file in code_spans(text):
+        if not PROMPT_SKILL_FILE.fullmatch(file):
+            continue
+        route = ROUTE_HEADING.match(text, end)
+        if route is None:
+            continue
+        heading = route[1] or route[2]
+        candidates = {slug(heading.strip())} | {
+            slug(heading[:match.start()].strip()) for match in ROUTE_QUALIFIER.finditer(heading)
+        }
+        yield text.count("\n", 0, start) + 1, SKILL_BUNDLE + file, heading, candidates
+
+
+def link_target(source: str, path: str) -> str | None:
+    if source.startswith(PROMPTS):
+        workspace_path = path.removeprefix("./")
+        if workspace_path.startswith(SKILL_ROUTE):
+            return posixpath.normpath(SKILL_BUNDLE + workspace_path[len(SKILL_ROUTE):])
+        if workspace_path.startswith(WORKSPACE_PATHS) or "{{" in path or "<" in path:
+            return None
+    return posixpath.normpath(posixpath.join(posixpath.dirname(source), path)) if path else source
+
+
 def scan(root: Path, tracked: set[str]) -> Scan:
     directories = {str(parent) for path in tracked for parent in PurePosixPath(path).parents}
     markdown = {}
@@ -244,19 +275,25 @@ def scan(root: Path, tracked: set[str]) -> Scan:
             markdown[path] = COMMENT.sub(lambda match: blank(match[0]), without_fences(file.read_text(encoding="utf-8")))
 
     anchor_cache: dict[str, set[str]] = {}
+
+    def target_anchors(path: str) -> set[str]:
+        if path not in anchor_cache:
+            anchor_cache[path] = anchors(markdown[path])
+        return anchor_cache[path]
+
     errors = []
     count = 0
     for source, text in markdown.items():
-        if source.startswith(PROMPTS):
-            continue
         for line, url in relative_links(text):
             target, _, fragment = unescape(ESCAPE.sub(r"\1", url)).partition("#")
             if ABSOLUTE.match(target):
                 continue
-            count += 1
             path = unquote(target.split("?", 1)[0])
             fragment = unquote(fragment)
-            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), path)) if path else source
+            resolved = link_target(source, path)
+            if resolved is None:
+                continue
+            count += 1
             location = root / resolved
             problem = None
             if path.endswith("/") or resolved in directories:
@@ -264,14 +301,18 @@ def scan(root: Path, tracked: set[str]) -> Scan:
                     problem = "missing directory; update the link to a tracked directory"
             elif resolved not in tracked or not (location.exists() or location.is_symlink()):
                 problem = "missing file; update the path or add the target to Git"
-            elif fragment and resolved in markdown:
-                if resolved not in anchor_cache:
-                    anchor_cache[resolved] = anchors(markdown[resolved])
-                if fragment not in anchor_cache[resolved]:
-                    problem = "missing anchor; update it to a heading slug or an explicit <a id> or <a name>"
+            elif fragment and resolved in markdown and fragment not in target_anchors(resolved):
+                problem = "missing anchor; update it to a heading slug or an explicit <a id> or <a name>"
             if problem:
                 errors.append(f"{source}:{line}: {url}: {problem}")
-    return Scan(sum(not path.startswith(PROMPTS) for path in markdown), count, errors)
+        if source.startswith(PROMPTS):
+            for line, resolved, heading, candidates in prompt_skill_routes(text):
+                count += 1
+                if resolved not in markdown:
+                    errors.append(f"{source}:{line}: {resolved}: missing bundled skill file")
+                elif not candidates & target_anchors(resolved):
+                    errors.append(f"{source}:{line}: {resolved} → {heading[:120]}: missing bundled skill heading")
+    return Scan(len(markdown), count, errors)
 
 
 def main() -> int:

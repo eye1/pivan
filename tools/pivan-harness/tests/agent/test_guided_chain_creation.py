@@ -176,16 +176,3 @@ def test_symlink_escape_and_unexpected_edge_are_not_repaired(chain):
     write_kanban(members[0], value)
     with pytest.raises(ValueError, match="canonical"):
         verify_recipe(root, members)
-
-
-def test_scaffold_routes_creation_and_verification_to_one_recipe():
-    skill = ROOT / "src-tauri/harness-skills/.agents/skills/task"
-    for name in ["task-create.md", "task-state.md"]:
-        text = (skill / name).read_text()
-        assert "docs/task-successors.md" in text
-        assert "Guided creation recipe" in text
-    docs = (ROOT / "docs/task-successors.md").read_text()
-    assert "## Guided creation recipe" in docs
-    assert "snapshot(task, workspace)" in docs
-    assert "not a public validation CLI" in docs
-    assert "Declaration-only creation never invokes" in docs

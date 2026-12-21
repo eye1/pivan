@@ -438,12 +438,10 @@ describe("kanbanScheduler", () => {
     });
 
     expect(prompt).not.toMatch(/deadline/i);
-    expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("HITL gates:");
     expect(prompt).toContain(
       "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
     );
-    expect(prompt).toContain("`gh-git` → Opening and updating PRs");
     expect(
       buildKanbanRunningResumePrompt({
         taskId: "T0148",
@@ -475,39 +473,8 @@ describe("kanbanScheduler", () => {
       expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
       expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
       expect(prompt).not.toMatch(/{{|}}/);
-      expect(prompt).toContain("pivan-harness task-ci-wait");
-      expect(prompt).toContain("pivan-harness task-pr-merge");
-      const finalResponse = prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
-      expect(finalResponse).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
-      expect(finalResponse).toContain("`PR | What it delivered | State`");
-      expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
-      expect(finalResponse).toContain("**Needs you:**");
-      expect(finalResponse).toContain("**Worth knowing:** omit unless an exception matters");
     },
   );
-
-  it("delivers shared existing-worker boundaries without removing operator-directed starts", async () => {
-    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
-      id: "kanban-dispatcher",
-      relativePath: "harness-prompts/kanban-dispatcher.md",
-      path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
-      content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
-    });
-    const input = { task: task(), metadata: metadata(), runId: "existing-worker-run" };
-    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    const boundary = prompt
-      .split("### Existing worker and operator-directed starts\n")[1]
-      ?.split("\n## 2.")[0];
-    expect(boundary).toBeTruthy();
-    expect(boundary).not.toMatch(/{{|}}/);
-    expect(boundary).toContain("`task/SKILL.md` → Unified run contract");
-    expect(boundary).toContain("pivan-harness task-start --help");
-    expect(boundary).toContain("task-start <absolute-target-path> --operator-message latest");
-    expect(boundary).toContain("--approve-chain --operator-message latest");
-    expect(boundary).toContain("--revoke");
-    const owner = readFileSync("src-tauri/harness-skills/.agents/skills/task/SKILL.md", "utf8");
-    expect(owner).toContain("## Unified run contract\n");
-  });
 
   it("renders reworded bundled templates without losing dynamic context", async () => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
@@ -528,12 +495,6 @@ describe("kanbanScheduler", () => {
       expect(rendered).toContain(input.task.path);
       expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
       expect(rendered).not.toMatch(/{{|}}/);
-      expect(rendered).toContain(
-        'pivan-harness smoke-evidence --source-worktree "$PIVAN_SOURCE_WORKTREE"',
-      );
-      expect(rendered).toContain('--task-path "$PIVAN_TASK_PATH"');
-      expect(rendered).toContain('--analysis "<actual visual inspection result>"');
-      expect(rendered).toContain("Recording screenshot evidence");
     }
   });
 

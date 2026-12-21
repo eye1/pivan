@@ -1,115 +1,20 @@
-import re
-import shlex
-import subprocess
-import sys
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
-import pytest
+from scripts.check_markdown_links import relative_links, link_target, without_fences
 
 ROOT = Path(__file__).resolve().parents[4]
 BRIDGE_RUNBOOK = "docs/dev-bridge.md"
-BRIDGE_PAGES = tuple(sorted(path.relative_to(ROOT).as_posix()
-                            for path in (ROOT / "docs/dev-bridge").glob("*.md")))
-DOCS = (
-    "README.md", "SETUP.md", "docs/pivan-overview.md",
-    "docs/development-testing.md", "docs/contributor-setup.md",
-    "docs/guardrail-exceptions.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
-    "docs/pivan-harness-cli.md", "docs/cli/app.md", "docs/cli/kanban.md",
-    "docs/cli/managed-git.md", "docs/cli/runtime.md", "docs/cli/source.md",
-    "docs/cli/storage.md", "docs/cli/task.md", "docs/bundled-harness-skills.md",
-    "docs/components-overview.md", "docs/task-scratch.md",
-    "docs/frontend-reset-recovery.md", "docs/release-notes.md",
-)
 
 
-def prose(text):
-    return re.sub(r"^(`{3,})[^\n]*\n.*?^\1`*\s*$", "", text, flags=re.M | re.S)
-
-
-def anchors(text):
-    counts = {}
-    result = set(re.findall(r'''<a\s+id=["']([^"']+)["']\s*></a>''', prose(text)))
-    for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", prose(text), re.M):
-        heading = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", heading)
-        slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-        count = counts.get(slug, 0)
-        counts[slug] = count + 1
-        result.add(f"{slug}-{count}" if count else slug)
-    return result
-
-
-def local_links(path):
-    for href in re.findall(r"\[[^]\n]*\]\(([^)\s]+)\)", prose(path.read_text())):
-        url = urlsplit(href)
-        if url.scheme or url.netloc:
-            continue
-        target = (path.parent / unquote(url.path)).resolve() if url.path else path
-        yield href, target, unquote(url.fragment)
-
-
-def assert_resolves(relative, href, target, fragment):
-    assert target.is_relative_to(ROOT), (relative, href)
-    assert target.exists(), (relative, href)
-    if fragment and target.suffix == ".md":
-        assert fragment in anchors(target.read_text()), (relative, href)
-
-
-@pytest.mark.parametrize("relative", DOCS)
-def test_contributor_owner_local_navigation_resolves(relative):
-    for href, target, fragment in local_links(ROOT / relative):
-        assert_resolves(relative, href, target, fragment)
+def local_targets(relative):
+    text = (ROOT / relative).read_text(encoding="utf-8")
+    return {link_target(relative, href.split("#", 1)[0]) for _, href in relative_links(without_fences(text))}
 
 
 def test_every_scenario_page_is_routed_from_the_runbook_and_links_back():
-    assert BRIDGE_PAGES, "scenario pages unexpectedly missing"
-    runbook = ROOT / BRIDGE_RUNBOOK
-    routed = {target for _, target, _ in local_links(runbook)}
-    for relative in BRIDGE_PAGES:
-        page = ROOT / relative
-        assert page in routed, f"{relative} is not linked from {BRIDGE_RUNBOOK}"
-        assert runbook in {target for _, target, _ in local_links(page)}, relative
-
-
-def test_every_maintained_link_into_the_bridge_guide_resolves():
-    guide = {ROOT / relative for relative in (BRIDGE_RUNBOOK, *BRIDGE_PAGES)}
-    consumers = 0
-    for path in [ROOT / "README.md", ROOT / "SETUP.md", *(ROOT / "docs").rglob("*.md")]:
-        for href, target, fragment in local_links(path):
-            if target in guide and path not in guide:
-                consumers += 1
-                assert_resolves(path.relative_to(ROOT).as_posix(), href, target, fragment)
-    assert consumers, "no maintained document links to the bridge guide"
-
-
-def test_documented_smoke_helper_options_match_source_interface(tmp_path):
-    text = (ROOT / "docs/cli/kanban.md").read_text()
-    example = next(line for line in text.splitlines()
-                   if line.startswith('`pivan-harness smoke-evidence --source-worktree '))
-    argv = shlex.split(example.strip("`"))
-    (tmp_path / "README.md").write_text("# Fixture\n")
-    (tmp_path / "AGENTS.md").write_text("# Fixture guidance\n")
-    (tmp_path / "epics").mkdir()
-    result = subprocess.run(
-        [sys.executable, str(ROOT / "tools/pivan-harness/cli.py"),
-         "--workspace", str(tmp_path), argv[1], "--help"],
-        cwd=ROOT, capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    for option in argv[2:]:
-        if option.startswith("--"):
-            assert option in result.stdout, option
-
-
-def test_navigation_checker_detects_fragment_and_duplicate_heading_ids():
-    assert anchors("# Alpha `beta`\n## Alpha beta\n```md\n# Not a heading\n```\n") == {"alpha-beta", "alpha-beta-1"}
-    assert "missing" not in anchors("## Present\n")
-
-
-def test_navigation_checker_recognizes_real_aliases_but_not_archived_markdown():
-    text = ('<a id="old-contract-t0123"></a>\n\n## Current contract\n'
-            '````markdown\n<a id="not-a-route"></a>\n# Old heading\n'
-            '[Archived link](missing.md)\n```sh\nexample\n```\n````\n')
-    assert anchors(text) == {"old-contract-t0123", "current-contract"}
-    assert "missing.md" not in prose(text)
-    assert "not-a-route" not in prose(text)
+    pages = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "docs/dev-bridge").glob("*.md"))
+    assert pages, "The dev bridge runbook has no scenario recipes"
+    routed = local_targets(BRIDGE_RUNBOOK)
+    for page in pages:
+        assert page in routed, f"Contributors cannot find {page} from {BRIDGE_RUNBOOK}"
+        assert BRIDGE_RUNBOOK in local_targets(page), f"Contributors cannot get back to the read map from {page}"

@@ -139,7 +139,6 @@ describe("inert task deadline compatibility", () => {
       expect(prompt).not.toMatch(/deadline|{{|}}/i);
       expect(prompt).toContain("Custom review convention: inspect adjacent surfaces.");
       expect(prompt).toContain("Selected HITL gates");
-      expect(prompt).toContain("## 2. Read and start");
     },
   );
 

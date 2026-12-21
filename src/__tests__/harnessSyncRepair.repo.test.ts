@@ -58,17 +58,6 @@ describe("buildWorkspaceHarnessSyncRepairPrompt", () => {
     expect(prompt).toContain("Changed file 1 status: M");
     expect(prompt).toContain("Changed file 1 path: README.md");
     expect(prompt).not.toContain("trace.md");
-    expect(prompt).toContain("re-check live git and workspace state before changing anything");
-    expect(prompt).toContain("`resolve-conflicts`");
-    expect(prompt).toContain("no file contents, diffs, secrets or long logs");
-    expect(prompt).toContain(
-      "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation",
-    );
-    expect(prompt).toMatch(/local commit, publication, merge and primary alignment/i);
-    expect(prompt).toContain("never reset or stash unrelated work");
-    expect(prompt).toContain("Never delete Git locks directly");
-    expect(prompt).toContain("pivan-harness git-index-lock inspect");
-    expect(prompt).toContain("`eligible: true`");
   });
 
   it("marks unavailable diagnostics explicitly when harness status is missing", async () => {

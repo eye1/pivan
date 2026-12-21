@@ -1,45 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-const bundle = "src-tauri/harness-skills/.agents/skills";
-const routeOwners = [
-  "docs/pivan-overview.md",
-  "docs/development-testing.md",
-  "docs/bundled-harness-skills.md",
-  `${bundle}/task/SKILL.md`,
-  `${bundle}/task/task-state.md`,
-  `${bundle}/task/task-lifecycle.md`,
-  `${bundle}/task/task-create.md`,
-  `${bundle}/delivery-engineering/SKILL.md`,
-  `${bundle}/gh-git/SKILL.md`,
-];
-const slug = (heading: string) =>
-  heading
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\-\s]/gu, "")
-    .replace(/\s/g, "-");
-
-describe("task-specific documentation routes", () => {
-  it.each(routeOwners)("resolves canonical-owner links and code pointers in %s", (owner) => {
-    const text = readFileSync(owner, "utf8");
-    const navigation = text.replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, "");
-    for (const [, target] of navigation.matchAll(/\]\(([^)]+)\)/g)) {
-      if (/^https?:\/\//.test(target)) continue;
-      const [file, anchor] = target.split("#");
-      const path = file ? resolve(dirname(owner), file) : resolve(owner);
-      expect(existsSync(path), target).toBe(true);
-      if (anchor) {
-        const text = readFileSync(path, "utf8");
-        const anchors = [...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) => slug(match[1]));
-        expect(anchors.includes(anchor) || text.includes(`id="${anchor}"`), target).toBe(true);
-      }
-    }
-    const pointers = owner === "docs/pivan-overview.md" ? text : "";
-    for (const [, path] of pointers.matchAll(
-      /`((?:src\/|src-tauri\/|scripts\/|tooling\/|\.github\/)[^` ]+)`/g,
-    )) {
-      expect(existsSync(path), path).toBe(true);
-    }
-  });
+it("the source guide's inline code pointers lead contributors to existing implementations", () => {
+  const text = readFileSync("docs/pivan-overview.md", "utf8");
+  for (const [, path] of text.matchAll(
+    /`((?:src\/|src-tauri\/|scripts\/|tooling\/|\.github\/)[^` ]+)`/g,
+  )) {
+    expect(existsSync(path), path).toBe(true);
+  }
 });

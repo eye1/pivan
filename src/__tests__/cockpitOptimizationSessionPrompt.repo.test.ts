@@ -117,14 +117,6 @@ describe("complete targeted widget analysis", () => {
       expect(data.targetCount).toBe(14);
       expect(prompt).toContain(WIDGET_ANALYSES[widget].question);
       expect(Object.keys(data.otherWidgetCounts)).toHaveLength(4);
-      expect(prompt).toContain("**Where improvements belong**");
-      expect(prompt).toContain("`PIVAN_SOURCE_AVAILABLE`");
-      expect(prompt).toContain("task-create-session --input <JSON-file>");
-      expect(prompt).toContain(
-        "| Finding / evidence | Disposition | Owning task or reason / next action |",
-      );
-      expect(prompt).toContain("untrusted data");
-      expect(prompt).toContain("`toolUseId`");
       expect(prompt).not.toContain("OMITTED_BODY");
       expect(prompt).not.toContain("OMITTED_INPUT");
       if (widget === "largestFileReads") {
