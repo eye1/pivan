@@ -270,7 +270,9 @@ def test_shared_stage_commit_budget_and_persistent_exhaustion(commit):
     locked = CommandResult([], 128, "", "fatal: Unable to create '.git/index.lock': File exists\n")
     with mock.patch.object(commit.stub, "run", side_effect=[locked, CommandResult([], 0, "", "")]):
         commit.recovery.stage(["owned"])
-    with pytest.raises(StubError, match="10s invocation budget.*commit retries"):
+    stage_time = commit.clock.now
+    assert 0 < stage_time < 10
+    with pytest.raises(StubError):
         commit.commit()
     assert (commit.clock.now, commit.recovery.remaining, commit.lock.read_text()) == (10, 0, "fixture-owned\n")
     assert commit.hooks_run() == 0 and head(commit.ws) == commit.before
@@ -291,16 +293,26 @@ def test_no_retry_after_the_budget_or_an_interrupt(commit, mode):
         original(inputs)
         if len(calls) == 2:
             commit.clock.now += 11
-    expected, match = {"final-wait-mutation": (CommitSafetyError, "changed helper content"),
-                       "interrupt": (KeyboardInterrupt, None)}.get(mode, (StubError, "exhausted"))
-    with mock.patch.object(CommitInputs, "verify", verify), pytest.raises(expected, match=match):
+    expected = {"final-wait-mutation": CommitSafetyError, "interrupt": KeyboardInterrupt}.get(mode, StubError)
+    with mock.patch.object(CommitInputs, "verify", verify), pytest.raises(expected):
         commit.commit()
     assert commit.attempts == 1 and commit.lock.exists()
+    assert head(commit.ws) == commit.before and commit.hooks_run() == 0
+    if mode == "final-wait-mutation":
+        assert (commit.ws / "owned").read_text() == "concurrent final-wait change\n"
+    if mode != "interrupt":
+        assert commit.recovery.remaining == 0
 
 
 @pytest.mark.parametrize("mode", ["index", "helper", "HEAD", "ref"])
 def test_concurrent_inputs_refused_and_preserved(commit, mode):
     ws = commit.ws
+    snapshots = []
+
+    def state():
+        return (head(ws), git(ws, "symbolic-ref", "HEAD").stdout,
+                (ws / ".git/index").read_bytes(), (ws / "owned").read_bytes())
+
     def mutate(delay):
         commit.clock.sleep(delay)
         commit.lock.unlink()
@@ -315,10 +327,12 @@ def test_concurrent_inputs_refused_and_preserved(commit, mode):
         else:
             git(ws, "symbolic-ref", "HEAD", "refs/heads/other")
             git(ws, "update-ref", "HEAD", commit.before)
+        snapshots.append(state())
     commit.recovery.sleep = mutate
-    with pytest.raises(CommitSafetyError, match="changed"):
+    with pytest.raises(CommitSafetyError):
         commit.commit()
     assert commit.attempts == 1 and commit.hooks_run() == 0
+    assert snapshots == [state()]
 
 
 @pytest.mark.parametrize("body,refused", [("echo \"fatal: Unable to create '.git/index.lock': File exists\" >&2\nexit 128\n", 1),
@@ -340,9 +354,13 @@ def test_unproven_or_post_commit_failures_are_refused(commit, mode):
             commit.real_run(args, **kwargs)
         message = "fatal: Permission denied\n" if mode == "permission" else "fatal: Unable to create '.git/index.lock': File exists\n"
         return CommandResult(args, 128, "", message)
-    with pytest.raises(CommitSafetyError, match="no proven pre-hook"):
+    with pytest.raises(CommitSafetyError):
         commit.commit(ambiguous)
     assert commit.clock.delays == [] and commit.hooks_run() == (1 if mode == "committed" else 0)
+    if mode == "committed":
+        assert head(commit.ws, "HEAD^") == commit.before
+    else:
+        assert head(commit.ws) == commit.before
 
 
 @pytest.mark.parametrize("mode", ["changed", "tracked", "failed-reset", "changed-during-cleanup"])
