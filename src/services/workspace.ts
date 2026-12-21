@@ -112,11 +112,19 @@ type ScaffoldPatchBase = {
   path: string;
 };
 
+type TemplateRevisionFact = { commit: string; content: number };
+
 export type TemplateRepairEntry = {
   path: string;
   missing: boolean;
-  direction: "restore" | "patch" | "unclear";
-  reason: string;
+  facts: {
+    appContent: number;
+    workspaceContent: number | null;
+    sourceContent: number | null;
+    workspaceHistory: TemplateRevisionFact[] | null;
+    sourceHistory: TemplateRevisionFact[] | null;
+  };
+  patchUnavailable: string | null;
   patchBase: ScaffoldPatchBase | null;
 };
 

@@ -87,6 +87,11 @@ pub(super) struct Checkout {
     pub(super) identity: (u64, u64),
 }
 
+pub(super) struct Revision {
+    pub(super) commit: String,
+    pub(super) bytes: Vec<u8>,
+}
+
 pub(super) struct History {
     deadline: Instant,
 }
@@ -195,7 +200,7 @@ impl History {
         repo: &Checkout,
         path: &str,
         worktree: &[u8],
-    ) -> Option<Vec<Vec<u8>>> {
+    ) -> Option<Vec<Revision>> {
         let (base, head) = self.verified_blob(repo, path, worktree)?;
         let commits = self.text(
             &repo.root,
@@ -209,7 +214,10 @@ impl History {
                 path,
             ],
         )?;
-        let mut revisions = vec![head];
+        let mut revisions = vec![Revision {
+            commit: repo.head.clone(),
+            bytes: head,
+        }];
         let mut previous = base;
         for commit in commits.lines() {
             if !hex_id(commit) {
@@ -219,7 +227,10 @@ impl History {
                 break;
             };
             if blob != previous {
-                revisions.push(self.blob(repo, &blob)?);
+                revisions.push(Revision {
+                    commit: commit.to_owned(),
+                    bytes: self.blob(repo, &blob)?,
+                });
                 previous = blob;
             }
         }

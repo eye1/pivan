@@ -14,6 +14,7 @@ import {
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
+import { buildWorkspaceTemplateReviewPrompt } from "../prompts/workspaceTemplateReview";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
@@ -204,7 +205,21 @@ export function useEditorPiSessionLaunchActions({
     ],
   );
 
+  const startTemplateReview = useCallback(
+    (reviewRoot: string, observations: string) => {
+      if (!reviewRoot || store.getState().workspace.summary?.root !== reviewRoot) return null;
+      const label = "Workspace template review";
+      return startOrdinaryPiSession({
+        label,
+        sessionName: label,
+        initialPrompt: buildWorkspaceTemplateReviewPrompt(reviewRoot, observations),
+      });
+    },
+    [store, startOrdinaryPiSession],
+  );
+
   return {
+    startTemplateReview,
     newSessionDialog: {
       open: showManualPiSession,
       request: requestNewPiSession,

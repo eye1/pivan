@@ -419,7 +419,14 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
         />
       ) : null}
       {showScheduler ? <SchedulerDialog onClose={() => setShowScheduler(false)} /> : null}
-      {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
+      {showAbout ? (
+        <AboutDialog
+          onClose={() => setShowAbout(false)}
+          onTemplateReview={
+            canOpenPiSession ? piSessionLaunchActions.startTemplateReview : undefined
+          }
+        />
+      ) : null}
       {showAppSettings ? (
         <AppSettingsModal
           initialSection={appSettingsSection ?? "general"}

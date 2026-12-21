@@ -140,10 +140,29 @@ fn prepares_exact_patch_for_committed_workspace_change_without_mutating_checkout
     commit(&world.workspace, OWNED, LOCAL, 2021);
     let remote_off = preview(root).unwrap();
     assert!(remote_off.entries[0].patch_base.is_none());
+    assert!(remote_off.entries[0].facts.source_history.is_none());
+    assert!(remote_off.entries[0].facts.workspace_history.is_some());
     assert!(confirm(root, &remote_off.id, OWNED, Effect::Patch).is_err());
     crate::workspace_source_available::set(root, true).unwrap();
     let reviewed = preview(root).unwrap();
-    assert_eq!(reviewed.entries[0].direction, Direction::Patch);
+    let entry = &reviewed.entries[0];
+    let facts = serde_json::to_value(&entry.facts).unwrap();
+    assert_eq!(
+        facts["workspaceHistory"][0]["content"],
+        facts["workspaceContent"]
+    );
+    assert_eq!(facts["workspaceHistory"][1]["content"], facts["appContent"]);
+    assert_eq!(facts["sourceHistory"][0]["content"], facts["appContent"]);
+    assert_eq!(
+        facts["workspaceHistory"][0]["commit"],
+        git(
+            &world.workspace,
+            &["rev-parse", "HEAD"],
+            "2020-01-01T12:00:00Z"
+        )
+    );
+    assert!(!facts.to_string().contains("Workspace-specific guidance"));
+    assert!(entry.patch_base.is_some());
     assert_eq!(world.bytes(), LOCAL);
     let source_index = fs::read(world.source.join(".git/index")).unwrap();
     let workspace_index = fs::read(world.workspace.join(".git/index")).unwrap();
@@ -209,7 +228,15 @@ fn source_history_supports_reviewed_restore_and_preserves_original_and_mutable_f
     commit(&world.source, &world.source_file, embedded(OWNED), 2020);
     crate::workspace_source_available::set(root, true).unwrap();
     let reviewed = preview(root).unwrap();
-    assert_eq!(reviewed.entries[0].direction, Direction::Restore);
+    let facts = serde_json::to_value(&reviewed.entries[0].facts).unwrap();
+    assert_eq!(
+        facts["sourceHistory"][1]["content"],
+        facts["workspaceContent"]
+    );
+    assert_ne!(
+        facts["sourceHistory"][0]["content"],
+        facts["workspaceContent"]
+    );
     assert_eq!(world.bytes(), LOCAL);
     let Outcome::Restore {
         backup: Some(backup),
@@ -272,8 +299,9 @@ fn stale_inputs_and_unsafe_paths_refuse_without_overwrite() {
     );
     assert!(confirm(root, &review.id, OWNED, Effect::Patch).is_err());
     let review = preview(root).unwrap();
-    assert_eq!(review.entries[0].direction, Direction::Unclear);
-    assert!(review.entries[0].patch_base.is_none());
+    let entry = &review.entries[0];
+    assert!(entry.patch_base.is_none());
+    assert_ne!(entry.facts.source_content, Some(entry.facts.app_content));
     fs::write(world.workspace.join(OWNED), b"unreviewed edit").unwrap();
     assert!(confirm(root, &review.id, OWNED, Effect::Restore).is_err());
     assert_eq!(world.bytes(), b"unreviewed edit");
@@ -300,7 +328,9 @@ fn missing_restore_is_exclusive_and_leaves_other_drift_for_recheck() {
         .iter()
         .find(|entry| entry.path == OWNED)
         .unwrap();
-    assert!(missing.missing && missing.direction == Direction::Restore);
+    assert!(missing.missing);
+    assert!(missing.facts.workspace_content.is_none());
+    assert!(missing.patch_base.is_none());
     assert!(!world.workspace.join(OWNED).exists());
     fs::write(world.workspace.join(OWNED), LOCAL).unwrap();
     assert!(confirm(root, &reviewed.id, OWNED, Effect::Restore).is_err());

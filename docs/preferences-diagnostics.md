@@ -259,12 +259,13 @@ symlink components and returns I/O failure as unavailable. Mutable seeds and ext
 are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
 selection, writes, adoption or worker starts are performed.
 
-When required files differ, **Repair** opens a read-only review for the selected
-workspace. A direction is suggested only when a file is missing or bounded local
-Git history explains a one-sided change from matching bytes. File timestamps,
-uncommitted bytes, divergent history and a local scaffold that differs from the
-running app do not determine direction. With **Pivan source available for changes**
-off, local source is not inspected and changed files have no suggested direction.
+When required files differ, **Repair** opens a read-only preview for the selected
+workspace. **Ask AI to review** explicitly opens a session with bounded local Git
+revisions and exact-byte matches, not file bodies. The AI interprets how each change
+came in, recommends a direction or explains what is unknown, and responds in the
+session. About does not compute a recommendation or act on the reply. Manual review
+and confirmation work without an AI session. With **Pivan source available for
+changes** off, local source is not inspected.
 
 Choose one file and confirm the effect. **Restore from app template** installs the
 running app's exact bytes, retaining any replaced original as the backup named
@@ -273,8 +274,9 @@ ordinary check then reports any remaining drift. Stale or unsafe inputs require
 fresh review; if a repair fails after retaining the original, the result names
 its recovery path.
 
-**Prepare scaffold patch** is offered only for a workspace change explained by
-history and a verified local scaffold base. It uses the exact `pivan` checkout in
+**Prepare scaffold patch** requires changed workspace bytes at verified Git HEAD
+and a clean local scaffold base matching the running template. This is a technical
+availability check, not a recommendation. It uses the exact `pivan` checkout in
 the configured repositories root and its committed `HEAD` at the named GitHub
 origin (including forks; a differently named fork must identify Pivan as `upstream`).
 It does not fetch or use a dirty scaffold base. Confirm to review the patch text;

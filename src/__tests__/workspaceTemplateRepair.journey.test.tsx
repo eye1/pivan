@@ -41,8 +41,14 @@ function reviewed(overrides: Partial<TemplateRepairEntry> = {}): TemplateRepairP
       {
         path,
         missing: false,
-        direction: "unclear",
-        reason: "Local source setting is off.",
+        facts: {
+          appContent: 1,
+          workspaceContent: 2,
+          sourceContent: null,
+          workspaceHistory: [{ commit: "ab".repeat(20), content: 2 }],
+          sourceHistory: null,
+        },
+        patchUnavailable: "Local source setting is off.",
         patchBase: null,
         ...overrides,
       },
@@ -61,12 +67,12 @@ describe("About template repair", () => {
     confirm.mockReset();
   });
 
-  it("keeps recovery an explicit choice when the direction is unknown and rechecks after confirmation", async () => {
+  it("allows explicit recovery without an AI review and rechecks after confirmation", async () => {
     check.mockResolvedValueOnce(report(root)).mockResolvedValueOnce(report(root, false));
     confirm.mockResolvedValue({ effect: "restore", path, backup: ".reviewed.backup", error: null });
     render(<WorkspaceDriftIndicator root={root} />);
     await openRepair();
-    expect(await screen.findByText(/Direction unclear/)).toBeVisible();
+    expect(await screen.findByText(/Local source setting is off/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /Review patch/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Template repair" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: `Review restore: ${path}` }));
@@ -85,9 +91,7 @@ describe("About template repair", () => {
   });
 
   it("shows the fork and base before confirming a patch and keeps drift visible afterwards", async () => {
-    preview.mockResolvedValue(
-      reviewed({ direction: "patch", patchBase: base, reason: "Committed workspace change." }),
-    );
+    preview.mockResolvedValue(reviewed({ patchBase: base, patchUnavailable: null }));
     confirm.mockResolvedValue({ effect: "patch", patch: "synthetic patch bytes", base });
     render(<WorkspaceDriftIndicator root={root} />);
     await openRepair();
@@ -104,6 +108,20 @@ describe("About template repair", () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
+  it("hands off observed facts only when the operator explicitly asks for an AI review", async () => {
+    const onReview = vi.fn(() => true);
+    render(<WorkspaceDriftIndicator root={root} onReview={onReview} />);
+    await openRepair();
+    expect(await screen.findByRole("button", { name: "Ask AI to review" })).toBeVisible();
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel repair" }));
+    expect(onReview).not.toHaveBeenCalled();
+    await openRepair();
+    fireEvent.click(await screen.findByRole("button", { name: "Ask AI to review" }));
+    expect(onReview).toHaveBeenCalledExactlyOnceWith(root, JSON.stringify(reviewed().entries));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it("retires an old preview on workspace switch and never offers Repair for unavailable checks", async () => {
     let deliver!: (value: TemplateRepairPreview) => void;
     preview.mockReturnValue(
@@ -115,7 +133,7 @@ describe("About template repair", () => {
     const view = render(<WorkspaceDriftIndicator key={root} root={root} />);
     await openRepair();
     view.rerender(<WorkspaceDriftIndicator key="next" root="/next" />);
-    await act(async () => deliver(reviewed({ direction: "patch", patchBase: base })));
+    await act(async () => deliver(reviewed({ patchBase: base, patchUnavailable: null })));
     expect(await screen.findByText("Check unavailable")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Repair" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Review patch/)).not.toBeInTheDocument();
