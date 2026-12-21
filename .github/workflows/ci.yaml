@@ -25,7 +25,7 @@ jobs:
   # branch. Main compares from the last Required CI-green main ancestor and runs
   # every domain when that base cannot be proven.
   classify-changes:
-    name: Change scope / Repository checks
+    name: Change scope
     timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
@@ -48,6 +48,28 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - id: classify
+        name: Decide CI scope
+        shell: bash
+        env:
+          AFTER: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/ci_path_classifier.py --push \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Feature CI proof v1 ${{ steps.classify.outputs.branch_merge_base }} ${{ steps.classify.outputs.checkout_tree }}
+        if: ${{ github.ref != 'refs/heads/main' && steps.classify.outputs.checkout_tree != '' }}
+        run: ':'
+
+  repository-checks:
+    name: Repository checks
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Lightweight routing and ownership contracts
         run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_ci_feature_reuse scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets scripts.tests.test_check_markdown_links
       - name: No code comments
@@ -62,39 +84,36 @@ jobs:
         run: python3 scripts/check_doc_budgets.py
       - name: Markdown links
         run: python3 scripts/check_markdown_links.py
-      - id: classify
-        name: Decide CI scope
-        shell: bash
-        env:
-          AFTER: ${{ github.sha }}
-          REF: ${{ github.ref }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/ci_path_classifier.py --push \
-            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  scoped-repository-checks:
+    name: Scoped repository checks
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    needs: classify-changes
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Validate embedded scaffold enrollment
-        if: ${{ steps.classify.outputs.scaffold_changed == 'true' }}
+        if: ${{ needs.classify-changes.outputs.scaffold_changed == 'true' }}
         run: python3 scripts/check_workspace_scaffold_drift.py --check-manifest
       - name: Validate release-note fragments
-        if: ${{ steps.classify.outputs.release_notes_changed == 'true' }}
+        if: ${{ needs.classify-changes.outputs.release_notes_changed == 'true' }}
         run: python3 scripts/collect_release_note_fragments.py --check
       - uses: actions/setup-python@v6
-        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
         with:
           python-version: "3.12"
       - name: Install pinned Python analysis tools
-        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
         run: |
           python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/python-dead-code-requirements.txt -r scripts/python-lint-requirements.txt
       - name: Python production dead code
-        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
         run: python3 scripts/check_python_dead_code.py
       - name: Python correctness lint
-        if: ${{ steps.classify.outputs.full_ci == 'true' }}
+        if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
         run: python3 scripts/check_python_lint.py
-      - name: Feature CI proof v1 ${{ steps.classify.outputs.branch_merge_base }} ${{ steps.classify.outputs.checkout_tree }}
-        if: ${{ github.ref != 'refs/heads/main' && steps.classify.outputs.checkout_tree != '' }}
-        run: ':'
 
   node-checks:
     name: ${{ matrix.name }}
@@ -140,7 +159,7 @@ jobs:
           else
             base="$BRANCH_MERGE_BASE"
             if [[ ! "$base" =~ ^[0-9a-f]{40}$ || "$base" == 0000000000000000000000000000000000000000 ]]; then
-              echo 'Frontend test ratchet needs a valid branch merge-base from Change scope / Repository checks.' >&2
+              echo 'Frontend test ratchet needs a valid branch merge-base from Change scope.' >&2
               exit 1
             fi
             if ! git fetch --depth=1 origin "$base"; then
@@ -311,6 +330,8 @@ jobs:
     needs:
       [
         classify-changes,
+        repository-checks,
+        scoped-repository-checks,
         node-checks,
         harness-batch-1,
         harness-batch-2,

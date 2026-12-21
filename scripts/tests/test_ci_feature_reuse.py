@@ -54,8 +54,9 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
 
     def evidence(self, after):
         run, attempt = 204, 2
-        scope, verdict = "Change scope / Repository checks", "Required CI"
-        names = (scope, verdict, *(name for _, members in required_ci.DEPENDENCIES.values() for name in members))
+        scope, verdict, repository, scoped = "Change scope", "Required CI", "Repository checks", "Scoped repository checks"
+        names = (scope, verdict, *(name for _, members in required_ci.DEPENDENCIES.values() for name in members),
+                 repository, scoped)
         completed, merged = "2026-12-18T12:53:55Z", "2026-12-18T12:55:08Z"
         rows = [dict(id=index, name=name, run_id=run, run_attempt=attempt, head_sha=self.head,
                      status="completed", conclusion="success", completed_at=completed, steps=[])
@@ -64,9 +65,9 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         def steps(*names):
             return [dict(name=name, status="completed", conclusion="success") for name in names]
 
-        rows[0]["steps"] = steps(f"{reuse.RECEIPT_PREFIX}{self.green} {self.tree}",
-                                 "Python production dead code", "Python correctness lint")
+        rows[0]["steps"] = steps(f"{reuse.RECEIPT_PREFIX}{self.green} {self.tree}")
         rows[2]["steps"] = steps("Fetch frontend ratchet base")
+        rows[-1]["steps"] = steps("Python production dead code", "Python correctness lint")
         run_row = dict(green_run(run, self.head, head_branch="candidate", run_attempt=attempt), workflow_id=99,
                        check_suite_id=888, repository={"id": 123}, head_repository={"id": 123})
         return {runs_path(1): {"total_count": 1, "workflow_runs": [green_run(101, self.green)]},
@@ -176,7 +177,7 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         evidence = self.evidence(self.squash)
         selection = {"node_ci": True, "rust_ci": False, "harness_ci": False}
         envelope = evidence[self.jobs]
-        concrete = {"Change scope / Repository checks", "Required CI", *required_ci.DEPENDENCIES["node-checks"][1]}
+        concrete = {*required_ci.ALWAYS_REQUIRED.values(), "Required CI", *required_ci.DEPENDENCIES["node-checks"][1]}
         active = [job for job in envelope["jobs"] if job["name"] in concrete]
         skipped = {**active[0], "name": "matrix.name", "id": 99, "conclusion": "skipped", "steps": []}
         envelope.update(total_count=len(active) + 1, jobs=[*active, skipped])
@@ -186,6 +187,37 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         skipped["name"] = "Unexpected skipped check"
         with self.assertRaises(reuse.ReuseUnavailable):
             reuse.feature_coverage(evidence.__getitem__, run, self.head, self.green, self.tree, merged, selection)
+
+    def test_pre_split_feature_attempt_falls_back_to_main_ci(self):
+        evidence = self.evidence(self.squash)
+        listing = evidence[self.jobs]
+        legacy = listing["jobs"][:-2]
+        legacy[0]["name"] = "Change scope / Repository checks"
+        legacy[0]["steps"].extend(listing["jobs"][-1]["steps"])
+        listing.update(jobs=legacy, total_count=len(legacy))
+        outputs, summary, _ = self.dispatch(self.squash, evidence)
+        self.assert_domains(outputs, "true")
+        self.assertEqual(outputs["feature_reuse"], "none")
+        self.assertIn("feature jobs did not cover the main selection", summary)
+
+    def test_repository_checks_must_cover_the_feature_attempt(self):
+        for name in ("Repository checks", "Scoped repository checks"):
+            for fault in ("missing", "skipped", "failure", "cancelled"):
+                with self.subTest(job=name, fault=fault):
+                    evidence = self.evidence(self.squash)
+                    listing = evidence[self.jobs]
+                    jobs = listing["jobs"]
+                    job = next(item for item in jobs if item["name"] == name)
+                    if fault == "missing":
+                        jobs.remove(job)
+                        listing["total_count"] -= 1
+                    else:
+                        job["conclusion"] = fault
+                    run = evidence[self.runs]["workflow_runs"][0]
+                    merged = reuse.timestamp(evidence["pulls/65"]["merged_at"])
+                    selection = {"node_ci": True, "rust_ci": True, "harness_ci": True}
+                    with self.assertRaises(reuse.ReuseUnavailable):
+                        reuse.feature_coverage(evidence.__getitem__, run, self.head, self.green, self.tree, merged, selection)
 
     def test_older_feature_attempt_with_extra_coordinator_falls_back_to_main_ci(self):
         evidence = self.evidence(self.squash)
@@ -215,7 +247,8 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
     def test_provider_evidence_refusals_do_not_erase_main_jobs(self):
         for case in ("direct", "ambiguous PR", "rebase signature", "wrong repo", "wrong workflow", "wrong head",
                      "ambiguous run", "pending run", "wrong attempt", "incomplete jobs", "missing job", "skipped job",
-                     "missing receipt", "wrong base", "wrong tree", "missing ratchet", "wrong app", "late check",
+                     "missing receipt", "wrong base", "wrong tree", "missing ratchet", "missing Python analysis",
+                     "wrong app", "late check",
                      "wrong check link", "provider refused"):
             with self.subTest(case=case):
                 evidence = self.evidence(self.squash)
@@ -241,6 +274,7 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
                 elif case == "wrong base": receipt["name"] = f"{reuse.RECEIPT_PREFIX}{self.head} {self.tree}"
                 elif case == "wrong tree": receipt["name"] = f"{reuse.RECEIPT_PREFIX}{self.green} {self.head}"
                 elif case == "missing ratchet": listing["jobs"][2]["steps"].clear()
+                elif case == "missing Python analysis": listing["jobs"][-1]["steps"].pop()
                 elif case == "wrong app": check["app"]["id"] = 20
                 elif case == "late check": check["completed_at"] = "2026-12-18T12:55:09Z"
                 elif case == "wrong check link": check["details_url"] += "7"

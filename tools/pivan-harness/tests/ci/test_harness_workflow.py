@@ -43,20 +43,24 @@ def assert_before(steps: dict[str, int], earlier: str, later: str):
     assert steps[earlier] < steps[later], f"{earlier} should run before {later}"
 
 
+def push_jobs():
+    parts = re.split(r"^  ([\w-]+):\n", WORKFLOW.read_text().split("jobs:\n", 1)[1], flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
 def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
-    text = WORKFLOW.read_text()
-    classification = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
+    jobs = push_jobs()
+    scoped_checks = jobs["scoped-repository-checks"]
     for step, flag, command in (
         ("Validate embedded scaffold enrollment", "scaffold_changed", "python3 scripts/check_workspace_scaffold_drift.py --check-manifest"),
         ("Validate release-note fragments", "release_notes_changed", "python3 scripts/collect_release_note_fragments.py --check"),
     ):
-        block = classification.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
-        assert f"steps.classify.outputs.{flag} == 'true'" in block
+        block = scoped_checks.split(f"      - name: {step}", 1)[1].split("      - ", 1)[0]
+        assert f"needs.classify-changes.outputs.{flag} == 'true'" in block
         assert command in block
         assert "continue-on-error" not in block
-        assert classification.index("id: classify") < classification.index(step)
     for module in ("test_ci_path_classifier", "test_scaffold_ownership"):
-        assert f"scripts.tests.{module}" in classification
+        assert f"scripts.tests.{module}" in jobs["repository-checks"]
     script = LOCAL_FULL_CI.read_text()
     integrity = script.index('step "Scaffold ownership"')
     assert integrity < script.index('if [ "$applicable" != "true" ]')
@@ -64,32 +68,30 @@ def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
 
 def test_python_analysis_gates_enroll_once_at_authoritative_failure_boundary():
     text = WORKFLOW.read_text()
-    classify = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
+    checks = push_jobs()["scoped-repository-checks"]
     install_step = "Install pinned Python analysis tools"
     for step in (install_step, "Python production dead code", "Python correctness lint"):
-        block = classify.split(f"      - name: {step}\n", 1)[1].split("      - ", 1)[0]
-        assert "steps.classify.outputs.full_ci == 'true'" in block
+        block = checks.split(f"      - name: {step}\n", 1)[1].split("      - ", 1)[0]
+        assert "needs.classify-changes.outputs.full_ci == 'true'" in block
         assert "continue-on-error" not in block
-    install = classify.split(f"      - name: {install_step}\n", 1)[1].split("      - ", 1)[0]
+    install = checks.split(f"      - name: {install_step}\n", 1)[1].split("      - ", 1)[0]
     assert "run: |\n          python3 -m pip " in install
     assert "--only-binary=:all: --no-deps" in install
     for pin in ("python-dead-code-requirements.txt", "python-lint-requirements.txt"):
         assert f"-r scripts/{pin}" in install
-    assert classify.index("id: classify") < classify.index("actions/setup-python@") < classify.index(install_step)
-    assert "python-version: \"3.12\"" in classify
+    assert checks.index("actions/setup-python@") < checks.index(install_step)
+    assert "python-version: \"3.12\"" in checks
     local = LOCAL_FULL_CI.read_text()
     section = local.split('if [ "$TIER" = "final" ]; then', 1)[1].split("fi", 1)[0]
     for step, script in (("Python production dead code", "check_python_dead_code.py"),
                          ("Python correctness lint", "check_python_lint.py")):
         command = f"python3 scripts/{script}"
-        block = classify.split(f"      - name: {step}\n", 1)[1].split("      - ", 1)[0]
+        block = checks.split(f"      - name: {step}\n", 1)[1].split("      - ", 1)[0]
         assert f"run: {command}" in block
         assert text.count(f"run: {command}") == 1
-        assert classify.index(install_step) < classify.index(step)
+        assert checks.index(install_step) < checks.index(step)
         assert local.count(command) == 1
         assert command in section
-    required = (ROOT / "scripts/required_ci.py").read_text()
-    assert '"classify-changes"' in required
     from scripts.ci_path_classifier import classify_paths
     for path in ("scripts/check-rust-backend-guardrails.py", "src-tauri/new.py",
                  "tools/pivan-harness/cli.py", "scripts/python-dead-code.json",
@@ -146,7 +148,7 @@ def test_push_ci_keeps_branch_only_trigger_and_safe_concurrency():
 
 def test_main_classification_reads_last_green_runs_with_read_only_token():
     text = WORKFLOW.read_text()
-    classify = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
+    classify = push_jobs()["classify-changes"]
     permissions = classify.split("    permissions:\n", 1)[1].split("    outputs:", 1)[0]
     assert permissions == "      contents: read\n      actions: read\n      checks: read\n      pull-requests: read\n"
     step = classify.split("      - id: classify\n", 1)[1].split("      - name:", 1)[0]
@@ -161,8 +163,9 @@ def test_push_ci_records_feature_proof_without_replacing_feature_jobs():
     from scripts.ci_feature_reuse import RECEIPT_PREFIX
 
     text = WORKFLOW.read_text()
-    classify = text.split("  classify-changes:\n", 1)[1].split("  node-checks:\n", 1)[0]
-    assert "scripts.tests.test_ci_feature_reuse" in classify
+    jobs = push_jobs()
+    classify = jobs["classify-changes"]
+    assert "scripts.tests.test_ci_feature_reuse" in jobs["repository-checks"]
     assert "      feature_reuse: ${{ steps.classify.outputs.feature_reuse }}\n" in classify
     feature_proof = classify.split(f"      - name: {RECEIPT_PREFIX}", 1)[1]
     assert feature_proof.rstrip().splitlines() == [
@@ -172,9 +175,23 @@ def test_push_ci_records_feature_proof_without_replacing_feature_jobs():
     ]
     for job, domain in (("node-checks", "node"), ("rust-checks", "rust"),
                         ("harness-batch-1", "harness"), ("harness-batch-2", "harness")):
-        body = text.split(f"  {job}:\n", 1)[1].split("    steps:\n", 1)[0]
-        assert f"    if: ${{{{ needs.classify-changes.outputs.{domain}_ci == 'true' }}}}" in body
+        header = jobs[job].split("    steps:\n", 1)[0]
+        assert re.findall(r"^    needs: (.+)$", header, re.M) == ["classify-changes"]
+        assert f"    if: ${{{{ needs.classify-changes.outputs.{domain}_ci == 'true' }}}}" in header
     assert "BRANCH_MERGE_BASE: ${{ needs.classify-changes.outputs.branch_merge_base }}" in text
+
+
+def test_push_repository_checks_do_not_serialise_unconditional_contracts_behind_classification():
+    jobs = push_jobs()
+    classify = jobs["classify-changes"].split("    steps:\n", 1)[1]
+    assert re.findall(r"^      - (.+)$", classify, re.M) == [
+        "uses: actions/checkout@v6", "id: classify",
+        "name: Feature CI proof v1 ${{ steps.classify.outputs.branch_merge_base }} ${{ steps.classify.outputs.checkout_tree }}",
+    ]
+    for name, needs in (("repository-checks", []), ("scoped-repository-checks", ["classify-changes"])):
+        header = jobs[name].split("    steps:\n", 1)[0]
+        assert re.findall(r"^    needs: (.+)$", header, re.M) == needs
+        assert not re.search(r"^    if:", header, re.M), name
 
 
 @pytest.mark.parametrize("ref,expected", [
@@ -323,12 +340,11 @@ def test_each_rust_test_member_builds_and_times_its_serial_partition():
 
 def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     text = WORKFLOW.read_text()
-    jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
-    expected = {"classify-changes": 5, "node-checks": 20,
-                "harness-batch-1": 20, "harness-batch-2": 20,
+    expected = {"classify-changes": 5, "repository-checks": 5, "scoped-repository-checks": 5,
+                "node-checks": 20, "harness-batch-1": 20, "harness-batch-2": 20,
                 "rust-checks": "${{ matrix.timeout }}", "required-ci": 5}
     actual = {}
-    for name, body in zip(jobs[1::2], jobs[2::2]):
+    for name, body in push_jobs().items():
         matches = re.findall(r"^    timeout-minutes: (.+)$", body, re.M)
         assert len(matches) == 1, name
         actual[name] = matches[0]
@@ -561,12 +577,12 @@ def test_push_routing_runs_only_fast_local_ci_applicability_cases():
     ("Markdown links", "markdown_links"),
 ])
 def test_guard_and_fixtures_run_in_repository_checks(stage, name):
-    classify = WORKFLOW.read_text().split("  classify-changes:", 1)[1].split("      - id: classify", 1)[0]
-    routing = classify.split("      - name: Lightweight routing and ownership contracts\n", 1)[1].splitlines()[0]
+    checks = push_jobs()["repository-checks"]
+    routing = checks.split("      - name: Lightweight routing and ownership contracts\n", 1)[1].splitlines()[0]
     script = f"python3 scripts/check_{name}.py"
     module = f"scripts.tests.test_check_{name}"
     assert routing.split().count(module) == 1
-    assert f"      - name: {stage}\n        run: {script}\n" in classify
+    assert f"      - name: {stage}\n        run: {script}\n" in checks
 
     local = (ROOT / "scripts/local-full-ci.sh").read_text()
     repository_checks = local.split('if [ "$profile" != "none" ]; then\n', 1)[1].split("\nfi", 1)[0]
