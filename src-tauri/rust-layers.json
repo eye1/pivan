@@ -170,7 +170,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26977,
+      "bytes": 26966,
       "reason": "Report the existing live recovery activity that bars an idle-only coordinator settings change."
     },
     {

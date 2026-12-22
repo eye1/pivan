@@ -3,10 +3,7 @@ mod grouping;
 
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
-use pivan_domain::{
-    pi_history::PiSessionDisplayType,
-    pi_live::{input_readiness::InputQuestion, measurement::Snapshot},
-};
+use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::measurement::Snapshot};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -22,12 +19,12 @@ struct RecoveryFlags {
     timing_closed: bool,
     partial_unavailable: bool,
     compacting: bool,
+    ui_prompt: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
     pub(super) connection: super::connection_recovery::SessionRecovery,
-    input_question: InputQuestion,
     pub(crate) workspace: Option<String>,
     pub(crate) context: Option<PiRpcShellContextInput>,
     pub(crate) cockpit_id: u32,
@@ -180,7 +177,7 @@ impl LiveRecovery {
             Some("The target's current activity could not be confirmed")
         } else if self.flags.compacting {
             Some("The target is compacting its context")
-        } else if self.question.is_some() || self.input_question.pending() {
+        } else if self.question.is_some() || self.flags.ui_prompt {
             Some("The target has an unanswered question")
         } else if !self.tools.is_empty() {
             Some("The target has a running tool")
@@ -258,7 +255,6 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
-        self.input_question.observe(&value);
         self.connection.observe(&value);
         if value.get("type").and_then(Value::as_str) == Some("response") {
             self.grouping.response(&value);
@@ -330,7 +326,7 @@ impl LiveRecovery {
         false
     }
     fn apply_event_type(&mut self, value: &mut Value, wire_bytes: usize) {
-        match value.get("type").and_then(Value::as_str).unwrap_or("") {
+        match value["type"].as_str().unwrap_or("") {
             "agent_start" | "turn_start" => self.running = true,
             "message_update" => {
                 let message = if value.get("message").is_some() {
@@ -371,7 +367,7 @@ impl LiveRecovery {
             }
             "extension_ui_request"
                 if matches!(
-                    value.get("method").and_then(Value::as_str),
+                    value["method"].as_str(),
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
@@ -383,7 +379,11 @@ impl LiveRecovery {
                     .and_then(Value::as_str)
                     .map(|name| name.chars().take(1024).collect())
             }
-            "ui_prompt_end" => self.question = None,
+            "ui_prompt_start" => self.flags.ui_prompt = true,
+            "ui_prompt_end" => {
+                self.flags.ui_prompt = false;
+                self.question = None;
+            }
             "compaction_start" => self.flags.compacting = true,
             "compaction_end" => {
                 self.flags.compacting = false;
