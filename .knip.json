@@ -13,6 +13,7 @@
     "src/piExtensions/pivanToolBoundaryGuard.ts!",
     "src/piExtensions/pivanSessionCatalog.ts!",
     "src/piExtensions/pivanToolPromptWording.ts!",
+    "src/piExtensions/pivanReloadModels.ts!",
     "scripts/demo_mock_compose.mjs!",
     "scripts/demo_scene.mjs!",
     "scripts/check_no_demo_in_bundle.mjs!",
