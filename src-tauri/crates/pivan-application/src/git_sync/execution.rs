@@ -1,7 +1,7 @@
 use super::{evaluate_divergence, evaluate_pull};
 use pivan_domain::git_sync::{
-    epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
-    DivergenceDecision, LocalAheadPath, PullStage, RepositoryFacts as WorkspaceSyncState,
+    epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, DivergenceDecision,
+    PullStage, RepositoryFacts as WorkspaceSyncState,
 };
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -9,6 +9,12 @@ use std::path::{Path, PathBuf};
 mod ahead_diagnostics;
 use ahead_diagnostics::ahead_blocker_context;
 pub use ahead_diagnostics::{AheadCommit, AheadPath};
+
+mod local_ahead;
+pub use local_ahead::is_operational_local_ahead_path;
+use local_ahead::{
+    check_operational_local_ahead, check_pi_flush_local_ahead, classify_local_ahead_commits,
+};
 
 #[cfg(test)]
 mod tests;
@@ -140,13 +146,6 @@ fn escaped_context(text: &str, limit: usize) -> String {
         result.push('…');
     }
     format!("\"{result}\"")
-}
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct LocalAheadClassification {
-    pub count: u32,
-    pub paths: Vec<String>,
-    pub unsafe_paths: Vec<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -450,7 +449,7 @@ pub fn commit_and_push_workspace(
         );
     }
 
-    check_operational_local_ahead(effects, &repo_root)?;
+    check_pi_flush_local_ahead(effects, &repo_root)?;
     let committed_files = commit_selected_workspace_paths(effects, &repo_root, &selected_paths)?;
     push_workspace_commits(effects, &repo_root, committed_files)
 }
@@ -787,69 +786,6 @@ pub fn status_line_path(line: &str) -> Option<String> {
             .to_string(),
     )
     .filter(|path| !path.is_empty())
-}
-
-fn check_operational_local_ahead(
-    effects: &impl GitMutation,
-    repo_root: &Path,
-) -> Result<LocalAheadClassification, String> {
-    let local_ahead = classify_local_ahead_commits(effects, repo_root)?;
-    if !local_ahead.unsafe_paths.is_empty() {
-        return Err(format!(
-            "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Pivan only auto-rebases operational harness state commits. {}",
-            local_ahead.count,
-            local_ahead.unsafe_paths.iter().take(10).map(|p| escaped_context(p, 180)).collect::<Vec<_>>().join(", "),
-            ahead_blocker_context(effects, repo_root)
-        ));
-    }
-    Ok(local_ahead)
-}
-
-pub fn classify_local_ahead_commits(
-    effects: &impl GitMutation,
-    repo_root: &Path,
-) -> Result<LocalAheadClassification, String> {
-    let count = effects.unpushed_commit_count(repo_root)?;
-    if count == 0 {
-        return Ok(LocalAheadClassification::default());
-    }
-
-    let output = effects.local_ahead_paths(repo_root)?;
-    let paths = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-
-    let mut unsafe_paths = Vec::new();
-    for rel in &paths {
-        if !is_operational_local_ahead_path(effects, repo_root, rel)? {
-            unsafe_paths.push(rel.clone());
-        }
-    }
-
-    Ok(LocalAheadClassification {
-        count,
-        paths,
-        unsafe_paths,
-    })
-}
-
-pub fn is_operational_local_ahead_path(
-    effects: &impl GitMutation,
-    repo_root: &Path,
-    rel: &str,
-) -> Result<bool, String> {
-    match local_ahead_path(rel) {
-        LocalAheadPath::Operational => Ok(true),
-        LocalAheadPath::NeedsStatusOnlyDiff => {
-            effects.epic_status_commit_diff_is_status_only(repo_root, rel)
-        }
-        LocalAheadPath::Unsafe => Ok(false),
-    }
 }
 
 pub fn push_with_rebase_retry(
