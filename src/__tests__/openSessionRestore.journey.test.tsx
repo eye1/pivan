@@ -1,12 +1,24 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { PiSessionShellProvider } from "../surfaces/PiSessionPanel";
+import { SessionRestore } from "../app/SessionRestore";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
-import { useOpenSessionRestore } from "../features/session-launch/hooks/useOpenSessionRestore";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
-import { createTestStore, makePivanWorkspaceWithTasks } from "./factories/index";
-import { piRpcSendInput } from "../services/piRpc";
+import {
+  createTestStore,
+  makeKanbanMetadata,
+  makeKanbanScheduler,
+  makePivanWorkspaceWithTasks,
+  makeTaskSummary,
+} from "./factories/index";
+import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
+import {
+  createWorkspaceFile,
+  scanCurrentWorkspace,
+  writeWorkspaceFile,
+} from "../services/workspace";
+import type { RememberedSession } from "../features/session-launch/domain/sessionRestore";
 
 const ROOT = "/ws";
 const PATH = "/history/restore.jsonl";
@@ -16,8 +28,8 @@ vi.mock("../services/piRpc", async (original) => ({
   ...(await original<typeof import("../services/piRpc")>()),
   piRpcStartSession: vi.fn(async () => 101),
   piRpcCloseSession: vi.fn(async () => undefined),
-  piRpcLoadSessionActivity: vi.fn(async () => ({
-    sessionPath: PATH,
+  piRpcLoadSessionActivity: vi.fn(async (sessionPath: string) => ({
+    sessionPath,
     entries: [{ type: "user-input", text: "go", ts: 1 }],
   })),
   piRpcResolveSessionPath: vi.fn(async (path: string) => path),
@@ -37,6 +49,12 @@ vi.mock("../services/frontendRecovery", () => ({
   readNativeProcessId: vi.fn(async () => "current"),
 }));
 vi.mock("../services/piRpcRefresh", () => ({ refreshPiRpcSessionSnapshot: vi.fn() }));
+vi.mock("../services/workspace", async (original) => ({
+  ...(await original<typeof import("../services/workspace")>()),
+  scanCurrentWorkspace: vi.fn(),
+  createWorkspaceFile: vi.fn(),
+  writeWorkspaceFile: vi.fn(),
+}));
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async () => () => undefined),
   reportDevBridgeResult: vi.fn(async () => undefined),
@@ -56,26 +74,28 @@ vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
   PiSessionsSidebarPane: () => null,
 }));
 
-it("opens an exact remembered history in the background, then forgets it on close", async () => {
-  localStorage.clear();
+function remember(entries: RememberedSession[]) {
   localStorage.setItem(
     KEY,
-    JSON.stringify({
-      version: 1,
-      workspaceRoot: ROOT,
-      backendId: "previous",
-      entries: [
-        { sessionId: "old", path: PATH, kind: "ordinary", label: "Remembered", status: "running" },
-      ],
-    }),
+    JSON.stringify({ version: 1, workspaceRoot: ROOT, backendId: "previous", entries }),
   );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+});
+
+it("opens an exact remembered history in the background, then forgets it on close", async () => {
+  remember([
+    { sessionId: "old", path: PATH, kind: "ordinary", label: "Remembered", status: "running" },
+  ]);
   const store = createTestStore();
   store.dispatch(summaryRefreshed({ ...makePivanWorkspaceWithTasks([]), root: ROOT }));
   let shell!: ReturnType<typeof usePiSessionShell>;
   function Harness() {
     shell = usePiSessionShell();
-    useOpenSessionRestore({ restoreTask: async () => null });
-    return null;
+    return <SessionRestore />;
   }
   render(
     <Provider store={store} stabilityCheck="always">
@@ -109,4 +129,78 @@ it("opens an exact remembered history in the background, then forgets it on clos
       entries: [],
     }),
   );
+});
+
+it("reopens finished Kanban histories silently and explains a real thunk refusal for an unfinished one", async () => {
+  const scenarios = [
+    { label: "Done task", lifecycle: "✅ Done", status: "running" },
+    { label: "Cancelled task", lifecycle: "❌ Cancelled", status: "idle" },
+    { label: "Refused task", lifecycle: "🟡 In progress", status: "running" },
+  ] as const;
+  const entries = scenarios.map(({ label, status }, index): RememberedSession => ({
+    sessionId: `old-${index}`,
+    path: `/history/restore-${index}.jsonl`,
+    taskPath: `/ws/tasks/T000${index + 1}`,
+    runId: "saved-run",
+    kind: "task",
+    status,
+    label,
+  }));
+  const workspace = makePivanWorkspaceWithTasks(
+    scenarios.map(({ lifecycle }, index) =>
+      makeTaskSummary({
+        id: `T000${index + 1}`,
+        path: entries[index].taskPath,
+        statusText: lifecycle,
+        kanban: makeKanbanMetadata({
+          scheduler: makeKanbanScheduler({
+            runId: index === 0 ? "another-run" : "saved-run",
+            runState: index === 0 ? "succeeded" : "cancelled",
+            piSession: `old-${index} cockpit:${index + 1}`,
+            piSessionPath: entries[index].path,
+          }),
+        }),
+      }),
+    ),
+    { root: ROOT },
+  );
+  remember(entries);
+  vi.mocked(scanCurrentWorkspace).mockResolvedValue(workspace);
+  const store = createTestStore();
+  store.dispatch(summaryRefreshed(workspace));
+  let shell!: ReturnType<typeof usePiSessionShell>;
+  function Harness() {
+    shell = usePiSessionShell();
+    return <SessionRestore />;
+  }
+  render(
+    <Provider store={store} stabilityCheck="always">
+      <PiSessionShellProvider>
+        <Harness />
+      </PiSessionShellProvider>
+    </Provider>,
+  );
+
+  await waitFor(() => {
+    expect(shell.tabs.map(({ label, resumeSessionPath }) => [label, resumeSessionPath])).toEqual(
+      entries.slice(0, 2).map(({ label, path }) => [label, path]),
+    );
+    for (const tab of shell.tabs) {
+      expect(store.getState().piRpc.sessions[tab.sessionId]).toMatchObject({
+        activeSessionPath: tab.resumeSessionPath,
+        isRestoringSession: false,
+      });
+    }
+  });
+  const notice = store
+    .getState()
+    .uiPrefs.notifications.find(({ id }) => id === "open-session-restore");
+  expect(notice?.message).toContain(
+    "Restored 2 AI sessions. Skipped 1: Refused task (Task is finalized, cancelled, already live, or has no recorded session to resume.)",
+  );
+  expect(scanCurrentWorkspace).toHaveBeenCalledExactlyOnceWith([entries[2].taskPath]);
+  expect(piRpcStartSession).toHaveBeenCalledTimes(2);
+  expect(piRpcSendInput).not.toHaveBeenCalled();
+  expect(writeWorkspaceFile).not.toHaveBeenCalled();
+  expect(createWorkspaceFile).not.toHaveBeenCalled();
 });

@@ -453,7 +453,7 @@
     "src/__tests__/guidedTaskImages.test.tsx": 10319,
     "src/__tests__/historicalKanban.test.tsx": 3925,
     "src/__tests__/kanbanCardReuse.test.tsx": 16009,
-    "src/__tests__/kanbanConnectedWorkflow.test.ts": 25106,
+    "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,
     "src/__tests__/kanbanDetailNavigation.test.tsx": 6997,
     "src/__tests__/manualDiagnosticBackground.test.tsx": 4805,
     "src/__tests__/memoryObservations.test.tsx": 6009,
@@ -598,7 +598,10 @@
     "src/__tests__/resumePreferences.test.ts": 9501,
     "src/__tests__/schedulerObservations.test.ts": 13145,
     "src/__tests__/serviceInvokeWrappers.test.ts": 23297,
-    "src/__tests__/sessionRestore.test.ts": 14804,
+    "src/__tests__/sessionRestore.test.ts": {
+      "bytes": 15516,
+      "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history"
+    },
     "src/__tests__/sessionShellLifetime.test.ts": 4747,
     "src/__tests__/sessionTimingService.test.ts": 1046,
     "src/__tests__/staleDevProcessCleanupScheduler.test.ts": 5395,

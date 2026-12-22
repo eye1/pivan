@@ -216,7 +216,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
 );
 export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
   void,
-  { task: TaskSummary; restore?: { sendContinue: boolean }; taskStartClaim?: TaskStartClaim }
+  { task: TaskSummary; restore?: { sendContinue: boolean }; taskStartClaim?: TaskStartClaim },
+  { rejectValue: string }
 >("kanban/resumeSchedulerDispatcher", async (input, { dispatch, getState, rejectWithValue }) => {
   try {
     const workspace = await scanCurrentWorkspace([input.task.path]);
@@ -260,6 +261,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
     });
   } catch (error) {
     if (typeof error === "string") return rejectWithValue(error);
+    if (error instanceof Error) return rejectWithValue(error.message);
     throw error;
   }
 });
