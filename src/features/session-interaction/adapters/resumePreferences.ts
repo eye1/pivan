@@ -2,6 +2,9 @@ import {
   piRpcGetAvailableModelsSnapshot,
   piRpcSendRawAndWaitForResponsePayload,
 } from "../../../services/piRpc";
+import type { PiSessionHistory } from "../../../shared/piActivity";
+import { validatedResumeGrouping } from "../../../shared/piSessionIdentity";
+import type { AiSessionDefaults } from "../../../store/slices/uiPrefsSlice";
 import { piAuthListProviders } from "./piAuth";
 import {
   restoreResumePreferences,
@@ -10,6 +13,18 @@ import {
 } from "../application/resumePreferences";
 
 export type { SavedSessionSettings } from "../application/resumePreferences";
+
+export function resumeDefaultsForHistory(
+  defaults: AiSessionDefaults,
+  history: PiSessionHistory,
+  targetPath: string,
+  workspace: Parameters<typeof validatedResumeGrouping>[1],
+) {
+  const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspace);
+  return history.sessionPath === targetPath && grouping?.displayType === "task"
+    ? defaults.implementation
+    : defaults.planner;
+}
 
 export async function restorePiResumePreferences({
   sessionId,

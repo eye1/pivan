@@ -26,6 +26,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type { RootState } from "../store/store";
+import { selectAiSessionDefaults } from "../store/selectors/uiPrefsSelectors";
 import { selectPiDisplayStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { piRpcCloseSession } from "../services/piRpc";
 import { piRpcReplyToCloseRequest } from "../services/piRpcCloseRequests";
@@ -156,10 +157,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const taskProgressByPath = useTaskProgressByPath(workspaceSummary);
   const epicSlugsById = useEpicSlugsById(workspaceSummary);
   const cockpitSessionsById = useAppSelector((s: RootState) => s.sessions.byId);
-  const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
-  const defaultPiThinkingLevel = useAppSelector(
-    (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
-  );
+  const aiSessionDefaults = useAppSelector(selectAiSessionDefaults);
   const piStatuses = useAppSelector(selectPiDisplayStatuses);
   const rpcSessionPaths = useAppSelector(selectSessionPaths);
   const forkGroupingSourcePaths = useAppSelector(selectForkGroupingSourcePaths);
@@ -393,8 +391,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const openPiSession = useOpenPiSession({
     dispatch,
     workspaceSummary,
-    defaultPiModel,
-    defaultPiThinkingLevel,
+    aiSessionDefaults,
     setPiTabs,
     setPiFocusCounter,
     responseReadinessBySessionIdRef,

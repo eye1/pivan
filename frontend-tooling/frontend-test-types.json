@@ -258,7 +258,10 @@
     },
     "src/__tests__/BackgroundTaskStartsIndicator.test.tsx": 2639,
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
-    "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": 9028,
+    "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": {
+      "bytes": 9034,
+      "reason": "Assert that changing provider integration leaves both default pairs intact."
+    },
     "src/__tests__/CleanupSettingsSection.test.tsx": 15435,
     "src/__tests__/CockpitActivityHydration.test.tsx": 12861,
     "src/__tests__/CockpitActivityTiming.test.tsx": 2722,
@@ -304,7 +307,10 @@
     },
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
-    "src/__tests__/GuidedImplementationOverrides.test.tsx": 9410,
+    "src/__tests__/GuidedImplementationOverrides.test.tsx": {
+      "bytes": 9462,
+      "reason": "Verify that neither role's defaults are changed by one-off guided overrides."
+    },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6447,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,
@@ -415,8 +421,8 @@
       "reason": "Literal raw imports identify the three actual CI inputs instead of routing the whole native tree."
     },
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
-      "bytes": 5240,
-      "reason": "Keep the source-session analysis fixture eligible independently of the Indicators cutoffs."
+      "bytes": 5243,
+      "reason": "Keep the source-session fixture using the real store's role-specific default snapshot."
     },
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
       "bytes": 6962,
@@ -489,7 +495,10 @@
     },
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6387,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17048,
-    "src/__tests__/sessionThinkingIsolation.test.tsx": 5593,
+    "src/__tests__/sessionThinkingIsolation.test.tsx": {
+      "bytes": 6391,
+      "reason": "Verify that edits to both default pairs leave connected session state and indicators unchanged."
+    },
     "src/__tests__/startupWorkspaceDrift.test.tsx": 4890,
     "src/__tests__/storageCleanupAction.test.tsx": 9228,
     "src/__tests__/storageEstimateDiagnostics.test.tsx": 7122,
@@ -509,8 +518,11 @@
     "src/__tests__/timingPresentation.test.tsx": 10897,
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
-    "src/__tests__/uiPrefsSelectors.test.ts": 3776,
-    "src/__tests__/uiPrefsSlice.test.ts": 26363,
+    "src/__tests__/uiPrefsSelectors.test.ts": 2244,
+    "src/__tests__/uiPrefsSlice.test.ts": {
+      "bytes": 26876,
+      "reason": "Cover two-pair migration, partial and malformed values, explicit off, and reset across reload."
+    },
     "src/__tests__/useAppLifecycle.test.tsx": 5490,
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,

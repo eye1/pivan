@@ -72,7 +72,7 @@ describe("Claude Code opt-in Settings", () => {
     renderSection(store);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(recheck).not.toHaveBeenCalled();
-    expect(store.getState().uiPrefs.defaultPiModel).toEqual(original.uiPrefs.defaultPiModel);
+    expect(store.getState().uiPrefs.aiSessionDefaults).toEqual(original.uiPrefs.aiSessionDefaults);
     expect(store.getState().harness).toEqual(original.harness);
     expect(localStorage.getItem("pivan.claude-code")).toBeNull();
   });

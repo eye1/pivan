@@ -165,7 +165,7 @@ perform a passive configuration read, never scheduler start/stop or cleanup. The
 captures one immutable file snapshot at the next ordinary sweep admission.
 
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
-Redux preference owner with unchanged keys/defaults and initialization timing. Pure
+Redux preference owner. Pure
 JSON and diagnostic projections live inward. About owns its ordinary copy status,
 not memory-export subscriptions or reclaim lifetime. Automated export remains in
 the bridge; instrumentation and DOM/storage sampling remain outer with unchanged
@@ -464,7 +464,7 @@ snapshot cut and owns no checkpoint, timer or reset policy. See [memory lifetime
 
 ## localStorage persistence
 
-Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also keeps one validated `{ workspaceRoot, epicId }` intake default: authoritative workspace load/refresh clears a mismatched root, and the selector requires current epic membership. It is not active navigation or permission to launch. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
+Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, and [AI session defaults](preferences-diagnostics.md#model-and-thinking-defaults). New AI Session also keeps one validated `{ workspaceRoot, epicId }` intake default: authoritative workspace load/refresh clears a mismatched root, and the selector requires current epic membership. It is not active navigation or permission to launch. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
 
 The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPref`). Inline localStorage writes in reducers are an intentional, synchronous preference shortcut; do not generalize them to domain/session facts.
 

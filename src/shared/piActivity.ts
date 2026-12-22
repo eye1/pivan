@@ -1,6 +1,7 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import type { ToolLogOrigin } from "./toolLogOrigin";
 import type { InferredRead } from "./inferredReads";
+import type { PiSessionSavedGrouping } from "./piSessionIdentity";
 
 export interface PiSessionActivityRange {
   sessionId: string | null;
@@ -12,11 +13,7 @@ export interface PiSessionActivityRange {
 }
 
 export interface PiSessionHistory {
-  savedEpicGrouping?: {
-    workspaceRoot: string;
-    epicId: string | null;
-    displayType?: import("./piSessionIdentity").PiSessionDisplayType;
-  };
+  savedEpicGrouping?: PiSessionSavedGrouping;
   sessionPath: string;
   entries: PiRpcActivityEntry[];
   operatorEntries?: PiRpcActivityEntry[];

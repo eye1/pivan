@@ -80,8 +80,7 @@ it("uses the real ordinary opener for a fresh destination without claiming a run
       const openPiSession = useOpenPiSession({
         dispatch: store.dispatch,
         workspaceSummary: store.getState().workspace.summary,
-        defaultPiModel: null,
-        defaultPiThinkingLevel: null,
+        aiSessionDefaults: store.getState().uiPrefs.aiSessionDefaults,
         setPiTabs: vi.fn(),
         setPiFocusCounter: vi.fn(),
         responseReadinessBySessionIdRef: { current: new Map() },

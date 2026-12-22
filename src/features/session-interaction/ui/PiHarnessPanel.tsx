@@ -19,6 +19,7 @@ import type {
 
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
+import { selectAiSessionDefaults } from "../../../store/selectors/uiPrefsSelectors";
 import { piRpcSendAnswer, piRpcSendRaw } from "../../../services/piRpc";
 import {
   questionAnswered,
@@ -266,8 +267,7 @@ export function PiHarnessPanel({
   useEffect(() => sessionChangeGuard.invalidate, [sessionChangeGuard, sessionId]);
   const beginSessionChange = () =>
     sessionChangeGuard.begin(dispatch, sessionId, sessionState?.connectionGeneration);
-  const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel);
-  const defaultPiThinking = useAppSelector((s: RootState) => s.uiPrefs.defaultPiThinkingLevel);
+  const aiSessionDefaults = useAppSelector(selectAiSessionDefaults);
   const status = sessionState?.status ?? "disconnected";
   const sessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, sessionId),
@@ -748,8 +748,7 @@ export function PiHarnessPanel({
               cockpitSessionId,
               session: item as PiResumeSessionSummary,
               workspace: workspaceSummary ?? null,
-              defaultModel: defaultPiModel,
-              defaultThinking: defaultPiThinking,
+              aiSessionDefaults,
               isRestoringSession,
               beginChange: beginSessionChange,
               setActiveSessionPath,

@@ -32,7 +32,7 @@ Startup setup asks for three things, in this order:
 2. **Readiness.** Pivan checks what it needs, such as Git and access to your Git host. Each failed check has a **Copy fix** action with the command to run. You can continue past warnings; blockers have to be fixed.
 3. **A model provider.** Use **Open Pi login** and sign in to the provider you want to use. You can change the provider later by typing `/login` in any session.
 
-Then open **App Settings** in the toolbar and choose a **Default Pi model** and a **Default Pi thinking level**. Every session uses these unless you override them when you start it.
+In **App Settings → AI sessions**, set a **Model** and **Thinking level** for **Planner** (including Create task and Epic assistants) and for **Implementation** (Kanban workers). Leave either field at **Use Pi default** to let Pi choose. These settings don't change open sessions; individual launches can still override them.
 
 ## Finding your way around
 
@@ -113,7 +113,7 @@ When the questions are answered, the session writes the task: a plan, a checklis
 
 What the dialog offers:
 
-- **Optional AI session overrides.** A different model for this run. Thinking level can be set once a model is chosen. Left unset, the run uses your App Settings defaults.
+- **Optional AI session overrides.** A different model for this run. Thinking level can be set once a model is chosen. Left unset, the run uses your **Implementation** defaults.
 - **Approval options.** To choose where a run stops and waits for you, turn on **Show approval options at task start** in App Settings → Kanban. The choices start unchecked on tasks without saved approvals. When the setting is off, the dialog lists any saved approvals without letting you edit them; they still apply.
 - **Stay in Kanban.** Keeps you on the board. Untick it to open the Cockpit when the session starts, unless you switch tabs or views first.
 

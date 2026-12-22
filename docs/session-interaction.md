@@ -310,8 +310,9 @@ changes reject stale choices; failures retain the last confirmed runtime value.
 only editor for the six existing non-thinking global controls. It needs no connected
 session and does not launch or broadcast to workers. The toolbar and command share
 one nonpersisted App Settings route in `uiPrefs`; background events never open it.
-Default Pi model/thinking rows remain Pivan fresh-session preferences. Resume uses
-the separate saved-settings restoration policy, not those fresh defaults.
+The [AI session default pairs](preferences-diagnostics.md#model-and-thinking-defaults)
+are separate from global Pi configuration and live session controls. See
+[Resume precedence](session-launch-workflows.md#resume-restoration-and-picker) for how saved settings take priority.
 
 Global controls use typed services and canonical pinned-Pi keys: `compaction.enabled`,
 `retry.enabled`, `hideThinkingBlock`, `enableSkillCommands`, `images.autoResize` and

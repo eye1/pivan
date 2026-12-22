@@ -1,5 +1,3 @@
-import { formatPiModelLabel } from "../../shared/piModel";
-import { formatPiThinkingLevelLabel } from "../../shared/piThinkingLevel";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
 
@@ -41,14 +39,6 @@ export const selectRestoreOpenSessions = (s: RootState) => s.uiPrefs.restoreOpen
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
 export const selectSidebarHidden = (s: RootState) => s.uiPrefs.sidebarHidden;
 export const selectCockpitVisible = (s: RootState) => s.uiPrefs.cockpitVisible;
-export const selectDefaultPiModel = (s: RootState) => s.uiPrefs.defaultPiModel ?? null;
-export const selectDefaultPiModelLabel = (s: RootState) => {
-  const model = selectDefaultPiModel(s);
-  return model ? formatPiModelLabel(model) : "Use Pi default";
-};
-export const selectDefaultPiThinkingLevel = (s: RootState) =>
-  s.uiPrefs.defaultPiThinkingLevel ?? null;
-export const selectDefaultPiThinkingLevelLabel = (s: RootState) =>
-  formatPiThinkingLevelLabel(selectDefaultPiThinkingLevel(s));
+export const selectAiSessionDefaults = (s: RootState) => s.uiPrefs.aiSessionDefaults;
 export const selectShowKanbanStartApprovalOptions = (s: RootState) =>
   s.uiPrefs.showKanbanStartApprovalOptions;

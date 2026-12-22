@@ -10,8 +10,7 @@ import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
-  defaultPiModelSet,
-  defaultPiThinkingLevelSet,
+  aiSessionDefaultChanged,
   notificationPush,
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
@@ -123,9 +122,13 @@ describe("startGuidedCreateTaskSession", () => {
     workspaceRoot: workspace.root,
     input: { epicId: "E0007", idea: "a delegated idea" },
   };
-  it("quietly registers delegated defaults in background despite remembered autostart", async () => {
+  it("applies Planner defaults to delegated Create without inheriting remembered autostart", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "low" }));
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "high" }),
+    );
     store.dispatch(guidedCreateAutostartChosen(true));
     store.dispatch(
       piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "caller", label: "Caller" }),
@@ -169,6 +172,13 @@ describe("startGuidedCreateTaskSession", () => {
         activityIdentityGeneration: 1,
       },
     });
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      JSON.stringify({ type: "set_thinking_level", level: "low" }),
+    );
+    expect(Math.max(...piRpcSendRawMock.mock.invocationCallOrder)).toBeLessThan(
+      piRpcSendInputMock.mock.invocationCallOrder[0],
+    );
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-request-abc",
       expect.stringContaining(delegatedRequest.input.idea),
@@ -378,8 +388,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(
       piRpcSendRawMock.mock.calls.some(([, raw]) => String(raw).includes('"modelId":"planning"')),
     ).toBe(true);
-    expect(store.getState().uiPrefs.defaultPiModel).toEqual(prefs.defaultPiModel);
-    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toEqual(prefs.defaultPiThinkingLevel);
+    expect(store.getState().uiPrefs.aiSessionDefaults).toEqual(prefs.aiSessionDefaults);
   });
   it("resolves trusted epic presets and rejects unavailable presets before native startup", async () => {
     const store = createTestStore();
@@ -783,7 +792,7 @@ describe("startGuidedCreateTaskSession", () => {
         commands.some((command) => command.modelId === "worker" || command.level === "high"),
       ).toBe(false);
       expect(payload.prompt).not.toContain("implementation/worker");
-      expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+      expect(store.getState().uiPrefs.aiSessionDefaults.implementation.model).toBeNull();
     },
   );
 
@@ -957,7 +966,20 @@ describe("startGuidedCreateTaskSession", () => {
     });
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "planner",
+        field: "model",
+        value: { provider: "openai", id: "gpt-5" },
+      }),
+    );
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "implementation",
+        field: "model",
+        value: { provider: "openai", id: "worker" },
+      }),
+    );
 
     await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
 
@@ -971,10 +993,13 @@ describe("startGuidedCreateTaskSession", () => {
     expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
   });
 
-  it("applies a saved default thinking level before sending the guided initial prompt", async () => {
+  it("applies Planner thinking before the guided initial prompt", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(defaultPiThinkingLevelSet("high"));
+    store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "high" }));
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "low" }),
+    );
 
     await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
 
@@ -1038,7 +1063,13 @@ describe("startGuidedCreateTaskSession", () => {
   it("applies an explicit model override before the prompt and skips the saved default", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "planner",
+        field: "model",
+        value: { provider: "openai", id: "gpt-5" },
+      }),
+    );
 
     await (store.dispatch as AppDispatch)(
       startGuidedCreateTaskSession({
@@ -1063,7 +1094,7 @@ describe("startGuidedCreateTaskSession", () => {
   it("applies an explicit thinking override before the prompt and skips the saved default", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(defaultPiThinkingLevelSet("high"));
+    store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "high" }));
 
     await (store.dispatch as AppDispatch)(
       startGuidedCreateTaskSession({

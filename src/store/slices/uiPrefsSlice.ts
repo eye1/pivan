@@ -12,7 +12,7 @@ import {
   type CockpitAiToolGroups,
 } from "../../shared/cockpitAiToolGroups";
 import type { DefaultPiModel } from "../../shared/piModel";
-import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
+import { normalizeThinkingLevel, type DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
 import {
   getPivanStorageItem,
   setPivanStorageItem,
@@ -98,6 +98,13 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
   return { workspaceRoot: value.workspaceRoot, epicId: value.epicId };
 }
 
+export type AiSessionDefaultRole = "planner" | "implementation";
+interface AiSessionDefaultPair {
+  model: DefaultPiModel | null;
+  thinking: DefaultPiThinkingLevel;
+}
+export type AiSessionDefaults = Record<AiSessionDefaultRole, AiSessionDefaultPair>;
+
 interface UiPrefsState {
   kanbanAutoContinue: {
     value: KanbanAutoContinueSettings | null;
@@ -134,8 +141,7 @@ interface UiPrefsState {
   activeCockpitRailPanel: CockpitRailPanel;
   cockpitPanelIntentGeneration: number;
   sidebarHidden: boolean;
-  defaultPiModel: DefaultPiModel | null;
-  defaultPiThinkingLevel: DefaultPiThinkingLevel;
+  aiSessionDefaults: AiSessionDefaults;
   cockpitVisible: boolean;
   recentsPickerVisible: boolean;
   appSettingsSection: "general" | "pi" | null;
@@ -185,7 +191,52 @@ function persistPref<T>(key: string, value: T) {
   setPivanStorageItem(key, encodePreference(value));
 }
 
-const initialState: UiPrefsState = {
+const AI_SESSION_DEFAULTS_KEY = "ai-session-defaults";
+
+function decodeDefaultModel(value: unknown): DefaultPiModel | null {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("provider" in value) ||
+    !("id" in value) ||
+    typeof value.provider !== "string" ||
+    !value.provider.trim() ||
+    typeof value.id !== "string" ||
+    !value.id.trim()
+  )
+    return null;
+  return { provider: value.provider, id: value.id };
+}
+
+function decodeDefaultPair(value: unknown): AiSessionDefaultPair {
+  if (!value || typeof value !== "object") return { model: null, thinking: null };
+  return {
+    model: decodeDefaultModel("model" in value ? value.model : null),
+    thinking: normalizeThinkingLevel("thinking" in value ? value.thinking : null),
+  };
+}
+
+function loadAiSessionDefaults(): AiSessionDefaults {
+  const stored = getPivanStorageItem(AI_SESSION_DEFAULTS_KEY);
+  if (stored === null) {
+    const model = getPivanStorageItem("default-pi-model");
+    const thinking = getPivanStorageItem("default-pi-thinking-level");
+    const legacy = {
+      model: decodeDefaultModel(decodePreference<unknown>(model, null)),
+      thinking: normalizeThinkingLevel(decodePreference<unknown>(thinking, null)),
+    };
+    const migrated = { planner: legacy, implementation: { ...legacy } };
+    if (model !== null || thinking !== null) persistPref(AI_SESSION_DEFAULTS_KEY, migrated);
+    return migrated;
+  }
+  const value = decodePreference<Partial<AiSessionDefaults> | null>(stored, null);
+  return {
+    planner: decodeDefaultPair(value?.planner),
+    implementation: decodeDefaultPair(value?.implementation),
+  };
+}
+
+const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
   kanbanAutoContinue: { value: null, pending: false, error: null },
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
@@ -205,8 +256,6 @@ const initialState: UiPrefsState = {
   fileBrowserRevealRevision: 0,
   gitRepositoryReveal: null,
   sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
-  defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
-  defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
   cockpitVisible: false,
   recentsPickerVisible: false,
   appSettingsSection: null,
@@ -224,6 +273,7 @@ export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
   initialState: () => ({
     ...initialState,
+    aiSessionDefaults: loadAiSessionDefaults(),
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
@@ -384,21 +434,21 @@ export const uiPrefsSlice = createSlice({
       state.sidebarHidden = action.payload;
       persistPref("sidebar-hidden", action.payload);
     },
-    defaultPiModelSet(state, action: PayloadAction<DefaultPiModel>) {
-      state.defaultPiModel = action.payload;
-      persistPref("default-pi-model", action.payload);
-    },
-    defaultPiModelCleared(state) {
-      state.defaultPiModel = null;
-      persistPref("default-pi-model", null);
-    },
-    defaultPiThinkingLevelSet(state, action: PayloadAction<string>) {
-      state.defaultPiThinkingLevel = action.payload;
-      persistPref("default-pi-thinking-level", action.payload);
-    },
-    defaultPiThinkingLevelCleared(state) {
-      state.defaultPiThinkingLevel = null;
-      persistPref("default-pi-thinking-level", null);
+    aiSessionDefaultChanged(
+      state,
+      {
+        payload,
+      }: PayloadAction<
+        { role: AiSessionDefaultRole } & (
+          | { field: "model"; value: DefaultPiModel | null }
+          | { field: "thinking"; value: DefaultPiThinkingLevel }
+        )
+      >,
+    ) {
+      const pair = state.aiSessionDefaults[payload.role];
+      if (payload.field === "model") pair.model = payload.value;
+      else pair.thinking = payload.value;
+      persistPref(AI_SESSION_DEFAULTS_KEY, state.aiSessionDefaults);
     },
     cockpitShown(state) {
       state.cockpitVisible = true;
@@ -557,10 +607,7 @@ export const {
   hideDoneToggled,
   cockpitRailPanelSet,
   sidebarHiddenSet,
-  defaultPiModelSet,
-  defaultPiModelCleared,
-  defaultPiThinkingLevelSet,
-  defaultPiThinkingLevelCleared,
+  aiSessionDefaultChanged,
   cockpitShown: userCockpitShown,
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,

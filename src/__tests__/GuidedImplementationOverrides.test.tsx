@@ -87,8 +87,10 @@ describe("guided implementation selections", () => {
         thinkingLevel: "adaptive",
       },
     });
-    expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
-    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+    expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
+      planner: { model: null, thinking: null },
+      implementation: { model: null, thinking: null },
+    });
     expect(JSON.stringify(localStorage)).not.toMatch(/worker|planner|adaptive/);
     rerender(<></>);
     rerender(dialog());
@@ -182,7 +184,7 @@ describe("guided implementation selections", () => {
         thinkingLevel: "high",
       },
     });
-    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+    expect(store.getState().uiPrefs.aiSessionDefaults.planner.thinking).toBeNull();
   });
   it.each(["loading", "failed"])(
     "permits default-only planning with %s model discovery",

@@ -21,8 +21,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     activeCockpitRailPanel: "checklist",
     cockpitPanelIntentGeneration: 0,
     sidebarHidden: false,
-    defaultPiModel: null,
-    defaultPiThinkingLevel: null,
     cockpitVisible: false,
     recentsPickerVisible: false,
     appSettingsSection: null,
@@ -301,7 +299,6 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.hideDone).toBe(false);
     expect(state.activeCockpitRailPanel).toBe("session");
     expect(state.sidebarHidden).toBe(false);
-    expect(state.defaultPiModel).toBeNull();
     expect(state.cockpitVisible).toBe(false);
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.cockpitAiActivityEnabledCategories).toEqual({
@@ -362,51 +359,69 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
   });
 });
 
-describe("uiPrefsSlice — default Pi model", () => {
-  it("sets and persists the GUI-local default model", () => {
-    const state = reducer(
-      undefined,
-      actions.defaultPiModelSet({ provider: "openai", id: "gpt-5" }),
+describe("AI session defaults storage", () => {
+  const model = { provider: "openai", id: "gpt-5" };
+  const unset = { model: null, thinking: null };
+
+  it.each([
+    { description: "no prior settings", oldModel: null, oldThinking: null, pair: unset },
+    {
+      description: "model and explicit off",
+      oldModel: model,
+      oldThinking: "off",
+      pair: { model, thinking: "off" },
+    },
+    {
+      description: "only the model",
+      oldModel: model,
+      oldThinking: null,
+      pair: { model, thinking: null },
+    },
+    {
+      description: "only usable thinking",
+      oldModel: { provider: " " },
+      oldThinking: "high",
+      pair: { model: null, thinking: "high" },
+    },
+  ])("initializes both roles with $description", ({ oldModel, oldThinking, pair }) => {
+    if (oldModel !== null) storage["pivan.default-pi-model"] = JSON.stringify(oldModel);
+    if (oldThinking !== null)
+      storage["pivan.default-pi-thinking-level"] = JSON.stringify(oldThinking);
+    expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
+      planner: pair,
+      implementation: pair,
+    });
+  });
+
+  it("does not re-seed cleared values from legacy on reload", () => {
+    storage["pivan.default-pi-model"] = JSON.stringify(model);
+    storage["pivan.default-pi-thinking-level"] = '"off"';
+    let state = uiPrefsSlice.getInitialState();
+    expect(storage["pivan.ai-session-defaults"]).toBe(JSON.stringify(state.aiSessionDefaults));
+    state = reducer(
+      state,
+      actions.aiSessionDefaultChanged({ role: "planner", field: "model", value: null }),
     );
-
-    expect(state.defaultPiModel).toEqual({ provider: "openai", id: "gpt-5" });
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "pivan.default-pi-model",
-      JSON.stringify({ provider: "openai", id: "gpt-5" }),
+    reducer(
+      state,
+      actions.aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: null }),
     );
+    expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
+      planner: { model: null, thinking: "off" },
+      implementation: { model, thinking: null },
+    });
   });
 
-  it("clears and persists the Pi default fallback", () => {
-    const prev = makeUiPrefsState({ defaultPiModel: { provider: "openai", id: "gpt-5" } });
-    const state = reducer(prev, actions.defaultPiModelCleared());
-
-    expect(state.defaultPiModel).toBeNull();
-    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.default-pi-model", "null");
-  });
-});
-
-describe("uiPrefsSlice — default Pi thinking level", () => {
-  it("initial state is null (Use Pi default)", () => {
-    const state = reducer(undefined, { type: "@@INIT" });
-    expect(state.defaultPiThinkingLevel).toBeNull();
-  });
-
-  it("sets and persists the GUI-local default thinking level", () => {
-    const state = reducer(undefined, actions.defaultPiThinkingLevelSet("high"));
-
-    expect(state.defaultPiThinkingLevel).toBe("high");
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "pivan.default-pi-thinking-level",
-      JSON.stringify("high"),
-    );
-  });
-
-  it("clears and persists the Pi default fallback", () => {
-    const prev = makeUiPrefsState({ defaultPiThinkingLevel: "high" });
-    const state = reducer(prev, actions.defaultPiThinkingLevelCleared());
-
-    expect(state.defaultPiThinkingLevel).toBeNull();
-    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.default-pi-thinking-level", "null");
+  it("falls back per invalid field in a new record without reviving legacy settings", () => {
+    storage["pivan.default-pi-model"] = JSON.stringify(model);
+    storage["pivan.ai-session-defaults"] = JSON.stringify({
+      planner: { model: {}, thinking: "off" },
+      implementation: { model, thinking: 1 },
+    });
+    expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
+      planner: { model: null, thinking: "off" },
+      implementation: { model, thinking: null },
+    });
   });
 });
 

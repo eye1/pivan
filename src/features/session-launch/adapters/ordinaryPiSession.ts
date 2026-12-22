@@ -10,6 +10,7 @@ import {
 import { launchPreferenceCapabilities } from "../index";
 import {
   restorePiResumePreferences,
+  resumeDefaultsForHistory,
   type SavedSessionSettings,
 } from "../../session-interaction/adapters/resumePreferences";
 import {
@@ -27,6 +28,7 @@ import {
   userPendingPiSessionSelected,
 } from "../../../store/slices/harnessSlice";
 import {
+  type AiSessionDefaults,
   cockpitRailPanelSet,
   userCockpitShown,
   workspaceErrorSet,
@@ -44,13 +46,9 @@ import {
 } from "../../../services/piRpc";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
 import { formatError } from "../../../lib/format";
-import {
-  epicAssistantLaunchIdentity,
-  validatedResumeGrouping,
-  type PiSessionTabInfo,
-} from "../domain/shellModel";
+import { epicAssistantLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
-import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
+import { isPiSessionDisplayType, validatedResumeGrouping } from "../../../shared/piSessionIdentity";
 import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 import {
   RESUME_CONTINUE_INPUT,
@@ -69,8 +67,7 @@ export interface OrdinarySessionBindings {
   dispatch: AppDispatch;
   getState(): RootState;
   workspaceSummary: WorkspaceSummary | null;
-  defaultPiModel: RootState["uiPrefs"]["defaultPiModel"];
-  defaultPiThinkingLevel: RootState["uiPrefs"]["defaultPiThinkingLevel"];
+  aiSessionDefaults: AiSessionDefaults;
   setPiTabs(update: (previous: PiSessionTabInfo[]) => PiSessionTabInfo[]): void;
   focus(): void;
   lifetimes: Map<string, LaunchLifetime>;
@@ -82,8 +79,7 @@ export function openOrdinaryPiSession(
     dispatch,
     getState,
     workspaceSummary,
-    defaultPiModel,
-    defaultPiThinkingLevel,
+    aiSessionDefaults,
     setPiTabs,
     focus,
     lifetimes,
@@ -120,6 +116,8 @@ export function openOrdinaryPiSession(
     (resumeSession || openResumePicker
       ? undefined
       : { role: "other" as const, epicId: shellContext?.epicId });
+  const plannerDefaults = aiSessionDefaults.planner;
+  let resumeDefaults = plannerDefaults;
   let savedSettings: SavedSessionSettings | undefined;
   let resumedEntries: Awaited<ReturnType<typeof piRpcLoadSessionActivity>>["entries"] = [];
   const responseReadiness = createLaunchLifetime();
@@ -164,6 +162,12 @@ export function openOrdinaryPiSession(
           savedSettings = history.savedSettings;
           resumedEntries = history.entries;
           if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
+          resumeDefaults = resumeDefaultsForHistory(
+            aiSessionDefaults,
+            history,
+            resumeSession.path,
+            workspaceSummary,
+          );
           const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspaceSummary);
           const knownSavedType = isPiSessionDisplayType(grouping?.displayType);
           const explicitEpic = options?.launchIdentity?.epicId;
@@ -191,8 +195,8 @@ export function openOrdinaryPiSession(
         restorePiResumePreferences({
           sessionId: sid,
           savedSettings,
-          defaultModel: defaultPiModel,
-          defaultThinking: defaultPiThinkingLevel,
+          defaultModel: resumeDefaults.model,
+          defaultThinking: resumeDefaults.thinking,
           isCurrent,
         }),
       name: (name) =>
@@ -204,8 +208,8 @@ export function openOrdinaryPiSession(
           {
             sessionId: sid,
             overrides,
-            defaultModel: () => defaultPiModel,
-            defaultThinking: () => defaultPiThinkingLevel,
+            defaultModel: () => plannerDefaults.model,
+            defaultThinking: () => plannerDefaults.thinking,
             includeDefaultModelLabel: true,
           },
           launchPreferenceCapabilities(isCurrent),

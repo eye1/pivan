@@ -23,6 +23,7 @@ import * as rpc from "../services/piRpc";
 import { readWorkspaceFile, scanCurrentWorkspace } from "../services/workspace";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
+import { aiSessionDefaultChanged } from "../store/slices/uiPrefsSlice";
 import type { PiSessionHistory } from "../shared/piActivity";
 import {
   createTestStore,
@@ -100,8 +101,7 @@ function resumeFixture(store = connectedStore()) {
         cockpitSessionId,
         session: { id: "saved", path, label, timestamp: "2026-06-22T08:57:00Z" },
         workspace: store.getState().workspace.summary,
-        defaultModel: null,
-        defaultThinking: null,
+        aiSessionDefaults: store.getState().uiPrefs.aiSessionDefaults,
         isRestoringSession,
         beginChange,
         setActiveSessionPath,
@@ -113,6 +113,45 @@ const commands = () =>
   vi.mocked(rpc.piRpcSendRaw).mock.calls.map(([id, json]) => [id, JSON.parse(json)]);
 
 describe("selecting a saved session", () => {
+  it.each([
+    ["task", "high"],
+    ["other", "low"],
+    [undefined, "low"],
+  ] as const)(
+    "uses the selected history's %s default, not the current panel's task association",
+    async (displayType, level) => {
+      const { store, run } = resumeFixture();
+      store.dispatch(taskRemembered({ sessionId: cockpitSessionId, taskPath: task.path }));
+      store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "low" }));
+      store.dispatch(
+        aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "high" }),
+      );
+      loadHistory.mockResolvedValue({
+        ...history,
+        savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007", displayType },
+      });
+      const payload = vi.mocked(rpc.piRpcSendRawAndWaitForResponsePayload);
+      payload.mockImplementationOnce(async () => ({
+        sessionId,
+        command: "get_state",
+        success: true,
+        data: { model: { provider: "fixture", id: "saved" }, thinkingLevel: "off" },
+      }));
+      payload.mockImplementationOnce(async () => ({
+        sessionId,
+        command: "get_available_thinking_levels",
+        success: true,
+        data: { levels: ["off", "low", "high"] },
+      }));
+      await run();
+      expect(
+        payload.mock.calls
+          .map(([, json]) => JSON.parse(json))
+          .filter(({ type }) => type === "set_thinking_level"),
+      ).toEqual([expect.objectContaining({ type: "set_thinking_level", level })]);
+    },
+  );
+
   it.each([
     ["recognized task", "T0356 workflow-20260622 resume", task.path],
     ["saved epic assistant", "Code analytics", null],
