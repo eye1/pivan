@@ -11,6 +11,7 @@ import {
   restoreOpenSessionsOnLaunch,
   type OpenSessionRestoreLifetime,
 } from "../application/openSessionRestore";
+import type { TaskRestoreResult } from "../application/sessionRestore";
 import {
   clearRememberedSessions,
   loadRememberedSessions,
@@ -55,7 +56,7 @@ export interface OpenSessionRestoreOptions {
   restoreTask: (
     entry: { taskPath: string; runId: string },
     sendContinue: boolean,
-  ) => Promise<string | null>;
+  ) => Promise<TaskRestoreResult>;
 }
 
 export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions) {
@@ -130,7 +131,7 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
       resolveHistory: piRpcResolveSessionPath,
       isOpen: (path) => isResumeSessionOpenNow(store.getState(), tabsRef.current, path),
       openHistory: (resumeSession, sendContinue) =>
-        openRef.current({ resumeSession, restore: { sendContinue } }),
+        openRef.current({ label: resumeSession.label, resumeSession, restore: { sendContinue } }),
       openTask: (entry, sendContinue) =>
         restoreTaskRef.current({ taskPath: entry.taskPath!, runId: entry.runId! }, sendContinue),
       trace: (outcome) =>

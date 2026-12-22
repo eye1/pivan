@@ -56,7 +56,6 @@ export function sessionRestoreRole(
 }
 
 function kindFor(fact: SessionRestoreTabFact): RememberedSessionKind {
-  if (fact.taskPath && fact.runId) return "task";
   if (fact.role === "epic" || fact.role === "creator") return fact.role;
   return "ordinary";
 }
@@ -89,13 +88,14 @@ export function reconcileRememberedSessions(input: {
     const before = fact.path ? storedByPath.get(fact.path) : storedBySession.get(fact.sessionId);
     const path = fact.path ?? before?.path;
     if (!path || current.has(path)) continue;
+    const { taskPath, runId } = fact.taskPath && fact.runId ? fact : (before ?? fact);
     current.set(path, {
       sessionId: fact.sessionId,
       path,
-      kind: kindFor(fact),
+      kind: taskPath && runId ? "task" : kindFor(fact),
       label: fact.label.slice(0, LABEL_LIMIT),
       status: statusFor(fact, before),
-      ...(fact.taskPath && fact.runId ? { taskPath: fact.taskPath, runId: fact.runId } : {}),
+      ...(taskPath && runId ? { taskPath, runId } : {}),
     });
   }
   const observed = new Set([...input.observed, ...current.keys()]);

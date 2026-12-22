@@ -40,7 +40,7 @@ function setup(entries: RememberedSession[] = [], backendId = "previous") {
     resolveHistory: vi.fn<Ports["resolveHistory"]>(async (path) => path),
     isOpen: vi.fn<Ports["isOpen"]>(() => false),
     openHistory: vi.fn<Ports["openHistory"]>(() => "opened"),
-    openTask: vi.fn<Ports["openTask"]>(async () => null),
+    openTask: vi.fn<Ports["openTask"]>(async () => ({ action: "resumed" })),
     trace: vi.fn(),
     warn: vi.fn(),
   };
@@ -162,7 +162,10 @@ describe("restoring remembered sessions on app launch", () => {
       if (path === thrown.path) throw new Error("resolver failed");
       return path === missing.path ? null : path;
     });
-    ports.openTask.mockResolvedValue("Task is finalized, cancelled, or already live");
+    ports.openTask.mockResolvedValue({
+      action: "skip",
+      reason: "Task is finalized, cancelled, or already live",
+    });
     ports.openHistory.mockImplementation(({ path }) => (path === blocked.path ? null : "opened"));
     await run();
     expect(ports.trace.mock.calls.map(([outcome]) => outcome.reason ?? outcome.status)).toEqual([
@@ -263,7 +266,7 @@ describe("restoring remembered sessions on app launch", () => {
     const saved = task("late-task", "idle");
     const { ports, lifetime, tracker, run } = setup([saved]);
     const started = deferred<void>();
-    const taskResult = deferred<string>();
+    const taskResult = deferred<Awaited<ReturnType<typeof ports.openTask>>>();
     ports.openTask.mockImplementation(() => {
       started.resolve();
       return taskResult.promise;
@@ -271,7 +274,7 @@ describe("restoring remembered sessions on app launch", () => {
     const pending = run();
     await started.promise;
     lifetime.tracker = { ...tracker };
-    taskResult.resolve("task refused");
+    taskResult.resolve({ action: "skip", reason: "task refused" });
     await pending;
     expect(ports.trace).toHaveBeenCalledExactlyOnceWith({
       entry: saved,

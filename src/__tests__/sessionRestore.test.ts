@@ -71,6 +71,18 @@ describe("remembered session derivation", () => {
     expect(entries[0]).not.toHaveProperty("taskPath");
   });
 
+  it("keeps restored task identity only with the same history", () => {
+    const stored = [entry({ kind: "task", taskPath: "/w/T1", runId: "r1" })];
+    const restored = fact({ sessionId: "new", status: "running" });
+    const reopened = reconcile([restored], stored);
+    expect(reopened.entries).toEqual([{ ...stored[0], sessionId: "new", status: "running" }]);
+    expect(
+      reconcile([{ ...restored, path: "/h/switched.jsonl" }], reopened.entries, [
+        ...reopened.observed,
+      ]).entries,
+    ).toEqual([entry({ sessionId: "new", path: "/h/switched.jsonl", status: "running" })]);
+  });
+
   it("does not remember a tab that has no history file yet", () => {
     expect(reconcile([fact({ path: null })]).entries).toEqual([]);
   });
@@ -298,7 +310,7 @@ describe("restore runner", () => {
     fileAvailable: async () => true,
     isOpen: () => false,
     openSession: async () => null,
-    openTask: async () => null,
+    openTask: async () => ({ action: "resumed" }),
     ...overrides,
   });
 
@@ -336,7 +348,10 @@ describe("restore runner", () => {
   });
 
   it("routes task entries through the task opener and surfaces its refusal", async () => {
-    const openTask = vi.fn(async () => "Task is finalized, cancelled, already live");
+    const openTask = vi.fn<SessionRestoreCapabilities["openTask"]>(async () => ({
+      action: "skip",
+      reason: "Task is finalized, cancelled, already live",
+    }));
     const openSession = vi.fn(async () => null);
     const outcomes = await runSessionRestore(
       steps(entry({ kind: "task", taskPath: "/w/T1", runId: "r", status: "running" })),

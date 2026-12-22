@@ -515,10 +515,9 @@ describe("connected Kanban workflow baseline", () => {
     );
     await expect(
       store.dispatch(resumeKanbanSchedulerDispatcher({ task: snapshot })).unwrap(),
-    ).rejects.toMatchObject({
-      name: "Error",
-      message: "Task is finalized, cancelled, already live, or has no recorded session to resume.",
-    });
+    ).rejects.toBe(
+      "Task is finalized, cancelled, already live, or has no recorded session to resume.",
+    );
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(piRpcSendInput).not.toHaveBeenCalled();
     expect([...boundary.files]).toEqual(before);

@@ -149,7 +149,7 @@ If a session ends before the task is done, or you closed it, there are two ways 
 
 Quitting with ⌘Q, Quit Pivan in the app menu, Dock → Quit or the main window’s close button asks for confirmation; choose Cancel to keep working, or Quit (also Enter or a second ⌘Q) to close Pivan.
 
-When you quit and reopen Pivan, the sessions that were open in that workspace come back on their own, each with its history. Ones that were running get one "Continue from where you left off." message; the rest wait for you. A session whose history file is gone, or a task that can no longer be resumed, is skipped with a short notice. Turn this off in App Settings → AI sessions → **Reopen AI sessions on launch**.
+When you quit and reopen Pivan, the sessions that were open in that workspace come back with their history. Done and Cancelled task sessions reopen without sending a message. Other sessions that were running get one “Continue from where you left off.” message unless they were waiting for your reply. If history is missing or an unfinished task cannot resume, a short notice explains why the session was skipped. Turn this off in App Settings → AI sessions → **Reopen AI sessions on launch**.
 
 ### Keep sessions handy with pins
 
