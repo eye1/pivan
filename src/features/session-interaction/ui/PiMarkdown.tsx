@@ -16,7 +16,7 @@ export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 const DoneHandoffContext = React.createContext(false);
 const FRICTION_NOTICE_LABEL = /^Friction recorded: \d+ entr(?:y|ies)$/;
 
-export function PiMarkdownLink({
+function PiMarkdownLink({
   href,
   children,
   onOpenMarkdownLink,

@@ -459,7 +459,6 @@
   padding: 0;
 }
 
-.pi-delivery-header .markdown-link-button,
 .pi-delivery-body .pi-entry-markdown .pi-markdown-link-button {
   color: #8ab4f8;
   text-decoration: underline;
@@ -467,10 +466,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
-}
-
-.pi-delivery-header:empty {
-  display: none;
 }
 
 .pi-delivery-facts,
@@ -1805,6 +1800,36 @@
 
 .pi-select-filter {
   background: var(--bg-panel-strong);
+}
+
+.pi-select-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pi-select-controls .pi-model-recent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--text-muted);
+  transition: none;
+}
+
+.pi-model-recent-mark {
+  width: 1em;
+  text-align: center;
+}
+
+.pi-select-controls .pi-model-recent[aria-pressed="true"] {
+  border-color: var(--accent-strong);
+  background: var(--accent-muted);
+}
+
+.pi-model-recent:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
 }
 
 .pi-select-list {

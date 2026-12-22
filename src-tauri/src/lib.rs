@@ -116,6 +116,7 @@ fn register_invoke_handlers(
         transport::capture_native_snapshot, transport::get_about_info,
         transport::web_inspector::get_web_inspector_status, transport::web_inspector::set_web_inspector_enabled,
         transport::get_runtime_cli_tools, workspace::scan_current_workspace, workspace::refresh_workspace_summary_paths,
+        workspace::read_recent_task_models,
         workspace::get_workspace_setup_state, workspace::get_pivan_worktree_root_info,
         workspace::validate_workspace_root, workspace::select_workspace_root, workspace::set_file_watcher_interests,
         workspace::reset_workspace_and_restart, workspace::prepare_workspace_clone,
