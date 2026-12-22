@@ -4,6 +4,8 @@ Coordinate an operator's goal across several tasks in one epic. [Task → Operat
 
 ## Settle the run
 
+Read the workspace `coordinator-defaults.md` if present and treat its entries as answers already given; an explicit run instruction wins. Use its escalation path and check models against `pivan-harness models`. If the file is absent, settle the run as usual.
+
 Agree on goal and exclusions, planning and implementation models, an optional escalation model, parallel limit, how to handle friction and extra stop conditions. Use live model refs (`pivan-harness models`). The [Coordinator launch prompt](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-assistant.md) owns the first-reply form. Reuse stated decisions; clarify missing ones before acting and record the answers in the epic trace. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ## Plan in waves
