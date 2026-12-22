@@ -13,7 +13,10 @@ import {
   GUIDED_CREATE_TASK_CATEGORIES,
   type GuidedCreateTaskIntake,
 } from "../prompts/guidedTaskCreation";
-import type { NewPiSessionMode } from "../domain/newPiSessionModes";
+import {
+  orderEpicsByDescendingNumericId,
+  type NewPiSessionMode,
+} from "../domain/newPiSessionModes";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
 import { isResumeSessionOpenNow as isResumeSessionOpenNowInState } from "../hooks/resumeSessionOpenNow";
 import { useResumePicker } from "../hooks/useResumePicker";
@@ -49,6 +52,7 @@ import {
 
 export type NewPiSessionModeDialogStart = {
   mode: NewPiSessionMode;
+  sessionName?: string;
   overrides?: PiSessionOverrides;
   implementationOverrides?: PiSessionOverrides;
   epic?: EpicSummary;
@@ -56,28 +60,6 @@ export type NewPiSessionModeDialogStart = {
   guidedCreateTaskIntake?: GuidedCreateTaskIntake;
   resumeSession?: PiResumeSessionSummary;
 };
-
-function parseEpicIdNumber(epicId: string): number | null {
-  const match = /^E(\d+)\b/i.exec(epicId.trim());
-  if (!match) return null;
-  const parsed = Number.parseInt(match[1], 10);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function orderEpicsByDescendingNumericId(epics: readonly EpicSummary[]): EpicSummary[] {
-  return epics
-    .map((epic, index) => ({ epic, index, numericId: parseEpicIdNumber(epic.id) }))
-    .sort((left, right) => {
-      if (left.numericId !== null && right.numericId !== null) {
-        const numericDifference = right.numericId - left.numericId;
-        return numericDifference === 0 ? left.index - right.index : numericDifference;
-      }
-      if (left.numericId !== null) return -1;
-      if (right.numericId !== null) return 1;
-      return left.index - right.index;
-    })
-    .map(({ epic }) => epic);
-}
 
 const NO_OPEN_TABS: readonly PiSessionTabInfo[] = [];
 
@@ -135,6 +117,8 @@ export function NewPiSessionModeDialog({
     workspace ? state.uiPrefs.guidedCreateAutostart : false,
   );
   const [mode, setMode] = useState<NewPiSessionMode>("create-task");
+  const [sessionName, setSessionName] = useState("");
+  const canNameSession = mode === "epic-assistant" || mode === "plain";
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
     useState<GuidedCreateTaskTemplateId>("general");
@@ -373,6 +357,7 @@ export function NewPiSessionModeDialog({
       }
       await onStart({
         mode,
+        sessionName: canNameSession ? sessionName : undefined,
         overrides: mode === "resume" ? undefined : overridesRef.current?.buildOverrides(),
         implementationOverrides:
           mode === "create-task" && autostartImplementation
@@ -428,6 +413,19 @@ export function NewPiSessionModeDialog({
               disabled={starting || !selectedEpic}
             />
           </>
+        ) : null}
+
+        {canNameSession ? (
+          <label className="modal-label new-pi-session-name-field">
+            Name (optional)
+            <input
+              type="text"
+              className="modal-input"
+              value={sessionName}
+              onChange={(event) => setSessionName(event.target.value)}
+              disabled={starting}
+            />
+          </label>
         ) : null}
 
         {mode === "create-task" ? (

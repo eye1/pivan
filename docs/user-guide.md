@@ -179,6 +179,8 @@ Once the first task has merged, the routine is short.
 - **Come back to old conversations.** ⌘⇧N → **Resume existing session** lists past sessions and searches them.
 - **Use a plain session for anything else.** ⌘⇧N → **Plain session** is an agent with no task attached.
 
+For **Epic assistant** and **Plain session**, fill in **Name (optional)** to choose the saved session name shown in AI Sessions. Leave it blank to keep the default.
+
 ## Keeping an eye on cost
 
 ![The Indicators tab of a session](images/indicators-summary.webp)

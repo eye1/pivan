@@ -84,12 +84,19 @@ describe("epic assistant template choice", () => {
         .getAllByRole("option")
         .map((option) => option.getAttribute("value")),
     ).toEqual(["", COORDINATOR_TEMPLATE_ID, custom.id]);
+    const name = screen.getByRole("textbox", { name: "Name (optional)" });
+    fireEvent.change(name, { target: { value: "Weekly coordination" } });
     fireEvent.change(picker(), { target: { value: custom.id } });
     expect(picker()).toHaveAccessibleDescription(custom.description);
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.click(start());
+    expect(name).toBeDisabled();
     expect(onStart).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ mode: "epic-assistant", assistantTemplate: custom }),
+      expect.objectContaining({
+        mode: "epic-assistant",
+        assistantTemplate: custom,
+        sessionName: "Weekly coordination",
+      }),
     );
     expect(listEpicAssistantTemplates).toHaveBeenCalledWith(workspace.root, "E0005");
     expect(listEpicTaskTemplates).not.toHaveBeenCalledWith(workspace.root, "E0005");
