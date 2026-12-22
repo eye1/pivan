@@ -2,11 +2,103 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page when a task changes frame-dependent behavior (animation, follow, scrolling), when it needs `--present-window` or `get-rendering-status`, or when a required assertion fails although DOM assertions and captures work. Start from the [risk-selected recipe](../dev-bridge.md#risk-selected-smoke-recipe): if the required assertions pass quietly, none of this page is needed.
+Read this page when a task changes frame-dependent behavior (animation, follow, scrolling), when it needs `--present-window`, `get-rendering-status` or a [real app switch](#real-app-switch), or when a required assertion fails although DOM assertions and captures work. Start from the [risk-selected recipe](../dev-bridge.md#risk-selected-smoke-recipe): if the required assertions pass quietly, none of this page is needed.
 
 ## Explicitly authorized visible window
 
 **`--present-window`** (explicitly authorized visible runs) makes only the development window visible and focused without background throttling; it may take focus. The receipt records `presentWindow`. Readiness still does not prove visibility: use the read-only [rendering observation](#bounded-rendering-observation-development-only), then the scenario assertions and captures. `scroll-selector` emits a synthetic scroll and is not a read-only substitute.
+
+## Real app switch
+
+For behavior that depends on leaving Pivan and coming back. The bridge cannot switch
+apps, so drive the switch from a scratch helper outside the app; do not add a bridge
+route or patch source for it. The helper uses Accessibility because AppKit activation
+or `hide` from outside can be refused or have no effect.
+
+**Before running.** It takes focus: get explicit authorization for the exact owned
+disposable instance, launched with `--present-window`. Never target the installed app.
+The helper needs Accessibility access that its host already has. If it is missing,
+report that and stop; do not prompt for or change permissions.
+
+Save as `app-switch.swift` in task scratch and compile with `/usr/bin/swiftc`:
+
+```swift
+import AppKit
+import ApplicationServices
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+let args = CommandLine.arguments
+guard args.count == 5, let pid = Int32(args[1]), let quiet = Double(args[4]),
+      ["switch", "minimize", "back"].contains(args[3]),
+      let app = NSRunningApplication(processIdentifier: pid),
+      app.executableURL?.resolvingSymlinksInPath()
+        == URL(fileURLWithPath: args[2]).resolvingSymlinksInPath(),
+      let finder = NSRunningApplication
+        .runningApplications(withBundleIdentifier: "com.apple.finder").first
+else { fail("usage: pid executable switch|minimize|back quiet-seconds (owned app only)") }
+guard AXIsProcessTrusted() else { fail("no Accessibility access") }
+
+let inputs: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown]
+guard !inputs.contains(where: {
+    CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < quiet
+}) else { fail("desktop in use; focus not changed") }
+
+func front() -> pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+
+func set(_ element: AXUIElement, _ attribute: String, _ value: Bool) {
+    let flag: CFBoolean = value ? kCFBooleanTrue : kCFBooleanFalse
+    guard AXUIElementSetAttributeValue(element, attribute as CFString, flag) == .success
+    else { fail("could not set \(attribute)") }
+}
+
+let action = args[3]
+let target = action == "back" ? app : finder
+let expected = action == "back" ? finder.processIdentifier : pid
+guard front() == expected else { fail("unexpected app in front; focus not changed") }
+
+let owned = AXUIElementCreateApplication(pid)
+if action != "switch" {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(owned, kAXWindowsAttribute as CFString, &value) == .success,
+          let windows = value as? [AXUIElement], windows.count == 1
+    else { fail("expected exactly one owned window") }
+    set(windows[0], kAXMinimizedAttribute, action == "minimize")
+}
+set(AXUIElementCreateApplication(target.processIdentifier), kAXFrontmostAttribute, true)
+
+let deadline = Date(timeIntervalSinceNow: 3)
+while front() != target.processIdentifier && Date() < deadline {
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.03))
+}
+guard front() == target.processIdentifier else { fail("front app did not change") }
+print("\(action): testPid=\(pid) frontPid=\(target.processIdentifier)")
+```
+
+`PID` is the receipt's `appPid`, verified against About; `EXE` is the absolute path of
+that instance's debug executable. With the test app in front:
+
+```bash
+started=$(date +%s)
+"$HELPER" "$PID" "$EXE" switch 6    # or: minimize
+# observe with get-rendering-status
+"$HELPER" "$PID" "$EXE" back $(( $(date +%s) - started ))
+# observe again, then run the scenario assertions
+```
+
+`switch` only deactivates the app: the WebView can stay visible if the window is not
+covered. Use `minimize` when the scenario needs a hidden WebView, and confirm that it
+became hidden. The last argument
+is how long there must have been no key or mouse press; on `back` it spans the whole
+time away. If the helper refuses, do not retry over the operator's input; after a
+partial step, inspect which app is in front before doing anything else.
+
+Report the helper's front-app result separately from WebKit's visibility and frame
+count. `focused` can remain true in a hidden WebView, so it does not show that the
+app was left. A switch proves neither trusted input nor a correct first frame.
 
 ## Bounded rendering observation (development-only)
 
