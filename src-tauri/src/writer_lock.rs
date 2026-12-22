@@ -14,7 +14,6 @@ pub(crate) const WORKER_OWNED: &str = "Start or Resume refused: this session or 
 pub(crate) enum Resource {
     NativeOwner,
     GitMutation,
-    Kanban(Duration),
     CreatorOrigin,
     CreatorName,
     Worker,
@@ -43,9 +42,6 @@ impl<G> Admission<G> {
             Self::Busy(Resource::NativeOwner) => {
                 Err("Native Git busy; retry after the current operation finishes".into())
             }
-            Self::Busy(Resource::Kanban(_)) => Err(
-                "Kanban is busy (another writer holds it); no change was made. Inspect the card and retry.".into(),
-            ),
             Self::Busy(Resource::CreatorOrigin) => Err(
                 "task-created origin already active in another session; return to that session".into(),
             ),
@@ -288,26 +284,4 @@ pub(crate) fn file_lease(
             parent,
         }),
     })
-}
-
-pub(crate) fn kanban(path: &Path, wait: Duration) -> Result<Admission<MutationGuard>, String> {
-    let inspect = || -> Result<_, String> {
-        let named = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-        if !named.is_dir() || path.canonicalize().map_err(|e| e.to_string())? != path {
-            return Err("Kanban writer directory is not canonical".into());
-        }
-        Ok(identity(&named))
-    };
-    let before = inspect()?;
-    let file = fs::File::options()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    let opened = identity(&file.metadata().map_err(|e| e.to_string())?);
-    let result = acquire(file, Resource::Kanban(wait), wait)?;
-    if opened != before || inspect()? != opened {
-        return Err("Kanban writer directory changed".into());
-    }
-    Ok(result)
 }

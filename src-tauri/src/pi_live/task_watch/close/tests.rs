@@ -194,7 +194,7 @@ fn refuses_each_native_mechanical_blocker() {
     for (event, reason) in [
         (
             json!({"type":"agent_start"}),
-            "The target has an active turn or pending continuation",
+            "The target has an active turn",
         ),
         (
             json!({"type":"tool_execution_start", "toolCallId":"tool"}),
@@ -277,7 +277,7 @@ fn revalidates_on_acknowledgement_and_expires_without_closing() {
     assert!(!answer(&offer, false));
     assert_eq!(
         offer.result.try_recv().unwrap()["reason"],
-        "The target has an active turn or pending continuation"
+        "The target has an active turn"
     );
     world.observe(json!({"type":"agent_settled"}));
     let offer = world.offer().unwrap();

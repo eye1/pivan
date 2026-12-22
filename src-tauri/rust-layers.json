@@ -170,7 +170,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 27466,
+      "bytes": 26977,
       "reason": "Report the existing live recovery activity that bars an idle-only coordinator settings change."
     },
     {
@@ -225,7 +225,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14470,
+      "bytes": 14387,
       "reason": "Register the epic assistant template command in the app's Tauri handler list; discovery remains in its shared adapter."
     }
   ]

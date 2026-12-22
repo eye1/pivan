@@ -138,7 +138,7 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
             task = bound_fixture_task(workspace)
             append(root / "coordinator-worker-inputs.jsonl", {"task": task.name, "text": message})
             if message == "Continue from where you left off.":
-                assistant(emit, session, "Fixture automatic continue received.")
+                assistant(emit, session, "Fixture resume input received.")
             elif (root / "coordinator-loop-smoke").is_file() and task.name.endswith("-ready-smoke"):
                 assistant(emit, session, "Second chain member started.")
             else:

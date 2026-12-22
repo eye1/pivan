@@ -48,7 +48,7 @@ Read {{taskStatePath}}/checklist.md, {{taskStatePath}}/tech-spec.md if declared,
 
 ## 5. Stopping and reporting
 
-Before stopping with unfinished work, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed` or `validation-failed`. Otherwise Pivan may send `Continue from where you left off.` automatically. When finished, close with `task-finalize` (§6) instead; the app owns the worker outcome. Phase boundaries, summaries, safe next steps and progressing CI do not justify stopping.
+Before stopping with unfinished work, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed` or `validation-failed`. When finished, close with `task-finalize` (§6) instead; the app owns the worker outcome. Phase boundaries, summaries, safe next steps and progressing CI do not justify stopping.
 
 **Unfinished:** give one concise visible reply under the shared stop-message rule, without a separate Task handoff heading, presentation token or disclosure. Keep remaining obligations visible; add progress, a PR link or failed check only when it helps. Keep technical evidence and inventories in task/PR state. Clarification uses the shared questionnaire format and no Task handoff.
 

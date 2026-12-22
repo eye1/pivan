@@ -657,7 +657,7 @@
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
     "src/__tests__/factories/settingsNative.ts": {
-      "bytes": 1796,
+      "bytes": 1733,
       "reason": "Adds the Web Inspector status read the Settings modal now issues on open."
     },
     "src/__tests__/factories/shellParserClock.ts": 599,

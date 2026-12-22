@@ -513,6 +513,180 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     }
 }
 
+fn register_settings_session<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    id: &'static str,
+    transcript: &'static str,
+) -> (Child, std::sync::mpsc::Receiver<Value>) {
+    use std::io::{BufRead, BufReader};
+    use tauri::Manager;
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let requests = BufReader::new(child.stdout.take().unwrap());
+    register_session_handle(
+        id,
+        &app.state::<RpcGlobalState>().0,
+        child.stdin.take().unwrap(),
+        child.id(),
+        None,
+    )
+    .unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut model = json!({"provider":"fixture", "id":"original"});
+        let mut level = json!("off");
+        for line in requests.lines() {
+            let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+            let data = match request["type"].as_str().unwrap() {
+                "get_state" => json!({"sessionFile":transcript, "isStreaming":false,
+                    "isCompacting":false, "pendingMessageCount":0, "model":model,
+                    "thinkingLevel":level}),
+                "get_available_models" => json!({"models":[{"provider":"fixture", "id":"target"}]}),
+                "get_available_thinking_levels" => json!({"levels":["off", "high"]}),
+                "set_model" => {
+                    model = json!({"provider":request["provider"], "id":request["modelId"]});
+                    json!({})
+                }
+                "set_thinking_level" => {
+                    level = request["level"].clone();
+                    json!({})
+                }
+                _ => json!({}),
+            };
+            app.state::<RpcGlobalState>()
+                .0
+                .lock()
+                .unwrap()
+                .get_mut(id)
+                .unwrap()
+                .notification
+                .observe(&json!({"type":"response", "id":request["id"],
+                    "command":request["type"], "success":true, "data":data}));
+            if sender.send(request).is_err() {
+                break;
+            }
+        }
+    });
+    (child, receiver)
+}
+
+fn switch_message(state: &RpcGlobalState, task: &Path) -> Message {
+    let grant = state.0.lock().unwrap()["caller"]
+        .task_watch
+        .coordinator
+        .as_ref()
+        .unwrap()
+        .grant()
+        .unwrap();
+    Message {
+        task: Some(task.to_str().unwrap().into()),
+        creator_request_id: None,
+        role: Some(Role::Implementation),
+        text: "Direction after selection".into(),
+        selection: Some(
+            serde_json::from_value(
+                json!({"model":{"provider":"fixture", "id":"target"}, "thinkingLevel":"high"}),
+            )
+            .unwrap(),
+        ),
+        coordinator_grant_id: Some(grant.grant_id),
+    }
+}
+
+#[test]
+fn a_confirmed_switch_waits_for_the_questionnaire_and_then_delivers_the_message() {
+    use super::super::selection::Attempt;
+    use tauri::Manager;
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    let task = world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    fs::write(task.join("kanban.json"), br#"{"scheduler":{}}"#).unwrap();
+    let app = mock_builder()
+        .manage(RpcGlobalState::new())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let state = app.state::<RpcGlobalState>();
+    let mut caller = register_fixture_session(&state, "caller");
+    let (mut worker, requests) =
+        register_settings_session(app.handle().clone(), "worker", "/target.jsonl");
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    bind_selection_worker(&state, app.handle().clone(), &binding, &task);
+    set_grant(&state);
+    subscribe(&binding, task.to_str().unwrap()).unwrap();
+    let message = switch_message(&state, &task);
+    let choice = message.selection.as_ref().unwrap();
+    let reserve = || {
+        Attempt::reserve(
+            &mut state.0.lock().unwrap(),
+            "caller",
+            binding.clone(),
+            &message,
+            choice,
+        )
+    };
+    let turn = |events: &[Value]| {
+        let handles = state.0.lock().unwrap();
+        let mut live = handles["worker"].recovery.lock().unwrap();
+        for event in events {
+            live.observe_with_measurement(event.clone(), 0, None);
+        }
+    };
+    turn(&[
+        json!({"type":"agent_start"}),
+        json!({"type":"message_end", "message":{"role":"assistant",
+            "content":[{"type":"text", "text":"{\"type\":\"pivan-questionnaire\"}"}]}}),
+        json!({"type":"agent_settled"}),
+    ]);
+    assert_eq!(
+        reserve().err().unwrap(),
+        "The target has an unanswered question"
+    );
+    turn(&[
+        json!({"type":"agent_start"}),
+        json!({"type":"agent_settled"}),
+    ]);
+    let receipt = reserve().unwrap().run(
+        &state.0,
+        &EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1),
+        &message,
+        choice,
+    );
+    assert_eq!(receipt["delivery"], "queued", "{receipt}");
+    assert_eq!(
+        receipt["applied"],
+        json!({"model":"fixture/target", "thinkingLevel":"high"})
+    );
+    let prompt = loop {
+        let request = requests
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        if request["type"] == "prompt" {
+            break request;
+        }
+    };
+    assert!(prompt["message"]
+        .as_str()
+        .unwrap()
+        .contains("Direction after selection"));
+    state.0.lock().unwrap().clear();
+    for child in [&mut caller, &mut worker] {
+        assert!(child.wait().unwrap().success());
+    }
+}
+
 #[test]
 fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
     let root = tempfile::tempdir().unwrap();

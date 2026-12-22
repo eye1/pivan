@@ -54,10 +54,6 @@ pub(super) struct SessionRecovery {
     manual_fallback: bool,
 }
 impl SessionRecovery {
-    pub(super) fn blocks_auto_continue(&self) -> bool {
-        !ONLINE.load(Ordering::Acquire) || self.interrupted() || self.manual_fallback
-    }
-
     pub(super) fn interrupted(&self) -> bool {
         self.policy.phase() != Phase::Active || self.pending.is_some()
     }

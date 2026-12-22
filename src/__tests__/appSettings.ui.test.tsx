@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
-import { KanbanAutoContinueSettings } from "../features/preferences/ui/KanbanAutoContinueSettings";
 import { WorkspaceSourceAvailableSetting } from "../features/preferences/ui/WorkspaceSourceAvailableSetting";
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -213,25 +212,4 @@ it("renders the workspace source switch with the saved per-root choice and a rec
   rerender(<WorkspaceSourceAvailableSetting key="/other" workspaceRoot="/other" />);
   await waitFor(() => expect(toggle()).toBeEnabled());
   expect(toggle()).not.toBeChecked();
-});
-
-it("presents and edits the continuation limit and optional escalation model in their section", async () => {
-  invoke.mockImplementation(
-    fakeSettingsNative({ save_kanban_auto_continue: ({ settings }) => settings }),
-  );
-  renderWithProviders(<KanbanAutoContinueSettings />);
-  const cap = screen.getByRole("combobox", { name: "Automatic continues" });
-  await waitFor(() => expect(cap).toHaveValue("0"));
-  expect(screen.getByText("None")).toBeVisible();
-  expect(invoke).not.toHaveBeenCalledWith("save_kanban_auto_continue", expect.anything());
-  fireEvent.change(cap, { target: { value: "1" } });
-  await waitFor(() => expect(cap).toHaveValue("1"));
-  fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
-  fireEvent.click(await screen.findByRole("option", { name: /example\/reasoning/ }));
-  expect(await screen.findByText("example/reasoning")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-  expect(await screen.findByText("None")).toBeVisible();
-  expect(invoke).toHaveBeenLastCalledWith("save_kanban_auto_continue", {
-    settings: { cap: 1, escalationModel: null },
-  });
 });

@@ -329,37 +329,6 @@ pub(super) fn scope(binding: &Binding, task: &str) -> Result<(bool, bool), Strin
     })
 }
 
-pub(in super::super) fn watches_worker(
-    sessions: &std::collections::HashMap<String, super::PiRpcSessionHandle>,
-    sid: &str,
-) -> bool {
-    let Some((worker, path)) = sessions
-        .get(sid)
-        .and_then(|handle| handle.task_watch.binding().zip(handle.task_path.as_deref()))
-    else {
-        return false;
-    };
-    let mut delegated = sessions
-        .values()
-        .filter_map(|handle| {
-            let watch = &handle.task_watch;
-            let binding = watch.binding()?;
-            (binding.workspace == worker.workspace && watch.coordinator.as_ref()?.grant().is_some())
-                .then_some(&binding.transcript)
-        })
-        .peekable();
-    if delegated.peek().is_none() {
-        return false;
-    }
-    let Ok(task) = task_reference(Path::new(&worker.workspace), path, true) else {
-        return false;
-    };
-    store::read(&worker.store, &worker.workspace, |watches| {
-        delegated.any(|id| watches.contains(&task, id))
-    })
-    .unwrap_or(false)
-}
-
 #[cfg(test)]
 #[path = "coordinator_tests.rs"]
 mod tests;
