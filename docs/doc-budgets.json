@@ -22,7 +22,7 @@
     {
       "path": "docs/adr/0005-unsafe-ffi-invariants.md",
       "section": "## Decision",
-      "bytes": 8577,
+      "bytes": 8524,
       "reason": "Keep the recorded ADR decision intact as the provenance for the native FFI safety invariants."
     },
     {

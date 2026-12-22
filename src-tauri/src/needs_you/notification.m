@@ -116,7 +116,7 @@ static enum PivanNotifyResult pivan_notify_authorize(UNUserNotificationCenter *c
 }
 
 API_AVAILABLE(macos(10.14))
-static int pivan_needs_you_post_available(const char *body, const char *target) {
+static int pivan_needs_you_post_available(const char *title, const char *body, const char *target) {
     @autoreleasepool {
         UNUserNotificationCenter *center = pivan_notify_center;
         if (!center) return pivan_notify_has_identity ? PivanNotifySettingsUnknown : PivanNotifyNoIdentity;
@@ -124,10 +124,10 @@ static int pivan_needs_you_post_available(const char *body, const char *target) 
             enum PivanNotifyResult permission = pivan_notify_authorize(center);
             if (permission != PivanNotifyDelivered) return permission;
             UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-            content.title = @"Pivan needs you";
+            content.title = [NSString stringWithUTF8String:title];
             content.body = [NSString stringWithUTF8String:body];
             content.sound = [UNNotificationSound soundNamed:@"pivan-needs-you.wav"];
-            content.userInfo = @{ PivanNotifyTargetKey: [NSString stringWithUTF8String:target] };
+            if (target) content.userInfo = @{ PivanNotifyTargetKey: [NSString stringWithUTF8String:target] };
             NSString *identifier = [pivan_notify_run stringByAppendingString:NSUUID.UUID.UUIDString];
             UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
                                                                                     content:content trigger:nil];
@@ -147,7 +147,7 @@ static int pivan_needs_you_post_available(const char *body, const char *target) 
     }
 }
 
-int pivan_needs_you_post(const char *body, const char *target) {
-    if (@available(macOS 10.14, *)) return pivan_needs_you_post_available(body, target);
+int pivan_needs_you_post(const char *title, const char *body, const char *target) {
+    if (@available(macOS 10.14, *)) return pivan_needs_you_post_available(title, body, target);
     return PivanNotifyUnavailable;
 }

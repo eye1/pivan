@@ -1,3 +1,4 @@
+mod app_bool_setting;
 mod app_operations;
 mod app_paths;
 mod atomic_file;
@@ -19,6 +20,7 @@ mod git_image;
 mod git_ops;
 mod harness_runtime;
 mod kanban_start;
+mod keep_awake;
 mod lifecycle_diagnostics;
 mod local_ci_history;
 mod managed_git_tools;
@@ -149,7 +151,8 @@ fn register_invoke_handlers(
         transport::get_claude_code_subscription, transport::save_claude_code_subscription,
         transport::recheck_claude_code_subscription, transport::get_task_cleanup_preferences,
         transport::save_task_cleanup_preferences, transport::get_needs_you_notifications,
-        transport::set_needs_you_notifications, transport::start_task_retention_scheduler,
+        transport::set_needs_you_notifications, transport::get_keep_awake_status,
+        transport::set_keep_awake_enabled, transport::start_task_retention_scheduler,
         transport::stop_task_retention_scheduler, transport::pi_rpc::pi_rpc_start_session,
         transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
         transport::read_session_timing, transport::write_session_timing,
@@ -223,6 +226,9 @@ pub fn run() {
     .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<keep_awake::Service>().shutdown();
+            }
             if matches!(
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
@@ -275,6 +281,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     needs_you::install(app.handle());
+    keep_awake::Service::install(app.handle());
     quit_confirmation::install(app.handle())?;
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());

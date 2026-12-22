@@ -290,6 +290,8 @@ pub(crate) use launch_origin::LaunchOriginInput;
 mod live_process;
 mod model_refresh;
 pub(crate) mod session_launch;
+#[cfg(target_os = "macos")]
+mod worker_exit;
 
 fn installed_harness_python() -> &'static str {
     INSTALLED_HARNESS_PYTHON

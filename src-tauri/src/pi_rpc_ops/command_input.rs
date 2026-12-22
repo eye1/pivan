@@ -102,6 +102,10 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
                 .chat_files
                 .begin_reset(kind, self.value.get("id").cloned());
         }
-        self.handle.write_stdin(&encoded)
+        self.handle.write_stdin(&encoded).inspect_err(|_| {
+            if let Ok(mut recovery) = self.handle.recovery.lock() {
+                recovery.work_write_failed(&self.value);
+            }
+        })
     }
 }

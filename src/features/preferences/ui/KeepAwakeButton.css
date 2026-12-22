@@ -1,0 +1,41 @@
+.keep-awake-control {
+  position: relative;
+  display: inline-flex;
+}
+
+.editor-action-btn.keep-awake-toggle:not(.active) {
+  color: var(--text-muted);
+  border-color: #747982;
+}
+
+.keep-awake-toggle:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.keep-awake-toggle:disabled {
+  cursor: default;
+}
+
+.keep-awake-error {
+  position: absolute;
+  right: -3px;
+  top: -4px;
+  min-width: 11px;
+  text-align: center;
+  border-radius: 9px;
+  color: var(--danger-fg);
+  background: var(--bg-root);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+}
+
+.keep-awake-error-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

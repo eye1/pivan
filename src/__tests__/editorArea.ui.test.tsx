@@ -69,6 +69,7 @@ function setup(withWorkspace = false) {
   native.invoke.mockReset().mockImplementation(async (command) => {
     if (command === "pi_rpc_get_available_models_snapshot") return { models: [] };
     if (command === "pi_rpc_get_settings_snapshot") return { settings: {} };
+    if (command === "get_keep_awake_status") return { enabled: false, holding: false };
     return undefined;
   });
   native.openUrl.mockClear();
@@ -86,6 +87,7 @@ afterEach(() => {
 
 it("groups toolbar actions and keeps navigation shortcuts and decorative controls accessible", async () => {
   const { container } = setup().show();
+  await screen.findByRole("button", { name: /Keep Mac awake.*Off/, pressed: false });
   const toolbar = container.querySelector(".editor-toolbar-actions")!;
   const groups = [...toolbar.querySelectorAll(".editor-toolbar-group")];
   const titles = (scope: Element) =>
@@ -95,7 +97,7 @@ it("groups toolbar actions and keeps navigation shortcuts and decorative control
   expect(groups.map(titles)).toEqual([
     ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
     ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
-    ["App Settings", "Scheduler", "About Pivan"],
+    ["App Settings", "Keep Mac awake while sessions run: Off", "Scheduler", "About Pivan"],
     ["memory-indicator"],
   ]);
   expect(toolbar.querySelectorAll(".editor-action-btn--featured")).toHaveLength(3);
@@ -228,6 +230,7 @@ it("opens About from its button, native subscription and dev event, and releases
 
 it("opens and reopens read-only Scheduler from its toolbar", async () => {
   setup().show();
+  await screen.findByRole("button", { name: /Keep Mac awake.*Off/, pressed: false });
   native.invoke.mockImplementation(async (command) =>
     command === "get_scheduler_observations" ? [] : undefined,
   );

@@ -13,6 +13,24 @@ fn native_notification_requests_a_sound_at_the_bundle_resource_root() {
 }
 
 #[test]
+fn only_needs_you_has_a_navigation_target_and_task_prefix() {
+    let target = Target {
+        workspace: "/workspace".into(),
+        session_id: "rpc".into(),
+        task: Some("/tasks/T2430-awake".into()),
+    };
+    let (title, body, payload) = encode(Audience::NeedsYou(target), "Answer".into()).unwrap();
+    assert_eq!(title, c"Pivan needs you");
+    assert_eq!(body.to_str().unwrap(), "T2430 — Answer");
+    let decoded: Target = serde_json::from_slice(payload.unwrap().to_bytes()).unwrap();
+    assert_eq!(decoded.session_id, "rpc");
+    let (title, body, payload) = encode(Audience::SessionsQuiet, "Quiet".into()).unwrap();
+    assert_eq!(title, c"Pivan");
+    assert_eq!(body.as_c_str(), c"Quiet");
+    assert!(payload.is_none());
+}
+
+#[test]
 fn status_is_delivered_only_for_os_acceptance() {
     for (code, status) in [
         (0, "delivered"),

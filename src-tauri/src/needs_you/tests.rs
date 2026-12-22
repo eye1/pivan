@@ -19,17 +19,47 @@ fn reasons_are_byte_bounded_and_plain() {
 
 #[test]
 fn disabled_or_unreadable_setting_never_calls_the_delivery_seam() {
+    let needs_you = || Audience::NeedsYou(target());
     assert!(matches!(
-        deliver_if_enabled(Ok(false), || panic!("macOS is not consulted")),
+        dispatch(
+            needs_you(),
+            || Ok(false),
+            |_| panic!("macOS is not consulted")
+        ),
         Outcome::Suppressed(_)
     ));
     assert!(matches!(
-        deliver_if_enabled(Err("bad file".into()), || panic!("macOS is not consulted")),
+        dispatch(
+            needs_you(),
+            || Err("bad file".into()),
+            |_| panic!("macOS is not consulted")
+        ),
         Outcome::Unknown(_)
     ));
-    let accepted = Outcome::Unknown("seam called");
     assert_eq!(
-        deliver_if_enabled(Ok(true), || accepted),
+        dispatch(
+            needs_you(),
+            || Ok(true),
+            |audience| {
+                assert!(matches!(audience, Audience::NeedsYou(_)));
+                Outcome::Unknown("seam called")
+            }
+        ),
+        Outcome::Unknown("seam called")
+    );
+}
+
+#[test]
+fn completion_never_reads_the_needs_you_setting() {
+    assert_eq!(
+        dispatch(
+            Audience::SessionsQuiet,
+            || panic!("must not read the setting"),
+            |audience| {
+                assert!(matches!(audience, Audience::SessionsQuiet));
+                Outcome::Unknown("seam called")
+            }
+        ),
         Outcome::Unknown("seam called")
     );
 }

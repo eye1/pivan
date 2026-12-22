@@ -93,6 +93,28 @@ controls Pivan's notification permission and whether sounds play. See the
 [live-session command](session-event-workflows.md#needs-you-notifications) for
 delivery results and click behavior.
 
+## Keep Mac awake while sessions run
+
+The app-wide toolbar toggle is off by default and persists in native settings.
+When enabled, Pivan prevents idle system sleep while a live AI session is in a
+turn, running a command/tool or compacting. A session waiting for a dialog or
+questionnaire answer does not count as working. Background jobs do not count.
+Closing the lid still lets the Mac sleep; the display may turn off or lock.
+
+After about 30 seconds with no working sessions, Pivan posts a completion
+notification and lets go after a short sound window. New work cancels the pending
+release. A waiting question takes precedence in the message; only normal settlement
+is called “All work done.” The notification uses the needs-you sound, but is not
+gated by that setting. Clicking it brings Pivan forward without selecting a session.
+Turning the toggle off or quitting releases without a new notification.
+
+`get_keep_awake_status` returns `enabled`, `holding` and an optional `error`.
+`set_keep_awake_enabled` saves the native preference before applying it. Unreadable
+storage is off with a visible error; a failed assertion is not shown as holding.
+The toolbar reads on mount and on [status changes](integration-event-sources.md#keep-awake-status).
+The native owner observes live session facts and worker exit independently of stdout;
+it does not change recovery, command acceptance or session-close rules.
+
 ## Deliberate toolbar details
 
 Full widget-owned details open on 1000 ms hover or immediate keyboard

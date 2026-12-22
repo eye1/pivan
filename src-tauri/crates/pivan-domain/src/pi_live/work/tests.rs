@@ -1,0 +1,32 @@
+use super::*;
+
+#[test]
+fn request_completion_is_correlated_and_does_not_finish_other_work() {
+    let mut work = Work::default();
+    work.command(&serde_json::json!({"type":"bash", "id":"one"}));
+    work.command(&serde_json::json!({"type":"prompt", "id":"two"}));
+    assert!(!work.observe(
+        &serde_json::json!({"type":"response", "command":"bash", "id":"other", "success":false})
+    ));
+    assert!(work.observe(
+        &serde_json::json!({"type":"response", "command":"prompt", "id":"two", "success":false})
+    ));
+    assert!(work.unfinished(false));
+    assert!(!work.observe(
+        &serde_json::json!({"type":"response", "command":"bash", "id":"one", "success":true})
+    ));
+    assert!(!work.unfinished(false));
+}
+
+#[test]
+fn an_older_rejected_prompt_does_not_clear_a_running_turn() {
+    let mut work = Work::default();
+    work.command(&serde_json::json!({"type":"prompt", "id":"one"}));
+    work.observe(&serde_json::json!({"type":"agent_start"}));
+    assert!(work.observe(
+        &serde_json::json!({"type":"response", "command":"prompt", "id":"one", "success":false})
+    ));
+    assert!(work.unfinished(false));
+    work.observe(&serde_json::json!({"type":"agent_settled"}));
+    assert!(!work.unfinished(false));
+}

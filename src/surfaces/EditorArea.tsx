@@ -34,6 +34,7 @@ import { LogPreview, LogPreviewToolbar } from "../features/editor/ui/LogPreview"
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { SchedulerDialog } from "../features/preferences/ui/SchedulerDialog";
+import { KeepAwakeButton } from "../features/preferences/ui/KeepAwakeButton";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { appSettingsOpened, appSettingsClosed } from "../store/slices/uiPrefsSlice";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
@@ -290,6 +291,8 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
                 <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
               </svg>
             </button>
+
+            <KeepAwakeButton />
 
             <button
               className={`editor-action-btn${showScheduler ? " active" : ""}`}

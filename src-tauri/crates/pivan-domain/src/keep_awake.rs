@@ -1,4 +1,5 @@
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
+use std::time::Duration;
 
 const GRACE: Duration = Duration::from_secs(30);
 const POST_LIMIT: Duration = Duration::from_secs(7);
@@ -73,10 +74,17 @@ impl Policy {
         self.interrupted = false;
     }
 
-    pub fn posted(&mut self, token: u64, now: Duration) {
+    pub fn posted(&mut self, token: u64, now: Duration) -> bool {
         if matches!(self.hold, Some(Hold::Posting { token: current, .. }) if current == token) {
             self.hold = Some(Hold::Sound(now + SOUND));
+            true
+        } else {
+            false
         }
+    }
+
+    pub fn holding(&self) -> bool {
+        self.hold.is_some()
     }
 
     pub fn deadline(&self) -> Option<Duration> {
@@ -122,7 +130,7 @@ impl Policy {
                 self.hold = None;
                 return Some(Action::Release);
             }
-            _ => {}
+            Hold::Grace(_) | Hold::Posting { .. } | Hold::Sound(_) => {}
         }
         None
     }

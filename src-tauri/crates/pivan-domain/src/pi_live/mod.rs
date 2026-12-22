@@ -4,6 +4,7 @@ pub mod input_readiness;
 pub mod measurement;
 pub mod model_refresh;
 pub mod task_watch;
+pub mod work;
 
 pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 

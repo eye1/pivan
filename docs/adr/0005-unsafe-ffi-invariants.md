@@ -35,11 +35,11 @@ Every production `unsafe` block relies on the invariant stated here for its call
   - Signals can follow a reap by `try_wait` or `wait`: in `app_operations.rs` after the output wait, in `diagnostic_probe.rs` and `git_ops/comparison.rs` on final cleanup, and in `pi_rpc_ops/live_process.rs` if its loop reaps the worker between session removal and signalling. A surviving group member still reserves the group ID; with none left, those calls rely on the ID not having been reused in that short interval.
 - **User records** (`getpwuid`, `from_ptr`): Pivan ships for macOS, where `getpwuid` returns thread-specific storage. The result and `pw_dir` are checked for null, and the string is copied into an owned path before the block ends and before any other passwd call on that thread. No other Rust code in the app or its locked dependencies calls the non-reentrant passwd functions.
 - **Raw memory** (`zeroed`, `null`, `null_mut`, `assume_init`): `zeroed` creates only C structs (`kevent`, `rlimit`, `flock`) whose all-zero value is valid. Null pointers are passed only where the C interface accepts null.
-- **kqueue creation and `kevent` use** (`file_watcher/scoped.rs`, `task_created/notification.rs`):
+- **kqueue creation and `kevent` use**:
   - `kqueue()` returns a fresh descriptor that is owned exactly once.
   - A `kevent` value is a C value whose fields are all initialized before use.
   - Registration passes live descriptors and initialized arrays with exact lengths. `EV_RECEIPT` returns an individual registration result, not events.
-  - Waiting passes an initialized output array, a valid kqueue descriptor and a valid timeout.
+  - Waiting uses an initialized output array, a live kqueue and a valid timeout (null for blocking).
 - **Resource limits** (`file_watcher/scoped/descriptor_capacity.rs`):
   - Queries pass valid initialized output pointers and are read-only.
   - A `sysctl` query with a constant NUL-terminated name and a null new value never mutates a system-wide limit.
@@ -66,14 +66,24 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - Reviewing an `unsafe` change means checking that the invariant above still holds, not rereading each call site. The check proves only that a reason is recorded; review proves that it is right.
 - Unsafe call records do not grant an exception to the independent [locking boundary check](../git-workflows.md#locking-boundary-check).
 
-## Needs-you notification FFI
+## Notification and keep-awake FFI
 
 The setup hook registers a process-lifetime C callback once on the main thread.
-The posting worker keeps both `CString`s live for the call; Objective-C copies
-them to `NSString`s before any asynchronous use. The click callback borrows the
+The posting worker keeps the title, body and optional target C strings live for the
+call; Objective-C copies them to `NSString`s before any asynchronous use. The
+optional target is null only for a notification with no navigation destination. The click callback borrows the
 non-null, NUL-terminated UTF-8 argument only while decoding the owned target.
 Window operations are dispatched to the main thread. No callback borrows the
 posting worker's stack.
+
+The idle-sleep assertion shim uses the SDK's `IOPMAssertionID` (`u32`) and
+`IOReturn` (`i32`) ABI. Creation writes to a live, initialized stack slot for the
+synchronous call. The single native owner retains the returned ID only on success;
+release uses only that owned ID and clears it on success. A drop may retry a failed
+release. macOS also discards assertions on process exit.
+
+The Pi exit observer registers `NOTE_EXIT` for its own child before the reader
+can reap it, then only waits. It neither signals nor reaps by PID.
 
 ## Code location
 
@@ -91,12 +101,14 @@ posting worker's stack.
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/managed_git_tools.rs` — `getuid`
+- `src-tauri/src/keep_awake/macos.rs` — `pivan_acquire_idle_sleep_assertion`, `pivan_release_idle_sleep_assertion`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
 - `src-tauri/src/needs_you/macos.rs` — `from_ptr`, `pivan_needs_you_install`, `pivan_needs_you_post`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
 - `src-tauri/src/pi_rpc_ops/live_process.rs` — `kill`
+- `src-tauri/src/pi_rpc_ops/worker_exit.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/quit_confirmation.rs` — `pivan_quit_install`
 - `src-tauri/src/screenshot_ops/native.rs` — `from_ptr`, `from_raw`, `from_raw_parts`, `into_raw`, `new`, `pivan_webkit_snapshot`, `*context`, `extern "C"`
 - `src-tauri/src/single_instance.rs` — `fcntl`, `from_raw_fd`, `getppid`, `getuid`, `openat`, `zeroed`

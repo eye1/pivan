@@ -101,6 +101,9 @@ function configureNative(
       case "get_claude_code_subscription":
         expect(args).toBeUndefined();
         return { enabled: false, revision: 0, presence: "present", reason: null };
+      case "get_keep_awake_status":
+        expect(args).toBeUndefined();
+        return { enabled: false, holding: false };
       case "get_needs_you_notifications":
         expect(args).toBeUndefined();
         return true;
@@ -368,6 +371,7 @@ describe("actual app shell composition", () => {
       "ci-monitor:snapshot",
       "workspace-git-background",
       "needs-you-clicked",
+      "keep-awake:status-changed",
     ]) {
       expect(native.listeners.get(event)?.size, event).toBe(1);
     }

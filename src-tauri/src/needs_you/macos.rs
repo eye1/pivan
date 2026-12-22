@@ -1,4 +1,4 @@
-use super::{Outcome, Target};
+use super::{Audience, Outcome, Target};
 use std::{
     ffi::{c_char, c_int, CStr, CString},
     sync::OnceLock,
@@ -9,7 +9,11 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 extern "C" {
     fn pivan_needs_you_install(clicked: extern "C" fn(*const c_char));
-    fn pivan_needs_you_post(body: *const c_char, target: *const c_char) -> c_int;
+    fn pivan_needs_you_post(
+        title: *const c_char,
+        body: *const c_char,
+        target: *const c_char,
+    ) -> c_int;
 }
 
 pub(super) fn install(app: &tauri::AppHandle) {
@@ -51,7 +55,25 @@ fn report_click_failure(action: &str, result: tauri::Result<()>) {
     }
 }
 
-pub(super) fn deliver(target: Target, text: String) -> Outcome {
+pub(super) fn deliver(audience: Audience, text: String) -> Outcome {
+    let (title, body, payload) = match encode(audience, text) {
+        Ok(parts) => parts,
+        Err(outcome) => return outcome,
+    };
+    let title_ptr = title.as_ptr();
+    let body_ptr = body.as_ptr();
+    let payload_ptr = payload.as_deref().map_or(std::ptr::null(), CStr::as_ptr);
+    native_result(unsafe { pivan_needs_you_post(title_ptr, body_ptr, payload_ptr) })
+}
+
+fn encode(
+    audience: Audience,
+    text: String,
+) -> Result<(&'static CStr, CString, Option<CString>), Outcome> {
+    let error = || Outcome::Unknown("Could not encode the Pivan notification.");
+    let Audience::NeedsYou(target) = audience else {
+        return Ok((c"Pivan", CString::new(text).ok().ok_or_else(error)?, None));
+    };
     let task_id = target
         .task
         .as_deref()
@@ -62,15 +84,12 @@ pub(super) fn deliver(target: Target, text: String) -> Outcome {
         Some(id) => format!("{id} — {text}"),
         None => text,
     };
-    let payload = serde_json::to_string(&target)
-        .ok()
-        .and_then(|value| CString::new(value).ok());
-    let (Ok(body), Some(payload)) = (CString::new(body), payload) else {
-        return Outcome::Unknown("Could not encode the Pivan notification.");
-    };
-    let body_ptr = body.as_ptr();
-    let payload_ptr = payload.as_ptr();
-    native_result(unsafe { pivan_needs_you_post(body_ptr, payload_ptr) })
+    let payload = serde_json::to_string(&target).ok().ok_or_else(error)?;
+    Ok((
+        c"Pivan needs you",
+        CString::new(body).ok().ok_or_else(error)?,
+        Some(CString::new(payload).ok().ok_or_else(error)?),
+    ))
 }
 
 fn native_result(code: c_int) -> Outcome {

@@ -1,0 +1,272 @@
+#[cfg(target_os = "macos")]
+mod macos;
+
+use pivan_domain::keep_awake::{Action, Activity, Notice, Policy};
+use serde::Serialize;
+use std::{
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+const STATUS_CHANGED: &str = "keep-awake:status-changed";
+const UNAVAILABLE: &str = "Keep awake is unavailable on this platform.";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct Status {
+    enabled: bool,
+    holding: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+enum Input {
+    Activity(u64, Activity, bool),
+    Posted(u64),
+    Get(Sender<Status>),
+    Set(bool, Sender<Result<(), String>>),
+    Exit(Sender<()>),
+}
+
+#[derive(Clone)]
+pub(crate) struct Service(Sender<Input>);
+
+pub(crate) struct SessionSignal {
+    id: u64,
+    producer: Sender<Input>,
+    last: Activity,
+    interrupted: bool,
+}
+
+impl SessionSignal {
+    pub(crate) fn update(&mut self, activity: Activity, interrupted: bool) {
+        let new_interruption = interrupted && !self.interrupted && activity.unfinished();
+        if self.last != activity || new_interruption {
+            self.producer
+                .send(Input::Activity(self.id, activity, interrupted))
+                .ok();
+        }
+        self.last = activity;
+        self.interrupted = interrupted;
+    }
+}
+
+impl Drop for SessionSignal {
+    fn drop(&mut self) {
+        self.update(Activity::Idle, self.last.unfinished());
+    }
+}
+
+impl Service {
+    pub(crate) fn install(app: &AppHandle) {
+        let (sender, receiver) = mpsc::channel();
+        let effects_app = app.clone();
+        let completion = sender.clone();
+        std::thread::spawn(move || run(receiver, completion, effects_app));
+        app.manage(Self(sender));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn session(&self) -> SessionSignal {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        SessionSignal {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            producer: self.0.clone(),
+            last: Activity::Idle,
+            interrupted: false,
+        }
+    }
+
+    pub(crate) fn status(&self) -> Result<Status, String> {
+        self.request(Input::Get)
+    }
+
+    pub(crate) fn set_enabled(&self, enabled: bool) -> Result<(), String> {
+        self.request(|reply| Input::Set(enabled, reply))?
+    }
+
+    pub(crate) fn shutdown(&self) {
+        self.request(Input::Exit).ok();
+    }
+
+    fn request<T>(&self, input: impl FnOnce(Sender<T>) -> Input) -> Result<T, String> {
+        let (reply, result) = mpsc::channel();
+        self.0
+            .send(input(reply))
+            .map_err(|error| format!("{UNAVAILABLE} {error}"))?;
+        result
+            .recv()
+            .map_err(|error| format!("{UNAVAILABLE} {error}"))
+    }
+}
+
+trait Power {
+    fn acquire(&mut self) -> Result<(), String>;
+    fn release(&mut self) -> Result<(), String>;
+}
+
+struct Controller<P> {
+    power: P,
+    policy: Policy,
+    status: Status,
+}
+
+impl<P: Power> Controller<P> {
+    fn step(&mut self, now: Duration) -> Option<(Notice, u64)> {
+        match self.policy.advance(self.status.enabled, now) {
+            Some(Action::Acquire) => match self.power.acquire() {
+                Ok(()) => {
+                    self.policy.acquired();
+                    self.status.holding = true;
+                    self.status.error = None;
+                }
+                Err(error) => self.status.error = Some(error),
+            },
+            Some(Action::Notify { notice, token }) => return Some((notice, token)),
+            Some(Action::Release) => self.release(),
+            None if !self.policy.holding() && self.status.holding => self.release(),
+            None => {}
+        }
+        None
+    }
+
+    fn release(&mut self) {
+        match self.power.release() {
+            Ok(()) => {
+                self.status.holding = false;
+                self.status.error = None;
+            }
+            Err(error) => self.status.error = Some(error),
+        }
+    }
+}
+
+fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
+    let mut controller = Controller {
+        power: PlatformPower::default(),
+        policy: Policy::default(),
+        status: load_status(),
+    };
+    let start = Instant::now();
+    loop {
+        let input = match controller.policy.deadline() {
+            Some(deadline) => receiver.recv_timeout(deadline.saturating_sub(start.elapsed())),
+            None => receiver
+                .recv()
+                .map_err(|mpsc::RecvError| RecvTimeoutError::Disconnected),
+        };
+        let before = controller.status.clone();
+        let mut reply = None;
+        match input {
+            Ok(Input::Get(sender)) => {
+                sender.send(controller.status.clone()).ok();
+                continue;
+            }
+            Ok(Input::Activity(id, activity, interrupted)) => {
+                controller.policy.observe(id, activity, interrupted);
+            }
+            Ok(Input::Posted(token)) => {
+                if !controller.policy.posted(token, start.elapsed()) {
+                    continue;
+                }
+            }
+            Ok(Input::Set(enabled, sender)) => {
+                let result = save_enabled(enabled);
+                if result.is_ok() {
+                    controller.status.enabled = enabled;
+                    controller.status.error = None;
+                } else {
+                    sender.send(result).ok();
+                    continue;
+                }
+                reply = Some(sender);
+            }
+            Ok(Input::Exit(sender)) => {
+                controller.release();
+                drop(controller);
+                sender.send(()).ok();
+                return;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if let Some((notice, token)) = controller.step(start.elapsed()) {
+            let completion = completion.clone();
+            if let Err(error) = std::thread::Builder::new()
+                .name("keep-awake-notify".into())
+                .spawn(move || {
+                    crate::needs_you::sessions_quiet(notice);
+                    completion.send(Input::Posted(token)).ok();
+                })
+            {
+                eprintln!(
+                    "[keep awake] Could not start completion notification: {}",
+                    error.kind()
+                );
+            }
+        }
+        if controller.status != before {
+            app.emit(STATUS_CHANGED, ()).ok();
+        }
+        if let Some(sender) = reply {
+            sender.send(Ok(())).ok();
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+use macos::Assertion as PlatformPower;
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+struct PlatformPower;
+
+#[cfg(not(target_os = "macos"))]
+impl Power for PlatformPower {
+    fn acquire(&mut self) -> Result<(), String> {
+        Err(UNAVAILABLE.into())
+    }
+
+    fn release(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+const SETTING_LABEL: &str = "keep-awake setting";
+
+fn setting_path() -> Result<std::path::PathBuf, String> {
+    crate::app_paths::pivan_app_support_dir()
+        .filter(|root| root.is_absolute())
+        .map(|dir| dir.join("keep-awake.json"))
+        .ok_or_else(|| "Keep-awake settings storage is unavailable.".into())
+}
+
+fn load_status() -> Status {
+    let loaded = if cfg!(target_os = "macos") {
+        setting_path().and_then(|path| crate::app_bool_setting::read(&path, SETTING_LABEL, false))
+    } else {
+        Err(UNAVAILABLE.into())
+    };
+    match loaded {
+        Ok(enabled) => Status {
+            enabled,
+            ..Default::default()
+        },
+        Err(error) => Status {
+            error: Some(error),
+            ..Default::default()
+        },
+    }
+}
+
+fn save_enabled(enabled: bool) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err(UNAVAILABLE.into());
+    }
+    crate::app_bool_setting::save(&setting_path()?, SETTING_LABEL, enabled)
+}
+
+#[cfg(test)]
+#[cfg(target_os = "macos")]
+pub(crate) mod tests;

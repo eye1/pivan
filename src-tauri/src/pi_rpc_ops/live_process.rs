@@ -103,6 +103,8 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         let Some((_, stdout, stderr)) = pipes else {
             return;
         };
+        #[cfg(target_os = "macos")]
+        super::worker_exit::track_work(&child, &recovery, &app_handle);
         let mut emitter = EventLoopEmitter::new(app_handle, session_id.clone(), numeric_id);
         emitter.recovery = recovery;
         emitter.read_cwd = Some(read_cwd);

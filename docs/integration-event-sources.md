@@ -10,7 +10,7 @@
 
 The [quickstart](pivan-overview.md#behavior-routes-and-code-evidence) selects sections within these guides. Cross-cutting or uncertain ownership expands conservatively to the full relevant contract. Current source and tests prove implemented mappings, never permission to change intent or opt-in boundaries.
 
-Pivan has three native, supported runtime data sources:
+Pivan's core workspace and session data sources are:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -74,6 +74,13 @@ is authoritative; global `get_settings` and capability lists never publish it. T
 legacy thinking setting alias preserves request IDs and uses the same live command,
 not global storage. The dedicated picker uses the originating model's capabilities;
 `/settings` is user-owned App Settings navigation, not an RPC event.
+
+## Keep-awake status
+
+`keep-awake:status-changed` is a payload-free native invalidation when the enabled,
+holding or error value changes. The toolbar subscribes before reading
+`get_keep_awake_status`, refreshes on this event and does not poll. The event
+changes no UI selection or Pi/session state. See the [preference contract](preferences-diagnostics.md#keep-mac-awake-while-sessions-run).
 
 ## Response delivery measurements
 
