@@ -1,19 +1,4 @@
-import { isCanonicalTaskDirectory } from "../../../lib/taskIdentity";
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
-
-function checklistHref(task: string) {
-  const [root, epic, directory, ...rest] = task.split("/");
-  if (
-    root === "epics" &&
-    /^E\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(epic ?? "") &&
-    directory &&
-    isCanonicalTaskDirectory(directory) &&
-    rest.length === 0
-  ) {
-    return `${task}/checklist.md`;
-  }
-  return undefined;
-}
 
 export function presentSessionDeliveryEvent(
   event: Pick<
@@ -25,7 +10,6 @@ export function presentSessionDeliveryEvent(
   const badge = event.endedWith === "error" ? "Error" : event.endedWith === "stop" ? "Stop" : null;
   return {
     taskLabel: event.task ? event.taskId || "Task" : "Delegated creator",
-    checklistHref: checklistHref(event.task),
     role: event.role === "planning" ? "Planning" : "Implementation",
     lane: event.lane || "No lane",
     ending: event.endedWith || "Unknown ending",

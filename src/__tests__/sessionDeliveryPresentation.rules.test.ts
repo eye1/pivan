@@ -40,18 +40,13 @@ describe("session delivery presentation", () => {
     expect(presentSessionDeliveryEvent({ ...event, time: "not a date" }).localTime).toBeNull();
   });
 
-  it("only links canonical checklists and identifies an unpublished creator", () => {
-    expect(presentSessionDeliveryEvent(event).checklistHref).toBe(`${event.task}/checklist.md`);
-    expect(
-      presentSessionDeliveryEvent({ ...event, task: "epics/../README.md" }).checklistHref,
-    ).toBeUndefined();
+  it("identifies an unpublished creator", () => {
     expect(
       presentSessionDeliveryEvent({ ...event, task: "", taskId: "", role: "planning", lane: null }),
     ).toMatchObject({
       taskLabel: "Delegated creator",
       role: "Planning",
       lane: "No lane",
-      checklistHref: undefined,
     });
   });
 });

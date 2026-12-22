@@ -6,8 +6,7 @@ import type {
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
-import { PiMarkdownLink, PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
-import { ReplyCopyButton } from "./ReplyCopyButton";
+import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 
 interface DeliveryLinks {
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
@@ -32,28 +31,17 @@ function SessionEventCard({ event, ...links }: { event: PiSessionDeliveryEvent }
             >
               {view.badge}
             </span>
-          ) : (
+          ) : view.ending !== "normal" ? (
             <span className="pi-delivery-meta">{view.ending}</span>
-          )}
+          ) : null}
         </>
       }
     >
       <div className="pi-delivery-body">
-        <header className="pi-delivery-header">
-          {view.checklistHref && links.onOpenMarkdownLink ? (
-            <PiMarkdownLink href={view.checklistHref} onOpenMarkdownLink={links.onOpenMarkdownLink}>
-              {view.taskLabel} checklist
-            </PiMarkdownLink>
-          ) : (
-            !event.task && event.creatorRequestId && <span>Request {event.creatorRequestId}</span>
-          )}
-          {event.transcript && (
-            <ReplyCopyButton label="Copy transcript path" text={event.transcript} />
-          )}
-        </header>
+        {!event.task && event.creatorRequestId && (
+          <header className="pi-delivery-header">Request {event.creatorRequestId}</header>
+        )}
         <div className="pi-delivery-facts pi-delivery-meta">
-          <span>Lane: {view.lane}</span>
-          <span>Ended: {view.ending}</span>
           {view.localTime ? (
             <time dateTime={event.time}>{view.localTime}</time>
           ) : (
