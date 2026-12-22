@@ -66,6 +66,7 @@ export function PiCodePreview({
   return (
     <div
       className="pi-code-preview"
+      data-session-retain-scroll=""
       data-testid="pi-code-preview"
       data-language={language}
       ref={previewRef}
@@ -133,6 +134,7 @@ function DiffPreview({
   return (
     <div
       className="pi-static-diff"
+      data-session-retain-scroll=""
       data-testid="pi-static-diff"
       data-language={language}
       ref={previewRef}

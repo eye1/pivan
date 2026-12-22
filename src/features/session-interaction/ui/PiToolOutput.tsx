@@ -51,6 +51,7 @@ function SessionToolOutput({
     <>
       <div
         className="pi-session-tool-output"
+        data-session-retain-scroll=""
         ref={viewportRef}
         onScroll={handleScroll}
         tabIndex={0}
