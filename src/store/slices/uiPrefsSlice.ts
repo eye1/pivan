@@ -99,7 +99,7 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
 }
 
 export type AiSessionDefaultRole = "planner" | "implementation";
-export interface AiSessionDefaultPair {
+interface AiSessionDefaultPair {
   model: DefaultPiModel | null;
   thinking: DefaultPiThinkingLevel;
 }
