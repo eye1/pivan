@@ -1,3 +1,4 @@
+use super::local_ahead::LocalAheadClassification;
 use super::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -629,6 +630,73 @@ fn successful_regeneration_stages_only_existing_generated_paths_after_marker_gua
     );
     assert!(report.summary().contains("no unmerged paths remain"));
     script.finish();
+}
+
+#[test]
+fn pi_flush_checks_remote_before_staging_when_tracking_ref_shows_authored_history() {
+    let script = Script::new(vec![
+        ok("resolve_git_root", Reply::Root(Some(root().into()))),
+        ok(
+            "pending_repo_relative_paths",
+            Reply::Set(HashSet::from(["README.md".into()])),
+        ),
+        ok("workspace_status_lines", paths(&[" M README.md"])),
+        ok(
+            "filter_task_locks_without_root_checklist",
+            paths(&["README.md"]),
+        ),
+        ok("current_branch", Reply::OptionalText(Some("main".into()))),
+        ok("unpushed_commit_count", Reply::Count(1)),
+        ok(
+            "local_ahead_paths",
+            text("epics/E0001-example/content/reference.md\n"),
+        ),
+        ok("fetch_main", Reply::Unit),
+        ok("unpushed_commit_count", Reply::Count(0)),
+        ok("git_add_paths", Reply::Unit),
+        ok("selected_staged", Reply::Bool(true)),
+        ok("sync_commit_message", text("sync")),
+        ok("commit_selected", Reply::Unit),
+        ok("unpushed_commit_count", Reply::Count(1)),
+        ok("push_main", Reply::Unit),
+    ]);
+    assert_eq!(
+        commit_and_push_workspace(&script, root(), &["README.md".into()]).unwrap(),
+        "Pushed 1 workspace commit(s)."
+    );
+    assert_eq!(*script.staged.borrow(), vec![vec!["README.md".to_string()]]);
+    script.finish();
+}
+
+#[test]
+fn pi_flush_preserves_the_refusal_when_authored_history_cannot_be_confirmed() {
+    for (refresh, unavailable) in [
+        (
+            vec![
+                ok("fetch_main", Reply::Unit),
+                ok("unpushed_commit_count", Reply::Count(1)),
+            ],
+            false,
+        ),
+        (vec![fail("fetch_main")], true),
+    ] {
+        let mut steps = vec![
+            ok("unpushed_commit_count", Reply::Count(1)),
+            ok(
+                "local_ahead_paths",
+                text("epics/E0001-example/content/reference.md\n"),
+            ),
+        ];
+        steps.extend(refresh);
+        steps.push(ok("local_ahead_details", Reply::AheadDetails(vec![])));
+        let script = Script::new(steps);
+        let warning = check_pi_flush_local_ahead(&script, root()).unwrap_err();
+        assert!(warning.contains(
+            "non-operational or ambiguous path(s): \"epics/E0001-example/content/reference.md\""
+        ));
+        assert_eq!(warning.contains("failed fetch_main"), unavailable);
+        script.finish();
+    }
 }
 
 #[test]

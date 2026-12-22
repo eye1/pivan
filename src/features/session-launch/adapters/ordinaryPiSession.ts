@@ -148,6 +148,7 @@ export function openOrdinaryPiSession(
   const finishBackgroundStart = backgroundStartLabel
     ? startBackgroundSessionJob(dispatch, sid, workspaceRoot, backgroundStartLabel)
     : undefined;
+  let promptAccepted = false;
   void launchOrdinarySession(
     {
       sessionId: sid,
@@ -240,7 +241,23 @@ export function openOrdinaryPiSession(
         }),
       sendRaw: (json) => piRpcSendRaw(sid, json),
       running: () => dispatch(turnRunning(sid)),
-      sendPrompt: (text) => piRpcSendInput(sid, text),
+      sendPrompt: async (text) => {
+        try {
+          await piRpcSendInput(sid, text);
+          promptAccepted = responseReadiness.isCurrent();
+        } catch (error) {
+          if (!options?.onInitialPromptResult) throw error;
+          if (responseReadiness.isCurrent()) {
+            dispatch(
+              sessionError({
+                sessionId: sid,
+                message: formatError(error, "send initial prompt"),
+                quiet: false,
+              }),
+            );
+          }
+        }
+      },
       restoredContinueInput: () => {
         if (!restore?.sendContinue) return null;
         const decision = deriveResumeContinueDecision(resumedEntries);
@@ -264,6 +281,7 @@ export function openOrdinaryPiSession(
         ),
     },
   ).finally(() => {
+    options?.onInitialPromptResult?.(promptAccepted);
     finishBackgroundStart?.();
     if (resumeSession && responseReadiness.isCurrent()) {
       dispatch(sessionRestorationCompleted(sid));

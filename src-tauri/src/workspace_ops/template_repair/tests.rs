@@ -123,14 +123,10 @@ impl World {
             RuntimeWorkspaceRootGuard::set(&self.workspace),
         )
     }
-
-    fn bytes(&self) -> Vec<u8> {
-        fs::read(self.workspace.join(OWNED)).unwrap()
-    }
 }
 
 #[test]
-fn prepares_exact_patch_for_committed_workspace_change_without_mutating_checkouts() {
+fn observes_exact_history_and_fork_only_with_source_enabled() {
     let _env = env_guard();
     let world = World::new();
     let _context = world.context();
@@ -138,215 +134,104 @@ fn prepares_exact_patch_for_committed_workspace_change_without_mutating_checkout
     commit(&world.source, &world.source_file, embedded(OWNED), 2026);
     commit(&world.workspace, OWNED, embedded(OWNED), 2025);
     commit(&world.workspace, OWNED, LOCAL, 2021);
-    let remote_off = preview(root).unwrap();
-    assert!(remote_off.entries[0].patch_base.is_none());
-    assert!(remote_off.entries[0].facts.source_history.is_none());
-    assert!(remote_off.entries[0].facts.workspace_history.is_some());
-    assert!(confirm(root, &remote_off.id, OWNED, Effect::Patch).is_err());
+    let workspace_index = fs::read(world.workspace.join(".git/index")).unwrap();
+    let source_index = fs::read(world.source.join(".git/index")).unwrap();
+    let off = serde_json::to_value(observe(root).unwrap()).unwrap();
+    assert_eq!(off["sourceAvailable"], false);
+    assert!(off["sourceCheckout"].is_null());
+    assert!(off["entries"][0]["facts"]["sourceHistory"].is_null());
+
     crate::workspace_source_available::set(root, true).unwrap();
-    let reviewed = preview(root).unwrap();
-    let entry = &reviewed.entries[0];
-    let facts = serde_json::to_value(&entry.facts).unwrap();
+    let observed = serde_json::to_value(observe(root).unwrap()).unwrap();
+    assert_eq!(observed["sourceAvailable"], true);
+    assert_eq!(
+        observed["sourceCheckout"]["origin"],
+        "https://github.com/fixture/different-fork-name"
+    );
+    let entry = &observed["entries"][0];
+    let facts = &entry["facts"];
+    assert_eq!(entry["path"], OWNED);
+    assert_eq!(entry["workspaceSha256"], sha256(LOCAL));
     assert_eq!(
         facts["workspaceHistory"][0]["content"],
         facts["workspaceContent"]
     );
     assert_eq!(facts["workspaceHistory"][1]["content"], facts["appContent"]);
     assert_eq!(facts["sourceHistory"][0]["content"], facts["appContent"]);
-    assert_eq!(
-        facts["workspaceHistory"][0]["commit"],
-        git(
-            &world.workspace,
-            &["rev-parse", "HEAD"],
-            "2020-01-01T12:00:00Z"
-        )
-    );
-    assert!(!facts.to_string().contains("Workspace-specific guidance"));
-    assert!(entry.patch_base.is_some());
-    assert_eq!(world.bytes(), LOCAL);
-    let source_index = fs::read(world.source.join(".git/index")).unwrap();
-    let workspace_index = fs::read(world.workspace.join(".git/index")).unwrap();
-    let Outcome::Patch { patch, base } = confirm(root, &reviewed.id, OWNED, Effect::Patch).unwrap()
-    else {
-        panic!("expected a patch")
-    };
-    assert_eq!(base.path, world.source_file);
-    assert_eq!(
-        base.origin,
-        "https://github.com/fixture/different-fork-name"
-    );
-    assert_eq!(
-        base.commit,
-        git(
-            &world.source,
-            &["rev-parse", "HEAD"],
-            "2020-01-01T12:00:00Z"
-        )
-    );
+    assert!(!observed.to_string().contains("Workspace-specific guidance"));
+    assert_eq!(fs::read(world.workspace.join(OWNED)).unwrap(), LOCAL);
     assert_eq!(
         fs::read(world.source.join(&world.source_file)).unwrap(),
         embedded(OWNED)
-    );
-    assert_eq!(world.bytes(), LOCAL);
-    assert_eq!(
-        fs::read(world.source.join(".git/index")).unwrap(),
-        source_index
     );
     assert_eq!(
         fs::read(world.workspace.join(".git/index")).unwrap(),
         workspace_index
     );
-    let patch_file = world.root.join("review.patch");
-    fs::write(&patch_file, patch).unwrap();
-    let paths = git(
-        &world.source,
-        &["apply", "--numstat", patch_file.to_str().unwrap()],
-        "2020-01-01T12:00:00Z",
+    assert_eq!(
+        fs::read(world.source.join(".git/index")).unwrap(),
+        source_index
     );
-    assert_eq!(paths.lines().count(), 1);
-    assert_eq!(paths.rsplit('\t').next(), Some(world.source_file.as_str()));
-    git(
-        &world.source,
-        &["apply", "--check", patch_file.to_str().unwrap()],
-        "2020-01-01T12:00:00Z",
-    );
-    assert!(confirm(root, &reviewed.id, OWNED, Effect::Patch).is_err());
-    assert!(run_workspace_template_check(root)
-        .unwrap()
-        .changed_required_files
-        .contains(&OWNED.to_string()));
 }
 
 #[test]
-fn source_history_supports_reviewed_restore_and_preserves_original_and_mutable_files() {
+fn distinguishing_missing_from_unverified_and_refusing_unsafe_paths() {
     let _env = env_guard();
     let world = World::new();
     let _context = world.context();
     let root = world.root_str();
-    commit(&world.workspace, OWNED, LOCAL, 2026);
-    commit(&world.source, &world.source_file, LOCAL, 2025);
-    commit(&world.source, &world.source_file, embedded(OWNED), 2020);
-    crate::workspace_source_available::set(root, true).unwrap();
-    let reviewed = preview(root).unwrap();
-    let facts = serde_json::to_value(&reviewed.entries[0].facts).unwrap();
+    let path = world.workspace.join(OWNED);
+    let missing = observe(root).unwrap();
+    assert!(missing.entries[0].workspace_sha256.is_none());
+    fs::write(&path, LOCAL).unwrap();
+    let unknown = observe(root).unwrap();
     assert_eq!(
-        facts["sourceHistory"][1]["content"],
-        facts["workspaceContent"]
+        unknown.entries[0].workspace_sha256.as_deref(),
+        Some(sha256(LOCAL).as_str())
     );
-    assert_ne!(
-        facts["sourceHistory"][0]["content"],
-        facts["workspaceContent"]
-    );
-    assert_eq!(world.bytes(), LOCAL);
-    let Outcome::Restore {
-        backup: Some(backup),
-        error: None,
-        ..
-    } = confirm(root, &reviewed.id, OWNED, Effect::Restore).unwrap()
-    else {
-        panic!("expected replacement and recovery copy")
-    };
-    assert_eq!(world.bytes(), embedded(OWNED));
-    assert_eq!(fs::read(world.workspace.join(backup)).unwrap(), LOCAL);
-    assert_eq!(
-        fs::read(world.workspace.join(".agents/skills/plugins.json")).unwrap(),
-        b"mutable bytes"
-    );
-    assert_eq!(
-        fs::read(world.workspace.join("README.md")).unwrap(),
-        b"Workspace fixture\n"
-    );
-    assert!(run_workspace_template_check(root)
-        .unwrap()
-        .changed_required_files
-        .is_empty());
-}
-
-#[test]
-fn stale_inputs_and_unsafe_paths_refuse_without_overwrite() {
-    let _env = env_guard();
-    let world = World::new();
-    let _context = world.context();
-    let root = world.root_str();
-    commit(&world.source, &world.source_file, embedded(OWNED), 2020);
-    commit(&world.workspace, OWNED, embedded(OWNED), 2020);
-    commit(&world.workspace, OWNED, LOCAL, 2021);
-    crate::workspace_source_available::set(root, true).unwrap();
-    let review = preview(root).unwrap();
+    assert!(unknown.entries[0].facts.workspace_history.is_none());
     let foreign = world.root.join("foreign");
     fs::create_dir(&foreign).unwrap();
     {
         let _foreign_root = RuntimeWorkspaceRootGuard::set(&foreign);
-        assert!(confirm(root, &review.id, OWNED, Effect::Patch).is_err());
+        assert_eq!(observe(root).err().as_deref(), Some(STALE));
     }
-    assert_eq!(
-        confirm(root, &review.id, OWNED, Effect::Restore)
-            .err()
-            .as_deref(),
-        Some(STALE)
-    );
-    let review = preview(root).unwrap();
-    assert!(confirm(root, &review.id, "../AGENTS.md", Effect::Restore).is_err());
-    crate::workspace_source_available::set(root, false).unwrap();
-    assert!(confirm(root, &review.id, OWNED, Effect::Patch).is_err());
-    crate::workspace_source_available::set(root, true).unwrap();
-    let review = preview(root).unwrap();
-    commit(
-        &world.source,
-        &world.source_file,
-        b"# Later source, not running app\n",
-        2023,
-    );
-    assert!(confirm(root, &review.id, OWNED, Effect::Patch).is_err());
-    let review = preview(root).unwrap();
-    let entry = &review.entries[0];
-    assert!(entry.patch_base.is_none());
-    assert_ne!(entry.facts.source_content, Some(entry.facts.app_content));
-    fs::write(world.workspace.join(OWNED), b"unreviewed edit").unwrap();
-    assert!(confirm(root, &review.id, OWNED, Effect::Restore).is_err());
-    assert_eq!(world.bytes(), b"unreviewed edit");
-    fs::remove_file(world.workspace.join(OWNED)).unwrap();
-    fs::write(foreign.join(OWNED), LOCAL).unwrap();
-    symlink(foreign.join(OWNED), world.workspace.join(OWNED)).unwrap();
-    assert!(preview(root).is_err());
-    assert_eq!(fs::read(foreign.join(OWNED)).unwrap(), LOCAL);
-    fs::remove_file(world.workspace.join(OWNED)).unwrap();
-    fs::create_dir(world.workspace.join(OWNED)).unwrap();
-    assert!(preview(root).is_err());
+    let target = foreign.join(OWNED);
+    fs::write(&target, LOCAL).unwrap();
+    fs::remove_file(&path).unwrap();
+    symlink(&target, &path).unwrap();
+    assert!(observe(root).is_err());
+    assert_eq!(fs::read(&target).unwrap(), LOCAL);
 }
 
 #[test]
-fn missing_restore_is_exclusive_and_leaves_other_drift_for_recheck() {
+fn exact_payload_restores_fixture_and_matches_normal_recheck() {
     let _env = env_guard();
     let world = World::new();
     let _context = world.context();
     let root = world.root_str();
-    fs::write(world.workspace.join(".gitignore"), b"other drift").unwrap();
-    let reviewed = preview(root).unwrap();
-    let missing = reviewed
-        .entries
-        .iter()
-        .find(|entry| entry.path == OWNED)
-        .unwrap();
-    assert!(missing.missing);
-    assert!(missing.facts.workspace_content.is_none());
-    assert!(missing.patch_base.is_none());
-    assert!(!world.workspace.join(OWNED).exists());
-    fs::write(world.workspace.join(OWNED), LOCAL).unwrap();
-    assert!(confirm(root, &reviewed.id, OWNED, Effect::Restore).is_err());
-    assert_eq!(world.bytes(), LOCAL);
-    fs::remove_file(world.workspace.join(OWNED)).unwrap();
-    let review = preview(root).unwrap();
-    let Outcome::Restore {
-        backup: None,
-        error: None,
-        ..
-    } = confirm(root, &review.id, OWNED, Effect::Restore).unwrap()
-    else {
-        panic!("expected exclusive creation")
-    };
-    let report = run_workspace_template_check(root).unwrap();
-    assert!(report.missing_required_files.is_empty());
-    assert_eq!(report.changed_required_files, [".gitignore"]);
-    assert_eq!(world.bytes(), embedded(OWNED));
+    let path = world.workspace.join(OWNED);
+    fs::write(&path, LOCAL).unwrap();
+    let observed = observe(root).unwrap();
+    let entry = &observed.entries[0];
+    let payload: BTreeMap<String, String> =
+        serde_json::from_str(&app_template_payload().unwrap()).unwrap();
+    assert_eq!(
+        payload.keys().map(String::as_str).collect::<Vec<_>>(),
+        [".gitignore", OWNED]
+    );
+    let new_bytes = STANDARD.decode(&payload[entry.path]).unwrap();
+    assert_eq!(new_bytes, embedded(OWNED));
+    assert_eq!(sha256(&new_bytes), entry.app_sha256);
+    let backup = world.root.join("template-backup");
+    fs::copy(&path, &backup).unwrap();
+    fs::write(&path, &new_bytes).unwrap();
+    assert_eq!(fs::read(backup).unwrap(), LOCAL);
+    let checked = run_workspace_template_check(root).unwrap();
+    assert!(checked.missing_required_files.is_empty());
+    assert!(checked.changed_required_files.is_empty());
+    assert_eq!(
+        fs::read(world.workspace.join(".agents/skills/plugins.json")).unwrap(),
+        b"mutable bytes"
+    );
 }

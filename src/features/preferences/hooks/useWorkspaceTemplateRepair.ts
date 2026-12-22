@@ -1,88 +1,51 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
-  confirmWorkspaceTemplateRepair,
-  previewWorkspaceTemplateRepair,
-  type TemplateRepairEffect,
-  type TemplateRepairEntry,
-  type TemplateRepairOutcome,
-  type TemplateRepairPreview,
+  getWorkspaceTemplateRepairFacts,
+  type TemplateRepairFacts,
 } from "../../../services/workspace";
 
-type Choice = { entry: TemplateRepairEntry; effect: TemplateRepairEffect };
+export type OpenTemplateRepair = (facts: TemplateRepairFacts) => Promise<boolean>;
 
-type RepairState =
-  | { kind: "idle" | "loading" | "confirming" }
-  | { kind: "preview"; preview: TemplateRepairPreview; choice?: Choice }
-  | { kind: "outcome"; outcome: TemplateRepairOutcome }
-  | { kind: "error"; message: string };
+export function useWorkspaceTemplateRepair(root: string | null, onRecheck: () => void) {
+  const [status, setStatus] = useState<"idle" | "opening" | "error">("idle");
+  const active = useRef<AbortController | null>(null);
 
-function message(error: unknown) {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 500);
-}
+  useLayoutEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = null;
+    },
+    [root],
+  );
 
-export function useWorkspaceTemplateRepair(root: string | null, onRestore: () => void) {
-  const [state, setState] = useState<RepairState>({ kind: "idle" });
-  const operation = useRef({ generation: 0, pending: false });
-  useEffect(() => {
-    const request = operation.current;
-    return () => {
-      request.generation += 1;
-      request.pending = false;
-    };
-  }, [root]);
-
-  function reset() {
-    const request = operation.current;
-    request.generation += 1;
-    request.pending = false;
-    setState({ kind: "idle" });
-  }
-
-  async function open() {
-    if (!root || operation.current.pending) return;
-    const request = operation.current;
-    const generation = ++request.generation;
-    request.pending = true;
-    setState({ kind: "loading" });
+  async function open(launch?: OpenTemplateRepair, onOpened?: () => void) {
+    if (!root || active.current) return;
+    if (!launch) {
+      setStatus("error");
+      return;
+    }
+    const request = new AbortController();
+    active.current = request;
+    setStatus("opening");
     try {
-      const preview = await previewWorkspaceTemplateRepair(root);
-      if (request.generation !== generation) return;
-      if (preview.workspaceRoot !== root) throw new Error("The preview is for another workspace.");
-      setState({ kind: "preview", preview });
-    } catch (error) {
-      if (request.generation === generation) setState({ kind: "error", message: message(error) });
+      const facts = await getWorkspaceTemplateRepairFacts(root);
+      if (request.signal.aborted) return;
+      if (facts.workspaceRoot !== root) throw new Error("Selected workspace changed.");
+      if (facts.entries.length === 0) {
+        setStatus("idle");
+        onRecheck();
+        return;
+      }
+      const opened = await launch(facts);
+      if (request.signal.aborted) return;
+      setStatus(opened ? "idle" : "error");
+      if (opened) onOpened?.();
+    } catch {
+      if (!request.signal.aborted) setStatus("error");
     } finally {
-      if (request.generation === generation) request.pending = false;
+      if (active.current === request) active.current = null;
     }
   }
 
-  function choose(choice?: Choice) {
-    setState((current) => (current.kind === "preview" ? { ...current, choice } : current));
-  }
-
-  async function confirm() {
-    if (!root || state.kind !== "preview" || !state.choice || operation.current.pending) return;
-    const request = operation.current;
-    const generation = ++request.generation;
-    request.pending = true;
-    const { entry, effect } = state.choice;
-    setState({ kind: "confirming" });
-    try {
-      const outcome = await confirmWorkspaceTemplateRepair(
-        root,
-        state.preview.id,
-        entry.path,
-        effect,
-      );
-      if (request.generation !== generation) return;
-      setState({ kind: "outcome", outcome });
-      if (outcome.effect === "restore") onRestore();
-    } catch (error) {
-      if (request.generation === generation) setState({ kind: "error", message: message(error) });
-    } finally {
-      if (request.generation === generation) request.pending = false;
-    }
-  }
-
-  return { state, open, choose, confirm, reset };
+  return { status, open, clearError: () => setStatus((s) => (s === "error" ? "idle" : s)) };
 }

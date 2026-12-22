@@ -406,6 +406,22 @@ impl<R: Runtime> NativeStartup<'_, R> {
                     .map(|channel| channel.directory.as_path()),
             },
         )?;
+        command.env_remove("PIVAN_TEMPLATE_REPAIR_BYTES");
+        if let Some(expected) = self
+            .shell_context
+            .as_ref()
+            .and_then(|context| context.template_repair_root.as_deref())
+        {
+            if self.workspace_root != Path::new(expected)
+                || current_workspace_root()? != self.workspace_root
+            {
+                return Err("Selected workspace changed before starting template repair.".into());
+            }
+            command.env(
+                "PIVAN_TEMPLATE_REPAIR_BYTES",
+                crate::workspace_ops::template_repair::app_template_payload()?,
+            );
+        }
         if let Some(owner) = &self.ownership {
             owner.inherit(&mut command)?;
         }

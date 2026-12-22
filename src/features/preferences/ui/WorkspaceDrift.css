@@ -31,67 +31,16 @@
   cursor: pointer;
 }
 
-.workspace-drift-indicator .secondary-button,
-.template-repair-patch {
+.workspace-drift-indicator .secondary-button {
   border: 1px solid color-mix(in srgb, var(--text-muted) 70%, var(--bg-panel-strong));
 }
 
-.workspace-drift-indicator .secondary-button:focus-visible,
-.template-repair-patch:focus-visible {
+.workspace-drift-indicator .secondary-button:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
-.template-repair-panel {
-  margin-top: 8px;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.template-repair-panel h3,
-.template-repair-panel p,
-.template-repair-base {
-  margin: 0 0 8px;
-}
-
-.template-repair-panel h3 {
-  font-size: inherit;
-}
-
-.template-repair-files {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.template-repair-files li + li {
-  margin-top: 8px;
-}
-
-.template-repair-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.template-repair-base {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 8px;
-}
-
-.template-repair-base dd {
-  margin: 0;
-}
-
-.template-repair-patch {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 84px;
-  font-family: var(--font-mono, monospace);
-  color: inherit;
-  background: transparent;
-  margin-bottom: 6px;
+.workspace-drift-repair-error {
+  color: var(--warning-fg);
+  margin: 8px 0 0;
 }

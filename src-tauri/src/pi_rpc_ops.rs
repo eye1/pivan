@@ -25,6 +25,8 @@ pub(crate) struct PiRpcShellContextInput {
     pub(crate) epic_path: Option<String>,
     pub(crate) repo_name: Option<String>,
     pub(crate) repo_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) template_repair_root: Option<String>,
 }
 
 type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;

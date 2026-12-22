@@ -21,6 +21,7 @@ export interface PiSessionShellContextValue {
     label?: string;
     sessionName?: string;
     initialPrompt?: string;
+    onInitialPromptResult?: (accepted: boolean) => void;
     shellContext?: PiRpcShellContext | null;
     launchIdentity?: PiSessionLaunchIdentity;
     openResumePicker?: boolean;

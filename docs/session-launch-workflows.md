@@ -161,10 +161,12 @@ workspace refuses with recovery text. Valid confirmation forwards model/thinking
 choices unchanged. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation)
 owns the shared builders' literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling.
 
-About [template review](preferences-diagnostics.md#about-workspace-template-observation)
-uses the ordinary launcher after an explicit click and a current-workspace check.
-The initial prompt delegates evidence interpretation only. No session is needed to
-confirm a manual repair, and no reply is parsed as permission to edit.
+About [template repair](preferences-diagnostics.md#about-workspace-template-observation)
+uses the ordinary launcher, bound to the workspace that supplied the facts. Native
+launch gives this child only `PIVAN_TEMPLATE_REPAIR_BYTES`, a JSON map of scaffold-owned
+paths to base64 of the compiled template bytes. This is a byte source, not a filesystem
+capability. About closes after initial input is sent; a failed handoff leaves Recheck
+available and keeps the ordinary session’s diagnostic when a tab was allocated.
 
 ## Callback capture lifetime
 

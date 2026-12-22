@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
-      "bytes": 38804,
+      "bytes": 36807,
       "reason": "Existing Git sync executor owns guarded operations and partial results."
     },
     {
