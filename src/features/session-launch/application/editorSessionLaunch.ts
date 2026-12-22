@@ -19,6 +19,7 @@ interface PromptLaunch<Overrides> extends LaunchChoices<Overrides> {
 
 interface ManualLaunchInput<Intake, Overrides, Epic> {
   mode: NewPiSessionMode;
+  sessionName?: string;
   overrides?: Overrides;
   implementationOverrides?: Overrides;
   epic?: Epic;
@@ -38,7 +39,10 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
   buildEpicPrompt(epic: Epic, template?: EpicAssistantTemplate): Promise<string>;
   close(): void;
   startOrdinary(
-    options: LaunchChoices<Overrides> & { resumeSession?: PiResumeSessionSummary },
+    options: LaunchChoices<Overrides> & {
+      sessionName?: string;
+      resumeSession?: PiResumeSessionSummary;
+    },
   ): void;
   startEpic(epic: Epic, options: PromptLaunch<Overrides>): void;
 }
@@ -46,6 +50,7 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
 export async function launchManualSession<Intake, Overrides, Epic>(
   {
     mode,
+    sessionName,
     overrides,
     implementationOverrides,
     epic,
@@ -82,17 +87,18 @@ export async function launchManualSession<Intake, Overrides, Epic>(
   if (mode === "epic-assistant" && assistantTemplate && !initialPrompt) {
     throw new Error("Could not prepare the selected assistant template.");
   }
+  const name = sessionName?.trim() || undefined;
   ports.close();
   if (mode === "epic-assistant" && epic && initialPrompt) {
     ports.startEpic(epic, {
       overrides,
       canLand,
-      label: buildEpicAssistantPiSessionLabel(),
-      sessionName: buildEpicAssistantPiSessionName(),
+      label: name ?? buildEpicAssistantPiSessionLabel(),
+      sessionName: name ?? buildEpicAssistantPiSessionName(),
       initialPrompt,
     });
   } else {
-    ports.startOrdinary({ overrides, canLand });
+    ports.startOrdinary({ overrides, canLand, sessionName: mode === "plain" ? name : undefined });
   }
 }
 

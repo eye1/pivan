@@ -41,7 +41,7 @@ const dialogNames = [
 
 function mountActions() {
   const store = createTestStore();
-  const setPiTabs = vi.fn();
+  const setPiTabs = vi.fn<Parameters<typeof useOpenPiSession>[0]["setPiTabs"]>();
   const hideKanbanBoard = vi.fn();
   const tabs: Parameters<typeof useEditorPiSessionLaunchActions>[0]["tabs"] = [];
   const readiness: Parameters<typeof useOpenPiSession>[0]["responseReadinessBySessionIdRef"] = {
@@ -217,7 +217,8 @@ describe("editor launch callback lifetime", () => {
   it.each([false, true])(
     "captures Epic assistant focus before preparing its prompt (navigation=%s)",
     async (navigate) => {
-      const { store, read, hideKanbanBoard } = mountActions();
+      const { store, read, hideKanbanBoard, setPiTabs } = mountActions();
+      const epic = makeEpicSummary({ id: "E0005" });
       let resolvePrompt!: (prompt: string) => void;
       vi.mocked(buildWorkspaceEpicAssistantPrompt).mockImplementationOnce(
         () =>
@@ -229,7 +230,8 @@ describe("editor launch callback lifetime", () => {
       act(() => {
         launch = read().actions.newSessionDialog.start({
           mode: "epic-assistant",
-          epic: makeEpicSummary(),
+          epic,
+          sessionName: "  Planning notes  ",
         });
       });
       const chosenFile = "project-file:/editor-lifetime-fixture/README.md";
@@ -239,7 +241,17 @@ describe("editor launch callback lifetime", () => {
         await launch;
       });
 
-      expect(piRpcStartSession).toHaveBeenCalled();
+      expect(piRpcStartSession).toHaveBeenCalledWith(
+        expect.any(String),
+        undefined,
+        expect.objectContaining({ displayType: "epic", freshConversation: true }),
+      );
+      expect(setPiTabs.mock.calls[0][0]([])).toEqual([
+        expect.objectContaining({
+          label: "Planning notes",
+          launchIdentity: { role: "epic", epicId: "E0005" },
+        }),
+      ]);
       expect(store.getState().tabs.activeTabId).toBe(navigate ? chosenFile : LIVE_COCKPIT_TAB_ID);
       expect(hideKanbanBoard).toHaveBeenCalledTimes(navigate ? 0 : 1);
       expect(Boolean(store.getState().harness.pendingPiRpcSessionId)).toBe(!navigate);

@@ -186,6 +186,7 @@
 .new-pi-session-mode-dialog > h2,
 .new-pi-session-mode-dialog > .new-pi-session-mode-fieldset,
 .new-pi-session-mode-dialog > .filterable-single-select-field,
+.new-pi-session-mode-dialog > .new-pi-session-name-field,
 .new-pi-session-mode-dialog > .kanban-pushback-fields,
 .new-pi-session-mode-dialog > .manual-pi-session-overrides-help,
 .new-pi-session-mode-dialog > .modal-error,
@@ -288,16 +289,22 @@
   position: relative;
 }
 
+.new-pi-session-name-field .modal-input,
 .epic-assistant-template-select .modal-input {
-  appearance: none;
   min-height: 30px;
-  padding: 5px 25px 5px 9px;
+  padding: 5px 9px;
   border-color: color-mix(in srgb, var(--text-muted) 60%, var(--bg-panel-strong));
   font: inherit;
   font-weight: normal;
   line-height: 1.4;
 }
 
+.epic-assistant-template-select .modal-input {
+  appearance: none;
+  padding-right: 25px;
+}
+
+.new-pi-session-name-field .modal-input:focus-visible,
 .epic-assistant-template-select .modal-input:focus-visible {
   border-color: var(--accent-strong);
   outline: 1px solid var(--accent-strong);

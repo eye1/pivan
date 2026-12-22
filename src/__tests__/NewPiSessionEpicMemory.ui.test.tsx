@@ -101,6 +101,39 @@ describe("New AI Session epic memory", () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  it("keeps a plain name draft inside the current dialog and out of Create and Resume", async () => {
+    const { dialog, onStart, rerender } = setup();
+    const nameField = () => screen.queryByRole("textbox", { name: "Name (optional)" });
+    const choosePlain = () => fireEvent.click(screen.getByRole("radio", { name: /Plain session/ }));
+    choosePlain();
+    expect(nameField()).toHaveValue("");
+    fireEvent.change(nameField()!, { target: { value: "Release prep" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    expect(nameField()).not.toBeInTheDocument();
+    await screen.findByText("No recent AI sessions are available to resume.");
+    choosePlain();
+    expect(nameField()).toHaveValue("Release prep");
+    switchMode("Create task");
+    expect(nameField()).not.toBeInTheDocument();
+    chooseEpic("E0001 — first");
+    fireEvent.change(screen.getByRole("textbox", { name: "Rough idea" }), {
+      target: { value: "Independent task" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ mode: "create-task", sessionName: undefined }),
+    );
+    rerender(<></>);
+    rerender(dialog());
+    choosePlain();
+    expect(nameField()).toHaveValue("");
+    fireEvent.change(nameField()!, { target: { value: "Notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start plain session" }));
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "plain", sessionName: "Notes" }),
+    );
+  });
+
   it("filters intake options, keeps the capped field order and submits the literal brief", async () => {
     const { onStart } = setup(
       makeWorkspaceSummary({

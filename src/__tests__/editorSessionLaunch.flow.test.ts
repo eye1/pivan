@@ -44,6 +44,7 @@ describe("manual editor launch", () => {
     ports.startCreateTask.mockImplementation(() => launch.promise);
     const pending = start({
       mode: "create-task",
+      sessionName: "Unrelated draft",
       guidedCreateTaskIntake: intake,
       overrides,
       implementationOverrides,
@@ -85,7 +86,7 @@ describe("manual editor launch", () => {
     );
     expect(ports.close).not.toHaveBeenCalled();
     expect(ports.startOrdinary).not.toHaveBeenCalled();
-    await start({ mode: "resume", resumeSession, overrides });
+    await start({ mode: "resume", resumeSession, overrides, sessionName: "Unrelated draft" });
     expect(ports.startOrdinary).toHaveBeenCalledExactlyOnceWith({ resumeSession });
     expect(ports.close).toHaveBeenCalledBefore(ports.startOrdinary);
     expect(ports.captureFocus).not.toHaveBeenCalled();
@@ -110,6 +111,58 @@ describe("manual editor launch", () => {
     });
     expect(ports.close).toHaveBeenCalledBefore(ports.startEpic);
   });
+
+  it.each([
+    { sessionName: "  Release prep  ", expected: "Release prep" },
+    { sessionName: "", expected: "Epic assistant" },
+    { sessionName: " \t ", expected: "Epic assistant" },
+  ])(
+    "uses the authored or default name for Epic assistant: $sessionName",
+    async ({ sessionName, expected }) => {
+      const { ports, start } = manual();
+      await start({ mode: "epic-assistant", epic, sessionName });
+      expect(ports.startEpic).toHaveBeenCalledExactlyOnceWith(
+        epic,
+        expect.objectContaining({ label: expected, sessionName: expected }),
+      );
+    },
+  );
+
+  it("names an Epic assistant launched with a template without changing its prompt or target", async () => {
+    const { ports, start } = manual();
+    await start({
+      mode: "epic-assistant",
+      epic,
+      assistantTemplate: COORDINATOR_TEMPLATE_ID,
+      sessionName: "  Weekly coordination  ",
+    });
+    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(epic, COORDINATOR_TEMPLATE_ID);
+    expect(ports.startEpic).toHaveBeenCalledExactlyOnceWith(
+      epic,
+      expect.objectContaining({
+        label: "Weekly coordination",
+        sessionName: "Weekly coordination",
+        initialPrompt: "Epic prompt",
+      }),
+    );
+  });
+
+  it.each([
+    { sessionName: "  Release prep  ", expected: "Release prep" },
+    { sessionName: "", expected: undefined },
+    { sessionName: " \t ", expected: undefined },
+  ])(
+    "uses the authored name or lets Plain session default: $sessionName",
+    async ({ sessionName, expected }) => {
+      const { ports, start, canLand } = manual();
+      await start({ mode: "plain", sessionName });
+      expect(ports.startOrdinary).toHaveBeenCalledExactlyOnceWith({
+        canLand,
+        sessionName: expected,
+      });
+      expect(ports.buildEpicPrompt).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps the Epic dialog open when its selected template fails to load", async () => {
     const { ports, start } = manual();
