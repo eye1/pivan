@@ -34,10 +34,7 @@ Read [compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) wh
 Default: **targeted local evidence for publication, required hosted success before merge**:
 
 - **Before pushing, opening or updating a PR**, run new and changed tests, affected and adjacent regressions, impact-selected type/lint/build guards and current smoke. Review the whole branch, incoming base, local changes (including untracked, renamed and deleted files), and toolchain/environment; record why the checks suffice. Hosted checks may still be pending at publication.
-  - Run the hook's always-on guards: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.
-  - Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Docs-only pushes may select fragment or registry checks but no language ratchets.
-  - New refs compare from their merge-base with local `origin/main`. Unknown scope selects all checks; ref deletions alone skip the hook.
-  - The hook checks the current checkout with PATH Python and reports all failures before refusing. Missing tools or main history for enrollment print a setup hint, not a pass. See [pinned setup](contributor-setup.md#prepare-a-checkout).
+  - Run the [pre-push guards](#pre-push-checks).
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 
@@ -85,6 +82,16 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
 python3 scripts/collect_release_note_fragments.py --check
 ```
+
+## Pre-push checks
+
+- Always on: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.
+- Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Docs-only pushes may select fragment or registry checks but no language ratchets.
+- Rust files under `src-tauri/src` or `src-tauri/crates` and changes to the nightly owner list or its test also select the hosted macOS `cfg` owner assertion. It scans tracked working-tree files, including newly staged files but not untracked ones.
+- New refs compare from their merge-base with local `origin/main`. Unknown scope selects all checks; ref deletions alone skip the hook.
+- The hook checks the current checkout with PATH Python and reports all failures before refusing. Missing tools or main history for enrollment print a setup hint, not a pass. See [pinned setup](contributor-setup.md#prepare-a-checkout).
+
+**New Apple framework calls in Objective-C:** Before assembly or smoke, set `file` to the changed `.m` file and run `xcrun --sdk macosx clang -fsyntax-only -fobjc-arc -Wall -Wextra -Werror -Wunguarded-availability -mmacos-version-min="$target" "$file"` for each `target`: the production bundle's Tauri minimum (default `10.13`) and the native dev target (`MACOSX_DEPLOYMENT_TARGET` if set, otherwise `xcrun --show-sdk-version --sdk macosx`). This is a manual check, not part of the hook.
 
 ## Production file sizes
 
