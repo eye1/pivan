@@ -241,7 +241,7 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
     assert!(with_binding(&binding).is_err(), "no creator watch");
     assert_eq!(
         request_creator_close(&state, &binding, &request).0["reason"],
-        "Act as operator is off"
+        "Coordinator mode is off"
     );
     store::update(&binding.store, &binding.workspace, |w| {
         w.delegate(
@@ -360,7 +360,11 @@ fn assert_creator_selection_is_bound<R: Runtime>(
         choice,
     )
     .unwrap();
-    handles.get("caller").unwrap().task_watch.revoke_operator();
+    handles
+        .get("caller")
+        .unwrap()
+        .task_watch
+        .revoke_operator(crate::pi_rpc_ops::task_watch::coordinator::GrantEnd::Stop);
     drop(handles);
     let reply = attempt.run(
         &state.0,
@@ -490,7 +494,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     );
     state.0.lock().unwrap()["caller"]
         .task_watch
-        .revoke_operator();
+        .revoke_operator(crate::pi_rpc_ops::task_watch::coordinator::GrantEnd::Stop);
     let emitter = EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1);
     let receipt = attempt.run(
         &state.0,

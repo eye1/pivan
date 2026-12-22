@@ -62,6 +62,7 @@ pub(crate) struct WatchSession {
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
+    identity_grant_end: Option<(&'static str, Option<Value>, coordinator::GrantEnd)>,
 }
 
 #[derive(Clone)]
@@ -127,7 +128,7 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
-        self.revoke_operator();
+        self.revoke_operator(coordinator::GrantEnd::Ended);
         self.retain_undelivered();
     }
 }

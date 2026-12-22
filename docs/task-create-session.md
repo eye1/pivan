@@ -169,7 +169,7 @@ When Pi confirms that the command succeeded (its own `response`, for the newest
 outstanding identity command only), native provisions a **fresh, delegation-only**
 capability for the resulting conversation and links it from the revoked origin.
 The helper follows that link, so a new request from the continuing Bash/helper
-works without restarting the session. No old authority or request transfers. [Act as operator](session-event-workflows.md#act-as-operator)
+works without restarting the session. No old authority or request transfers. [Coordinator mode](session-event-workflows.md#coordinator-mode)
 requires a new grant. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
 identity changes never renew. The caller's current Stop/Pause still binds launches.
 Reopening the same saved Create session is distinct from changing its conversation;
@@ -258,7 +258,7 @@ then confirm the fixture creator received provider `fixture`, model `worker` and
 autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>`, `watch unsubscribe <task>` and `watch message <task>`; the creator can send `watch settle <fixture reply>`. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl` for the acceptance route. Before releasing a busy receiver, verify its message appears in `watch-steers.jsonl`, `watch-deliveries.jsonl` and the receiver's Session feed. An event to a held subscriber appears in `watch-followups.jsonl` but is delivered only after release. An idle message uses neither queue capture. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
 
 For the coordinator loop, also add `coordinator-smoke` and `coordinator-loop-smoke`.
-Enable **Act as operator** in the fixture caller and use `delegate loop-questionnaire`.
+Enable **Coordinator mode** in the fixture caller and use `delegate loop-questionnaire`.
 Check the question in the caller's notice before any ticket exists; `watch answer-creator <requestId>`
 drives the attributed answer and publication. Use a disposable running predecessor with
 its `successor` pointing to the new ticket. After removing the new ticket's watch,

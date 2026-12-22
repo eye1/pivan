@@ -108,7 +108,7 @@ pub(super) fn prepare(
     let caller = handles
         .get(caller_sid)
         .ok_or("Calling session is no longer live")?;
-    let grant = grant(caller).ok_or("Act as operator is off")?;
+    let grant = grant(caller).ok_or("Coordinator mode is off")?;
     let sid = target.resolve(handles, caller, binding)?.to_owned();
     if sid == caller_sid {
         return Err("The calling conversation is not a helper target".into());
@@ -279,7 +279,7 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
             .filter(|handle| owns_conversation(handle, &pending.binding))
             .ok_or("Calling session is no longer live")?;
         if grant(caller).as_ref() != Some(&pending.grant) {
-            return Err("Act as operator grant changed".into());
+            return Err("Coordinator mode grant changed".into());
         }
         if super::super::current_workspace_root()?.as_os_str()
             != Path::new(&pending.binding.workspace).as_os_str()

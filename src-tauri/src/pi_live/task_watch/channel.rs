@@ -486,7 +486,7 @@ impl Message {
                 .is_some_and(|grant| self.coordinator_grant_id.as_deref() == Some(&grant.grant_id))
         {
             return Err(
-                "Model and thinking choices require the current Act as operator grant".into(),
+                "Model and thinking choices require the current Coordinator mode grant".into(),
             );
         }
         let decision = grant.is_some();

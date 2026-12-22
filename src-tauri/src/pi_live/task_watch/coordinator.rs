@@ -21,30 +21,60 @@ struct StateValue {
     grant: Option<Grant>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum GrantEnd {
+    Stop,
+    SessionClosed,
+    Reopened,
+    ConversationChanged,
+    Ended,
+}
+
+impl GrantEnd {
+    pub(in super::super) fn notice(self) -> &'static str {
+        match self {
+            Self::Stop => "Coordinator mode turned off: Stop",
+            Self::SessionClosed => "Coordinator mode turned off: session closed",
+            Self::Reopened => "Coordinator mode turned off: conversation reopened",
+            Self::ConversationChanged => "Coordinator mode turned off: conversation changed",
+            Self::Ended => "Coordinator mode ended",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Control {
     state: Arc<Mutex<StateValue>>,
     changed: Arc<dyn Fn() + Send + Sync>,
+    ended: Arc<dyn Fn(GrantEnd) + Send + Sync>,
 }
 
 impl Control {
     pub(super) fn new<R: tauri::Runtime>(app: tauri::AppHandle<R>, session: String) -> Self {
-        let control = Self::notifying(move || {
-            if let Err(error) = app.emit("pi-rpc:operator-delegation-changed", &session) {
-                eprintln!("[operator delegation] Could not notify UI: {error}");
-            }
-        });
+        let emitter = super::EventLoopEmitter::new(app.clone(), session.clone(), 0);
+        let control = Self::notifying(
+            move || {
+                if let Err(error) = app.emit("pi-rpc:operator-delegation-changed", &session) {
+                    eprintln!("[Coordinator mode] Could not notify UI: {error}");
+                }
+            },
+            move |reason| super::diagnostic(&emitter, &emitter.sid, reason.notice().into()),
+        );
         control.notify();
         control
     }
 
-    fn notifying(changed: impl Fn() + Send + Sync + 'static) -> Self {
+    fn notifying(
+        changed: impl Fn() + Send + Sync + 'static,
+        ended: impl Fn(GrantEnd) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             state: Arc::new(Mutex::new(StateValue {
                 revision: Uuid::new_v4(),
                 grant: None,
             })),
             changed: Arc::new(changed),
+            ended: Arc::new(ended),
         }
     }
 
@@ -56,12 +86,13 @@ impl Control {
         self.state.lock().ok()?.grant.clone()
     }
 
-    pub(super) fn revoke(&self) {
-        if let Ok(mut state) = self.state.lock() {
-            state.grant = None;
+    pub(super) fn revoke(&self) -> bool {
+        let existed = self.state.lock().is_ok_and(|mut state| {
             state.revision = Uuid::new_v4();
-        }
+            state.grant.take().is_some()
+        });
         self.notify();
+        existed
     }
 
     fn view(&self) -> Result<View, String> {
@@ -75,7 +106,7 @@ impl Control {
     fn set(&self, revision: &str, enabled: bool, session_id: &str) -> Result<(), String> {
         let mut state = self.state.lock().map_err(|e| e.to_string())?;
         if Uuid::parse_str(revision).ok() != Some(state.revision) {
-            return Err("The session changed; check Act as operator before trying again".into());
+            return Err("The session changed; check Coordinator mode before trying again".into());
         }
         state.revision = Uuid::new_v4();
         state.grant = enabled.then(|| Grant {
@@ -90,10 +121,44 @@ impl Control {
 }
 
 impl WatchSession {
-    pub(crate) fn revoke_operator(&self) {
+    pub(crate) fn clear_operator_grant(&self) -> bool {
+        self.coordinator.as_ref().is_some_and(Control::revoke)
+    }
+
+    pub(crate) fn announce_grant_end(&self, reason: GrantEnd) {
         if let Some(control) = &self.coordinator {
-            control.revoke();
+            (control.ended)(reason);
         }
+    }
+
+    pub(crate) fn revoke_operator(&self, reason: GrantEnd) {
+        if self.clear_operator_grant() {
+            self.announce_grant_end(reason);
+        }
+    }
+
+    pub(in super::super) fn defer_identity_grant_end(
+        &mut self,
+        command: &'static str,
+        id: Option<serde_json::Value>,
+        reason: GrantEnd,
+    ) {
+        self.identity_grant_end = Some((command, id, reason));
+    }
+
+    pub(in super::super) fn finish_identity_grant_end(
+        &mut self,
+        command: &str,
+        id: Option<&serde_json::Value>,
+        changed: bool,
+    ) -> Option<GrantEnd> {
+        let pending = self.identity_grant_end.as_ref()?;
+        if pending.0 != command || pending.1.as_ref() != id {
+            return None;
+        }
+        self.identity_grant_end
+            .take()
+            .map(|(_, _, reason)| if changed { reason } else { GrantEnd::Ended })
     }
 }
 
@@ -114,7 +179,7 @@ pub(crate) fn view_or_set(
     let live = watch.and_then(|watch| watch.binding().zip(watch.coordinator.as_ref()));
     let Some((binding, control)) = live else {
         return if change.is_some() {
-            Err("Operator delegation requires a live conversation".into())
+            Err("Coordinator mode requires a live conversation".into())
         } else {
             Ok(None)
         };
@@ -201,7 +266,7 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
                 .and_then(Control::grant)
                 .filter(|grant| Some(&grant.grant_id) == request.coordinator_grant_id.as_ref())
                 .ok_or_else(|| {
-                    "Act as operator is off or this grant is no longer current".to_owned()
+                    "Coordinator mode is off or this grant is no longer current".to_owned()
                 })
         };
         require_grant()?;

@@ -61,7 +61,7 @@ enter normal Guided Create. Launch and autostart choices do not approve follow-u
 
 In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template**. **None** starts the ordinary epic assistant. Built-in **Coordinator** asks for unresolved run choices in one questionnaire before doing work. See the [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) for what the assistant does after setup.
 
-Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. The built-in lists first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection does not turn on [Act as operator](session-event-workflows.md#act-as-operator). Resume restores the session history without reapplying a template.
+Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. The built-in lists first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection does not turn on [Coordinator mode](session-event-workflows.md#coordinator-mode). Resume restores the session history without reapplying a template.
 
 ## Author a preset
 

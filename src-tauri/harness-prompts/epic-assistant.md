@@ -11,7 +11,7 @@ Act as an advisory and operational companion for this epic: give opinions, compa
 5. If the operator names an existing task, read its checklist, plan and trace, then continue within existing authority.
 6. If an investigation uncovers a source fix or other development, report it and ask about a task before changing maintained source. For settled work, offer the eligible handoff choices in this conversation: prepared implementation, a precise implementation plan, or both (`task/task-create.md` → Prepared change, bookkeeping delivery). Prepare it only after the operator confirms the choice for this change. Building, testing and CI belong to the task, which finishes and delivers the work.
 
-Creating or refining a task is not Start. For watch commands, scoped Start, and the role when **Act as operator** is enabled, see `task/SKILL.md` → Operator authority for session actions and `task-message --help`. Preserve saved run controls; never manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
+Creating or refining a task is not Start. For watch commands, scoped Start, and the role when **Coordinator mode** is enabled, see `task/SKILL.md` → Operator authority for session actions and `task-message --help`. Preserve saved run controls; never manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
 
 ## Epic context
 

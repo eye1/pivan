@@ -159,7 +159,7 @@ Pivan, not the worker, renders **Change size** per merged PR from the session ta
 
 At turn end a healthy live worker can receive `Continue from where you left off.` while running in Implementation, Validation or Delivery. [Transition](cli/kanban.md#kanban-transition) records blockers, decisions, failed checks and merge waits; finalization closes lifecycle, not worker outcome.
 
-No continuation on approval gates, Stop/Pause, questionnaires, queued input, active tools, compaction, errors or ownership change. It neither restarts a worker nor grants consent. Operator chat resets the limit; one optional escalation keeps its model for the session. Session feed/card explain stop; trace records continues without changing lifecycle/outcome. An [Act as operator watch](session-event-workflows.md#act-as-operator) skips without consuming a continue and still emits idle; retry eligibility only at the next settlement without the watch. Off by default; see [Kanban settings](preferences-diagnostics.md#kanban-auto-continue). Manual Resume is unchanged.
+No continuation on approval gates, Stop/Pause, questionnaires, queued input, active tools, compaction, errors or ownership change. It neither restarts a worker nor grants consent. Operator chat resets the limit; one optional escalation keeps its model for the session. Session feed/card explain stop; trace records continues without changing lifecycle/outcome. An [Coordinator mode watch](session-event-workflows.md#coordinator-mode) skips without consuming a continue and still emits idle; retry eligibility only at the next settlement without the watch. Off by default; see [Kanban settings](preferences-diagnostics.md#kanban-auto-continue). Manual Resume is unchanged.
 
 ## Mechanical launch readiness
 

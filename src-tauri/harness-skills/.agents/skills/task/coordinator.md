@@ -1,6 +1,6 @@
 # Coordinator work
 
-Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. Without **Act as operator**, send direction within scope and refer decisions to the operator.
+Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. Without **Coordinator mode**, send direction within scope and refer decisions to the operator.
 
 ## Settle the run
 

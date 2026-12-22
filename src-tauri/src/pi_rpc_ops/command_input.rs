@@ -1,4 +1,6 @@
-use super::{commands, pi_live, JsonValue, Path, PiRpcSessionHandle};
+use super::{
+    commands, pi_live, task_watch::coordinator::GrantEnd, JsonValue, Path, PiRpcSessionHandle,
+};
 
 impl PiRpcSessionHandle {
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
@@ -16,18 +18,34 @@ impl PiRpcSessionHandle {
         }
         self.notification.command(&val);
         let identity = commands::identity_wire_kind(cmd_type);
-        if identity.is_some() || cmd_type == "abort" {
-            self.task_watch.revoke_operator();
+        let ended = identity.is_some() && self.task_watch.clear_operator_grant();
+        if cmd_type == "abort" {
+            self.task_watch.revoke_operator(GrantEnd::Stop);
         }
-        pi_live::send(
+        let change = ended.then(|| {
+            let reason = if cmd_type == "resume_session" {
+                GrantEnd::Reopened
+            } else {
+                GrantEnd::ConversationChanged
+            };
+            (val.get("id").cloned(), reason)
+        });
+        let result = pi_live::send(
             commands::intent(cmd_type),
             &mut NativeCommand {
                 handle: self,
                 json,
                 value: val,
             },
-        )?;
+        );
+        if result.is_err() && ended {
+            self.task_watch.announce_grant_end(GrantEnd::Ended);
+        }
+        result?;
         if let Some(kind) = identity {
+            if let Some((id, reason)) = change {
+                self.task_watch.defer_identity_grant_end(kind, id, reason);
+            }
             self.task_watch.leaving();
             self.delegation.sent(kind);
         }
