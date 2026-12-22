@@ -243,30 +243,6 @@ export function AboutDialog({
           </section>
         </div>
 
-        <section className="about-section" aria-labelledby="about-pi-runtime-title">
-          <h3 id="about-pi-runtime-title" className="app-settings-section-title">
-            Pi runtime
-          </h3>
-          <dl className="about-grid about-grid-compact">
-            <div>
-              <dt>Active source</dt>
-              <dd>{aboutInfo ? aboutInfo.piRuntime.activeSource : "Loading…"}</dd>
-            </div>
-            <div>
-              <dt>Override</dt>
-              <dd>{aboutInfo ? valueOrDash(aboutInfo.piRuntime.overrideSource) : "Loading…"}</dd>
-            </div>
-            <div className="about-grid-span">
-              <dt>Bundled Pi</dt>
-              <dd>
-                {aboutInfo
-                  ? `${valueOrDash(aboutInfo.piRuntime.bundled.version)} · ${valueOrDash(aboutInfo.piRuntime.bundled.path)}`
-                  : "Loading…"}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
         <section className="about-section" aria-labelledby="about-runtime-tools-title">
           <h3 id="about-runtime-tools-title" className="app-settings-section-title">
             Runtime CLI tools

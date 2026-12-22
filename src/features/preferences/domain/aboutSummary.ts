@@ -61,8 +61,6 @@ export function buildDiagnosticSummary(
     `Dev port: ${valueOrDash(info.devPort)}`,
     `Bridge port: ${valueOrDash(info.devBridgePort)}`,
     `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
-    `Pi runtime: ${info.piRuntime.activeSource}`,
-    `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
     "Runtime CLI tools:",
     ...(tools
       ? runtimeToolCopyLines(tools)
