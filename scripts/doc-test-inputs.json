@@ -34,7 +34,6 @@
     {"path": "src/__tests__/fixtures/task-run-legacy.json", "domains": ["harness"], "reader": "scripts/tests/test_kanban_session_transition.py"},
     {"path": "tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json", "domains": ["rust"], "reader": "src-tauri/src/coverage_metadata_tests.rs"},
     {"path": "tools/pivan-harness/tests/fixtures/remote-ci-coverage-v1.json", "domains": ["rust"], "reader": "src-tauri/src/coverage_metadata_tests.rs"},
-    {"path": "src/shared/piResumeContinue.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_live/auto_continue_tests.rs"},
     {"path": "src/piExtensions/pivanSessionCatalog.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_rpc_ops/tests.rs"},
     {"path": "src/piExtensions/pivanToolPromptWording.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_rpc_ops/tests.rs"},
     {"path": "tools/pivan-harness/runtime/agent/system_temp_cleanup.py", "domains": ["rust"], "reader": "src-tauri/src/storage_usage/scan/system_temp/tests.rs"},

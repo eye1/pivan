@@ -35,7 +35,7 @@ Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to wat
 
 - **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Use `--creator <requestId>` in place of the task target before publication. If Pi does not confirm the requested settings, the text is withheld even when read-back says `switched`; interpret the receipt and do not replay automatically.
 - **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. An uncertain, unknown or claimed Start requires reconciliation, not a retry.
-- These options need matching app and runtime versions. If unavailable, the operator can switch the model in a live tab. Watched tasks skip automatic continuation; the coordinator owns nudging and escalation.
+- These options need matching app and runtime versions. If unavailable, the operator can switch the model in a live tab. The coordinator owns nudging and escalating watched tasks.
 
 A busy worker may receive ordinary messages as steering, but acceptance is not delivery. Prefer settling decisions in the plan or with an idle worker; confirm receipt in the Session feed or its next reply. Check task state before sending follow-up direction to a Done worker; do not casually reopen completed work.
 

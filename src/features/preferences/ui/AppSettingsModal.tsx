@@ -25,7 +25,6 @@ import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
 import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
-import { KanbanAutoContinueSettings } from "./KanbanAutoContinueSettings";
 import { WebInspectorSettingsSection } from "./WebInspectorSettingsSection";
 import { NeedsYouNotificationSetting } from "./NeedsYouNotificationSetting";
 import { AiSessionDefaultGroups } from "./AiSessionDefaultGroups";
@@ -306,7 +305,6 @@ export function AppSettingsModal({
                 onChange={(e) => dispatch(showKanbanStartApprovalOptionsSet(e.target.checked))}
               />
             </label>
-            <KanbanAutoContinueSettings />
           </section>
           <WebInspectorSettingsSection />
           <PiConfigSettingsSection focusOnOpen={initialSection === "pi"} />

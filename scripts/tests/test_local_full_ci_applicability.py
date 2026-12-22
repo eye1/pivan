@@ -79,7 +79,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_foreign_source_reader_is_added_to_its_original_local_domain(self):
         self.assert_decision(['src-tauri/src/pi_rpc_ops/session_launch.rs'], profile='full', domains=('frontend', 'rust'))
-        self.assert_decision(['src/shared/piResumeContinue.ts'], profile='full', domains=('frontend', 'rust'))
+        self.assert_decision(['src/piExtensions/pivanSessionCatalog.ts'], profile='full', domains=('frontend', 'rust'))
         self.assert_decision(['src-tauri/src/lib.rs'], profile='rust', domains=('rust',))
 
     def test_missing_registry_selects_full_local_profile(self):

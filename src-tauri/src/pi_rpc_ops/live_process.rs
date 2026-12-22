@@ -324,9 +324,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                 .map_err(|error| error.to_string())?
                 .settle(cancelled)?;
         }
-        if !cancelled {
-            self.begin_auto_continue();
-        }
         Ok(())
     }
 
@@ -342,9 +339,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             if handle.notification.notification_turn || handle.task_watch.injected_turn() {
                 handle.notification.notification_turn = false;
                 handle.notification.busy = false;
-                if let Ok(mut recovery) = handle.recovery.lock() {
-                    recovery.auto_continue.take_ready();
-                }
             }
             if event_only {
                 return Ok(());

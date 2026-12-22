@@ -232,7 +232,6 @@ type KanbanSchedulerMetadata = {
   stopRequested: boolean | null;
   stopReason: string | null;
   lastOutcome: string | null;
-  autoContinue?: unknown;
 };
 
 export type KanbanClassification = {

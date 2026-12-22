@@ -19,7 +19,6 @@ const piConfig: PiConfigSnapshot = {
 
 const settingsReads: Record<string, unknown> = {
   get_claude_code_subscription: { enabled: false, revision: 0, presence: "missing", reason: null },
-  get_kanban_auto_continue: { cap: 0, escalationModel: null },
   get_pivan_worktree_root_info: { root: "/fixture/Application Support/worktrees" },
   get_task_cleanup_preferences: {
     revision: 0,

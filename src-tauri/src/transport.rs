@@ -5,7 +5,6 @@ use crate::{
     prerequisite_ops, runtime_cli_tools, screenshot_ops, task_retention_ops, task_successor,
     workspace_ops, workspace_selection_diagnostics,
 };
-use pivan_domain::pi_live::auto_continue::Settings;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -229,20 +228,6 @@ pub(crate) async fn recheck_claude_code_subscription(
     tauri::async_runtime::spawn_blocking(crate::claude_code_subscription::recheck)
         .await
         .map_err(|_e| "Claude Code presence check interrupted")?
-}
-
-#[tauri::command]
-pub(crate) async fn get_kanban_auto_continue() -> Result<Settings, String> {
-    tauri::async_runtime::spawn_blocking(pi_rpc_ops::auto_continue::settings)
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-pub(crate) async fn save_kanban_auto_continue(settings: Settings) -> Result<Settings, String> {
-    tauri::async_runtime::spawn_blocking(move || pi_rpc_ops::auto_continue::save_settings(settings))
-        .await
-        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
