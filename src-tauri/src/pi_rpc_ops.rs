@@ -1,6 +1,7 @@
 use crate::app_paths::pivan_app_support_dir;
 use crate::pi_history::pi_agent_dir;
 
+use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -79,8 +80,7 @@ impl Drop for PiRpcSessionHandle {
 
 impl PiRpcSessionHandle {
     pub(crate) fn terminate_child(&self) {
-        self.task_watch
-            .revoke_operator(task_watch::coordinator::GrantEnd::SessionClosed);
+        self.task_watch.revoke_operator(GrantEnd::SessionClosed);
         if let Some(channel) = &self.start_channel {
             if let Ok(mut channel) = channel.lock() {
                 channel.invalidate();
@@ -130,8 +130,7 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
-        self.task_watch
-            .revoke_operator(task_watch::coordinator::GrantEnd::Stop);
+        self.task_watch.revoke_operator(GrantEnd::Stop);
         drop(self.cancel_successor());
         let payload = serde_json::json!({"type": "abort"});
         if let Ok(mut recovery) = self.recovery.lock() {

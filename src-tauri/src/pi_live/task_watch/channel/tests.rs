@@ -3,6 +3,7 @@ use crate::{
     pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState},
     task_created, task_start,
 };
+use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use std::process::{Child, Command, Stdio};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 
@@ -364,7 +365,7 @@ fn assert_creator_selection_is_bound<R: Runtime>(
         .get("caller")
         .unwrap()
         .task_watch
-        .revoke_operator(crate::pi_rpc_ops::task_watch::coordinator::GrantEnd::Stop);
+        .revoke_operator(GrantEnd::Stop);
     drop(handles);
     let reply = attempt.run(
         &state.0,
@@ -494,7 +495,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     );
     state.0.lock().unwrap()["caller"]
         .task_watch
-        .revoke_operator(crate::pi_rpc_ops::task_watch::coordinator::GrantEnd::Stop);
+        .revoke_operator(GrantEnd::Stop);
     let emitter = EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1);
     let receipt = attempt.run(
         &state.0,

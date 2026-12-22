@@ -11,6 +11,7 @@ const LIVE_CAPACITY: usize = 64;
 use pivan_domain::{
     pi_history::delivery::SessionDelivery,
     pi_live::task_watch::{
+        coordinator_notice::user_message_text,
         delivery::{
             cleared_steer_notice, delivery_input, render_delivery, take_batch, DeliveryRoute,
             Queued,
@@ -185,7 +186,10 @@ fn send(
         sequence: 0,
         route,
     });
-    if handle.write_stdin(&command.to_string()).is_err() {
+    if handle
+        .write_run_input(&command, &command.to_string(), was_busy)
+        .is_err()
+    {
         handle.task_watch.retain_undelivered();
         return Err("Task session input could not be written. Watch events were retained; messages were not retried.".into());
     }
@@ -231,17 +235,14 @@ impl PiRpcSessionHandle {
         value: &mut Value,
     ) {
         let sid = &emitter.sid;
+        if let Some(text) = self.task_watch.notices.observe(value) {
+            progress(emitter, sid, "task_session_delivery", text, None);
+            return;
+        }
         let kind = value["type"].as_str().unwrap_or_default();
-        let is_user = kind == "message_start"
-            && value.pointer("/message/role").and_then(Value::as_str) == Some("user");
-        let delivered = is_user
+        let delivered = kind == "message_start"
             && self.task_watch.delivery.as_ref().is_some_and(|delivery| {
-                let Some(content) = value.pointer("/message/content") else { return false };
-                content.as_str() == Some(&delivery.prompt)
-                    || content.as_array().is_some_and(|blocks| {
-                        matches!(blocks.as_slice(), [block] if block.get("type").and_then(Value::as_str) == Some("text")
-                            && block.get("text").and_then(Value::as_str) == Some(&delivery.prompt))
-                    })
+                user_message_text(&value["message"]) == Some(&delivery.prompt)
             });
         let failed = kind == "response"
             && self.task_watch.delivery.as_ref().is_some_and(|delivery| {
@@ -341,6 +342,7 @@ impl PiRpcSessionHandle {
         if value["success"] == true {
             if let Some(binding) = &mut self.task_watch.binding {
                 binding.transcript = transcript.to_owned();
+                self.task_watch.restore_coordinator_notice(transcript);
                 self.task_watch.restore_pending = true;
                 if let Some(control) = &self.task_watch.coordinator {
                     control.notify();

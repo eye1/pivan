@@ -73,7 +73,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                     if let Some(item) = self.process_state_and_delegation(&mut value)? {
                         return Ok(item);
                     }
-                    if value.get("command").and_then(JsonValue::as_str) == Some("clear_queue") {
+                    if value["command"] == "clear_queue" || value["type"] == "queue_update" {
                         return Ok(decoded_stream_item(&value.to_string()));
                     }
                 }
@@ -87,10 +87,8 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         &mut self,
         value: &mut JsonValue,
     ) -> Result<Option<StreamItem>, String> {
-        let mut state_response = (value.get("command").and_then(JsonValue::as_str)
-            == Some("get_state"))
-        .then(|| map_response_event(value))
-        .flatten();
+        let is_state_response = value["command"] == "get_state";
+        let mut state_response = None;
         let mut renewal = None;
         if let Ok(mut sessions) = self.state.lock() {
             if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
@@ -113,6 +111,9 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                     }
                 }
                 handle.observe_task_watch(&self.emitter, value);
+                if is_state_response {
+                    state_response = map_response_event(value);
+                }
                 handle.notification.observe(value);
                 if let Ok(mut recovery) = handle.recovery.lock() {
                     let skip =
@@ -137,7 +138,11 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         ) {
             super::task_watch::schedule(&self.state, &self.emitter, &self.emitter.sid);
         }
-        if let Some(event) = state_response {
+        if let Some(event) = state_response.or_else(|| {
+            is_state_response
+                .then(|| map_response_event(value))
+                .flatten()
+        }) {
             return Ok(Some(StreamItem::Event(event)));
         }
         if let Some((generation, channel)) = renewal {
