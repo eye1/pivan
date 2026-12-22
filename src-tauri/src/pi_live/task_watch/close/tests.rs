@@ -208,6 +208,10 @@ fn refuses_each_native_mechanical_blocker() {
             json!({"type":"extension_ui_request", "method":"input", "id":"q", "title":"Wait"}),
             "Session has a pending question",
         ),
+        (
+            json!({"type":"tool_execution_start", "toolCallId":"x".repeat(513)}),
+            "The target's current activity could not be confirmed",
+        ),
     ] {
         world.observe(event);
         assert_eq!(world.offer().unwrap_err(), reason);
@@ -293,13 +297,23 @@ fn revalidates_on_acknowledgement_and_expires_without_closing() {
 }
 
 #[test]
-fn dispatch_emits_once_and_defers_receipt_until_registry_removal() {
+fn closes_after_a_questionnaire_reply_and_confirms_only_after_registry_removal() {
     let _env = crate::test_support::env_guard();
     let world = World::new();
     let _workspace =
         crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
     world.authorize();
     world.watch();
+    world.observe(json!({"type":"agent_start"}));
+    world.observe(json!({"type":"message_end", "message":{"role":"assistant",
+        "content":[{"type":"text", "text":"{\"type\":\"pivan-questionnaire\"}"}]}}));
+    world.observe(json!({"type":"agent_settled"}));
+    world.observe(json!({"type":"ui_prompt_start"}));
+    assert_eq!(
+        world.offer().unwrap_err(),
+        "The target has an unanswered question"
+    );
+    world.observe(json!({"type":"ui_prompt_end"}));
     let emitter = EventLoopEmitter::new(world.app.handle().clone(), "caller".into(), 1);
     let (send, receive) = mpsc::channel();
     let _listener = world.app.listen("pi-rpc:close-requested", move |event| {
