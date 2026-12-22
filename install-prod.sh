@@ -158,6 +158,8 @@ elif [ -n "$SIGN_IDENTITY" ]; then
     echo "❌ bundled Node missing from the app bundle: $BUNDLED_NODE" >&2
     exit 1
   fi
+  printf '%s' 'Pivan is signing the app. Approve the macOS Keychain prompt if it appears.' |
+    pivan-harness notify --stdin >/dev/null 2>&1 &
   codesign --force --options runtime --entitlements "$(pwd -P)/src-tauri/entitlements/bundled-node.entitlements.plist" --sign "$SIGN_IDENTITY" "$BUNDLED_NODE"
   codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$TMP_APP"
   codesign --verify --deep --strict "$TMP_APP"
