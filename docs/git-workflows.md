@@ -195,7 +195,7 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 
 Managed Git mutations, task writers, [creator coordination](#creator-coordination), [worker and startup coordination](#worker-and-startup-coordination) and [maintenance and shared stores](#maintenance-and-shared-store-coordination) share an on-disk locking contract.
 `src-tauri/src/writer_lock.rs` supplies native admission and scoped flocks to
-`git_ops/mutation_lock.rs` and automatic continuation. The helper adapter is
+`git_ops/mutation_lock.rs`. The helper adapter is
 `tools/pivan-harness/runtime/agent/git_mutation_lock.py`. Only these adapters
 acquire the managed flocks or create a Pivan-taken `index.lock`. Git's internal
 locks stay Git's. See [Locking boundary check](#locking-boundary-check) for CI

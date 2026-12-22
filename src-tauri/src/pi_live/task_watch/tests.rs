@@ -134,7 +134,7 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
             if ending == "error" {
                 turn.observe(&json!({"type":"error"}), Input::Direct);
             }
-            assert!(turn.injected(), "never start automatic continuation");
+            assert!(turn.injected(), "clear the injected turn's busy state");
             assert!(!turn.event_only(), "allow Start and successor settlement");
             let (actual, reply) = turn.settle(ending == "stop").unwrap();
             assert_eq!(actual, ending);

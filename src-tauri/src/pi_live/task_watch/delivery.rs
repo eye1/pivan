@@ -74,10 +74,7 @@ pub(super) fn blocked(handle: &PiRpcSessionHandle) -> bool {
         || handle.notification.question
         || handle.task_watch.delivery.is_some()
         || handle.notification.notification_turn
-        || handle
-            .recovery
-            .lock()
-            .map_or(true, |live| live.auto_continue.has_pending())
+        || handle.recovery.is_poisoned()
 }
 
 pub(in super::super) fn schedule<R: Runtime>(

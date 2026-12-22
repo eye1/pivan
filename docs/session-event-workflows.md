@@ -172,7 +172,7 @@ An enabled coordinator can add `--model provider/model` and/or `--thinking-level
 
 If a settings acknowledgement is missing, Pivan checks the actual settings once. The rejected receipt says `delivery: "withheld"` and reports `selectionStatus` as `switched` when the requested settings are observed, `unchanged` when the original settings are observed instead, or `unknown` when the read-back fails or establishes neither. The `observed` fields give the model and thinking level when available, including a partial change. Read-back is a snapshot, not a guarantee against a late change. Even `switched` does not mean the message was sent. Check the result before choosing a next action; Pivan never retries the switch or sends the text in this case. Attempted switches are attributed in the target Session feed and, for published tasks, in the task trace. Option-bearing messages need matching app and runtime versions.
 
-Neither watch events nor messages become native chat references or reset or trigger automatic continuation.
+Neither watch events nor messages become native chat references.
 
 ## Needs-you notifications
 
@@ -210,7 +210,7 @@ To set up a coordinated run, use the [Coordinator assistant template](epic-task-
 
 In the Session view, the operator can turn on **Coordinator mode** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. The live feed notes when a grant ends and gives the reason when known. A manual toggle off needs no notice. Closing the tab removes its live feed, and restarting the app does not recreate a notice for an earlier grant. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
 
-With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For [Start and Resume](task-successors.md#coordinator-start-and-resume) and [automatic continuation](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop), see their owning contracts.
+With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
 
 ## Close a helper tab
 

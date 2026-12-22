@@ -334,13 +334,6 @@ export function createPiRpcEventRouter(
         });
         return;
       }
-      if (payload.eventType === "kanban_auto_continue") {
-        facts.statusReceived({
-          sessionId: payload.sessionId,
-          status: sanitizePiDiagnostic(payload.message ?? "Automatic continuation"),
-        });
-        return;
-      }
       if (payload.eventType === "thinking_level_changed") {
         effects.refreshSnapshot(payload.sessionId);
         return;

@@ -101,9 +101,6 @@ function configureNative(
       case "get_claude_code_subscription":
         expect(args).toBeUndefined();
         return { enabled: false, revision: 0, presence: "present", reason: null };
-      case "get_kanban_auto_continue":
-        expect(args).toBeUndefined();
-        return { cap: 0, escalationModel: null };
       case "get_needs_you_notifications":
         expect(args).toBeUndefined();
         return true;
@@ -361,9 +358,6 @@ describe("actual app shell composition", () => {
     fireEvent.click(notifications);
     await waitFor(() => expect(notifications).not.toBeChecked());
     expect(invoked("set_needs_you_notifications")).toBe(true);
-    const autoContinue = within(settings).getByRole("combobox", { name: "Automatic continues" });
-    await waitFor(() => expect(autoContinue).toHaveValue("0"));
-    expect(autoContinue).toBeEnabled();
     fireEvent.click(
       within(settings).getByRole("checkbox", { name: "Show approval options at task start" }),
     );

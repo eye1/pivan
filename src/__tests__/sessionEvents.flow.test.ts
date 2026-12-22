@@ -507,8 +507,8 @@ it("classifies a start-sync index.lock collision as retryable", async () => {
   expect(ports.refreshStatus).toHaveBeenCalledOnce();
 });
 
-it("publishes a Kanban stop notice and refreshes originating thinking without restarting or navigating", async () => {
-  const { handlers: h, retained, session, intent, dispose, effects, present } = await open();
+it("refreshes originating thinking without restarting or navigating", async () => {
+  const { handlers: h, retained, intent, dispose, effects, present } = await open();
   const before = intent();
   effects.refreshSnapshot.mockClear();
   const snapshot = {
@@ -522,12 +522,6 @@ it("publishes a Kanban stop notice and refreshes originating thinking without re
   expect(present).not.toHaveBeenCalled();
   h.handleResponse!({ ...origin, ...snapshot });
   h.handleProgress!({ ...origin, ...thinking });
-  const notice = "Stopped 3 times without a recorded blocker.";
-  h.handleProgress!({ ...origin, eventType: "kanban_auto_continue", message: notice });
-  expect(session().isRunning).toBe(false);
-  expect(session().activityLog).toContainEqual(
-    expect.objectContaining({ type: "status", status: notice }),
-  );
   expect(present).toHaveBeenCalledWith({
     kind: "currentModel",
     value: "p/A",

@@ -5,7 +5,7 @@ use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
 use pivan_domain::{
     pi_history::PiSessionDisplayType,
-    pi_live::{auto_continue::Continuation, measurement::Snapshot},
+    pi_live::{input_readiness::InputQuestion, measurement::Snapshot},
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -27,7 +27,7 @@ struct RecoveryFlags {
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
     pub(super) connection: super::connection_recovery::SessionRecovery,
-    pub(super) auto_continue: Continuation,
+    input_question: InputQuestion,
     pub(crate) workspace: Option<String>,
     pub(crate) context: Option<PiRpcShellContextInput>,
     pub(crate) cockpit_id: u32,
@@ -180,24 +180,15 @@ impl LiveRecovery {
             Some("The target's current activity could not be confirmed")
         } else if self.flags.compacting {
             Some("The target is compacting its context")
-        } else if self.question.is_some() || self.auto_continue.input_question_pending() {
+        } else if self.question.is_some() || self.input_question.pending() {
             Some("The target has an unanswered question")
         } else if !self.tools.is_empty() {
             Some("The target has a running tool")
-        } else if self.running || self.auto_continue.has_pending() {
-            Some("The target has an active turn or pending continuation")
+        } else if self.running {
+            Some("The target has an active turn")
         } else {
             None
         }
-    }
-
-    pub(super) fn auto_continue_healthy(&self) -> bool {
-        !self.flags.timing_closed
-            && !self.flags.compacting
-            && self.invalid.is_none()
-            && self.question.is_none()
-            && self.tools.is_empty()
-            && !self.connection.blocks_auto_continue()
     }
 
     pub(super) fn connection_history(&self) -> Option<String> {
@@ -223,9 +214,7 @@ impl LiveRecovery {
     }
 
     pub(crate) fn command(&mut self, value: &Value) {
-        if !self.auto_continue.command(value) {
-            self.connection.command(value);
-        }
+        self.connection.command(value);
         match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "get_state" => {
                 if self.grouping_reads.len() == 32 {
@@ -269,8 +258,7 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
-        self.auto_continue
-            .observe(&value, self.auto_continue_healthy());
+        self.input_question.observe(&value);
         self.connection.observe(&value);
         if value.get("type").and_then(Value::as_str) == Some("response") {
             self.grouping.response(&value);

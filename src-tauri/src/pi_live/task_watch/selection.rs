@@ -4,7 +4,7 @@ use super::{
     PiRpcSessionHandle, Queued, Sessions,
 };
 use pivan_domain::{
-    pi_live::{auto_continue::idle_model, is_valid_thinking_level},
+    pi_live::{input_readiness::idle_model, is_valid_thinking_level},
     task_authority::{StartModel, StartSelection},
 };
 use serde_json::{json, Value};

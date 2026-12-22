@@ -78,15 +78,6 @@ impl Drop for PiRpcSessionHandle {
 }
 
 impl PiRpcSessionHandle {
-    pub(crate) fn reset_auto_continue(&mut self) -> Result<(), String> {
-        self.recovery
-            .lock()
-            .map_err(|error| error.to_string())?
-            .auto_continue
-            .operator_input();
-        Ok(())
-    }
-
     pub(crate) fn terminate_child(&self) {
         self.task_watch
             .revoke_operator(task_watch::coordinator::GrantEnd::SessionClosed);
@@ -248,8 +239,6 @@ impl RpcGlobalState {
 
 #[path = "pi_rpc_ops/attachment_input.rs"]
 mod attachment_input;
-#[path = "pi_live/auto_continue.rs"]
-pub(crate) mod auto_continue;
 #[path = "pi_rpc_ops/chat_drop.rs"]
 pub(crate) mod chat_drop;
 #[cfg(debug_assertions)]

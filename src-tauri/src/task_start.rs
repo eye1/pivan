@@ -400,20 +400,6 @@ impl Channel {
         })
     }
 
-    pub(crate) fn check_auto_continue(
-        &self,
-        task: &str,
-        rpc: &str,
-        history: &str,
-    ) -> Result<(), String> {
-        if self.context.session_path.as_deref() != Some(history) {
-            return Err("Task session history changed".into());
-        }
-        self.check_continuation(task, rpc, |metadata| {
-            auto_continue_card(metadata, task, rpc, history)
-        })
-    }
-
     fn check_continuation(
         &self,
         task: &str,
@@ -491,42 +477,6 @@ impl Channel {
         self.flags.completion_enabled = false;
         Ok(())
     }
-}
-
-fn auto_continue_card(metadata: &Value, task: &str, rpc: &str, history: &str) -> bool {
-    let scheduler = metadata.get("scheduler").unwrap_or(&Value::Null);
-    matches!(
-        (
-            metadata.get("currentLane").and_then(Value::as_str),
-            metadata.get("substate").and_then(Value::as_str)
-        ),
-        (Some("Coding" | "QA"), Some("Running"))
-            | (
-                Some("Review/PR"),
-                Some("Running" | "Delivering" | "PR open")
-            )
-    ) && scheduler.get("taskPath").and_then(Value::as_str) == Some(task)
-        && scheduler.get("piSessionPath").and_then(Value::as_str) == Some(history)
-        && scheduler
-            .get("piSession")
-            .and_then(Value::as_str)
-            .is_some_and(|session| {
-                session == rpc
-                    || session
-                        .split_once(" cockpit:")
-                        .is_some_and(|(id, cockpit)| id == rpc && cockpit.parse::<u32>().is_ok())
-            })
-        && ["stopRequested", "pauseRequested"]
-            .iter()
-            .all(|key| matches!(scheduler.get(*key), Some(Value::Null | Value::Bool(false))))
-        && metadata
-            .get("hitlGates")
-            .and_then(Value::as_object)
-            .is_some_and(|gates| {
-                ["reviewPr", "qaManualSmoke", "deployRelease"]
-                    .iter()
-                    .all(|key| gates.get(*key) == Some(&Value::Bool(false)))
-            })
 }
 
 fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {

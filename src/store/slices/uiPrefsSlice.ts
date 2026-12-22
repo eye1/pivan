@@ -3,8 +3,6 @@ import { piRpcSessionRegistered, piRpcSessionUnregistered } from "./harnessSlice
 import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { CleanupPreference } from "../../shared/taskCleanup";
-import type { KanbanAutoContinueSettings } from "../../services/kanbanAutoContinue";
-import { applyKanbanAutoContinue } from "../thunks/kanbanAutoContinueThunks";
 import type { ClaudeCodeSubscriptionSnapshot } from "../../shared/claudeCodeSubscription";
 import {
   DEFAULT_COCKPIT_AI_TOOL_GROUPS,
@@ -106,11 +104,6 @@ interface AiSessionDefaultPair {
 export type AiSessionDefaults = Record<AiSessionDefaultRole, AiSessionDefaultPair>;
 
 interface UiPrefsState {
-  kanbanAutoContinue: {
-    value: KanbanAutoContinueSettings | null;
-    pending: boolean;
-    error: string | null;
-  };
   claudeCode: {
     value: ClaudeCodeSubscriptionSnapshot | null;
     requestId: string | null;
@@ -237,7 +230,6 @@ function loadAiSessionDefaults(): AiSessionDefaults {
 }
 
 const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
-  kanbanAutoContinue: { value: null, pending: false, error: null },
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
   kanbanDetailTarget: null,
@@ -541,17 +533,6 @@ export const uiPrefsSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(applyKanbanAutoContinue.pending, (state) => {
-      state.kanbanAutoContinue.pending = true;
-      state.kanbanAutoContinue.error = null;
-    });
-    builder.addCase(applyKanbanAutoContinue.fulfilled, (state, action) => {
-      state.kanbanAutoContinue = { value: action.payload, pending: false, error: null };
-    });
-    builder.addCase(applyKanbanAutoContinue.rejected, (state, action) => {
-      state.kanbanAutoContinue.pending = false;
-      state.kanbanAutoContinue.error = action.payload ?? "Settings request failed.";
-    });
     builder.addCase("selection/taskOpened", (state) => {
       state.fileBrowserIntentGeneration += 1;
       state.gitRepositoryReveal = null;

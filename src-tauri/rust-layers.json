@@ -170,7 +170,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 27466,
+      "bytes": 26977,
       "reason": "Report the existing live recovery activity that bars an idle-only coordinator settings change."
     },
     {
@@ -225,7 +225,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14514,
+      "bytes": 14431,
       "reason": "Register the epic assistant template and read-only recent task model commands; discovery and cache access remain in workspace adapters."
     }
   ]

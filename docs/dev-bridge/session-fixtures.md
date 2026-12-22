@@ -158,17 +158,6 @@ Task authority, uncertain transport and races also use the connected native test
 Keep simulated lookup/path/provider facts distinct from actual DNS, OS wake and
 live providers. Capture and inspect using the common evidence recipe.
 
-## Kanban auto-continue
-
-Run `scripts/smoke_simple_kanban.py --auto-continue` with a fresh disposable
-instance and the usual scratch and port arguments (`--help` lists them). It saves
-cap 1 through App Settings and seeds a synthetic escalation model in the isolated
-profile because the fake Pi process is not a bundled model catalog. It then uses
-real Kanban Start and native settlement to verify two same-session inputs, the
-retained escalation model, an idle stop notice and no input after a recorded
-operator wait. Inspect the Settings and Session captures. This fixture does not
-exercise a real provider or catalog, and the launcher stops its owned app afterward.
-
 ## Cockpit reply Copy smoke
 
 Use a [disposable launcher](disposable-launcher.md) workspace named `reply-copy-fixture` with the launcher receipt and About information matched. Seed a synthetic task session using the [Sidebar AI Session recipe](#sidebar-ai-session-row-states); do not start a Pi worker. Load a completed text reply with `piRpc/activityLoaded`, using the same `sessionId` as the registered row. For example, the `entries` array can contain:

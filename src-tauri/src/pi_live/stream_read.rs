@@ -70,7 +70,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                             return Ok(StreamItem::Skip);
                         }
                     }
-                    self.auto_continue_response(&value);
                     if let Some(item) = self.process_state_and_delegation(&mut value)? {
                         return Ok(item);
                     }

@@ -155,11 +155,9 @@ Session Markdown recognizes the heading, default-expanded for known Done/Cancell
 
 Pivan, not the worker, renders **Change size** per merged PR from the session task's recorded [breakdowns](cli/source.md#pr-change-size-breakdown), numbered, standalone if no handoff body. No section for Cancelled, unbound sessions or missing records; a legacy embedded `pivan-change-size` block takes precedence. Render-time records mean older Done handoffs of a reopened task also show its later merged PRs. No section toggle in handoff; Details still has one. Both offer **Characters** (default), **Lines** and **Table** with expandable multi-language counts/amounts. Categories start collapsed and keep their expansion when switching views; choices are not saved. Totals, outside-total categories and rules/fallback/truncation/rename/binary notes remain visible.
 
-## Automatic continuation after an unrecorded stop
+## Stopped workers
 
-At turn end a healthy live worker can receive `Continue from where you left off.` while running in Implementation, Validation or Delivery. [Transition](cli/kanban.md#kanban-transition) records blockers, decisions, failed checks and merge waits; finalization closes lifecycle, not worker outcome.
-
-No continuation on approval gates, Stop/Pause, questionnaires, queued input, active tools, compaction, errors or ownership change. It neither restarts a worker nor grants consent. Operator chat resets the limit; one optional escalation keeps its model for the session. Session feed/card explain stop; trace records continues without changing lifecycle/outcome. An [Coordinator mode watch](session-event-workflows.md#coordinator-mode) skips without consuming a continue and still emits idle; retry eligibility only at the next settlement without the watch. Off by default; see [Kanban settings](preferences-diagnostics.md#kanban-auto-continue). Manual Resume is unchanged.
+A worker that stops stays stopped until the operator or a watching [coordinator](session-event-workflows.md#coordinator-mode) acts. [Transition](cli/kanban.md#kanban-transition) records blockers, decisions, failed checks and merge waits.
 
 ## Mechanical launch readiness
 

@@ -205,61 +205,28 @@ mod contract {
         channel: Channel,
     }
     #[test]
-    fn auto_continue_requires_current_live_ungated_worker_in_an_eligible_lane() {
+    fn connection_recovery_requires_the_current_started_worker_of_a_running_task() {
         let mut fixture = Fixture::new();
         let task = fixture.a.to_str().unwrap();
-        let history = "/session/a.jsonl";
         let path = fixture.a.join("kanban.json");
         let mut active = kanban("Coding", "Running");
         active.hitl_gates = Some(KanbanHitlGates::default());
-        let mut scheduler = worker("running", "rpc-1 cockpit:12", history);
-        scheduler.task_path = Some(task.into());
-        active.scheduler = Some(scheduler);
+        active.scheduler = Some(worker("running", "rpc-1", "/session/a.jsonl"));
         let active = serde_json::to_value(active).unwrap();
         write_status(&fixture.a, "🟡 In progress");
         write(&path, &active).unwrap();
         assert!(fixture
             .channel
-            .check_auto_continue(task, "rpc-1", history)
+            .check_connection_recovery(task, "rpc-1")
             .is_err());
         fixture.channel.worker_started();
-        for (lane, substate) in [
-            ("Coding", "Running"),
-            ("QA", "Running"),
-            ("Review/PR", "Delivering"),
-            ("Review/PR", "PR open"),
-        ] {
-            let mut card = active.clone();
-            card["currentLane"] = json!(lane);
-            card["substate"] = json!(substate);
-            write(&path, &card).unwrap();
-            assert!(
-                fixture
-                    .channel
-                    .check_auto_continue(task, "rpc-1", history)
-                    .is_ok(),
-                "{lane}/{substate}"
-            );
-        }
+        fixture
+            .channel
+            .check_connection_recovery(task, "rpc-1")
+            .unwrap();
         for (pointer, value) in [
-            ("/currentLane", json!("Done")),
             ("/currentLane", json!("Cancelled")),
-            ("/currentLane", json!("Intake")),
-            ("/substate", json!("Runner merge pending")),
             ("/scheduler/runState", json!("needs-operator")),
-            ("/scheduler/runState", json!("blocked")),
-            ("/scheduler/runState", json!("failed")),
-            ("/scheduler/runState", json!("succeeded")),
-            ("/scheduler/runState", json!("timeout")),
-            ("/scheduler/runId", json!("new run")),
-            ("/scheduler/taskPath", json!("/other")),
-            ("/scheduler/piSession", json!("rpc-10 cockpit:12")),
-            ("/scheduler/piSessionPath", json!("/other/session")),
-            ("/scheduler/pauseRequested", json!(true)),
-            ("/scheduler/stopRequested", json!(true)),
-            ("/hitlGates/qaManualSmoke", json!(true)),
-            ("/hitlGates/reviewPr", json!(true)),
-            ("/hitlGates/deployRelease", json!(true)),
             ("/hitlGates", Value::Null),
         ] {
             let mut card = active.clone();
@@ -268,7 +235,7 @@ mod contract {
             assert!(
                 fixture
                     .channel
-                    .check_auto_continue(task, "rpc-1", history)
+                    .check_connection_recovery(task, "rpc-1")
                     .is_err(),
                 "{pointer}"
             );
@@ -276,22 +243,18 @@ mod contract {
         write(&path, &active).unwrap();
         assert!(fixture
             .channel
-            .check_auto_continue(task, "another-rpc", history)
-            .is_err());
-        assert!(fixture
-            .channel
-            .check_auto_continue(task, "rpc-1", "/another-history")
+            .check_connection_recovery(task, "another-rpc")
             .is_err());
         write_status(&fixture.a, "🔴 Blocked");
         assert!(fixture
             .channel
-            .check_auto_continue(task, "rpc-1", history)
+            .check_connection_recovery(task, "rpc-1")
             .is_err());
         write_status(&fixture.a, "🟡 In progress");
         fixture.channel.invalidate();
         assert!(fixture
             .channel
-            .check_auto_continue(task, "rpc-1", history)
+            .check_connection_recovery(task, "rpc-1")
             .is_err());
     }
 

@@ -66,7 +66,7 @@ class TestCiPathClassifier(unittest.TestCase):
     def test_native_launch_split_in_pr_1740_selects_packaging_vitest_without_dropping_rust_or_harness(self):
         incident = ['src-tauri/src/pi_rpc_ops.rs', 'src-tauri/src/pi_rpc_ops/session_launch.rs', 'docs/backend-architecture.md']
         self.assert_jobs(incident, full=True, docs=False, node=True, rust=True, harness=True)
-        self.assert_jobs(['src/shared/piResumeContinue.ts'], full=True, docs=False, node=True, rust=True)
+        self.assert_jobs(['src/piExtensions/pivanSessionCatalog.ts'], full=True, docs=False, node=True, rust=True)
         self.assert_jobs(['src-tauri/src/lib.rs'], full=True, docs=False, rust=True, harness=True)
 
     def test_registry_does_not_make_an_unknown_path_narrow(self):
