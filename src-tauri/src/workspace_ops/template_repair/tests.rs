@@ -227,9 +227,9 @@ fn exact_payload_restores_fixture_and_matches_normal_recheck() {
     fs::copy(&path, &backup).unwrap();
     fs::write(&path, &new_bytes).unwrap();
     assert_eq!(fs::read(backup).unwrap(), LOCAL);
-    assert!(!run_workspace_template_check(root)
-        .unwrap()
-        .has_required_drift());
+    let checked = run_workspace_template_check(root).unwrap();
+    assert!(checked.missing_required_files.is_empty());
+    assert!(checked.changed_required_files.is_empty());
     assert_eq!(
         fs::read(world.workspace.join(".agents/skills/plugins.json")).unwrap(),
         b"mutable bytes"
