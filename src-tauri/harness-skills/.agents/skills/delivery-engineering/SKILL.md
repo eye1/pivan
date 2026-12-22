@@ -23,6 +23,8 @@ Get early operator feedback on outcomes that are cheap to verify, inspect, rejec
 
 Judge intent, blast radius and validation cost, not file or line counts. If a simple request grows into broad abstraction, restructuring or unrelated migration, **stop before planning or implementing the expansion**. Explain the added risk and reversal cost; offer a minimal scope or separate deliveries. [task](../task/SKILL.md#material-scope-changes-require-operator-approval) owns approval; [pragmatic-engineering](../pragmatic-engineering/SKILL.md) gives examples.
 
+**Check unfamiliar ground against primary sources.** When a plan depends on platform, API, library or service behaviour you have not verified, such as a new concept, an unfamiliar or recently changed API, or version- or platform-specific behaviour, read the vendor's documentation or source before choosing an approach, and note what decided it. Treat memory as a hypothesis: if a wrong guess would cost a failed build, a stop or a round of rework, the lookup is cheaper. Skip the research when the behaviour is already proven in this codebase or is long-established and stable. Routine work needs no research step.
+
 ## Guardrails and outcome review
 
 - In Pivan, the operator reviews outcomes and statistics: the handoff, changed files, per-category change size, CI and guardrail results, and periodic trends. Reading individual lines is selective and never assumed.
@@ -62,7 +64,7 @@ Before a new epic sets its validation/smoke approach, or when smoke coverage, to
 
 Heavy suites, build contention and queues multiply across parallel worktrees. Weigh runtime × frequency × concurrency against regression value, and prefer cheaper fixtures only when they prove the same behavior. Use repository-specific recorded targets, not a universal budget; speed never justifies weakening or skipping tests.
 
-Before establishing or materially changing CI, including Optimize CI work or new-epic CI design, read [ci-design](../ci-design/SKILL.md) for budget-first design and the risk-selected job catalogue. Ordinary execution uses its established repository recipe, without a full-design reread or new targets questionnaire.
+Before establishing or materially changing CI, including Optimize CI work or new-epic CI design, read [ci-design](../ci-design/SKILL.md) for budget-first design and the risk-selected job catalogue.
 
 For Git-heavy timing, remove the managed Git adapter overhead or report it before drawing performance conclusions. Use the [plain-Git timing recipe](https://github.com/eye1/pivan/blob/main/docs/development-testing.md#time-disposable-git-heavy-tests-without-the-managed-adapter) only for disposable tests.
 
@@ -72,7 +74,6 @@ Choose evidence for the whole branch and incoming base, not just the latest comm
 
 ## Integrate continuously and grow pipeline confidence
 
-- Integrate frequently and keep the shared mainline releasable. Resolve integration failures quickly rather than accumulating branch divergence.
 - Keep integration feedback understandable and diagnosable; CI layer selection and artifact-promotion design belong to [ci-design](../ci-design/SKILL.md). Exact commands, required checks, merge rules and release authority remain with repository and Pivan workflow guidance.
 
 ## Automate repeatably and make systems reproducible
@@ -114,9 +115,7 @@ When applicable, controlled sources should reconstruct the assets needed to buil
 ## Learn from production and improve daily
 
 - Make safe logs, metrics, traces, errors, support signals, and relevant business/user feedback available to the people changing the system.
-- Shorten the path from an observed problem to a verified improvement. Fix small recurring friction before it becomes normalized toil or hidden risk.
 - Use delivery measures to improve the system and test hypotheses, not to rank or punish individuals. Pair speed signals with quality, reliability, and outcome evidence.
-- Treat incidents, near misses, failed changes, and successful recoveries as learning inputs without broadening ordinary coding work into a full incident-management program.
 
 ## Forming a new epic
 
