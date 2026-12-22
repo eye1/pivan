@@ -18,6 +18,11 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Iterable
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from scripts.release_notes_content import ChangeSizeError, release_change_size, render_release_body
+
 CATEGORIES = ["Added", "Changed", "Fixed", "Removed", "Security", "Internal"]
 RELEASES_DIR = pathlib.Path("release-notes/releases")
 VERSION_HEADING_PATTERN = re.compile(r"^## (?P<version>\d+\.\d+\.\d+) — (?P<date>\d{4}-\d{2}-\d{2})$", re.MULTILINE)
@@ -234,7 +239,7 @@ def release_notes_index(root: pathlib.Path, current_app_version: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def promote_release_notes(root: pathlib.Path, version: str, task: str, release_date: str) -> int:
+def promote_release_notes(root: pathlib.Path, version: str, release_date: str, *, change_size: str) -> int:
     fragments = read_fragments(root)
     required = [fragment for fragment in fragments if fragment.required]
     section = collected_markdown(required) or "_No release-note changes in this version._"
@@ -243,7 +248,7 @@ def promote_release_notes(root: pathlib.Path, version: str, task: str, release_d
     if release_path.exists():
         raise ReleaseError(f"release notes already exist for {version}: {release_path}")
     release_path.parent.mkdir(parents=True, exist_ok=True)
-    release_path.write_text(f"## {version} — {release_date}\n\n{section.strip()}\n")
+    release_path.write_text(f"## {version} — {release_date}\n\n{section}\n\n{change_size}\n", encoding="utf-8")
     (root / "RELEASE_NOTES.md").write_text(release_notes_index(root, version))
 
     for fragment in required:
@@ -268,29 +273,7 @@ def release_section(root: pathlib.Path, version: str) -> str:
 
 
 def release_body(root: pathlib.Path, version: str, asset: str, sha256: str, signing_status: str) -> str:
-    return f"""# Pivan {version}
-
-## Install / download
-
-- Download: `{asset}`
-- Normal operator path: verify the checksum, then run `Install Pivan.pkg`.
-- The unified installer installs `Pivan.app` to `/Applications/Pivan.app` and runs safe prerequisite setup in the same installer session.
-- Verify checksum after download:
-
-```bash
-shasum -a 256 ~/Downloads/{asset}
-```
-
-`sha256: {sha256}`
-
-Prerequisite setup logs to `/var/log/pivan-prerequisites.log`. GitHub auth, SSH keys, Pi auth/model setup, provider config, API keys, and workspace selection remain operator-owned post-install readiness steps.
-
-## Signing / notarization status
-
-{signing_status.strip()}
-
-{release_section(root, version)}
-""".rstrip() + "\n"
+    return render_release_body(version, asset, sha256, signing_status, release_section(root, version))
 
 
 def command_cut(args: argparse.Namespace) -> int:
@@ -300,15 +283,17 @@ def command_cut(args: argparse.Namespace) -> int:
     run([sys.executable, "scripts/collect_release_note_fragments.py", "--check"], cwd=root)
     fragments = read_fragments(root)
     required_count = sum(1 for fragment in fragments if fragment.required)
-    print(f"Release cut: {current_version(root)} -> {args.version}")
+    previous_version = current_version(root)
+    print(f"Release cut: {previous_version} -> {args.version}")
     print(f"Required fragments: {required_count}")
     if not args.execute:
         print("Dry run only. Re-run with --execute to modify version files and RELEASE_NOTES.md.")
         return 0
     if not git_clean(root):
         raise ReleaseError("working tree must be clean before release cut")
+    change_size = release_change_size(root, previous_version)
     update_version_files(root, args.version)
-    consumed = promote_release_notes(root, args.version, args.task, args.date)
+    consumed = promote_release_notes(root, args.version, args.date, change_size=change_size)
     run(["npm", "run", "version:check"], cwd=root)
     run([sys.executable, "scripts/collect_release_note_fragments.py", "--check"], cwd=root)
     print(f"✅ release cut applied for {args.version}; consumed {consumed} required fragments")
@@ -713,7 +698,7 @@ def command_self_test(_: argparse.Namespace) -> int:
         (frag_dir / "T999-example.md").write_text(
             "---\ntask: T999\ncategory: Fixed\nrelease_note_required: true\n---\n- T999 — Fixed an example.\n"
         )
-        consumed = promote_release_notes(root, "0.1.1", "T0998", "2026-01-02")
+        consumed = promote_release_notes(root, "0.1.1", "2026-01-02", change_size="### Change size")
         assert consumed == 1
         text = (root / "RELEASE_NOTES.md").read_text()
         assert "**Current app version:** 0.1.1" in text
@@ -831,7 +816,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ReleaseError, subprocess.CalledProcessError) as exc:
+    except (ReleaseError, ChangeSizeError, subprocess.CalledProcessError) as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
 
