@@ -143,8 +143,12 @@ impl<P: Power> Controller<P> {
 }
 
 fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    let power = macos::Assertion::default();
+    #[cfg(not(target_os = "macos"))]
+    let power = UnsupportedPower;
     let mut controller = Controller {
-        power: PlatformPower::default(),
+        power,
         policy: Policy::default(),
         status: load_status(),
     };
@@ -215,15 +219,11 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
     }
 }
 
-#[cfg(target_os = "macos")]
-use macos::Assertion as PlatformPower;
+#[cfg(not(target_os = "macos"))]
+struct UnsupportedPower;
 
 #[cfg(not(target_os = "macos"))]
-#[derive(Default)]
-struct PlatformPower;
-
-#[cfg(not(target_os = "macos"))]
-impl Power for PlatformPower {
+impl Power for UnsupportedPower {
     fn acquire(&mut self) -> Result<(), String> {
         Err(UNAVAILABLE.into())
     }
