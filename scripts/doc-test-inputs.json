@@ -22,6 +22,7 @@
     {"path": "src-tauri/harness-prompts/storage-cleanup.md", "domains": ["node"], "reader": "src/__tests__/storageCleanupAction.test.tsx"},
     {"path": "src-tauri/harness-prompts/kanban-dispatcher.md", "domains": ["node"], "reader": "src/__tests__/taskRunDeadlineCompatibility.test.ts"},
     {"path": "docs/dev-bridge/kanban-fixture.example.json", "domains": ["harness"], "reader": "tools/pivan-harness/tests/agent/test_rh_kanban_json_validate.py"},
+    {"path": "docs/dev-bridge/disposable-launcher.md", "domains": ["harness"], "reader": "tools/pivan-harness/tests/agent/test_rh_validate_harness.py"},
     {"prefix": "src-tauri/harness-skills/.agents/skills/", "domains": ["harness"], "reader": "tools/pivan-harness/tests/agent/test_rh_validate_harness.py", "reason": "Validate exact bundled skill references against the source bundle."},
     {"path": "docs/cli/runtime.md", "domains": ["harness"], "reader": "tools/pivan-harness/tests/test_cli.py"},
     {"path": "docs/pivan-harness-cli.md", "domains": ["harness"], "reader": "tools/pivan-harness/tests/test_cli.py"},

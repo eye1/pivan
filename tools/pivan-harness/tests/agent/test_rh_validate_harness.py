@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,8 @@ import checklist_rules
 import harness_validation as validation
 import harness_validation_io as workspace_io
 import harness_validation_rules as rules
+from harness_kit import workspace_markers, write_raw
+from task_index_audit import audit
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -102,6 +105,18 @@ def write_kanban(path: Path, *, lane: str = "Done") -> None:
         + "\n",
         encoding="utf-8",
     )
+
+
+def test_disposable_launcher_perpetual_epic_example_passes_validation(tmp_path):
+    doc = (ROOT / "docs/dev-bridge/disposable-launcher.md").read_text(encoding="utf-8")
+    example = doc.partition("\n### Perpetual epic example\n")[2]
+    readme, epic_md, index = re.findall(r"^```text\n(.*?)^```$", example, re.M | re.S)[:3]
+    workspace_markers(tmp_path, readme=readme)
+    epic = tmp_path / "epics/E0001-fixture"
+    write_raw(epic / "epic.md", epic_md)
+    write_raw(epic / "INDEX.md", index)
+    assert validation.validate(tmp_path, checklist_rules) == []
+    assert audit(tmp_path) == []
 
 
 class TestRepoCatalogIntegration(unittest.TestCase):
