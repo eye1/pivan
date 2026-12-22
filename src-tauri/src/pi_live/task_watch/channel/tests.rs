@@ -379,7 +379,9 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
     let mut handles = state.0.lock().unwrap();
     let target = handles.get_mut("worker").unwrap();
     target.notification.busy = flag == "busy";
-    target.notification.question = flag == "question";
+    target
+        .notification
+        .command(&json!({"type":"extension_ui_response", "id":"q"}));
     target.task_watch.queued.clear();
     if flag == "queued" {
         target.task_watch.enqueue(Queued::Message {
@@ -389,13 +391,23 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
         });
     }
     let mut live = target.recovery.lock().unwrap();
-    live.observe_with_measurement(json!({"type":"agent_settled"}), 0, None);
-    live.observe_with_measurement(json!({"type":"compaction_end"}), 0, None);
-    if flag == "compacting" {
-        live.observe_with_measurement(json!({"type":"compaction_start"}), 0, None);
+    for kind in ["ui_prompt_end", "agent_settled", "compaction_end"] {
+        live.observe_with_measurement(json!({"type":kind}), 0, None);
     }
-    if flag == "tool" {
-        live.observe_with_measurement(json!({"type":"tool_execution_start", "toolCallId":"tool", "toolName":"read", "args":{}}), 0, None);
+    let event = match flag {
+        "question" => {
+            json!({"type":"extension_ui_request", "method":"input", "id":"q", "title":"Wait"})
+        }
+        "ui-prompt" => json!({"type":"ui_prompt_start"}),
+        "compacting" => json!({"type":"compaction_start"}),
+        "tool" => json!({"type":"tool_execution_start", "toolCallId":"tool"}),
+        "unconfirmed" => json!({"type":"tool_execution_start", "toolCallId":"x".repeat(513)}),
+        _ => return,
+    };
+    target.notification.observe(&event);
+    live.observe_with_measurement(event, 0, None);
+    if flag == "ui-prompt" {
+        live.observe_with_measurement(json!({"type":"agent_settled"}), 0, None);
     }
 }
 
@@ -476,15 +488,20 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     .unwrap();
     assert!(reserve(&message).is_err(), "Pause holds");
     fs::write(task.join("kanban.json"), br#"{"scheduler":{}}"#).unwrap();
-    for (flag, case) in [
-        ("busy", "active turn"),
-        ("question", "unanswered question"),
-        ("queued", "queued input"),
-        ("compacting", "compaction"),
-        ("tool", "running tool"),
+    for (flag, reason) in [
+        ("busy", "The target has an active turn"),
+        ("question", "The target has an unanswered question"),
+        ("ui-prompt", "The target has an unanswered question"),
+        ("queued", "The target has pending session input"),
+        ("compacting", "The target is compacting its context"),
+        ("tool", "The target has a running tool"),
+        (
+            "unconfirmed",
+            "The target's current activity could not be confirmed",
+        ),
     ] {
         obstruct_fixture(&state, flag);
-        assert!(reserve(&message).is_err(), "{case}");
+        assert_eq!(reserve(&message).err().as_deref(), Some(reason), "{flag}");
     }
     obstruct_fixture(&state, "none");
     let attempt = reserve(&message).expect("settled scoped session reserves selection");
@@ -597,7 +614,7 @@ fn switch_message(state: &RpcGlobalState, task: &Path) -> Message {
 }
 
 #[test]
-fn a_confirmed_switch_waits_for_the_questionnaire_and_then_delivers_the_message() {
+fn a_confirmed_switch_delivers_the_message_after_a_questionnaire_reply() {
     use super::super::selection::Attempt;
     use tauri::Manager;
     let _env = crate::test_support::env_guard();
@@ -637,27 +654,23 @@ fn a_confirmed_switch_waits_for_the_questionnaire_and_then_delivers_the_message(
             choice,
         )
     };
-    let turn = |events: &[Value]| {
-        let handles = state.0.lock().unwrap();
-        let mut live = handles["worker"].recovery.lock().unwrap();
-        for event in events {
-            live.observe_with_measurement(event.clone(), 0, None);
+    {
+        let mut handles = state.0.lock().unwrap();
+        let worker = handles.get_mut("worker").unwrap();
+        for event in [
+            json!({"type":"agent_start"}),
+            json!({"type":"message_end", "message":{"role":"assistant",
+                "content":[{"type":"text", "text":"{\"type\":\"pivan-questionnaire\"}"}]}}),
+            json!({"type":"agent_settled"}),
+        ] {
+            worker.notification.observe(&event);
+            worker
+                .recovery
+                .lock()
+                .unwrap()
+                .observe_with_measurement(event, 0, None);
         }
-    };
-    turn(&[
-        json!({"type":"agent_start"}),
-        json!({"type":"message_end", "message":{"role":"assistant",
-            "content":[{"type":"text", "text":"{\"type\":\"pivan-questionnaire\"}"}]}}),
-        json!({"type":"agent_settled"}),
-    ]);
-    assert_eq!(
-        reserve().err().unwrap(),
-        "The target has an unanswered question"
-    );
-    turn(&[
-        json!({"type":"agent_start"}),
-        json!({"type":"agent_settled"}),
-    ]);
+    }
     let receipt = reserve().unwrap().run(
         &state.0,
         &EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1),
