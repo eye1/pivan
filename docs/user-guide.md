@@ -175,7 +175,7 @@ Once the first task has merged, the routine is short.
 
 - **Queue ideas as they come.** Create tasks whenever you think of something and leave them in Intake. Start them when you are ready.
 - **Run several at once.** Each task has its own worktree, so tasks in the same repository do not collide while they work. Two tasks that edit the same lines will still conflict when the second one merges.
-- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session that knows one epic. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. It can create the task for you at the end.
+- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session that knows one epic. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. Choose the [Coordinator template](epic-task-templates.md#epic-assistant-templates) to set up a coordinated run, or leave **Template** on **None** for the usual assistant.
 - **Come back to old conversations.** ⌘⇧N → **Resume existing session** lists past sessions and searches them.
 - **Use a plain session for anything else.** ⌘⇧N → **Plain session** is an agent with no task attached.
 

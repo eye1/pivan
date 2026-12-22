@@ -131,10 +131,10 @@ order. Retired assets are never materialized by the current package.
   hygiene prompt after `package.json` with its matching manifest, the complete five
   fleet assets after `rh-gh-git/SKILL.md`, and `e0001-proposals.md`. A partial set refuses.
 - Canonical-name inventories recognize the base set, then `documentation`, then
-  `task/task-execution.md`, then `ui-design`, then `task/task-create.md`. A later asset
-  without its required predecessor
-  or any other missing canonical asset refuses. The current package requires the full
-  compiled inventory.
+  `task/task-execution.md`, then `ui-design`, then `task/task-create.md`, then
+  `task/coordinator.md`. A later asset without its required predecessor or any other
+  missing canonical asset refuses. The current package requires the full compiled
+  inventory.
 
 ## Reads and optional plugins
 
