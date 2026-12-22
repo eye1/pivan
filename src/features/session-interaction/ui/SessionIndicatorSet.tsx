@@ -87,7 +87,7 @@ export function SessionIndicatorSet({
         </span>
       </span>
       {turnCount > 0 && (
-        <span className="cockpit-general-session-status-value" title={`Turns: ${turnCount}`}>
+        <span className="cockpit-general-session-status-value" title={`LLM turns: ${turnCount}`}>
           ⟳{turnCount}
         </span>
       )}

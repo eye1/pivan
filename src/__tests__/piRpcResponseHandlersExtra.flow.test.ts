@@ -269,7 +269,7 @@ describe("handlePiRpcResponse extra branches", () => {
 
     expect(setters.setCurrentModel).toHaveBeenCalledWith("openai/gpt-5", null);
     expect(setters.setSessionCost).toHaveBeenCalledWith(1.25);
-    expect(setters.setTurnCount).toHaveBeenCalledWith(7);
+    expect(setters.setTurnCount).not.toHaveBeenCalled();
     expect(setters.setContextPct).toHaveBeenCalledWith(25);
     expect(setters.setConfirmedSessionName).toHaveBeenCalledWith("Operator-owned name");
 

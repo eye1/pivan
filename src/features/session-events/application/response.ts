@@ -18,6 +18,7 @@ import type {
 import {
   contextPercentFromState,
   contextReadFreshness,
+  contextReadSequence,
   isForeignUsageIdentity,
   matchesUsageIdentity,
   usageIdentity,
@@ -40,6 +41,7 @@ function updateResponseIdentity(
     (previous?.path && "sessionFile" in data && previous.path !== next.path)
   ) {
     present({ kind: "contextPct", value: 0 });
+    present({ kind: "turnCount", value: 0 });
   }
   state.usageIdentity = next;
   return previous?.id !== next.id || previous?.path !== next.path;
@@ -106,13 +108,13 @@ function projectSessionUsageResponse(
 }
 
 function publishStatsResponse(
-  data: unknown,
+  { data, responseId }: PiRpcResponsePayload,
   state: SessionRoutingState | undefined,
   present: SessionEventContext["present"],
   contextSampleFresh: boolean,
 ): void {
-  if (state?.usageDisconnected || isForeignUsageIdentity(usageIdentity(data), state?.usageIdentity))
-    return;
+  const received = usageIdentity(data);
+  if (state?.usageDisconnected || isForeignUsageIdentity(received, state?.usageIdentity)) return;
   const stats = data as {
     cost?: number;
     contextUsage?: { percent?: unknown };
@@ -122,8 +124,18 @@ function publishStatsResponse(
   const contextPct = normalizeContextPct(stats?.contextUsage?.percent);
   if (contextSampleFresh && contextPct !== null && !state?.contextIdentityPending)
     present({ kind: "contextPct", value: contextPct });
-  if (typeof stats?.assistantMessages === "number")
-    present({ kind: "turnCount", value: stats.assistantMessages });
+  const count = stats?.assistantMessages;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return;
+  if (state && state.turnCountAfter !== null) {
+    const sequence = contextReadSequence(responseId);
+    if (
+      sequence !== null
+        ? sequence <= state.turnCountAfter
+        : !state.usageIdentity || !matchesUsageIdentity(received, state.usageIdentity)
+    )
+      return;
+  }
+  present({ kind: "turnCount", value: count });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -261,7 +273,6 @@ function publishStateResponse(
     tokensUsed?: unknown;
     contextWindow?: unknown;
     cost?: number;
-    messageCount?: number;
     sessionName?: string;
     isStreaming?: boolean;
     isCompacting?: boolean;
@@ -274,8 +285,6 @@ function publishStateResponse(
     present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(state.thinkingLevel) });
   }
   if (typeof state?.cost === "number") present({ kind: "sessionCost", value: state.cost });
-  if (typeof state?.messageCount === "number")
-    present({ kind: "turnCount", value: state.messageCount });
   const contextPct = contextPercentFromState(data);
   if (contextSampleFresh && contextPct !== null) present({ kind: "contextPct", value: contextPct });
   present({ kind: "confirmedSessionName", value: confirmedPiSessionName(state) });
@@ -464,12 +473,14 @@ export function handlePiRpcResponse({
     facts.turnIdle(sessionId);
     present({ kind: "inputText", value: "" });
     present({ kind: "focusInput" });
-    effects.refreshSnapshot(sessionId);
+    present({ kind: "turnCount", value: 0 });
+    const boundary = effects.refreshSnapshot(sessionId);
+    if (state) state.turnCountAfter = boundary;
     return;
   }
 
   if (command === "get_session_stats") {
-    publishStatsResponse(data, state, present, freshness.sample);
+    publishStatsResponse(payload, state, present, freshness.sample);
     return;
   }
 

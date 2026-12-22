@@ -8,6 +8,7 @@ import {
   toolUseEnded,
 } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcResponsePayload } from "../types/piRpc";
+import { invoke } from "../services/nativeTransport";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
@@ -66,9 +67,20 @@ function start() {
   return renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
 }
 
-function reply(command: string, data: unknown, sessionId = "s1") {
-  const payload: PiRpcResponsePayload = { command, data, sessionId, success: true };
+function reply(command: string, data: unknown, sessionId = "s1", responseId?: string) {
+  const payload: PiRpcResponsePayload = { command, data, sessionId, responseId, success: true };
   act(() => handlers.get("pi-rpc:response")!({ payload }));
+}
+
+function latestStatsRequest(): string {
+  for (const [command, args] of [...vi.mocked(invoke).mock.calls].reverse()) {
+    if (command !== "pi_rpc_send_raw" || !args || !("sessionId" in args) || !("json" in args))
+      continue;
+    if (args.sessionId !== "s1" || typeof args.json !== "string") continue;
+    const request = JSON.parse(args.json) as { type: string; id: string };
+    if (request.type === "get_session_stats") return request.id;
+  }
+  throw new Error("Expected a stats refresh for s1");
 }
 
 it("routes live RPC status and only this session’s measurements into the Session bar", async () => {
@@ -80,7 +92,6 @@ it("routes live RPC status and only this session’s measurements into the Sessi
   reply("get_state", {
     model: { provider: "fixture", id: "live", contextWindow: 1_000_000 },
     thinkingLevel: "off",
-    messageCount: 5,
     cost: 0.25,
     tokensUsed: 13,
     contextWindow: 100,
@@ -95,7 +106,6 @@ it("routes live RPC status and only this session’s measurements into the Sessi
   expect(screen.getByRole("button", { name: "Think: off" })).toBeVisible();
   expect(screen.queryByText("Think: high")).toBeNull();
   expect(screen.getByText("1M")).toBeVisible();
-  expect(screen.getByTitle("Turns: 5")).toBeVisible();
   expect(screen.getByText("$0.25")).toBeVisible();
   expect(progress).toHaveAttribute("aria-valuetext", "13% used; model context capacity: 1M tokens");
   act(() => {
@@ -121,6 +131,58 @@ it("routes live RPC status and only this session’s measurements into the Sessi
   expect(bar).not.toHaveTextContent(/Last |Retrying/);
   expect(bar.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
 });
+
+it.each(["state first", "stats first"])("renders only LLM turns with %s", async (order) => {
+  vi.mocked(invoke).mockClear();
+  start();
+  await act(async () => {});
+  const identity = { sessionId: "saved", sessionFile: "/saved.jsonl" };
+  const startupStats = latestStatsRequest();
+  const state = () => reply("get_state", { ...identity, messageCount: 262 });
+  const stats = () =>
+    reply("get_session_stats", { ...identity, assistantMessages: 98 }, "s1", startupStats);
+  if (order === "state first") {
+    state();
+    expect(screen.queryByText(/^⟳/)).not.toBeInTheDocument();
+    stats();
+  } else {
+    stats();
+    state();
+  }
+  expect(screen.getByText("⟳98")).toBeVisible();
+  expect(screen.queryByText("⟳262")).not.toBeInTheDocument();
+
+  act(() => handlers.get("pi-rpc:done")!({ payload: { sessionId: "s1" } }));
+  const afterTurn = latestStatsRequest();
+  expect(afterTurn).not.toBe(startupStats);
+  reply("get_session_stats", { ...identity, assistantMessages: 99 }, "s1", afterTurn);
+  expect(screen.getByText("⟳99")).toBeVisible();
+});
+
+it.each(["new_session", "switch_session", "resume_session", "fork", "clone"])(
+  "%s clears the previous count until current stats arrive",
+  async (command) => {
+    vi.mocked(invoke).mockClear();
+    start();
+    await act(async () => {});
+    const old = { sessionId: "old", sessionFile: "/old.jsonl" };
+    const next = { sessionId: "next", sessionFile: "/next.jsonl" };
+    const oldStats = latestStatsRequest();
+    reply("get_state", old);
+    reply("get_session_stats", { ...old, assistantMessages: 98 }, "s1", oldStats);
+    expect(screen.getByText("⟳98")).toBeVisible();
+
+    reply(command, { cancelled: false });
+    const newStats = latestStatsRequest();
+    expect(newStats).not.toBe(oldStats);
+    reply("get_session_stats", { ...old, assistantMessages: 98 }, "s1", oldStats);
+    expect(screen.queryByText(/^⟳/)).not.toBeInTheDocument();
+
+    reply("get_session_stats", { ...next, assistantMessages: 3 }, "s1", newStats);
+    reply("get_state", { ...next, messageCount: 8 });
+    expect(screen.getByText("⟳3")).toBeVisible();
+  },
+);
 
 it("passes through the exact inline diff activity after an unrelated store update", async () => {
   const activityFeed = vi.mocked(ActivityFeed);

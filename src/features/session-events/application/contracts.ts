@@ -98,6 +98,7 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     usageIdentity: null as UsageIdentity | null,
     usageDisconnected: false,
     contextIdentityPending: false,
+    turnCountAfter: null as number | null,
   };
 }
 export type SessionRoutingState = ReturnType<typeof createSessionRoutingState>;

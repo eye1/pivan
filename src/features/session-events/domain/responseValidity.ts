@@ -41,6 +41,12 @@ export function contextPercentFromState(data: unknown): number | null {
     : null;
 }
 
+export function contextReadSequence(responseId: unknown): number | null {
+  const match = typeof responseId === "string" ? /^context-usage-(\d+)$/.exec(responseId) : null;
+  const sequence = match ? Number(match[1]) : null;
+  return Number.isSafeInteger(sequence) ? sequence : null;
+}
+
 export function contextReadFreshness(
   payload: PiRpcResponsePayload,
   reads?: ContextUsageReads,
@@ -49,11 +55,9 @@ export function contextReadFreshness(
   const { command, responseId } = payload;
   if ((command !== "get_state" && command !== "get_session_stats") || reads?.after == null)
     return { sample: true, identity: true };
-  const match = typeof responseId === "string" ? /^context-usage-(\d+)$/.exec(responseId) : null;
-  const sequence = match ? Number(match[1]) : null;
+  const sequence = contextReadSequence(responseId);
   if (
     sequence === null ||
-    !Number.isSafeInteger(sequence) ||
     sequence <= reads.after ||
     (command === "get_state" && sequence <= reads.latestState) ||
     (command === "get_session_stats" &&

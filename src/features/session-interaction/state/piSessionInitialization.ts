@@ -55,6 +55,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.status = "connecting";
   session.contextPct = 0;
   session.contextWindow = null;
+  session.turnCount = 0;
   session.liveResponse = undefined;
   session.responseMeasurement = undefined;
 }
@@ -76,6 +77,7 @@ export function disconnectSession(session: PiRpcSessionState) {
   session.sessionUserMessageCount = null;
   session.contextWindow = null;
   session.contextPct = 0;
+  session.turnCount = 0;
   session.status = session.error ? "error" : "disconnected";
   session.isRunning = false;
   session.thinkingCapabilities = null;
