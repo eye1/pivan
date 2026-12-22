@@ -12,24 +12,10 @@ pub(crate) async fn check_workspace_template_drift(
 }
 
 #[tauri::command]
-pub(crate) async fn preview_workspace_template_repair(
+pub(crate) async fn get_workspace_template_repair_facts(
     workspace_path: String,
-) -> Result<template_repair::Preview, String> {
-    tauri::async_runtime::spawn_blocking(move || template_repair::preview(&workspace_path))
+) -> Result<template_repair::RepairFacts, String> {
+    tauri::async_runtime::spawn_blocking(move || template_repair::observe(&workspace_path))
         .await
-        .map_err(|error| format!("Template repair preview job failed: {error}"))?
-}
-
-#[tauri::command]
-pub(crate) async fn confirm_workspace_template_repair(
-    workspace_path: String,
-    preview_id: String,
-    path: String,
-    effect: template_repair::Effect,
-) -> Result<template_repair::Outcome, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        template_repair::confirm(&workspace_path, &preview_id, &path, effect)
-    })
-    .await
-    .map_err(|error| format!("Template repair confirmation job failed: {error}"))?
+        .map_err(|error| format!("Template repair observation job failed: {error}"))?
 }

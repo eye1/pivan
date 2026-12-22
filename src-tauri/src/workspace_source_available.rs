@@ -75,17 +75,6 @@ pub(crate) fn get(workspace_root: &str) -> Result<bool, String> {
     read_enabled(&state_path()?, &selected_root(workspace_root)?)
 }
 
-pub(crate) fn with_enabled<T>(
-    root: &Path,
-    effect: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
-    let _guard = WRITE_LOCK.lock().map_err(|error| error.to_string())?;
-    if !read_enabled(&state_path()?, &canonical_root(root)?)? {
-        return Err("Pivan source available for changes is off. Open a fresh preview.".into());
-    }
-    effect()
-}
-
 pub(crate) fn set(workspace_root: &str, enabled: bool) -> Result<bool, String> {
     save(&state_path()?, selected_root(workspace_root)?, enabled)
 }

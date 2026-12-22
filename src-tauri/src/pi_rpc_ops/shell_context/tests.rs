@@ -211,6 +211,7 @@ fn pi_rpc_shell_context_exports_roots_and_known_task_facts_only() {
             epic_path: Some("/workspace root/epics/E0007-demo".to_string()),
             repo_name: Some("repo's-name".to_string()),
             repo_path: Some("bad\npath".to_string()),
+            ..Default::default()
         }),
         installed_harness_python(),
     );

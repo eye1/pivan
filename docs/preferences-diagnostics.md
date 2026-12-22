@@ -73,8 +73,8 @@ In **App Settings → Workspace**, turn this on if the workspace can change Piva
 source, for example in a fork. The choice is saved locally per workspace and defaults
 Off for a new workspace root. Settings shows the last acknowledged value if a save fails.
 About [template repair](#about-workspace-template-observation) checks the saved choice
-before looking at local Pivan source or preparing a patch. The setting does not certify
-that a checkout exists or authorize editing or publishing it. See
+before looking at local Pivan source or requesting source work. The setting does not
+certify that a checkout exists or authorize editing or publishing it. See
 [session startup](session-launch-workflows.md#public-contracts-and-single-owners) for when
 new sessions pick up the choice.
 
@@ -253,8 +253,8 @@ retention is shorter than disposable retention. See
 ## About workspace-template observation
 
 About mounts a local `WorkspaceDriftIndicator` keyed by the selected Redux workspace
-root. Its hook checks on open, on explicit **Recheck**, and after a confirmed workspace
-repair. Closing, reopening or changing roots invalidates late UI responses. Checking clears earlier
+root. Its hook checks on open and on explicit **Recheck**. Closing, reopening or
+changing roots invalidates late UI responses. Checking clears earlier
 results. Not checked, checking, clean, drift and unavailable remain distinct;
 unknown/error never means clean. Healthy status stays one compact row; actionable
 details expand explicitly and show at most eight owned paths or a bounded error.
@@ -267,30 +267,18 @@ symlink components and returns I/O failure as unavailable. Mutable seeds and ext
 are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
 selection, writes, adoption or worker starts are performed.
 
-When required files differ, **Repair** opens a read-only preview for the selected
-workspace. **Ask AI to review** explicitly opens a session with bounded local Git
-revisions and exact-byte matches, not file bodies. The AI interprets how each change
-came in, recommends a direction or explains what is unknown, and responds in the
-session. About does not compute a recommendation or act on the reply. Manual review
-and confirmation work without an AI session. With **Pivan source available for
-changes** off, local source is not inspected.
+When required files differ, **Repair** opens one ordinary AI session for the selected
+workspace. The opening prompt contains bounded local Git and exact-byte match facts,
+not file bodies. If the handoff cannot open, About shows a short error and **Recheck**
+still works. About itself does not change any workspace files.
 
-Choose one file and confirm the effect. **Restore from app template** installs the
-running app's exact bytes, retaining any replaced original as the backup named
-in the result. It remains an explicit choice when direction is unclear. The
-ordinary check then reports any remaining drift. Stale or unsafe inputs require
-fresh review; if a repair fails after retaining the original, the result names
-its recovery path.
-
-**Prepare scaffold patch** requires changed workspace bytes at verified Git HEAD
-and a clean local scaffold base matching the running template. This is a technical
-availability check, not a recommendation. It uses the exact `pivan` checkout in
-the configured repositories root and its committed `HEAD` at the named GitHub
-origin (including forks; a differently named fork must identify Pivan as `upstream`).
-It does not fetch or use a dirty scaffold base. Confirm to review the patch text;
-copy and save it locally against the displayed base. It is not applied or staged,
-and does not change either checkout or clear drift. Missing workspace files do not
-become source deletions.
+The session fixes clear operational drift using the running app’s exact template bytes,
+keeps any replaced original as a local backup, verifies remaining drift and reports
+where it left the backup. If the change belongs in the scaffold instead, the session
+requests a guided ticket, without editing the Pivan checkout or starting implementation.
+With **Pivan source available for changes** Off, it neither inspects local Pivan source
+nor requests source work. If the direction is unclear, the session asks in chat before
+changing files or requesting a ticket.
 
 ## Claude Code subscription
 

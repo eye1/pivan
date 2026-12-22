@@ -41,7 +41,6 @@ RUST_FILTERS = (
     "workspace_ops::storage_change",
     "pi_attachments::guided_tests::drop_source_error_classification_",
     "workspace_ops::dropped_entries::tests::moves_on_the_same_device_",
-    "workspace_ops::template_repair::tests::missing_restore_is_exclusive_",
 )
 RUST_REQUIRED_EXECUTED = (
     "actual_vnode_registration_excludes_churn_and_reports_partial_failure",
@@ -51,7 +50,6 @@ RUST_REQUIRED_EXECUTED = (
     "drop_source_error_classification_separates_macos_permission_missing_and_link_failures",
     "status_is_delivered_only_for_os_acceptance",
     "moves_on_the_same_device_and_keeps_a_top_level_symlink_as_a_link",
-    "missing_restore_is_exclusive_and_leaves_other_drift_for_recheck",
 )
 RUST_CFG_OWNERS = {
     "src-tauri/src/lib.rs": "application wiring; native launch is outside this evidence",
@@ -82,7 +80,6 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/workspace_ops/adapters.rs": "workspace_ops::adapters",
     "src-tauri/src/workspace_ops/dropped_entries.rs": "workspace_ops::dropped_entries::tests::moves_on_the_same_device_",
     "src-tauri/src/workspace_ops/storage_change/inventory.rs": "workspace_ops::storage_change",
-    "src-tauri/src/workspace_ops/template_repair/files.rs": "workspace_ops::template_repair::tests::missing_restore_is_exclusive_",
 }
 
 

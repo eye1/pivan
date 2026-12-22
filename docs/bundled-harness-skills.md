@@ -305,8 +305,8 @@ for the root and its retention contract.
 Rollback of a prompt or scaffold change requires a reviewed source revert and a
 rebuilt older runtime; a prompt-free workspace may need that older runtime's matching
 scaffold restored before using its editable-prompt behavior. Never automatically
-restore, overwrite or delete legacy files. For an explicit per-file review of
-required files in the selected workspace, see [About template repair](preferences-diagnostics.md#about-workspace-template-observation).
+restore, overwrite or delete legacy files. To check or repair required files in the selected workspace, see
+[About template repair](preferences-diagnostics.md#about-workspace-template-observation).
 
 For scaffold, manifest or startup-drift changes, audit the explicitly selected
 workspace from the source checkout before edits:

@@ -27,6 +27,7 @@ export function listenPiOperatorDelegation(sessionId: string, onChange: () => vo
 }
 
 export type PiRpcShellContext = {
+  templateRepairRoot?: string;
   taskPath?: string | null;
   epicId?: string | null;
   epicPath?: string | null;
