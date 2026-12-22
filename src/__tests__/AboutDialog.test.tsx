@@ -287,7 +287,7 @@ describe("AboutDialog", () => {
     expect(screen.queryByText(/old-workspace-only/)).not.toBeInTheDocument();
   });
 
-  it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
+  it("shows effective tools and copies the displayed snapshot including failures and full paths", async () => {
     renderAboutDialog();
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
     await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(5));
@@ -302,8 +302,7 @@ describe("AboutDialog", () => {
       "Pivan-provided",
       "Not Pivan-provided",
     ]);
-    const piSection = screen.getByRole("heading", { name: "Pi runtime" }).closest("section")!;
-    expect(within(piSection).queryByText("Node")).toBeNull();
+    expect(within(section).getByText("Pi")).toBeInTheDocument();
     const lines = Array.from(section.querySelectorAll("dd"), (node) => node.textContent!);
     expect(lines[0]).toContain(TOOLS[0].path);
     expect(lines[0]).toContain("bundled with Pivan");
@@ -315,7 +314,7 @@ describe("AboutDialog", () => {
     const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
     lines.forEach((line) => expect(copied).toContain(line));
     expect(copied).toContain("Workspace: /ws");
-    expect(copied).toContain("Bundled Pi:");
+    expect(copied).toContain(`  Pi: ${lines[2]}`);
   });
 
   it("loads inventory independently and preserves About and Close when collection fails", async () => {
@@ -349,7 +348,6 @@ describe("AboutDialog", () => {
 
     expect(screen.getByText("development")).toBeTruthy();
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("bundled")).toBeTruthy();
     expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/pivan")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
