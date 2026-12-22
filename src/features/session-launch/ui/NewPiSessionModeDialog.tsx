@@ -278,14 +278,13 @@ export function NewPiSessionModeDialog({
     mode === "resume" && !resumeLoading && !selectedResumeSession
       ? "Choose a session to resume."
       : null;
-  const canStart =
-    !starting &&
-    !launchedSession &&
-    !(mode === "create-task" && (images.pending || images.errors)) &&
-    !epicRequiredError &&
-    !(mode === "epic-assistant" && assistantTemplates.stale) &&
-    modeValidationErrors.length === 0 &&
-    !(mode === "resume" && (resumeLoading || !selectedResumeSession));
+  const selectionReady: Record<NewPiSessionMode, boolean> = {
+    "create-task": !images.pending && !images.errors && modeValidationErrors.length === 0,
+    "epic-assistant": Boolean(selectedEpic) && !assistantTemplates.stale,
+    resume: !resumeLoading && Boolean(selectedResumeSession),
+    plain: true,
+  };
+  const canStart = !starting && !launchedSession && selectionReady[mode];
 
   const resizeCreateTaskIdea = useCallback(() => {
     const textarea = createTaskIdeaRef.current;
