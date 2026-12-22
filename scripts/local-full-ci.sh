@@ -143,6 +143,19 @@ require_pytest_xdist() {
 run_isolated_pivan_root_tests() {
   (
     clear_pivan_session_context
+    if [ "${focused:-false}" = true ]; then
+      local remaining="${PATH}:" entry clean_path="" separator=""
+      while [ -n "$remaining" ]; do
+        entry="${remaining%%:*}"
+        remaining="${remaining#*:}"
+        case "$entry" in
+          */Library/Application\ Support/com.pivan.app/runtime/git-tools|*/Library/Application\ Support/com.pivan.app/runtime/git-tools/*) continue ;;
+        esac
+        clean_path="${clean_path}${separator}${entry}"
+        separator=:
+      done
+      export PATH="$clean_path"
+    fi
     "$@"
   )
 }

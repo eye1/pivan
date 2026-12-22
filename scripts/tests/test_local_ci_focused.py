@@ -60,6 +60,30 @@ print(json.dumps(sys.argv[1:]))
         self.assertEqual(self.env["PIVAN_SOURCE_FUTURE_ROUTING_KEY"], "contamination")
         self.assert_clean()
 
+    def test_managed_git_path_is_removed_without_losing_other_entries(self):
+        managed = self.root / "Library/Application Support/com.pivan.app/runtime/git-tools"
+        retained = str(managed) + "-other"
+        self.env.update(dict.fromkeys(ROUTING_KEYS, "contamination"))
+        hook = self.root / "empty hook.sh"
+        hook.write_text("")
+        self.env.update(BASH_ENV=str(hook), PIVAN_HARNESS_PYTHON=sys.executable,
+                        PIVAN_BUILD_SENTINEL="keep", PIVAN_TOOL_BOUNDARY_SENTINEL="keep guard")
+        self.env["PATH"] = f"{managed}/one::{retained}:{managed}/two:/usr/bin:/bin:"
+        result = self.run_focused("python3", "-c", f'''
+import json, os, shutil, sys
+assert not set({ROUTING_KEYS!r}) & set(os.environ)
+assert os.environ['PIVAN_BUILD_SENTINEL'] == 'keep'
+assert os.environ['PIVAN_TOOL_BOUNDARY_SENTINEL'] == 'keep guard'
+assert shutil.which('git') == '/usr/bin/git'
+print(json.dumps(os.environ['PATH'].split(':')))
+sys.exit(37)
+''')
+        self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
+        entries = json.loads(result.stdout.splitlines()[-1])
+        self.assertTrue(entries[0].startswith(str(self.root / "pivan-local-ci-python.")))
+        self.assertEqual(entries[1:], ["", retained, "/usr/bin", "/bin", ""])
+        self.assert_clean()
+
     def test_failure_and_invalid_selection(self):
         result = self.run_focused("/bin/bash", "-c", "exit 37")
         self.assertEqual(result.returncode, 37)
