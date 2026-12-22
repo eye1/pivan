@@ -369,7 +369,12 @@ describe("actual app shell composition", () => {
     );
     expect(store.getState().uiPrefs.showKanbanStartApprovalOptions).toBe(true);
     expect(localStorage.getItem("pivan.kanban-show-start-approval-options")).toBe("true");
-    for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
+    for (const event of [
+      "file-changed",
+      "ci-monitor:snapshot",
+      "workspace-git-background",
+      "needs-you-clicked",
+    ]) {
       expect(native.listeners.get(event)?.size, event).toBe(1);
     }
     expect(native.listeners.get("remote-ci-monitor:snapshot")?.size ?? 0).toBe(1);
@@ -379,6 +384,49 @@ describe("actual app shell composition", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(store.getState().selection).toEqual(selection);
+  });
+
+  it("keeps the notification preference acknowledged when Settings reopens during a save", async () => {
+    await mountShell();
+    const invoke = native.invoke.getMockImplementation();
+    if (!invoke) throw new Error("Missing native fixture");
+    let persisted = true;
+    let finishSave!: (value: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
+      finishSave = resolve;
+    });
+    native.invoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "get_needs_you_notifications") return persisted;
+      if (command === "set_needs_you_notifications") {
+        if (persisted === false) throw new Error("Could not write preference");
+        persisted = await pending;
+        return persisted;
+      }
+      return invoke(command, args);
+    });
+    async function openSettings() {
+      fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+      return within(await screen.findByRole("dialog")).getByRole("checkbox", {
+        name: "Needs-you notifications",
+      });
+    }
+    const first = await openSettings();
+    await waitFor(() => expect(first).toBeEnabled());
+    fireEvent.click(first);
+    expect(first).toBeDisabled();
+    expect(first).toBeChecked();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const reopened = await openSettings();
+    expect(reopened).toBeDisabled();
+    await act(async () => finishSave(false));
+    await waitFor(() => expect(reopened).toBeEnabled());
+    expect(reopened).not.toBeChecked();
+    fireEvent.click(reopened);
+    await waitFor(() =>
+      expect(screen.getByText(/Could not save needs-you notifications/)).toBeVisible(),
+    );
+    expect(reopened).not.toBeChecked();
   });
 
   it("ignores a superseded workspace refresh", async () => {

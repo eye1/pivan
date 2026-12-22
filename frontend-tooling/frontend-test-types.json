@@ -441,7 +441,7 @@
       "bytes": 22046,
       "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
     },
-    "src/__tests__/guidedTaskImages.test.tsx": 10364,
+    "src/__tests__/guidedTaskImages.test.tsx": 10319,
     "src/__tests__/historicalKanban.test.tsx": 3925,
     "src/__tests__/kanbanCardReuse.test.tsx": 16009,
     "src/__tests__/kanbanConnectedWorkflow.test.ts": 25106,

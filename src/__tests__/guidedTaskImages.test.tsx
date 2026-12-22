@@ -18,12 +18,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcDeleteTempImageAttachment: native.remove,
   piRpcListSessionsSnapshot: vi.fn().mockResolvedValue({ sessions: [] }),
 }));
-vi.mock("../features/session-launch/hooks/useEpicTaskTemplates", () => ({
-  useEpicTaskTemplates: () => ({
-    catalog: templates.catalog,
-    loading: false,
-    error: null,
-  }),
+vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
+  listEpicTaskTemplates: async () => templates.catalog,
 }));
 vi.mock("../features/session-interaction/ui/PiSessionOverridesFieldset", () => ({
   PiSessionOverridesFieldset: () => null,
@@ -95,7 +91,7 @@ describe("Create task screenshot draft", () => {
     );
     const { onStart } = setup();
     fireEvent.click(screen.getByLabelText("Task type"));
-    fireEvent.click(screen.getByRole("option", { name: /Full release of Pivan/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Full release of Pivan/ }));
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
     paste();
     await waitFor(() => expect(native.create).toHaveBeenCalledOnce());

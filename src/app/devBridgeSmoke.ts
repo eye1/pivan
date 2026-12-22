@@ -4,8 +4,6 @@ import { fail } from "./devBridgeFailure";
 import { seedSchedulerSmoke } from "../lib/schedulerObservations";
 import { probeVelocityChart } from "./devBridgeVelocity";
 import { getAboutInfo } from "../services/about";
-import { NEEDS_YOU_CLICK } from "../services/needsYouNotifications";
-import { emit } from "../services/nativeTransport";
 import { selectWorkspaceRoot } from "../services/workspace";
 import { getWorkspaceGitBackground } from "../services/git";
 import { setGitBackgroundProjectionConnected } from "../features/git/commands";
@@ -302,33 +300,6 @@ async function smokeEditShortcuts(
   });
 }
 
-async function smokeNeedsYouClick(
-  command: Extract<DevBridgeCommand, { type: "needs-you-click-smoke" }>,
-  store: SmokeContext["store"],
-): Promise<DevBridgeResult> {
-  if (!import.meta.env.DEV || !import.meta.env.VITE_PIVAN_DISPOSABLE_DEV_START)
-    return fail("Needs-you click smoke requires a fresh disposable dev launcher run");
-  const { expectedInstance, expectedWorkspace, sessionId, task } = command;
-  const about = await getAboutInfo();
-  const root = store.getState().workspace.summary?.root;
-  if (
-    !root ||
-    root !== expectedWorkspace ||
-    root !== about.workspaceRoot ||
-    !expectedInstance ||
-    expectedInstance !== about.devInstanceId ||
-    about.buildMode !== "development" ||
-    typeof sessionId !== "string" ||
-    !sessionId ||
-    sessionId.length > 256 ||
-    (task !== null &&
-      (typeof task !== "string" || !/^epics\/E\d{4}-[a-z0-9-]+\/T\d{4}-[a-z0-9-]+$/.test(task)))
-  )
-    return fail("Needs-you click smoke instance or target mismatch");
-  await emit(NEEDS_YOU_CLICK, { workspace: root, sessionId, task });
-  return { ok: true, interaction: "synthetic notification click; no native focus or posting" };
-}
-
 export async function handleDevBridgeSmoke(
   command: Extract<
     DevBridgeCommand,
@@ -339,7 +310,6 @@ export async function handleDevBridgeSmoke(
         | "git-background-smoke"
         | "protected-report-smoke"
         | "edit-shortcuts-smoke"
-        | "needs-you-click-smoke"
         | "reply-copy-smoke"
         | "kanban-velocity-smoke";
     }
@@ -363,8 +333,6 @@ export async function handleDevBridgeSmoke(
       return captureProtectedReport(command.expectedInstance);
     case "edit-shortcuts-smoke":
       return smokeEditShortcuts(command, store);
-    case "needs-you-click-smoke":
-      return smokeNeedsYouClick(command, store);
     case "reply-copy-smoke":
       return captureReplyCopy(command, store);
     case "kanban-velocity-smoke":

@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
+import { listEpicAssistantTemplates } from "../adapters/epicAssistantTemplates";
+import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
+import {
+  COORDINATOR_TEMPLATE_ID,
+  type EpicAssistantTemplate,
+} from "../domain/epicAssistantTemplates";
 import type { EpicTemplateCatalog } from "../domain/epicTaskTemplates";
 
 const EMPTY_CATALOG: EpicTemplateCatalog<never> = { templates: [], diagnostics: [] };
 
-export function useEpicTemplateCatalog<Template>(
+function useEpicTemplateCatalog<Template>(
   workspaceRoot: string | undefined,
   epicId: string | undefined,
   listTemplates: (root: string, epicId: string) => Promise<EpicTemplateCatalog<Template>>,
@@ -35,5 +41,35 @@ export function useEpicTemplateCatalog<Template>(
     catalog: current?.catalog ?? EMPTY_CATALOG,
     loading: Boolean(key && !current?.catalog),
     error: current?.error,
+  };
+}
+
+export function useEpicTaskTemplates(
+  workspaceRoot: string | undefined,
+  epicId: string | undefined,
+) {
+  return useEpicTemplateCatalog(workspaceRoot, epicId, listEpicTaskTemplates);
+}
+
+export function useEpicAssistantTemplate(
+  workspaceRoot: string | undefined,
+  epicId: string | undefined,
+) {
+  const [picked, setPicked] = useState<EpicAssistantTemplate>();
+  const result = useEpicTemplateCatalog(workspaceRoot, epicId, listEpicAssistantTemplates);
+  const selection =
+    picked === COORDINATOR_TEMPLATE_ID || (picked && result.catalog.templates.includes(picked))
+      ? picked
+      : undefined;
+  return {
+    ...result,
+    selection,
+    stale: Boolean(picked && !selection),
+    onChange: (id: string) =>
+      setPicked(
+        id === COORDINATOR_TEMPLATE_ID
+          ? id
+          : result.catalog.templates.find((item) => item.id === id),
+      ),
   };
 }

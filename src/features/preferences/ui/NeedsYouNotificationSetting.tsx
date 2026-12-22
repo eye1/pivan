@@ -1,13 +1,41 @@
-import { useEffect } from "react";
-import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import { applyNeedsYouNotifications } from "../../../store/thunks/needsYouNotificationsThunks";
+import { useEffect, useState } from "react";
+import {
+  readNeedsYouNotifications,
+  saveNeedsYouNotifications,
+} from "../../../services/needsYouNotifications";
 
 export function NeedsYouNotificationSetting() {
-  const dispatch = useAppDispatch();
-  const { value, pending, error } = useAppSelector((state) => state.uiPrefs.needsYouNotifications);
+  const [value, setValue] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    void dispatch(applyNeedsYouNotifications());
-  }, [dispatch]);
+    let active = true;
+    void readNeedsYouNotifications().then(
+      (enabled) => {
+        if (active) setValue(enabled);
+      },
+      (reason: unknown) => {
+        if (active) setError(String(reason));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function save(enabled: boolean) {
+    if (value === null || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      setValue(await saveNeedsYouNotifications(enabled));
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <>
@@ -23,8 +51,8 @@ export function NeedsYouNotificationSetting() {
           aria-label="Needs-you notifications"
           aria-describedby="needs-you-notifications-description"
           checked={value === true}
-          disabled={pending || value === null}
-          onChange={(event) => void dispatch(applyNeedsYouNotifications(event.target.checked))}
+          disabled={saving || value === null}
+          onChange={(event) => void save(event.currentTarget.checked)}
         />
       </label>
       {error && (

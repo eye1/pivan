@@ -28,11 +28,9 @@ import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
 import { GuidedTaskImages } from "./GuidedTaskImages";
-import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
-import { useEpicAssistantTemplate } from "../hooks/useEpicAssistantTemplate";
+import { useEpicAssistantTemplate, useEpicTaskTemplates } from "../hooks/useEpicTemplates";
 import type { EpicAssistantTemplate } from "../domain/epicAssistantTemplates";
-import { EpicAssistantTemplateField } from "./EpicAssistantTemplateField";
-import { EpicTaskTemplateFeedback } from "./EpicTemplateFeedback";
+import { EpicAssistantTemplateField, EpicTemplateFeedback } from "./EpicTemplateFields";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
   PiSessionOverridesFieldset,
@@ -467,7 +465,7 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {mode === "create-task" ? <EpicTaskTemplateFeedback {...templates} /> : null}
+        {mode === "create-task" ? <EpicTemplateFeedback {...templates} kind="task" /> : null}
 
         {mode === "resume" ? (
           <NewPiSessionResumeFields
