@@ -82,6 +82,7 @@ describe("SessionIndicatorSet", () => {
 
   it.each([
     ["Think: medium", "Change thinking for this session"],
+    ["⟳7", "LLM turns: 7"],
     ["Elapsed 9s", /activity span.*not measured work/],
   ])("SessionIndicatorSet wording: explains %s", (label, tooltip) => {
     render(<SessionIndicatorSet {...FULL_SET} />);

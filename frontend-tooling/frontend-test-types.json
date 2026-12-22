@@ -373,7 +373,10 @@
     "src/__tests__/ResponseMeasurementPlacement.test.tsx": 11409,
     "src/__tests__/SchedulerDialog.maintenance.test.tsx": 3333,
     "src/__tests__/SchedulerDialog.test.tsx": 21235,
-    "src/__tests__/SessionIndicatorSet.test.tsx": 8593,
+    "src/__tests__/SessionIndicatorSet.test.tsx": {
+      "bytes": 8623,
+      "reason": "Check that the turn counter tooltip names the quantity as LLM turns."
+    },
     "src/__tests__/SessionToolOutput.test.tsx": {
       "bytes": 8082,
       "reason": "Exercise streaming, hydration and lazy output tails relative to the preview limit."
