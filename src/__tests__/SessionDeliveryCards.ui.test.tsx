@@ -26,7 +26,7 @@ function expand(summary: HTMLElement) {
   return within(details);
 }
 
-it("discloses each grouped input in order and routes checklist links through the Markdown opener", () => {
+it("discloses each grouped input in order", () => {
   const decision = "Questionnaire answers:\n- Scope: minimal\n- Checks:\n  - Layout\n  - History";
   const delivery: PiSessionDelivery = {
     inputs: [
@@ -62,7 +62,8 @@ it("discloses each grouped input in order and routes checklist links through the
     />,
   );
   const [event, direction, answer] = Array.from(container.querySelectorAll("summary"));
-  expect(event).toHaveTextContent(/T0001.*Implementation.*Review\/PR.*normal/);
+  expect(event).toHaveTextContent(/T0001.*Implementation.*Review\/PR/);
+  expect(event).not.toHaveTextContent("normal");
   expect(direction).toHaveTextContent(/Direction.*Session 22/);
   expect(answer).toHaveTextContent(/Operator decision.*Session 31/);
   expect(container.querySelectorAll("details[open]")).toHaveLength(0);
@@ -72,8 +73,9 @@ it("discloses each grouped input in order and routes checklist links through the
   const eventCard = expand(event);
   expect(eventCard.getByText("Review ready").tagName).toBe("STRONG");
   expect(eventCard.getByText("Truncated")).toBeVisible();
-  fireEvent.click(eventCard.getByRole("button", { name: "T0001 checklist" }));
-  expect(onOpenMarkdownLink).toHaveBeenCalledExactlyOnceWith(`${source.task}/checklist.md`);
+  expect(eventCard.queryByRole("button", { name: /checklist|copy transcript path/i })).toBeNull();
+  expect(eventCard.queryByText(/^(Lane|Ended):/)).toBeNull();
+  expect(eventCard.getAllByText((_, element) => element?.tagName === "TIME")).toHaveLength(1);
   expect(eventCard.queryByText(source.raw)).not.toBeInTheDocument();
   expect(expand(eventCard.getByText("Raw event")).getByText(source.raw)).toBeVisible();
 
@@ -88,32 +90,53 @@ it("discloses each grouped input in order and routes checklist links through the
   ).toEqual(["Layout", "History"]);
 });
 
-it("lets the operator copy a transcript path from a compacted event", async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  try {
-    const { container } = render(
-      <ActivityEntry
-        entry={{
-          type: "compact",
-          originalType: "status",
-          title: "Status",
-          id: "older",
-          ts: 1,
-          delivery: { inputs: [source] },
-        }}
-        isStreaming={false}
-      />,
-    );
-    const eventCard = expand(container.querySelector("summary")!);
-    fireEvent.click(eventCard.getByRole("button", { name: "Copy transcript path" }));
-    expect(writeText).toHaveBeenCalledExactlyOnceWith(source.transcript);
-    expect(await eventCard.findByRole("status")).toHaveTextContent("Copied");
-  } finally {
-    if (previous) Object.defineProperty(navigator, "clipboard", previous);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  }
+it("retains the creator request and opens reply Markdown links", () => {
+  const onOpenMarkdownLink = vi.fn();
+  const { container } = render(
+    <ActivityEntry
+      entry={{
+        type: "status",
+        ts: 1,
+        status: "",
+        delivery: {
+          inputs: [
+            {
+              ...source,
+              task: "",
+              taskId: "",
+              creatorRequestId: "req-1",
+              reply: "[Plan](plan.md)",
+            },
+          ],
+        },
+      }}
+      isStreaming={false}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />,
+  );
+  const eventCard = expand(container.querySelector("summary")!);
+  expect(eventCard.getByText("Request req-1")).toBeVisible();
+  fireEvent.click(eventCard.getByRole("button", { name: "Plan" }));
+  expect(onOpenMarkdownLink).toHaveBeenCalledExactlyOnceWith("plan.md");
+});
+
+it.each([
+  ["error", "Error"],
+  ["stop", "Stop"],
+  ["future-ending", "future-ending"],
+])("shows the %s ending in the summary", (endedWith, label) => {
+  const { container } = render(
+    <ActivityEntry
+      entry={{
+        type: "status",
+        ts: 1,
+        status: "",
+        delivery: { inputs: [{ ...source, endedWith }] },
+      }}
+      isStreaming={false}
+    />,
+  );
+  expect(container.querySelector("summary")).toHaveTextContent(label);
 });
 
 it("keeps an unparsed notice as selectable plain text instead of inventing a card", () => {

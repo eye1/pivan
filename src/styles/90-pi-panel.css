@@ -459,7 +459,6 @@
   padding: 0;
 }
 
-.pi-delivery-header .markdown-link-button,
 .pi-delivery-body .pi-entry-markdown .pi-markdown-link-button {
   color: #8ab4f8;
   text-decoration: underline;
@@ -467,10 +466,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
-}
-
-.pi-delivery-header:empty {
-  display: none;
 }
 
 .pi-delivery-facts,
