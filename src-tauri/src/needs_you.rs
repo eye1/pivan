@@ -1,15 +1,11 @@
 #[cfg(target_os = "macos")]
 mod macos;
 
+use pivan_domain::keep_awake::Notice;
 use serde::{Deserialize, Serialize};
-use std::{
-    fs::{self, File},
-    io::Read,
-    os::unix::fs::OpenOptionsExt,
-    path::PathBuf,
-    sync::Mutex,
-};
+use std::{path::PathBuf, sync::Mutex};
 
+const LABEL: &str = "notification setting";
 static PREFERENCE: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -24,6 +20,11 @@ pub(crate) struct Target {
 pub(crate) struct Notification {
     pub(crate) target: Target,
     text: String,
+}
+
+enum Audience {
+    NeedsYou(Target),
+    SessionsQuiet,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -54,27 +55,55 @@ impl Notification {
     }
 
     pub(crate) fn deliver(self) -> serde_json::Value {
-        serde_json::json!(deliver_if_enabled(enabled(), || {
-            deliver(self.target, self.text)
-        }))
+        serde_json::json!(dispatch(
+            Audience::NeedsYou(self.target),
+            enabled,
+            |audience| { deliver(audience, self.text) }
+        ))
     }
 }
 
-fn deliver_if_enabled(setting: Result<bool, String>, post: impl FnOnce() -> Outcome) -> Outcome {
-    match setting {
-        Ok(true) => post(),
-        Ok(false) => Outcome::Suppressed("Needs-you notifications are off in Pivan Settings."),
-        Err(_) => Outcome::Unknown("Could not read the Pivan notification setting."),
+pub(crate) fn sessions_quiet(notice: Notice) {
+    let body = match notice {
+        Notice::Waiting(count) => format!(
+            "No sessions running, {count} waiting for your answer. Your Mac can go to sleep now."
+        ),
+        Notice::Finished => "All work done. Your Mac can go to sleep now.".to_owned(),
+        Notice::Stopped => "No sessions running. Your Mac can go to sleep now.".to_owned(),
+    };
+    let outcome = dispatch(Audience::SessionsQuiet, enabled, |audience| {
+        deliver(audience, body)
+    });
+    eprintln!("[keep awake] Completion notification: {outcome:?}");
+}
+
+fn dispatch(
+    audience: Audience,
+    setting: impl FnOnce() -> Result<bool, String>,
+    post: impl FnOnce(Audience) -> Outcome,
+) -> Outcome {
+    if matches!(&audience, Audience::NeedsYou(_)) {
+        match setting() {
+            Ok(true) => {}
+            Ok(false) => {
+                return Outcome::Suppressed("Needs-you notifications are off in Pivan Settings.")
+            }
+            Err(_) => return Outcome::Unknown("Could not read the Pivan notification setting."),
+        }
     }
+    post(audience)
 }
 
 #[cfg(target_os = "macos")]
-fn deliver(target: Target, text: String) -> Outcome {
-    macos::deliver(target, text)
+fn deliver(audience: Audience, text: String) -> Outcome {
+    macos::deliver(audience, text)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn deliver(_: Target, _: String) -> Outcome {
+fn deliver(audience: Audience, _: String) -> Outcome {
+    if let Audience::NeedsYou(target) = audience {
+        drop(target);
+    }
     Outcome::Unknown("This platform does not support Pivan notifications.")
 }
 
@@ -91,55 +120,14 @@ fn path() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn enabled() -> Result<bool, String> {
-    let path = path()?;
-    let file = match File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
-            return Ok(true);
-        }
-        Err(error) => {
-            return Err(format!(
-                "Cannot open the notification setting: {}",
-                error.kind()
-            ))
-        }
-    };
-    if !file.metadata().is_ok_and(|meta| meta.is_file()) {
-        return Err("Invalid notification setting file".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(17)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("Cannot read the notification setting: {}", error.kind()))?;
-    if bytes.len() > 16 {
-        return Err("Oversized notification setting file".into());
-    }
-    serde_json::from_slice(&bytes)
-        .map_err(|error| format!("Invalid notification setting file: {:?}", error.classify()))
+    crate::app_bool_setting::read(&path()?, LABEL, true)
 }
 
 pub(crate) fn set_enabled(enabled: bool) -> Result<bool, String> {
     let _guard = PREFERENCE
         .lock()
         .map_err(|error| format!("Notification settings are unavailable: {error}"))?;
-    self::enabled()?;
-    let path = path()?;
-    fs::create_dir_all(
-        path.parent()
-            .ok_or("Notification settings directory is unavailable")?,
-    )
-    .map_err(|error| {
-        format!(
-            "Cannot create the notification settings directory: {}",
-            error.kind()
-        )
-    })?;
-    crate::atomic_file::replace(&path, if enabled { b"true\n" } else { b"false\n" })
-        .map_err(|error| format!("Cannot save the notification setting: {}", error.kind()))?;
+    crate::app_bool_setting::save(&path()?, LABEL, enabled)?;
     Ok(enabled)
 }
 

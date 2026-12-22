@@ -105,5 +105,10 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
         }
         self.handle
             .write_run_input(&self.value, &encoded, self.was_busy)
+            .inspect_err(|_| {
+                if let Ok(mut recovery) = self.handle.recovery.lock() {
+                    recovery.work_write_failed(&self.value);
+                }
+            })
     }
 }

@@ -1,5 +1,7 @@
 #[path = "recovery/grouping.rs"]
 mod grouping;
+#[path = "recovery/work.rs"]
+mod work;
 
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
@@ -34,6 +36,8 @@ pub(crate) struct LiveRecovery {
     connection_path: Option<String>,
     flags: RecoveryFlags,
     running: bool,
+    work: pivan_domain::pi_live::work::Work,
+    work_signal: Option<crate::keep_awake::SessionSignal>,
     grouping: GroupingCapture,
     grouping_reads: std::collections::VecDeque<(Option<String>, u64)>,
     pub(crate) timing: Arc<Mutex<super::timing_storage::TimingStore>>,
@@ -147,6 +151,7 @@ impl LiveRecovery {
     }
 
     pub(crate) fn close_timing(&mut self) {
+        self.disconnect_work();
         self.flags.timing_closed = true;
         self.invalidate_timing();
         self.grouping.invalidate();
@@ -247,6 +252,7 @@ impl LiveRecovery {
             }
             _ => {}
         }
+        self.work_command(value);
     }
 
     pub(crate) fn observe_with_measurement(
@@ -322,7 +328,9 @@ impl LiveRecovery {
             }
             return true;
         }
+        let interrupted = self.observe_work(&value);
         self.apply_event_type(&mut value, wire_bytes);
+        self.publish_work(interrupted);
         false
     }
     fn apply_event_type(&mut self, value: &mut Value, wire_bytes: usize) {

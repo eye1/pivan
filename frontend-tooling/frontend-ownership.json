@@ -132,6 +132,7 @@
         "src/lib/webviewOrigin.ts",
         "src/services/nativeEditMenu.ts",
         "src/services/needsYouNotifications.ts",
+        "src/services/keepAwake.ts",
         "src/services/quitConfirmation.ts",
         "src/services/about.ts",
         "src/services/ciMonitor.ts",
@@ -422,7 +423,8 @@
       "src/features/preferences/ui/AboutDialog.tsx",
       "src/features/preferences/ui/AppSettingsModal.tsx",
       "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
-      "src/features/preferences/ui/MemoryIndicator.tsx"
+      "src/features/preferences/ui/MemoryIndicator.tsx",
+      "src/features/preferences/ui/KeepAwakeButton.tsx"
     ]
   },
   "publicDependencies": {

@@ -151,6 +151,10 @@ Quitting with ⌘Q, Quit Pivan in the app menu, Dock → Quit or the main window
 
 When you quit and reopen Pivan, the sessions that were open in that workspace come back with their history. Done and Cancelled task sessions reopen without sending a message. Other sessions that were running get one “Continue from where you left off.” message unless they were waiting for your reply. If history is missing or an unfinished task cannot resume, a short notice explains why the session was skipped. Turn this off in App Settings → AI sessions → **Reopen AI sessions on launch**.
 
+### Let sessions finish before the Mac sleeps
+
+Click the sun by App Settings to [keep the Mac awake while AI sessions work](preferences-diagnostics.md#keep-mac-awake-while-sessions-run). When no session is working, Pivan notifies you before it lets the Mac idle-sleep. Leave the lid open; closing it still lets the Mac sleep.
+
 ### Keep sessions handy with pins
 
 In **AI Sessions → Open**, click the pin beside an epic assistant or plain session to save it for later. The **×** still closes the session; it does not remove the pin. In **Pinned**, choose a session to select its open tab or reopen its saved history without sending a message. Click the filled pin in either list to unpin it. Pins are saved on this Mac for the current workspace, including after a restart. Closed pins don't reopen just because you launch Pivan. If a history file is unavailable, you can still unpin it.

@@ -1,0 +1,140 @@
+use std::collections::HashMap;
+use std::time::Duration;
+
+const GRACE: Duration = Duration::from_secs(30);
+const POST_LIMIT: Duration = Duration::from_secs(7);
+const SOUND: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Activity {
+    #[default]
+    Idle,
+    Waiting {
+        unfinished: bool,
+    },
+    Working,
+}
+
+impl Activity {
+    pub fn unfinished(self) -> bool {
+        matches!(self, Self::Working | Self::Waiting { unfinished: true })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    Waiting(usize),
+    Finished,
+    Stopped,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Acquire,
+    Notify { notice: Notice, token: u64 },
+    Release,
+}
+
+#[derive(Clone, Copy)]
+enum Hold {
+    Working,
+    Grace(Duration),
+    Posting { deadline: Duration, token: u64 },
+    Sound(Duration),
+}
+
+#[derive(Default)]
+pub struct Policy {
+    sessions: HashMap<u64, Activity>,
+    hold: Option<Hold>,
+    interrupted: bool,
+    next_token: u64,
+}
+
+impl Policy {
+    pub fn observe(&mut self, session: u64, activity: Activity, interrupted: bool) {
+        let previous = if activity == Activity::Idle {
+            self.sessions.remove(&session)
+        } else {
+            self.sessions.insert(session, activity)
+        };
+        if self.hold.is_some() {
+            if interrupted && (activity.unfinished() || previous.is_some_and(Activity::unfinished))
+            {
+                self.interrupted = true;
+            }
+            if activity == Activity::Working {
+                self.hold = Some(Hold::Working);
+            }
+        }
+    }
+
+    pub fn acquired(&mut self) {
+        self.hold = Some(Hold::Working);
+        self.interrupted = false;
+    }
+
+    pub fn posted(&mut self, token: u64, now: Duration) -> bool {
+        if matches!(self.hold, Some(Hold::Posting { token: current, .. }) if current == token) {
+            self.hold = Some(Hold::Sound(now + SOUND));
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn holding(&self) -> bool {
+        self.hold.is_some()
+    }
+
+    pub fn deadline(&self) -> Option<Duration> {
+        match self.hold {
+            Some(
+                Hold::Grace(deadline) | Hold::Posting { deadline, .. } | Hold::Sound(deadline),
+            ) => Some(deadline),
+            None | Some(Hold::Working) => None,
+        }
+    }
+
+    pub fn advance(&mut self, enabled: bool, now: Duration) -> Option<Action> {
+        if !enabled {
+            return self.hold.take().map(|_| Action::Release);
+        }
+        if self.sessions.values().any(|a| *a == Activity::Working) {
+            return self.hold.is_none().then_some(Action::Acquire);
+        }
+        match self.hold? {
+            Hold::Working => self.hold = Some(Hold::Grace(now + GRACE)),
+            Hold::Grace(deadline) if now >= deadline => {
+                let waiting = self
+                    .sessions
+                    .values()
+                    .filter(|a| matches!(a, Activity::Waiting { .. }))
+                    .count();
+                let notice = if waiting != 0 {
+                    Notice::Waiting(waiting)
+                } else if self.interrupted {
+                    Notice::Stopped
+                } else {
+                    Notice::Finished
+                };
+                self.next_token = self.next_token.wrapping_add(1);
+                let token = self.next_token;
+                self.hold = Some(Hold::Posting {
+                    deadline: now + POST_LIMIT,
+                    token,
+                });
+                return Some(Action::Notify { notice, token });
+            }
+            Hold::Posting { deadline, .. } | Hold::Sound(deadline) if now >= deadline => {
+                self.hold = None;
+                return Some(Action::Release);
+            }
+            Hold::Grace(_) | Hold::Posting { .. } | Hold::Sound(_) => {}
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests;

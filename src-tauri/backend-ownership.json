@@ -4,8 +4,9 @@
     {
       "capability": "native-support",
       "layer": "outer",
-      "role": "Leaf mechanisms any native capability may use: app-owned path resolution, durable whole-file replacement, child cleanup and shared writer locks. References no other native capability.",
+      "role": "Leaf mechanisms any native capability may use: app-owned paths, bounded boolean settings, durable whole-file replacement, child cleanup and shared writer locks. References no other native capability.",
       "units": [
+        "src/app_bool_setting",
         "src/app_paths",
         "src/atomic_file",
         "src/child_process",
@@ -59,8 +60,20 @@
     {
       "capability": "needs-you",
       "layer": "outer",
-      "role": "App-wide notification preference, native delivery and explicit notification-click gesture; no session start or coordinator authority.",
+      "role": "Needs-you preference, shared native notification delivery and explicit notification-click gesture; no session start or coordinator authority.",
       "units": ["src/needs_you"]
+    },
+    {
+      "capability": "keep-awake",
+      "layer": "outer",
+      "role": "App-wide opt-in and macOS idle-sleep assertion lifetime; only receives live session activity and owns no session control.",
+      "units": ["src/keep_awake"]
+    },
+    {
+      "capability": "keep-awake",
+      "layer": "domain",
+      "role": "Timed hold and completion-notice policy from typed session activity; no clock reads or effects.",
+      "units": ["crates/pivan-domain/src/keep_awake"]
     },
     {
       "capability": "native-edit-menu",
@@ -696,6 +709,7 @@
       "outer:git": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:native-edit-menu": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data.",
       "outer:needs-you": "Registers the native click delegate and exposes the app-wide notification preference.",
+      "outer:keep-awake": "Registers the app-lifetime power owner and delegates typed preference commands and actual exit.",
       "outer:native-platform": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:pi-auth": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:pi-history": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
@@ -714,6 +728,9 @@
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
       "outer:workspace": "Fresh configured/selected-root and automatic-sync preference/revision observations, rechecked after the Git mutex before automatic mutation; no cached mutation permits."
     },
+    "outer:keep-awake": {
+      "outer:needs-you": "Post the session completion notice through the shared native notification bridge without a session target."
+    },
     "outer:native-platform": {
       "outer:frontend-recovery": "The existing main-document load callback invalidates old recovery write leases; diagnostic records remain observations only.",
       "outer:readiness": "Typed, bounded helper transport for this capability; not task launch authority."
@@ -725,6 +742,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },
     "outer:pi-live": {
+      "outer:keep-awake": "Publish typed live work and terminal observations without exposing the registry or permitting sleep, notification or session effects in the stream callback.",
       "outer:needs-you": "A live session channel supplies one validated notification target and reason; delivery grants no session or task authority.",
       "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",
       "outer:pi-history": "Live adapters reuse native tool path lookup and edit input normalization, saved-compaction reads, session grouping, prompt attachments and the shared agent directory. Shared Pi decoding and redaction are domain-owned; no history-to-live authority inversion.",

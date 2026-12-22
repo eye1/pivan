@@ -170,8 +170,8 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26948,
-      "reason": "Report the existing live recovery activity that bars an idle-only coordinator settings change."
+      "bytes": 27250,
+      "reason": "Publish sleep-eligibility changes at the existing live command and event boundaries without restoring the coordinator questionnaire gate. Work correlation and assertion effects stay in their owners."
     },
     {
       "path": "src/pi_live/wire.rs",
@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14431,
-      "reason": "Register the epic assistant template and read-only recent task model commands; discovery and cache access remain in workspace adapters."
+      "bytes": 14727,
+      "reason": "Register the keep-awake preference commands and native service startup and actual-exit hooks; policy, persistence and power effects remain in their owners."
     }
   ]
 }

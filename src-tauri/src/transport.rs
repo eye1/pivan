@@ -245,6 +245,27 @@ pub(crate) async fn set_needs_you_notifications(enabled: bool) -> Result<bool, S
 }
 
 #[tauri::command]
+pub(crate) async fn get_keep_awake_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<crate::keep_awake::Status, String> {
+    let service = app.state::<crate::keep_awake::Service>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.status())
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn set_keep_awake_enabled<R: Runtime>(
+    app: AppHandle<R>,
+    enabled: bool,
+) -> Result<(), String> {
+    let service = app.state::<crate::keep_awake::Service>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.set_enabled(enabled))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn get_task_cleanup_preferences(
 ) -> Result<crate::task_cleanup_preferences::Preference, String> {
     tauri::async_runtime::spawn_blocking(crate::task_cleanup_preferences::get)
