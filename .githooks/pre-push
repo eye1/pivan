@@ -23,7 +23,7 @@ fi
 
 if ! checks=$(python3 -B -m scripts.pre_push_ratchet_scope "$@"); then
   printf '%s\n' 'Could not load pushed path selection; running all scoped pre-push checks.' >&2
-  checks='harness node rust release-notes script-enrollment test-inputs'
+  checks='harness node rust macos-selection release-notes script-enrollment test-inputs'
 fi
 
 run_repository_guard() {
@@ -35,6 +35,11 @@ run_repository_guard() {
   fi
 }
 
+case " $checks " in
+  *' macos-selection '*)
+    run_repository_guard 'Nightly macOS selection (update RUST_CFG_OWNERS in scripts/nightly_macos_selection.py)' \
+      -B -m unittest scripts.tests.test_nightly_macos_gate.SelectionContractTests.test_selected_files_exist_and_cfg_owners_are_listed ;;
+esac
 case " $checks " in
   *' release-notes '*)
     run_repository_guard 'Release-note fragments' scripts/collect_release_note_fragments.py --check ;;
