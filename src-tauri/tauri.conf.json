@@ -42,7 +42,8 @@
       "../LICENSE": "LICENSE",
       "bundled-node": "bundled-node",
       "bundled-pi-cli": "bundled-pi-cli",
-      "redistribution": ""
+      "redistribution": "",
+      "sounds/pivan-needs-you.wav": "pivan-needs-you.wav"
     }
   }
 }
