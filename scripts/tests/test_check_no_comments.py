@@ -10,7 +10,7 @@ import tempfile
 import unittest
 import venv
 
-from scripts import check_no_comments as check, check_python_lint as lint
+from scripts import check_no_comments as check, check_python_lint as lint, pre_push_ratchet_scope as scope
 
 ROOT = Path(__file__).resolve().parents[2]
 BUDGETED_DOCS = ("README.md", "src-tauri/workspace-scaffold/AGENTS.md", "docs/pivan-overview.md",
@@ -184,7 +184,22 @@ class Entrypoint(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class PrePushSelection(unittest.TestCase):
+    def test_selects_nightly_macos_inventory_for_rust_and_assertion_inputs(self):
+        for path in ("src-tauri/src/nested/file.rs", "src-tauri/crates/module/src/lib.rs",
+                     "scripts/nightly_macos_selection.py", "scripts/tests/test_nightly_macos_gate.py", "unknown.cfg"):
+            with self.subTest(path=path):
+                self.assertIn("macos-selection", scope.selected_checks({path}))
+        for path in ("docs/guide.md", "src/view.ts", "src-tauri/build.rs", "src-tauri/src/dock_icon.m"):
+            with self.subTest(path=path):
+                self.assertNotIn("macos-selection", scope.selected_checks({path}))
+        self.assertEqual(scope.selected_checks(set()), set())
+
+
 class PrePushHook(unittest.TestCase):
+    macos_selection = "scripts/nightly_macos_selection.py"
+    macos_test = "scripts/tests/test_nightly_macos_gate.py"
+    cfg_file = "src-tauri/crates/fixture/src/probe.rs"
     domain = "tools/pivan-harness/domain.py"
     adr = "docs/adr/0001-fixture.md"
     fragment = "release-notes/unreleased/T0123-fixture.md"
@@ -194,6 +209,7 @@ class PrePushHook(unittest.TestCase):
         "fragments": "release-note fragment(s) valid",
         "enrollment": "Script test enrollment:",
         "inputs": "Test inputs:",
+        "macos": "Ran 1 test in",
     }
     ratchet_paths = {
         "Python dead code": domain,
@@ -219,12 +235,13 @@ class PrePushHook(unittest.TestCase):
                    "python_locking", "python_test_separation", "locking_contract", "python_ast_paths",
                    "pre_push_ratchet_scope", "local_full_ci_applicability", "ci_path_classifier", "doc_test_inputs",
                    "check_script_test_enrollment", "check_doc_test_inputs", "doc_test_readers", "rust_source_syntax",
-                   "collect_release_note_fragments", "cargo_worktree")
-        for path in (".githooks/pre-push", "scripts/cargo_worktree.sh", lint.CONFIG, lint.PIN_FILE,
+                   "collect_release_note_fragments", "cargo_worktree", "nightly_macos_gate")
+        for path in (".githooks/pre-push", "scripts/cargo_worktree.sh", lint.CONFIG, lint.PIN_FILE, self.macos_test,
                      *(f"scripts/{name}.py" for name in scripts)):
             destination = self.repo / path
-            destination.parent.mkdir(exist_ok=True)
+            destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / path, destination)
+        self.write_macos_owners()
         for path in BUDGETED_DOCS:
             self.write(path, "# Doc\n")
         self.write("docs/doc-budgets.json",
@@ -239,7 +256,8 @@ class PrePushHook(unittest.TestCase):
         }))
         self.write("scripts/locking-contract-exceptions.json", '{"schemaVersion": 1, "exceptions": []}\n')
         self.write("scripts/production-file-sizes.json", '{"schemaVersion": 1, "entries": []}\n')
-        self.write(".github/workflows/ci.yaml", "jobs:\n  repository-checks:\n    steps: []\n")
+        self.write(".github/workflows/ci.yaml", "jobs:\n  repository-checks:\n    steps:\n"
+                   f"      - run: python3 -m pytest {self.macos_test}\n")
         self.write("package.json", "{}\n")
         self.write("scripts/script-test-enrollment-exceptions.json", '{"schemaVersion": 1, "entries": []}\n')
         self.write("release-notes/unreleased/README.md", "# Fragments\n")
@@ -305,6 +323,10 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.assertEqual(result.returncode, 0, output)
         seen = [name for name, marker in self.repo_check_output.items() if marker in output]
         self.assertCountEqual(seen, expected, output)
+
+    def write_macos_owners(self, *paths):
+        owners = dict.fromkeys(paths, "fixture owner")
+        self.write(self.macos_selection, f"PYTHON_FILES = ()\nRUST_CFG_OWNERS = {owners!r}\n")
 
     def write_lint_manifest(self, *entries):
         self.write(lint.MANIFEST, json.dumps({
@@ -391,6 +413,58 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.assert_repository_checks(self.push("HEAD:refs/heads/topic"), "inputs")
         self.assert_ratchets()
 
+    def test_nightly_macos_inventory_checks_rust_added_renamed_and_deleted(self):
+        topic = "HEAD:refs/heads/topic"
+        self.write(self.cfg_file, '#[cfg(target_os = "macos")]\npub fn probe() {}\n')
+        self.commit("add macOS cfg file without owner")
+        result = self.push(topic)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        for diagnostic in ("test_selected_files_exist_and_cfg_owners_are_listed", self.cfg_file,
+                           f"RUST_CFG_OWNERS in {self.macos_selection}"):
+            self.assertIn(diagnostic, output)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
+        self.write_macos_owners(self.cfg_file)
+        self.commit("add owner")
+        self.assert_repository_checks(self.push(topic), "inputs", "macos")
+
+        self.git("mv", self.cfg_file, "docs/guide.md")
+        self.commit("rename out of Rust without removing owner")
+        result = self.push(topic)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"RUST_CFG_OWNERS in {self.macos_selection}", result.stderr)
+
+        self.git("mv", "docs/guide.md", self.cfg_file)
+        self.commit("restore original path")
+        self.git("rm", self.cfg_file)
+        self.commit("delete Rust file without removing owner")
+        result = self.push(topic)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"RUST_CFG_OWNERS in {self.macos_selection}", result.stderr)
+
+        self.write_macos_owners()
+        self.commit("remove owner along with file")
+        self.assert_repository_checks(self.push(topic), "inputs", "macos")
+        self.assertEqual(self.git("rev-parse", "refs/heads/topic", cwd=self.remote).stdout,
+                         self.git("rev-parse", "HEAD").stdout)
+
+    def test_nightly_macos_inventory_runs_for_its_test_or_selection_and_skips_frontend(self):
+        topic = "HEAD:refs/heads/topic"
+        self.write("src/view.ts", "export {};\n")
+        self.commit("frontend only")
+        self.assert_repository_checks(self.push(topic))
+
+        path = self.repo / self.macos_test
+        self.write(self.macos_test, path.read_text() + "\n")
+        self.commit("edit assertion file only")
+        self.assert_repository_checks(self.push(topic), "enrollment", "inputs", "macos")
+
+        path = self.repo / self.macos_selection
+        self.write(self.macos_selection, path.read_text() + "\n")
+        self.commit("edit selection only")
+        self.assert_repository_checks(self.push(topic), "macos")
+
     def test_selected_repository_failures_are_reported_together(self):
         unenrolled = "scripts/test-unenrolled.mjs"
         unregistered = "docs/unregistered.md"
@@ -452,7 +526,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
     def test_missing_base_and_tools_print_one_install_hint_per_ratchet_without_refusing(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         result = self.push("HEAD:refs/heads/topic")
-        self.assert_repository_checks(result, "fragments", "inputs")
+        self.assert_repository_checks(result, "fragments", "inputs", "macos")
         self.assertIn("Could not determine pushed paths", result.stderr)
         for label, recipe in (("script test enrollment", "git fetch origin"),
                               ("Python dead code", "-r scripts/python-dead-code-requirements.txt"),

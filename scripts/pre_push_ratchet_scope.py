@@ -8,7 +8,8 @@ from scripts.doc_test_readers import reader_domain
 from scripts.local_full_ci_applicability import is_neutral_path
 
 ALL_DOMAINS = {"node", "rust", "harness"}
-ALL_CHECKS = ALL_DOMAINS | {"release-notes", "script-enrollment", "test-inputs"}
+ALL_CHECKS = ALL_DOMAINS | {"macos-selection", "release-notes", "script-enrollment", "test-inputs"}
+MACOS_SELECTION_PATHS = {"scripts/nightly_macos_selection.py", "scripts/tests/test_nightly_macos_gate.py"}
 TEST_INPUT_CHECK_PATHS = {
     ".github/workflows/ci.yaml",
     "scripts/check_doc_test_inputs.py",
@@ -40,6 +41,8 @@ def repository_checks(path, registered_inputs):
         checks.add("script-enrollment")
     if path in TEST_INPUT_CHECK_PATHS or path in registered_inputs or reader_domain(path):
         checks.add("test-inputs")
+    if path in MACOS_SELECTION_PATHS or (path.startswith(("src-tauri/src/", "src-tauri/crates/")) and path.endswith(".rs")):
+        checks.add("macos-selection")
     return checks
 
 
