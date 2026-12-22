@@ -3,6 +3,7 @@ pub mod frontend_recovery;
 pub mod git_comparison;
 pub mod git_inspection;
 pub mod git_sync;
+pub mod keep_awake;
 pub mod local_ci_history;
 pub mod native_diagnostics;
 pub mod remote_ci;
