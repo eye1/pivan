@@ -29,6 +29,10 @@ import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
 import { GuidedTaskImages } from "./GuidedTaskImages";
 import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
+import { useEpicAssistantTemplate } from "../hooks/useEpicAssistantTemplate";
+import type { EpicAssistantTemplate } from "../domain/epicAssistantTemplates";
+import { EpicAssistantTemplateField } from "./EpicAssistantTemplateField";
+import { EpicTaskTemplateFeedback } from "./EpicTemplateFeedback";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
   PiSessionOverridesFieldset,
@@ -37,6 +41,7 @@ import {
 } from "../../session-interaction/ui/PiSessionOverridesFieldset";
 import {
   EpicAssistantFields,
+  GENERAL_TASK_TYPE_OPTION,
   MODE_LABELS,
   NewPiSessionCreateTaskFields,
   NewPiSessionModeOptions,
@@ -49,16 +54,9 @@ export type NewPiSessionModeDialogStart = {
   overrides?: PiSessionOverrides;
   implementationOverrides?: PiSessionOverrides;
   epic?: EpicSummary;
+  assistantTemplate?: EpicAssistantTemplate;
   guidedCreateTaskIntake?: GuidedCreateTaskIntake;
   resumeSession?: PiResumeSessionSummary;
-};
-
-const GENERAL_TASK_TYPE_OPTION: TaskTypeOption = {
-  id: "general",
-  label: "General task (no template)",
-  description:
-    "Use the standard guided task flow for any ticket that does not fit a quick template.",
-  filterText: "general General task no template standard guided task flow",
 };
 
 function parseEpicIdNumber(epicId: string): number | null {
@@ -228,6 +226,10 @@ export function NewPiSessionModeDialog({
     filterText: "unavailable",
   };
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
+  const assistantTemplates = useEpicAssistantTemplate(
+    workspaceRoot,
+    mode === "epic-assistant" ? selectedEpic?.id : undefined,
+  );
   const epicRequiredError =
     mode === "epic-assistant" && !selectedEpic
       ? "Choose an existing epic to start an epic assistant."
@@ -281,6 +283,7 @@ export function NewPiSessionModeDialog({
     !launchedSession &&
     !(mode === "create-task" && (images.pending || images.errors)) &&
     !epicRequiredError &&
+    !(mode === "epic-assistant" && assistantTemplates.stale) &&
     modeValidationErrors.length === 0 &&
     !(mode === "resume" && (resumeLoading || !selectedResumeSession));
 
@@ -379,6 +382,7 @@ export function NewPiSessionModeDialog({
             ? implementationOverridesRef.current?.buildOverrides()
             : undefined,
         epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
+        assistantTemplate: mode === "epic-assistant" ? assistantTemplates.selection : undefined,
         guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
         resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
       });
@@ -414,13 +418,19 @@ export function NewPiSessionModeDialog({
         <NewPiSessionModeOptions mode={mode} disabled={starting} onChooseMode={chooseMode} />
 
         {mode === "epic-assistant" ? (
-          <EpicAssistantFields
-            epics={epics}
-            selectedEpicId={existingEpicId}
-            starting={starting}
-            onSelectedEpicIdChange={chooseExistingEpic}
-            onPickerOpenChange={handleFilterablePickerOpenChange}
-          />
+          <>
+            <EpicAssistantFields
+              epics={epics}
+              selectedEpicId={existingEpicId}
+              starting={starting}
+              onSelectedEpicIdChange={chooseExistingEpic}
+              onPickerOpenChange={handleFilterablePickerOpenChange}
+            />
+            <EpicAssistantTemplateField
+              {...assistantTemplates}
+              disabled={starting || !selectedEpic}
+            />
+          </>
         ) : null}
 
         {mode === "create-task" ? (
@@ -458,26 +468,7 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {mode === "create-task" ? (
-          <>
-            {templates.loading ? <p role="status">Loading epic task templates…</p> : null}
-            {templates.error ? (
-              <p className="modal-error" role="alert">
-                Epic templates unavailable: {templates.error}. Fix the folder or reopen Create task
-                to retry; built-ins remain available.
-              </p>
-            ) : null}
-            {templates.catalog.diagnostics.length ? (
-              <ul className="modal-error-list" aria-label="Epic template diagnostics">
-                {templates.catalog.diagnostics.map((diagnostic) => (
-                  <li key={diagnostic.relativePath}>
-                    {diagnostic.relativePath}: {diagnostic.message}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        ) : null}
+        {mode === "create-task" ? <EpicTaskTemplateFeedback {...templates} /> : null}
 
         {mode === "resume" ? (
           <NewPiSessionResumeFields

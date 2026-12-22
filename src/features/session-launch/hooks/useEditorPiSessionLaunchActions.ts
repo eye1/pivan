@@ -134,7 +134,18 @@ export function useEditorPiSessionLaunchActions({
         isResumeOpen: (path) =>
           openResumeSessionPaths(currentTabs.current, store.getState().piRpc.sessions).has(path),
         captureFocus: () => captureSessionLaunchFocus(dispatch, store.getState),
-        buildEpicPrompt: (epic) => buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot }),
+        buildEpicPrompt: async (epic, assistantTemplate) => {
+          if (!assistantTemplate) return buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot });
+          const prompt = await buildWorkspaceEpicAssistantPrompt({
+            epic,
+            workspaceRoot,
+            assistantTemplate,
+          });
+          if (store.getState().workspace.summary?.root !== workspaceRoot) {
+            throw new Error("The workspace changed. Reopen New AI Session to choose a template.");
+          }
+          return prompt;
+        },
         close: () => setShowManualPiSession(false),
         startOrdinary: startOrdinaryPiSession,
         startEpic: (epic, options) =>

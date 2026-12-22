@@ -66,8 +66,8 @@
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
-      "bytes": 23845,
-      "reason": "The dialog owns the new session modes and autostart pressed control alongside its existing epic and resume choices."
+      "bytes": 23622,
+      "reason": "The dialog composes mode-specific fields and keeps shared Start and Resume handling; template selection and feedback have separate owners."
     }
   ]
 }

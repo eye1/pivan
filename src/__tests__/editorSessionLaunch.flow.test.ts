@@ -3,6 +3,7 @@ import {
   launchManualSession,
   launchRepairSession,
 } from "../features/session-launch/application/editorSessionLaunch";
+import { COORDINATOR_TEMPLATE_ID } from "../features/session-launch/domain/epicAssistantTemplates";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -108,6 +109,19 @@ describe("manual editor launch", () => {
       initialPrompt: "Start this epic assistant.",
     });
     expect(ports.close).toHaveBeenCalledBefore(ports.startEpic);
+  });
+
+  it("keeps the Epic dialog open when its selected template fails to load", async () => {
+    const { ports, start } = manual();
+    const error = new Error("Unable to load bundled Coordinator");
+    ports.buildEpicPrompt.mockRejectedValueOnce(error);
+    await expect(
+      start({ mode: "epic-assistant", epic, assistantTemplate: COORDINATOR_TEMPLATE_ID }),
+    ).rejects.toBe(error);
+    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(epic, COORDINATOR_TEMPLATE_ID);
+    expect(ports.close).not.toHaveBeenCalled();
+    expect(ports.startEpic).not.toHaveBeenCalled();
+    expect(ports.startOrdinary).not.toHaveBeenCalled();
   });
 
   it.each([

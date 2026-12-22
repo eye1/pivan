@@ -7,6 +7,28 @@ use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy)]
+pub(crate) enum EpicTemplateKind {
+    Task,
+    Assistant,
+}
+
+impl EpicTemplateKind {
+    fn folder(&self) -> &'static str {
+        match self {
+            Self::Task => "task-templates",
+            Self::Assistant => "assistant-templates",
+        }
+    }
+
+    fn id_prefix(&self) -> &'static str {
+        match self {
+            Self::Task => "epic",
+            Self::Assistant => "assistant",
+        }
+    }
+}
+
 fn directory(path: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if !metadata.file_type().is_dir() {
@@ -30,7 +52,7 @@ fn entries(path: &Path, limit: usize) -> Result<Vec<PathBuf>, String> {
     }
     if paths.len() > limit {
         return Err(format!(
-            "{} exceeds {limit} directory entries; remove excess entries and reopen Create task",
+            "{} exceeds {limit} directory entries; remove excess entries",
             path.display()
         ));
     }
@@ -74,6 +96,7 @@ fn discover(
     root: &Path,
     workspace_root: &str,
     epic_id: &str,
+    kind: EpicTemplateKind,
 ) -> Result<EpicTaskTemplateCatalog, String> {
     if epic_id.len() < 5
         || !epic_id
@@ -104,12 +127,13 @@ fn discover(
     if !marker.file_type().is_file() {
         return Err("Epic marker must be a regular epic.md file".into());
     }
-    let folder = epic.join("task-templates");
+    let folder_name = kind.folder();
+    let folder = epic.join(folder_name);
     match fs::symlink_metadata(&folder) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(EpicTaskTemplateCatalog::default())
         }
-        Err(e) => return Err(format!("Cannot inspect task-templates: {e}")),
+        Err(e) => return Err(format!("Cannot inspect {folder_name}: {e}")),
         Ok(_) => directory(&folder)?,
     }
     if folder.canonicalize().map_err(|e| e.to_string())? != folder {
@@ -138,7 +162,7 @@ fn discover(
             }
             let (name, description, guidance) = parse_template(&read_template(&path, &folder)?)?;
             Ok(EpicTaskTemplate {
-                id: format!("epic:{epic_id}:{stem}"),
+                id: format!("{}:{epic_id}:{stem}", kind.id_prefix()),
                 workspace_root: workspace_root.into(),
                 epic_id: epic_id.into(),
                 name,
@@ -158,16 +182,17 @@ fn discover(
     Ok(catalog)
 }
 
-pub(crate) fn list_epic_task_templates(
+pub(crate) fn list_epic_templates(
     expected_workspace_root: String,
     epic_id: String,
+    kind: EpicTemplateKind,
 ) -> Result<EpicTaskTemplateCatalog, String> {
     let selected = crate::workspace_ops::current_workspace_root()?;
     if selected.to_string_lossy() != expected_workspace_root {
-        return Err("Selected workspace changed; reopen Create task".into());
+        return Err("Selected workspace changed; reopen New AI Session".into());
     }
     let root = selected.canonicalize().map_err(|e| e.to_string())?;
-    discover(&root, &expected_workspace_root, &epic_id)
+    discover(&root, &expected_workspace_root, &epic_id, kind)
 }
 
 #[cfg(test)]

@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14478,
-      "reason": "Register the needs-you notification preference commands and native delegate at app composition."
+      "bytes": 14534,
+      "reason": "Register the epic assistant template command in the app's Tauri handler list; discovery remains in its shared adapter."
     }
   ]
 }

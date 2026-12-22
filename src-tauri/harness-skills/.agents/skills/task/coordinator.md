@@ -1,0 +1,61 @@
+# Coordinator work
+
+Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. Without **Act as operator**, send direction within scope and refer decisions to the operator.
+
+## Settle the run
+
+Agree on goal and exclusions, planning and implementation models, an optional escalation model, parallel limit, how to handle friction and extra stop conditions. Use live model refs (`pivan-harness models`). The [Coordinator launch prompt](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-assistant.md) owns the first-reply form. Reuse stated decisions; clarify missing ones before acting and record the answers in the epic trace. Ask the operator to enable the grant if they want delegated decisions and it is off.
+
+## Plan in waves
+
+Sequence dependencies; use the parallel limit for independent work. Look at overlapping files and CI load, including other active tasks targeting the same repository. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
+
+## Create and review tasks
+
+Delegate with `pivan-harness task-create-session --input <JSON-file>` and its live help. Supply the epic, agreed `planningOverrides` and `implementationOverrides`, autostart choice, a short slug and an outcome-focused brief. In `idea`, describe:
+
+- the goal, its exclusions and that the coordinator can answer in-scope planner questions;
+- the desired behavioral outcome and evidence, plus sibling work and dependencies;
+- task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
+- how to report a blocker without stopping unrelated tasks.
+
+Read creator `session.idle` replies. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. A submitted, claimed or unknown request is not publication; reconcile before acting. Record scoped decisions in the epic trace.
+
+Push for the highest-value deliverable within the goal with the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none): try no change, deletion or reuse first. Use deterministic code for a real procedure that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations, and recommendations that contradict settled decisions. Separate an in-scope fallback from follow-up work when one item could stall the whole task.
+
+### Start a published task without autostart
+
+The settled planner can still be the published task's live owner. Read its final reply and close it with `pivan-harness task-session-close <task> --role planning` before Start. If Start already returned `live-session` naming the planner, it did not launch a worker: resolve that exact settled planner first. Start only after closure is confirmed (or no live planner remains), under the normal live grant and controls. A different live owner is not a planner to close.
+
+## Watch, nudge and escalate
+
+Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. When a worker stalls for a trivial reason, **nudge once** with concrete direction. If it stalls again, switch to the agreed escalation model if set; don't raise thinking first.
+
+- **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Use `--creator <requestId>` in place of the task target before publication. If Pi does not confirm the requested settings, the text is withheld even when read-back says `switched`; interpret the receipt and do not replay automatically.
+- **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. An uncertain, unknown or claimed Start requires reconciliation, not a retry.
+- These options need matching app and runtime versions. If unavailable, the operator can switch the model in a live tab. Watched tasks skip automatic continuation; the coordinator owns nudging and escalation.
+
+A busy worker may receive ordinary messages as steering, but acceptance is not delivery. Prefer settling decisions in the plan or with an idle worker; confirm receipt in the Session feed or its next reply. Check task state before sending follow-up direction to a Done worker; do not casually reopen completed work.
+
+## Merges, Done replies and friction
+
+Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
+
+When a task reports Done:
+
+1. Read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence, recurrence and overlap with open tasks or the epic roadmap. Group findings from one cause, and follow the run's approved friction choice: delegate with the agreed autostart, propose for approval, or leave to the Friction wrench. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
+2. After reading the planner's final reply, close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open so it can still answer the operator's questions. A refusal with no live session needs no action. Other refusals and unknown outcomes need inspection, not blind retry. Before publication the watched planner can be addressed with `pivan-harness task-session-close --creator <requestId>`; the same final-reply and safety rules apply.
+
+## Stop, notify and report
+
+Stop only the affected action and let independent tasks continue. Ask the operator for extra scope, policy or safety changes, release, install or deployment; an unfixable guardrail, CI failure or conflicting result; expired login or missing credentials; and the run's extra stop conditions. Record what is parked, why, and who can unblock it.
+
+Use your judgment to notify once when a decision you cannot make, expired login or missing credentials, a blocker you cannot fix, or completion of the goal merits an alert. Put the necessary action in chat as well. This is not a notification trigger for every event.
+
+```text
+pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
+```
+
+Send a short nonblank reason (up to 256 UTF-8 bytes), with no secrets. The caller session and task are the defaults; pass an explicit target only when the operator should land elsewhere. Read the receipt; only `delivered` means macOS accepted it, not that anyone saw it. Do not retry automatically, including on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
+
+Record decisions, routed friction, blockers and provider-confirmed delivery in the epic trace. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.

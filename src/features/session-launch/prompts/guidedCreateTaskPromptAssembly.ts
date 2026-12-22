@@ -14,10 +14,8 @@ import {
   guidedCreateTaskCategorySpec,
   type GuidedCreateTaskIntake,
 } from "./guidedTaskCreation";
-import {
-  renderGuidedCreateTaskLiteralContext,
-  renderGuidedCreateTaskInputContext,
-} from "./guidedCreateTaskPrompt";
+import { renderGuidedCreateTaskInputContext } from "./guidedCreateTaskPrompt";
+import { renderPromptLiteralBlock } from "./promptLiteralBlock";
 
 export type GuidedCreateTaskPromptAssets = {
   task: BundledPromptTemplate;
@@ -122,8 +120,8 @@ function buildGuidedCreateTaskPromptValues({
     sessionGoal: isRetrospective
       ? "Start a read-only Epic retrospective of the selected existing epic using the supplied type guidance. Report the review in this conversation before forming any tickets. The creation instructions below (including the no-separate-final-approval rule) apply only to specific follow-ups the operator explicitly agrees to create after seeing the review. Until then, do not call ticket, epic, publication or Start helpers or write task state. Launch input, a slug, autostart, silence and agreement with a finding do not grant creation consent. If no follow-up is agreed, the review may end without a ticket. For agreed follow-ups, use normal duplicate checking, improvement routing and Guided Create."
       : "Clarify the supplied intent, then create the canonical ticket.",
-    launchContextBlock: renderGuidedCreateTaskLiteralContext(launchContext.join("\n")),
-    workspaceContext: renderGuidedCreateTaskLiteralContext(workspaceContext),
+    launchContextBlock: renderPromptLiteralBlock(launchContext.join("\n")),
+    workspaceContext: renderPromptLiteralBlock(workspaceContext),
     inputContextBlock: renderGuidedCreateTaskInputContext({
       idea: intake.idea,
       categoryGuidance,
@@ -163,10 +161,7 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
     }));
     const keys = ["imageManifestBlock"];
     const imageRetention = renderBundledPromptTemplate(assets.imageRetention, keys, keys, {
-      imageManifestBlock: renderGuidedCreateTaskLiteralContext(
-        JSON.stringify(manifest, null, 2),
-        "json",
-      ),
+      imageManifestBlock: renderPromptLiteralBlock(JSON.stringify(manifest, null, 2), "json"),
     });
     const autostartHandoff = renderBundledPromptTemplate(assets.autostartHandoff, [], [], {});
     if (intake.images?.length) parts.push(imageRetention);
