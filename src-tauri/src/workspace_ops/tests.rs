@@ -1231,6 +1231,51 @@ fn test_scan_rejects_historical_selectors_and_non_directory_roots() {
 }
 
 #[test]
+fn recent_task_models_query_reads_only_the_selected_warm_cache() {
+    use crate::test_support::task_world::{kanban, write_kanban, TaskWorld};
+
+    let _guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let _env = crate::test_support::EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", "");
+    clear_runtime_workspace_root();
+    assert!(read_recent_task_models().is_none());
+
+    let selected = home.path().join("selected");
+    let other = home.path().join("other");
+    create_current_harness_root(&selected);
+    create_current_harness_root(&other);
+    set_runtime_workspace_root(selected.clone());
+    let task = TaskWorld::new(&selected).task("E0001-models", "T0001-recent", "🟡 Not started");
+    fs::write(
+        task.join("checklist.md"),
+        format!(
+            "## Status: 🟡 Not started\n**Created at:** {}\n",
+            chrono::Utc::now().to_rfc3339()
+        ),
+    )
+    .unwrap();
+    let mut metadata = kanban("Intake", "Ready");
+    metadata.planner_model = Some("fixture/recent".to_string());
+    write_kanban(&task, &metadata);
+
+    assert!(read_recent_task_models().is_none());
+    crate::workspace_scan::scan(selected.clone(), &home.path().join("repos"), &[], true).unwrap();
+    assert_eq!(
+        serde_json::to_value(read_recent_task_models()).unwrap(),
+        serde_json::json!({"refs": ["fixture/recent"], "complete": true}),
+    );
+    crate::workspace_scan::note_task_change(&selected, &task.join("kanban.json"));
+    assert_eq!(
+        serde_json::to_value(read_recent_task_models()).unwrap(),
+        serde_json::json!({"refs": [], "complete": false}),
+    );
+    set_runtime_workspace_root(other);
+    assert!(read_recent_task_models().is_none());
+    clear_runtime_workspace_root();
+}
+
+#[test]
 fn test_scan_workspace_empty() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("epics")).unwrap();

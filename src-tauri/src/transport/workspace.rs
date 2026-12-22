@@ -16,6 +16,14 @@ pub(crate) async fn scan_current_workspace(
 }
 
 #[tauri::command]
+pub(crate) async fn read_recent_task_models(
+) -> Result<Option<workspace_ops::RecentTaskModelChoices>, String> {
+    tauri::async_runtime::spawn_blocking(workspace_ops::read_recent_task_models)
+        .await
+        .map_err(|error| format!("Recent task models read failed: {error}"))
+}
+
+#[tauri::command]
 pub(crate) async fn refresh_workspace_summary_paths(
     workspace_root: String,
     paths: Vec<String>,

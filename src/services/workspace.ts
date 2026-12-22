@@ -37,6 +37,10 @@ export function scanCurrentWorkspace(freshTaskPaths?: string[]) {
     : invoke<WorkspaceSummary>("scan_current_workspace");
 }
 
+export function readRecentTaskModels() {
+  return invoke<{ refs: string[]; complete: boolean } | null>("read_recent_task_models");
+}
+
 export function refreshWorkspaceSummaryPaths(workspaceRoot: string, paths: string[]) {
   return invoke<WorkspaceSummaryPatch | null>("refresh_workspace_summary_paths", {
     workspaceRoot,

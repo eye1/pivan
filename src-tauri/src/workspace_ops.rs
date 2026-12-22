@@ -28,6 +28,7 @@ use pivan_domain::workspace::files::{
 #[cfg(test)]
 use pivan_domain::workspace::lifecycle::repository_name_from_remote;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -54,6 +55,18 @@ pub(crate) fn scan_workspace_for_tasks(fresh_tasks: &[String]) -> Result<Workspa
         return Err("Workspace selection changed during summary refresh".into());
     }
     Ok(summary)
+}
+
+#[derive(Serialize)]
+pub(crate) struct RecentTaskModelChoices {
+    refs: BTreeSet<String>,
+    complete: bool,
+}
+
+pub(crate) fn read_recent_task_models() -> Option<RecentTaskModelChoices> {
+    let root = current_workspace_root().ok()?;
+    let (refs, complete) = crate::workspace_scan::recent_task_models(&root)?;
+    (current_workspace_root().ok()? == root).then_some(RecentTaskModelChoices { refs, complete })
 }
 
 pub(crate) fn refresh_workspace_summary_paths(
