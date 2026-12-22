@@ -39,14 +39,15 @@ Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to wat
 
 A busy worker may receive ordinary messages as steering, but acceptance is not delivery. Prefer settling decisions in the plan or with an idle worker; confirm receipt in the Session feed or its next reply. Check task state before sending follow-up direction to a Done worker; do not casually reopen completed work.
 
+### Close a planner after its worker starts
+
+Once a task's worker has started, check whenever you next look at the task: after reading the planner's final reply, close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open so it can still answer the operator's questions. A refusal with no live session needs no action. Other refusals and unknown outcomes need inspection, not blind retry. Before publication the watched planner can be addressed with `pivan-harness task-session-close --creator <requestId>`; the same final-reply and safety rules apply.
+
 ## Merges, Done replies and friction
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
 
-When a task reports Done:
-
-1. Read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence, recurrence and overlap with open tasks or the epic roadmap. Group findings from one cause, and follow the run's approved friction choice: delegate with the agreed autostart, propose for approval, or leave to the Friction wrench. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
-2. After reading the planner's final reply, close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open so it can still answer the operator's questions. A refusal with no live session needs no action. Other refusals and unknown outcomes need inspection, not blind retry. Before publication the watched planner can be addressed with `pivan-harness task-session-close --creator <requestId>`; the same final-reply and safety rules apply.
+When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence, recurrence and overlap with open tasks or the epic roadmap. Group findings from one cause, and follow the run's approved friction choice: delegate with the agreed autostart, propose for approval, or leave to the Friction wrench. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
 
 ## Stop, notify and report
 
