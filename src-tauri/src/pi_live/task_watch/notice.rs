@@ -93,12 +93,14 @@ impl Notices {
                 }
                 self.queued_count = 0;
             }
-            Some("response") if value["command"] == "get_state" && value["success"] == true => {
-                if self.queued_count > 0 {
-                    if let Some(pending) = value.pointer_mut("/data/pendingMessageCount") {
-                        if let Some(count) = pending.as_u64() {
-                            *pending = json!(count.saturating_sub(self.queued_count));
-                        }
+            Some("response")
+                if value["command"] == "get_state"
+                    && value["success"] == true
+                    && self.queued_count > 0 =>
+            {
+                if let Some(pending) = value.pointer_mut("/data/pendingMessageCount") {
+                    if let Some(count) = pending.as_u64() {
+                        *pending = json!(count.saturating_sub(self.queued_count));
                     }
                 }
             }

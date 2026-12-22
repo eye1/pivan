@@ -73,7 +73,9 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                     if let Some(item) = self.process_state_and_delegation(&mut value)? {
                         return Ok(item);
                     }
-                    if value["command"] == "clear_queue" || value["type"] == "queue_update" {
+                    if value.get("command").and_then(JsonValue::as_str) == Some("clear_queue")
+                        || value.get("type").and_then(JsonValue::as_str) == Some("queue_update")
+                    {
                         return Ok(decoded_stream_item(&value.to_string()));
                     }
                 }
@@ -87,7 +89,8 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         &mut self,
         value: &mut JsonValue,
     ) -> Result<Option<StreamItem>, String> {
-        let is_state_response = value["command"] == "get_state";
+        let is_state_response =
+            value.get("command").and_then(JsonValue::as_str) == Some("get_state");
         let mut state_response = None;
         let mut renewal = None;
         if let Ok(mut sessions) = self.state.lock() {
