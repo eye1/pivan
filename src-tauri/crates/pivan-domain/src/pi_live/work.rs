@@ -1,10 +1,19 @@
 use serde_json::Value;
 
+#[derive(Default, PartialEq, Eq)]
+enum Turn {
+    #[default]
+    Idle,
+    Starting,
+    Running,
+}
+
 #[derive(Default)]
 pub struct Work {
     requests: Vec<(&'static str, Option<Value>)>,
-    turn: bool,
+    turn: Turn,
     stream_settled: bool,
+    questionnaire: bool,
 }
 
 fn request_kind(value: Option<&str>) -> Option<&'static str> {
@@ -26,7 +35,13 @@ impl Work {
     }
 
     pub fn unfinished(&self, stream_activity: bool) -> bool {
-        self.turn || !self.requests.is_empty() || (!self.stream_settled && stream_activity)
+        self.turn != Turn::Idle
+            || !self.requests.is_empty()
+            || (!self.stream_settled && stream_activity)
+    }
+
+    pub fn questionnaire_pending(&self) -> bool {
+        self.questionnaire
     }
 
     pub fn write_failed(&mut self, value: &Value) {
@@ -42,16 +57,20 @@ impl Work {
     }
 
     pub fn observe(&mut self, value: &Value) -> bool {
-        match value["type"].as_str() {
+        let kind = value["type"].as_str();
+        match kind {
             Some("agent_start" | "turn_start") => {
-                self.turn = true;
+                if kind == Some("agent_start") && self.turn != Turn::Running {
+                    self.questionnaire = false;
+                }
+                self.turn = Turn::Running;
                 self.stream_settled = false;
             }
             Some("tool_execution_start" | "tool_execution_update" | "compaction_start") => {
                 self.stream_settled = false;
             }
             Some("agent_settled") => {
-                self.turn = false;
+                self.turn = Turn::Idle;
                 self.stream_settled = true;
                 return value["aborted"].as_bool() == Some(true);
             }
@@ -59,12 +78,24 @@ impl Work {
                 self.end();
                 return true;
             }
-            Some("message_end") => {
-                return value.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
+            Some("message_end" | "turn_end") => {
+                self.observe_questionnaire(&value["message"]);
+                return kind == Some("message_end")
+                    && value.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
                     && matches!(
                         value.pointer("/message/stopReason").and_then(Value::as_str),
                         Some("error" | "aborted")
                     );
+            }
+            Some("agent_end") => {
+                if let Some(message) = value["messages"].as_array().and_then(|messages| {
+                    messages
+                        .iter()
+                        .rev()
+                        .find(|message| message["role"] == "assistant")
+                }) {
+                    self.observe_questionnaire(message);
+                }
             }
             Some("response") => return self.response(value),
             _ => {}
@@ -85,6 +116,7 @@ impl Work {
                 && value.pointer("/data/cancelled").and_then(Value::as_bool) != Some(true) =>
             {
                 self.end();
+                self.questionnaire = false;
                 return true;
             }
             _ => {}
@@ -98,10 +130,11 @@ impl Work {
         };
         self.requests.remove(index);
         if success
+            && self.turn == Turn::Idle
             && command == Some("prompt")
             && value.pointer("/data/disposition").and_then(Value::as_str) == Some("started")
         {
-            self.turn = true;
+            self.turn = Turn::Starting;
         }
         !success
             || (command == Some("bash")
@@ -112,9 +145,21 @@ impl Work {
                         .is_some_and(|code| code != 0)))
     }
 
+    fn observe_questionnaire(&mut self, message: &Value) {
+        if message["role"] == "assistant" {
+            self.questionnaire |= message["content"].as_array().is_some_and(|blocks| {
+                blocks.iter().any(|block| {
+                    block["text"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("pivan-questionnaire"))
+                })
+            });
+        }
+    }
+
     fn end(&mut self) {
         self.requests.clear();
-        self.turn = false;
+        self.turn = Turn::Idle;
         self.stream_settled = true;
     }
 }

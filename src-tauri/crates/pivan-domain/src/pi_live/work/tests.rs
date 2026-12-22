@@ -30,3 +30,19 @@ fn an_older_rejected_prompt_does_not_clear_a_running_turn() {
     work.observe(&serde_json::json!({"type":"agent_settled"}));
     assert!(!work.unfinished(false));
 }
+
+#[test]
+fn a_reply_question_persists_past_settlement_until_the_next_run_starts() {
+    let mut work = Work::default();
+    work.observe(&serde_json::json!({"type":"agent_start"}));
+    work.observe(&serde_json::json!({"type":"agent_end", "messages":[{"role":"assistant", "content":[{"type":"text", "text":"```json\n{\"type\":\"pivan-questionnaire\",\"questions\":[{\"prompt\":\"Which?\",\"options\":[\"A\"]}]}\n```"}]}]}));
+    work.observe(&serde_json::json!({"type":"agent_settled"}));
+    assert!(work.questionnaire_pending());
+    assert!(!work.unfinished(false));
+    work.command(&serde_json::json!({"type":"prompt"}));
+    work.observe(&serde_json::json!({"type":"response", "command":"prompt", "success":true, "data":{"disposition":"started"}}));
+    assert!(work.questionnaire_pending());
+    work.observe(&serde_json::json!({"type":"agent_start"}));
+    assert!(!work.questionnaire_pending());
+    assert!(work.unfinished(false));
+}

@@ -170,8 +170,8 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 27279,
-      "reason": "Publish sleep-eligibility changes at the existing live command and event boundaries; work correlation and assertion effects remain outside this file."
+      "bytes": 27250,
+      "reason": "Publish sleep-eligibility changes at the existing live command and event boundaries without restoring the coordinator questionnaire gate. Work correlation and assertion effects stay in their owners."
     },
     {
       "path": "src/pi_live/wire.rs",

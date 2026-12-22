@@ -297,25 +297,6 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     );
 }
 
-#[test]
-fn a_questionnaire_in_a_settled_reply_is_an_unanswered_question() {
-    let mut live = LiveRecovery::default();
-    observe(&mut live, json!({"type":"agent_start"}));
-    observe(
-        &mut live,
-        json!({"type":"message_end", "message":{"role":"assistant", "content":[{"type":"text", "text":"{\"type\":\"pivan-questionnaire\"}"}]}}),
-    );
-    observe(&mut live, json!({"type":"agent_settled"}));
-    assert_eq!(
-        live.selection_obstruction(),
-        Some("The target has an unanswered question")
-    );
-    live.command(&json!({"type":"prompt", "message":"Answer"}));
-    observe(&mut live, json!({"type":"agent_start"}));
-    observe(&mut live, json!({"type":"agent_settled"}));
-    assert_eq!(live.selection_obstruction(), None);
-}
-
 fn observe(live: &mut LiveRecovery, value: Value) {
     let bytes = value.to_string().len();
     live.observe(value, bytes);
