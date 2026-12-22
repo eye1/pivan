@@ -14,7 +14,38 @@ A fixture inside any repository (including task scratch) needs its own disposabl
 
 The launcher's `--rpc-fixture`, `--branch-health-fixture`, `--git-comparison-fixture` and `--source-harness` options are explained with their fixtures on the [scenario pages](../dev-bridge.md#scenario-pages).
 
-The [required markers](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures) alone pass the app's automatic local harness Check, but epics or tasks that a scenario adds fail it until they follow the validator's shapes. A failing Check writes its history under `.pivan-state-log/`. When the scenario depends on a passing Check, or on no Check failure being shown, make the fixture pass the validator: `README.md` and `AGENTS.md` non-empty; for each `epics/E000N-<slug>/` directory, one epic row under `## Initiatives` or `## Ongoing` in `README.md`, an `epic.md` with a `**Status:**` line and an `INDEX.md` with the `| # | Slug | Progress | Status |` task table. Then confirm before launch that `PIVAN_WORKSPACE_ROOT=<fixture> pivan-harness validate-harness` exits 0.
+The [required markers](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures) alone pass the app's automatic local harness Check, but epics or tasks that a scenario adds fail it until they follow the validator's shapes. A failing Check writes its history under `.pivan-state-log/`. Keep `README.md` and `AGENTS.md` non-empty. For each `epics/E000N-<slug>/` directory, add one epic row under `## Initiatives` or `## Ongoing` in `README.md`, an `epic.md` with a `**Status:**` line, and an `INDEX.md` with the task table shown below. If the scenario needs a passing Check, confirm before launch that `PIVAN_WORKSPACE_ROOT=<fixture> pivan-harness validate-harness` exits 0.
+
+### Perpetual epic example
+
+For an empty ongoing epic named `E0001-fixture`, put this two-column row in `README.md` under `## Ongoing`. If that table already exists, add only the row, not another heading or header. Do not copy the initiative progress and status cells into the ongoing row.
+
+```text
+## Ongoing
+
+| Epic | Tasks |
+| --- | --- |
+| [E0001-fixture](epics/E0001-fixture/INDEX.md) | 0 done |
+```
+
+In `epics/E0001-fixture/epic.md`:
+
+```text
+# Epic — Fixture
+
+**Status:** 🔵 Active — ongoing
+```
+
+In `epics/E0001-fixture/INDEX.md`:
+
+```text
+# Fixture task index
+
+| # | Slug | Progress | Status |
+|---|---|---|---|
+```
+
+If the disposable fixture already has a canonical README table and a clean `main` tracking its **local bare origin**, [create the epic with `pivan-harness create-epic --kind ongoing`](../cli/task.md#create-epic) instead of editing these files by hand. The command commits and pushes to `origin/main`, so use it only after verifying that the fixture's `origin` points to its disposable bare repository.
 
 ## Isolation
 
