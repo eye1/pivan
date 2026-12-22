@@ -24,7 +24,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
       } catch (reason) {
         if (live && current === sequence) {
           setView(null);
-          setError(formatError(reason, "read operator delegation"));
+          setError(formatError(reason, "read Coordinator mode"));
         }
       }
     };
@@ -36,7 +36,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
         void refresh();
       })
       .catch((reason: unknown) => {
-        if (live) setError(formatError(reason, "watch operator delegation"));
+        if (live) setError(formatError(reason, "watch Coordinator mode"));
       });
     return () => {
       live = false;
@@ -51,7 +51,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
     try {
       await piRpcOperatorDelegation(sessionId, { ...view, enabled: !view.enabled });
     } catch (reason) {
-      setError(formatError(reason, "change operator delegation"));
+      setError(formatError(reason, "change Coordinator mode"));
       setQuery((value) => value + 1);
     } finally {
       setPending(false);
@@ -64,13 +64,17 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
         <button
           className="session-state-control"
           type="button"
-          aria-label="Act as operator"
+          aria-label="Coordinator mode"
           aria-pressed={view.enabled}
           aria-disabled={pending}
-          title="This session can decide for you on tasks it created or watches."
+          title={
+            view.enabled
+              ? "On: this session decides for you on tasks it created or watches. Click to turn off."
+              : "Off: click to let this session decide for you on tasks it created or watches."
+          }
           onClick={() => void toggle()}
         >
-          Act as operator <span aria-hidden="true">{view.enabled ? "✓" : "○"}</span>
+          Coordinator mode <span aria-hidden="true">{view.enabled ? "✓" : "○"}</span>
         </button>
       ) : null}
       {error ? <span role="alert">{error}</span> : null}

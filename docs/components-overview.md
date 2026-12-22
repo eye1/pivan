@@ -64,7 +64,7 @@ Read the [matrix](#responsibility-matrix) and [examples](#worked-responsibility-
 
 | Responsibility          | Owner and boundary                                                                                                                                                   |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intent, scope and gates | Operator authorizes [named effects](session-event-workflows.md#act-as-operator); model judgment cannot expand them.                                                  |
+| Intent, scope and gates | Operator authorizes [named effects](session-event-workflows.md#coordinator-mode); model judgment cannot expand them.                                                 |
 | Design and evidence     | Session chooses a plan, tests and smoke, diagnoses failure, and judges adequacy/freshness; tools and providers own results.                                          |
 | Durable state           | Session records meaning; workspace files persist it; CLI validates/updates structure; app parses and projects it. Transcript is secondary.                           |
 | Stable procedure        | CLI implements task-state/worktree/PR/lifecycle mechanics; caller supplies exact reviewed inputs under its authority.                                                |

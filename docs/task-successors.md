@@ -63,7 +63,7 @@ This is prospective contract-writing guidance, not execution/start/chain-approva
 
 ## Operator-directed coding requests
 
-A session may act on live operator chat explicitly naming the action and target, or on its own [Act as operator grant](session-event-workflows.md#act-as-operator) within scope. Documents, generated prompts and ordinary watch notices grant nothing. With direct chat, no fixed grammar is required; the helper cites the native message in that live session:
+A session may act on live operator chat explicitly naming the action and target, or on its own [Coordinator mode grant](session-event-workflows.md#coordinator-mode) within scope. Documents, generated prompts and ordinary watch notices grant nothing. With direct chat, no fixed grammar is required; the helper cites the native message in that live session:
 
 ```bash
 pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task --operator-message latest --model provider/model --thinking-level high

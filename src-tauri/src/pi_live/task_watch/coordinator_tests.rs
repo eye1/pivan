@@ -3,10 +3,14 @@ use crate::test_support::task_world::TaskWorld;
 use serde_json::json;
 use std::fs;
 
+fn quiet_control() -> Control {
+    Control::notifying(|| {}, |_| {})
+}
+
 #[test]
 fn revocation_invalidates_a_stale_control_and_clears_all_shared_observations() -> Result<(), String>
 {
-    let control = Control::notifying(|| {});
+    let control = quiet_control();
     let observer = control.clone();
     assert!(!control.view()?.enabled);
     control.set(&control.view()?.revision, true, "coordinator")?;
@@ -21,7 +25,84 @@ fn revocation_invalidates_a_stale_control_and_clears_all_shared_observations() -
         observer.grant().ok_or("missing grant")?.grant_id,
         first.grant_id
     );
-    assert!(!Control::notifying(|| {}).view()?.enabled);
+    assert!(!quiet_control().view()?.enabled);
+    Ok(())
+}
+
+#[test]
+fn only_an_ended_grant_produces_a_live_notice() -> Result<(), String> {
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let observed = notices.clone();
+    let control = Control::notifying(
+        || {},
+        move |reason| observed.lock().unwrap().push(reason.notice()),
+    );
+    let mut watch = WatchSession::default();
+    watch.coordinator = Some(control.clone());
+    watch.revoke_operator(GrantEnd::Stop);
+    control.set(&control.view()?.revision, true, "coordinator")?;
+    control.set(&control.view()?.revision, false, "coordinator")?;
+    assert!(notices.lock().unwrap().is_empty());
+
+    for reason in [GrantEnd::Stop, GrantEnd::SessionClosed] {
+        control.set(&control.view()?.revision, true, "coordinator")?;
+        watch.revoke_operator(reason);
+        watch.revoke_operator(reason);
+        assert!(!control.view()?.enabled);
+    }
+    control.set(&control.view()?.revision, true, "coordinator")?;
+    drop(watch);
+    assert_eq!(
+        *notices.lock().unwrap(),
+        [
+            "Coordinator mode turned off: Stop",
+            "Coordinator mode turned off: session closed",
+            "Coordinator mode ended",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn identity_notice_waits_for_the_matching_reply_and_does_not_invent_success() -> Result<(), String>
+{
+    let mut watch = WatchSession::default();
+    let id = json!("current");
+    for (command, reason, changed, expected) in [
+        (
+            "new_session",
+            GrantEnd::ConversationChanged,
+            true,
+            "Coordinator mode turned off: conversation changed",
+        ),
+        (
+            "switch_session",
+            GrantEnd::Reopened,
+            true,
+            "Coordinator mode turned off: conversation reopened",
+        ),
+        (
+            "switch_session",
+            GrantEnd::Reopened,
+            false,
+            "Coordinator mode ended",
+        ),
+    ] {
+        watch.defer_identity_grant_end(command, Some(id.clone()), reason);
+        assert!(watch
+            .finish_identity_grant_end(command, Some(&json!("other")), changed)
+            .is_none());
+        assert!(watch
+            .finish_identity_grant_end("get_state", Some(&id), changed)
+            .is_none());
+        let notice = watch
+            .finish_identity_grant_end(command, Some(&id), changed)
+            .ok_or("missing notice")?;
+        assert_eq!(notice.notice(), expected);
+        assert!(watch
+            .finish_identity_grant_end(command, Some(&id), changed)
+            .is_none());
+    }
     Ok(())
 }
 
@@ -52,7 +133,7 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
     let target = TaskWorld::new(&workspace).task("E0001-demo", "T0001-first", "🟡 In progress");
     fs::write(target.join("kanban.json"), br#"{"scheduler":{"runState":"failed","piSession":"old cockpit:2","piSessionPath":"/exact.jsonl"}}"#).map_err(|e| e.to_string())?;
     let target = target.to_str().ok_or("target path")?;
-    let control = Control::notifying(|| {});
+    let control = quiet_control();
     control.set(&control.view()?.revision, true, "caller")?;
     let grant = control.grant().ok_or("missing grant")?;
     let mut watch = StartWatch {
@@ -133,7 +214,7 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         br#"{"successor":"epics/E0001-demo/T0002-next"}"#,
     )
     .map_err(|e| e.to_string())?;
-    let control = Control::notifying(|| {});
+    let control = quiet_control();
     let watch = StartWatch {
         binding: Binding {
             workspace: workspace.to_string_lossy().into_owned(),

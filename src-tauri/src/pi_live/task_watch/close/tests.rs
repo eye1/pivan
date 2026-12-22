@@ -149,7 +149,7 @@ fn checks_grant_scope_and_uniqueness_before_issuing_an_offer() {
         &world.workspace.clone(),
         &world.workspace.clone(),
     );
-    assert_eq!(world.offer().unwrap_err(), "Act as operator is off");
+    assert_eq!(world.offer().unwrap_err(), "Coordinator mode is off");
     world.authorize();
     assert!(world.offer().unwrap_err().contains("outside"));
     world.watch();

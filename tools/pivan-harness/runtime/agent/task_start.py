@@ -66,7 +66,7 @@ def delegated_request(task, action, no_subscribe=False, wait=15, *, selection=No
         return None
     outcome = watch_request({"action": "delegation"}, directory=directory)
     if outcome.get("status") != "ok":
-        return {"status": "rejected", "message": "Could not read the native Act as operator grant; no Start request was published."}
+        return {"status": "rejected", "message": "Could not read the native Coordinator mode grant; no Start request was published."}
     grant_id = delegation_grant(outcome)
     if grant_id is None:
         return None

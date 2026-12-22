@@ -10,7 +10,7 @@ from task_watch import request
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-session-close",
-        description="Ask the live app to close one created or watched helper. Requires Act as operator.",
+        description="Ask the app to close one created or watched helper. Requires Coordinator mode.",
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
