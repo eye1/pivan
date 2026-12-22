@@ -19,7 +19,6 @@ struct RecoveryFlags {
     timing_closed: bool,
     partial_unavailable: bool,
     compacting: bool,
-    ui_prompt: bool,
 }
 
 #[derive(Default)]
@@ -41,6 +40,7 @@ pub(crate) struct LiveRecovery {
     partial: Option<Value>,
     tools: HashMap<String, Value>,
     question: Option<Value>,
+    ui_prompt: bool,
     name: Option<String>,
     invalid: Option<String>,
     waiter: Option<(String, mpsc::SyncSender<Result<Cut, String>>)>,
@@ -177,7 +177,7 @@ impl LiveRecovery {
             Some("The target's current activity could not be confirmed")
         } else if self.flags.compacting {
             Some("The target is compacting its context")
-        } else if self.question.is_some() || self.flags.ui_prompt {
+        } else if self.question.is_some() || self.ui_prompt {
             Some("The target has an unanswered question")
         } else if !self.tools.is_empty() {
             Some("The target has a running tool")
@@ -379,9 +379,9 @@ impl LiveRecovery {
                     .and_then(Value::as_str)
                     .map(|name| name.chars().take(1024).collect())
             }
-            "ui_prompt_start" => self.flags.ui_prompt = true,
+            "ui_prompt_start" => self.ui_prompt = true,
             "ui_prompt_end" => {
-                self.flags.ui_prompt = false;
+                self.ui_prompt = false;
                 self.question = None;
             }
             "compaction_start" => self.flags.compacting = true,
