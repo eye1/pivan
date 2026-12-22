@@ -105,6 +105,34 @@ fn rejected_prompt_and_direct_bash_response_end_the_hold_without_agent_settlemen
 }
 
 #[test]
+fn a_failed_input_write_ends_the_hold_while_the_worker_is_still_alive() {
+    let child = Command::new("/bin/sh")
+        .args(["-c", "exec 0<&-; printf 'ready\\n'; exec /bin/sleep 30"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut fixture = Fixture::new(child);
+    let mut stdout = BufReader::new(fixture.child.stdout.take().unwrap());
+    let mut ready = String::new();
+    stdout.read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+    let result = fixture
+        .app
+        .state::<RpcGlobalState>()
+        .0
+        .lock()
+        .unwrap()
+        .get_mut("rpc")
+        .unwrap()
+        .send_raw(&json!({"type":"prompt", "id":"broken-pipe", "message":"fixture"}).to_string());
+    assert!(result.unwrap_err().contains("Failed to write to pi stdin"));
+    assert!(fixture.child.try_wait().unwrap().is_none());
+    fixture.hold.acquired();
+    fixture.hold.ended(Notice::Stopped);
+}
+
+#[test]
 fn explicit_stop_and_close_end_the_hold() {
     let mut fixture = Fixture::cat();
     fixture.send(json!({"type": "prompt"}));

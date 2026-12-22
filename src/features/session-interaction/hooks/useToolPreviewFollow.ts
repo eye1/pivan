@@ -9,7 +9,7 @@ export function useToolPreviewFollow(enabled: boolean, renderedContent: string) 
 
   const handleScroll = useCallback(() => {
     const el = previewRef.current;
-    if (!el) return;
+    if (!el?.clientHeight) return;
     const previousTop = lastScrollTopRef.current;
     lastScrollTopRef.current = el.scrollTop;
     if (el.scrollHeight - el.scrollTop - el.clientHeight <= 4) {
@@ -24,7 +24,7 @@ export function useToolPreviewFollow(enabled: boolean, renderedContent: string) 
     pendingFrameRef.current = window.requestAnimationFrame(() => {
       pendingFrameRef.current = null;
       const el = previewRef.current;
-      if (!el) return;
+      if (!el?.clientHeight) return;
       handleScroll();
       if (!followingRef.current) return;
       el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);

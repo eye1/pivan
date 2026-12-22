@@ -79,6 +79,55 @@ const selectForkGroupingSourcePaths = createSelector(
   { memoizeOptions: { resultEqualityCheck: shallowEqual } },
 );
 
+const retainingScrollSelector = "[data-session-retain-scroll]";
+const hiddenScrollerAncestor = '[hidden], [aria-hidden="true"], details:not([open])';
+
+function useHarnessPlacement(
+  portal: HTMLDivElement,
+  dock: HTMLDivElement | null,
+  parkingHost: HTMLDivElement | null,
+) {
+  const offsets = useRef(new WeakMap<HTMLElement, { top: number; left: number }>());
+
+  useLayoutEffect(() => {
+    if (!dock) {
+      parkingHost?.appendChild(portal);
+      return;
+    }
+
+    const savedOffsets = offsets.current;
+    dock.appendChild(portal);
+    const restore = () => {
+      if (dock.closest("[hidden]")) return false;
+      for (const scroller of portal.querySelectorAll<HTMLElement>(retainingScrollSelector)) {
+        const saved = savedOffsets.get(scroller);
+        if (!saved || scroller.closest(hiddenScrollerAncestor)) continue;
+        scroller.scrollTop = saved.top;
+        scroller.scrollLeft = saved.left;
+      }
+      return true;
+    };
+    let observer: ResizeObserver | undefined;
+    if (!restore() && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        if (restore()) observer?.disconnect();
+      });
+      observer.observe(dock);
+    }
+
+    const remember = ({ target }: Event) => {
+      if (!(target instanceof HTMLElement) || !target.matches(retainingScrollSelector)) return;
+      if (target.closest(hiddenScrollerAncestor)) return;
+      savedOffsets.set(target, { top: target.scrollTop, left: target.scrollLeft });
+    };
+    dock.addEventListener("scroll", remember, true);
+    return () => {
+      dock.removeEventListener("scroll", remember, true);
+      observer?.disconnect();
+    };
+  }, [dock, parkingHost, portal]);
+}
+
 function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary"]) {
   return useMemo(
     () =>
@@ -479,12 +528,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     registerHarnessHost,
   });
 
-  useLayoutEffect(() => {
-    const host = harnessHost ?? fallbackHarnessHost;
-    if (!host) return;
-    host.appendChild(portalContainer);
-    return () => portalContainer.remove();
-  }, [harnessHost, fallbackHarnessHost, portalContainer]);
+  useHarnessPlacement(portalContainer, harnessHost, fallbackHarnessHost);
 
   return (
     <PiSessionShellContext.Provider value={contextValue}>
@@ -495,16 +539,13 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           </SessionTreeDisclosureProvider>
         </ActivePiSessionContext.Provider>
       </PiSessionSelectionContext.Provider>
-      <div
-        ref={setFallbackHarnessHost}
-        className="pi-session-hidden-runtime-host"
-        aria-hidden="true"
-      />
+      <div ref={setFallbackHarnessHost} className="pi-session-hidden-runtime-host" hidden />
       {fallbackHarnessHost
         ? createPortal(
             <PiSessionHarnessStack
               isRecoveredSession={isRecoveredSession}
               copyAssistantReply={harnessHost !== null}
+              transcriptDocked={harnessHost !== null}
               tabs={tabs}
               effectiveActivePiSessionId={effectiveActivePiSessionId}
               focusCounter={piFocusCounter}

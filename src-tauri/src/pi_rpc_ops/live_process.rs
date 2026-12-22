@@ -267,7 +267,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, 
         self.emitter
             .handle_event(event, &mut self.tool_call_acc, &mut self.pending_file_edits);
         if let Some(reason) = grant_end {
-            super::task_watch::diagnostic(&self.emitter, &self.emitter.sid, reason.notice().into());
+            super::task_watch::diagnostic(&self.emitter, &self.emitter.sid, reason.notice());
         }
     }
     fn status(&mut self, status: &str) {

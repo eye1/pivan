@@ -31,7 +31,7 @@ export function useSessionOutputFollow(renderedContent: string, firstLine: numbe
 
   const handleScroll = useCallback(() => {
     const viewport = viewportRef.current;
-    if (!viewport || viewport.scrollTop === lastTop.current) return;
+    if (!viewport?.clientHeight || viewport.scrollTop === lastTop.current) return;
     const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
     if (!following.current && lastTop.current > maxTop && viewport.scrollTop >= maxTop - 4) {
       lastTop.current = viewport.scrollTop;

@@ -56,10 +56,6 @@ export function useActivityAutoScroll({
     autoScrollRef.current = autoScroll;
   }, [autoScroll]);
 
-  useLayoutEffect(() => {
-    enabledRef.current = enabled;
-  }, [enabled]);
-
   const cancelPendingFollow = useCallback(() => {
     if (pendingAutoScrollFrameRef.current !== null) {
       window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
@@ -176,11 +172,15 @@ export function useActivityAutoScroll({
     };
   }, [cancelPendingFollow]);
 
-  useEffect(() => {
-    if (!enabled) {
-      cancelPendingFollow();
-      programmaticActivityScrollRef.current = false;
-    }
+  useLayoutEffect(() => {
+    enabledRef.current = enabled;
+    if (enabled) return;
+    cancelPendingFollow();
+    restoreReadingPositionRef.current = !autoScrollRef.current;
+    programmaticActivityScrollRef.current = false;
+    transientUserScrollIntentRef.current = null;
+    pointerScrollActiveRef.current = false;
+    touchScrollActiveRef.current = false;
   }, [cancelPendingFollow, enabled]);
 
   useEffect(() => {
@@ -265,6 +265,7 @@ export function useActivityAutoScroll({
   }, []);
 
   const handleScroll = useCallback(() => {
+    if (!enabledRef.current) return;
     const geometry = readActivityFeedGeometry(activityFeedRef.current);
     if (!geometry) return;
     const { currentTop, distanceFromBottom } = geometry;

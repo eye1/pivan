@@ -4,6 +4,7 @@ use super::{
 };
 use pivan_domain::pi_history::delivery::SessionDelivery;
 use pivan_domain::pi_live::task_watch::{
+    coordinator_notice::GrantEnd,
     delivery::Queued,
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
@@ -25,6 +26,8 @@ pub(crate) mod close;
 pub(crate) mod coordinator;
 #[path = "task_watch/delivery.rs"]
 mod delivery;
+#[path = "task_watch/notice.rs"]
+mod notice;
 #[path = "task_watch/relations.rs"]
 pub(crate) mod relations;
 #[path = "task_watch/selection.rs"]
@@ -56,13 +59,14 @@ pub(crate) struct WatchSession {
     turn: Turn,
     queued: Vec<Queued>,
     delivery: Option<Delivery>,
+    notices: notice::Notices,
     scheduled: bool,
     restore_pending: bool,
     identity_probe: Option<String>,
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
-    identity_grant_end: Option<(&'static str, Option<Value>, coordinator::GrantEnd)>,
+    identity_grant_end: Option<(&'static str, Option<Value>, GrantEnd)>,
 }
 
 #[derive(Clone)]
@@ -83,8 +87,14 @@ impl WatchSession {
             transcript: transcript.to_owned(),
             store,
         });
+        self.restore_coordinator_notice(transcript);
         self.restore_pending = true;
         Ok(())
+    }
+
+    fn restore_coordinator_notice(&mut self, transcript: &str) {
+        self.notices =
+            notice::Notices::from_saved(notice::saved_coordinator_notice(Path::new(transcript)));
     }
 
     pub(super) fn leaving(&mut self) {
@@ -95,6 +105,7 @@ impl WatchSession {
         self.identity_probe = None;
         self.creator_request_id = None;
         self.turn = Turn::default();
+        self.notices = notice::Notices::default();
         self.scheduled = false;
         if matches!(
             self.input_hold,
@@ -128,7 +139,7 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
-        self.revoke_operator(coordinator::GrantEnd::Ended);
+        self.revoke_operator(GrantEnd::Ended);
         self.retain_undelivered();
     }
 }

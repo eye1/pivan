@@ -1,5 +1,6 @@
 use super::{now, store, task_reference, Binding, Role, WatchSession};
 use crate::task_start::{recorded_worker_link, LiveOwner};
+use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
 use serde::Serialize;
 use std::{
@@ -19,27 +20,7 @@ pub(crate) struct View {
 struct StateValue {
     revision: Uuid,
     grant: Option<Grant>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum GrantEnd {
-    Stop,
-    SessionClosed,
-    Reopened,
-    ConversationChanged,
-    Ended,
-}
-
-impl GrantEnd {
-    pub(in super::super) fn notice(self) -> &'static str {
-        match self {
-            Self::Stop => "Coordinator mode turned off: Stop",
-            Self::SessionClosed => "Coordinator mode turned off: session closed",
-            Self::Reopened => "Coordinator mode turned off: conversation reopened",
-            Self::ConversationChanged => "Coordinator mode turned off: conversation changed",
-            Self::Ended => "Coordinator mode ended",
-        }
-    }
+    ended: Option<GrantEnd>,
 }
 
 #[derive(Clone)]
@@ -58,7 +39,7 @@ impl Control {
                     eprintln!("[Coordinator mode] Could not notify UI: {error}");
                 }
             },
-            move |reason| super::diagnostic(&emitter, &emitter.sid, reason.notice().into()),
+            move |reason| super::diagnostic(&emitter, &emitter.sid, reason.notice()),
         );
         control.notify();
         control
@@ -72,6 +53,7 @@ impl Control {
             state: Arc::new(Mutex::new(StateValue {
                 revision: Uuid::new_v4(),
                 grant: None,
+                ended: None,
             })),
             changed: Arc::new(changed),
             ended: Arc::new(ended),
@@ -95,6 +77,11 @@ impl Control {
         existed
     }
 
+    pub(super) fn notice_state(&self) -> Option<(bool, Option<GrantEnd>)> {
+        let state = self.state.lock().ok()?;
+        Some((state.grant.is_some(), state.ended))
+    }
+
     fn view(&self) -> Result<View, String> {
         let state = self.state.lock().map_err(|e| e.to_string())?;
         Ok(View {
@@ -109,6 +96,7 @@ impl Control {
             return Err("The session changed; check Coordinator mode before trying again".into());
         }
         state.revision = Uuid::new_v4();
+        state.ended = None;
         state.grant = enabled.then(|| Grant {
             session_id: session_id.into(),
             grant_id: Uuid::new_v4().simple().to_string(),
@@ -127,6 +115,11 @@ impl WatchSession {
 
     pub(crate) fn announce_grant_end(&self, reason: GrantEnd) {
         if let Some(control) = &self.coordinator {
+            if let Ok(mut state) = control.state.lock() {
+                if state.grant.is_none() {
+                    state.ended = Some(reason);
+                }
+            }
             (control.ended)(reason);
         }
     }
@@ -156,9 +149,16 @@ impl WatchSession {
         if pending.0 != command || pending.1.as_ref() != id {
             return None;
         }
-        self.identity_grant_end
-            .take()
-            .map(|(_, _, reason)| if changed { reason } else { GrantEnd::Ended })
+        let (_, _, reason) = self.identity_grant_end.take()?;
+        let reason = if changed { reason } else { GrantEnd::Ended };
+        if let Some(control) = &self.coordinator {
+            if let Ok(mut state) = control.state.lock() {
+                if state.grant.is_none() {
+                    state.ended = Some(reason);
+                }
+            }
+        }
+        Some(reason)
     }
 }
 
@@ -174,10 +174,16 @@ pub(crate) fn view_or_set(
     change: Option<Change>,
     state: &super::super::RpcGlobalState,
 ) -> Result<Option<View>, String> {
-    let sessions = state.0.lock().map_err(|e| e.to_string())?;
-    let watch = sessions.get(session_id).map(|handle| &handle.task_watch);
-    let live = watch.and_then(|watch| watch.binding().zip(watch.coordinator.as_ref()));
-    let Some((binding, control)) = live else {
+    let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(handle) = sessions.get_mut(session_id) else {
+        return if change.is_some() {
+            Err("Coordinator mode requires a live conversation".into())
+        } else {
+            Ok(None)
+        };
+    };
+    let watch = &handle.task_watch;
+    let Some((binding, control)) = watch.binding().zip(watch.coordinator.as_ref()) else {
         return if change.is_some() {
             Err("Coordinator mode requires a live conversation".into())
         } else {
@@ -189,10 +195,17 @@ pub(crate) fn view_or_set(
     {
         return Err("The conversation's workspace is no longer active".into());
     }
-    if let Some(change) = change {
+    let view = if let Some(change) = change {
         control.set(&change.revision, change.enabled, session_id)?;
-    }
-    control.view().map(Some)
+        let view = control.view()?;
+        if handle.notification.busy {
+            handle.send_coordinator_notice();
+        }
+        view
+    } else {
+        control.view()?
+    };
+    Ok(Some(view))
 }
 
 struct LiveSession {

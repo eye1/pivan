@@ -82,6 +82,7 @@ interface PiHarnessPanelProps {
   onResponseListenerReady?: () => void;
   isActive?: boolean;
   retainTranscript?: boolean;
+  transcriptDocked?: boolean;
   copyAssistantReply?: boolean;
 }
 
@@ -102,6 +103,7 @@ export function PiHarnessPanel({
   onResponseListenerReady,
   isActive = true,
   retainTranscript = false,
+  transcriptDocked = true,
   copyAssistantReply,
   initializeName = true,
 }: PiHarnessPanelProps) {
@@ -442,7 +444,10 @@ export function PiHarnessPanel({
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
   }, [isActive, isConnected, sessionId, settingsData]);
 
-  const activityScroll = useActivityAutoScroll({ activityVersion: activityLog, enabled: isActive });
+  const activityScroll = useActivityAutoScroll({
+    activityVersion: activityLog,
+    enabled: isActive && transcriptDocked,
+  });
 
   useLayoutEffect(() => {
     const textarea = inputRef.current;

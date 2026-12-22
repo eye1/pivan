@@ -1,7 +1,5 @@
-use super::{
-    commands, pi_live, task_watch::coordinator::GrantEnd, JsonValue, Path, PiRpcSessionHandle,
-};
-use pivan_domain::pi_live::model_refresh;
+use super::{commands, pi_live, JsonValue, Path, PiRpcSessionHandle};
+use pivan_domain::pi_live::{model_refresh, task_watch::coordinator_notice::GrantEnd};
 
 impl PiRpcSessionHandle {
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
@@ -20,6 +18,7 @@ impl PiRpcSessionHandle {
                 ))?;
             }
         }
+        let was_busy = self.notification.busy;
         self.notification.command(&val);
         let identity = commands::identity_wire_kind(cmd_type);
         let ended = identity.is_some() && self.task_watch.clear_operator_grant();
@@ -40,6 +39,7 @@ impl PiRpcSessionHandle {
                 handle: self,
                 json,
                 value: val,
+                was_busy,
             },
         );
         if result.is_err() && ended {
@@ -61,6 +61,7 @@ struct NativeCommand<'a> {
     handle: &'a mut PiRpcSessionHandle,
     json: &'a str,
     value: JsonValue,
+    was_busy: bool,
 }
 
 impl pi_live::CommandChannel for NativeCommand<'_> {
@@ -102,10 +103,12 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
                 .chat_files
                 .begin_reset(kind, self.value.get("id").cloned());
         }
-        self.handle.write_stdin(&encoded).inspect_err(|_| {
-            if let Ok(mut recovery) = self.handle.recovery.lock() {
-                recovery.work_write_failed(&self.value);
-            }
-        })
+        self.handle
+            .write_run_input(&self.value, &encoded, self.was_busy)
+            .inspect_err(|_| {
+                if let Ok(mut recovery) = self.handle.recovery.lock() {
+                    recovery.work_write_failed(&self.value);
+                }
+            })
     }
 }

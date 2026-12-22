@@ -191,13 +191,13 @@ must identify an exact live session in the caller's workspace.
 The command writes one JSON object with `status` and `message`. It exits 0 only
 for `delivered` (macOS accepted the request; this does not mean anyone saw it).
 
-| Status | Meaning |
-| --- | --- |
-| `delivered` | macOS accepted the notification. |
-| `suppressed` | The [Pivan setting](preferences-diagnostics.md#needs-you-notifications) is off. Nothing was posted. |
+| Status          | Meaning                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `delivered`     | macOS accepted the notification.                                                                                                        |
+| `suppressed`    | The [Pivan setting](preferences-diagnostics.md#needs-you-notifications) is off. Nothing was posted.                                     |
 | `not-permitted` | macOS has not granted permission. Pivan requests permission on first use if macOS has not decided; it does not post that request later. |
-| `unknown` | Acceptance could not be confirmed, for example on an unbundled dev build. |
-| `rejected` | The input, live app channel or explicit target was invalid or unavailable. Nothing was posted. |
+| `unknown`       | Acceptance could not be confirmed, for example on an unbundled dev build.                                                               |
+| `rejected`      | The input, live app channel or explicit target was invalid or unavailable. Nothing was posted.                                          |
 
 Pivan does not retry. Clicking a notification brings Pivan forward and selects
 its live session, else the task. If neither still exists, no selection changes.
@@ -208,7 +208,9 @@ process cannot navigate the new process.
 
 To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.
 
-In the Session view, the operator can turn on **Coordinator mode** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. The live feed notes when a grant ends and gives the reason when known. A manual toggle off needs no notice. Closing the tab removes its live feed, and restarting the app does not recreate a notice for an earlier grant. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
+In the Session view, the operator can turn on **Coordinator mode** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. The live feed notes when a grant ends and gives the reason when known; it does not add a separate grant-ended line for a manual toggle off. Closing the tab removes its live feed. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
+
+The app tells the model when the mode changes without starting a run or granting authority: an idle session gets the notice with its next run input, and a reopened, restarted, forked or cloned conversation gets an off notice only if its history last showed on. Unsent changes coalesce; already queued notices cannot be withdrawn and each can add one model request and delay other queued input in a busy session.
 
 With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
 

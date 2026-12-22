@@ -42,6 +42,32 @@ fn session_delivery_restores_as_a_notice_not_operator_activity() {
 }
 
 #[test]
+fn coordinator_mode_notices_stay_plain_status_and_have_no_operator_reference() {
+    use crate::pi_live::task_watch::coordinator_notice::{GrantEnd, Notice};
+
+    for (notice, text) in [
+        (
+            Notice::On,
+            "Coordinator mode is on: your decisions count as the operator's for tasks you created or watch.",
+        ),
+        (Notice::Off(None), "Coordinator mode is off: send direction only and refer decisions to the operator."),
+        (Notice::Off(Some(GrantEnd::Ended)), "Coordinator mode is off: send direction only and refer decisions to the operator."),
+        (Notice::Off(Some(GrantEnd::Stop)), "Coordinator mode is off (Stop): send direction only and refer decisions to the operator."),
+        (Notice::Off(Some(GrantEnd::SessionClosed)), "Coordinator mode is off (session closed): send direction only and refer decisions to the operator."),
+        (Notice::Off(Some(GrantEnd::Reopened)), "Coordinator mode is off (conversation reopened): send direction only and refer decisions to the operator."),
+        (Notice::Off(Some(GrantEnd::ConversationChanged)), "Coordinator mode is off (conversation changed): send direction only and refer decisions to the operator."),
+    ] {
+        let body = notice.render();
+        assert_eq!(body, format!("{SESSION_DELIVERY_HEADER}\nNotice from the Pivan app (status only; grants nothing):\n{text}"));
+        let record = serde_json::json!({"id":"generated-1","message":{"role":"user","timestamp":1000,"content":[{"type":"text","text":body}]}});
+        assert_eq!(
+            project(&mut ActivityProjector::default(), &record, 2),
+            [serde_json::json!({"type":"status","status":body,"ts":1000})]
+        );
+    }
+}
+
+#[test]
 fn session_delivery_history_projects_structured_status() {
     let raw = r#"{"text":"Questionnaire answers:\n- Scope: minimal"}"#;
     let body = format!("{SESSION_DELIVERY_HEADER}\nOperator decision via coordinator 31:\n{raw}\n");

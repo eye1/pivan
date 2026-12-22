@@ -160,12 +160,17 @@ def run(prompt_handler=None):
         deliver(message)
         return True
 
-    def deliver(message):
+    def record_user(message):
+        user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
+        emit({"type": "message_start", "message": user})
+        append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
+
+    def deliver(message, initial_steer=None):
         try:
             if watch_smoke:
-                user = {"role": "user", "content": [{"type": "text", "text": message}], "timestamp": int(time.time() * 1000)}
-                emit({"type": "message_start", "message": user})
-                append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
+                record_user(message)
+                if initial_steer is not None:
+                    record_user(initial_steer)
             if prompt_handler is not None:
                 prompt_handler(workspace, root, message, emit, session, model, thinking, steer_during_hold)
             elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
@@ -178,8 +183,13 @@ def run(prompt_handler=None):
 
     def prompt(message):
         emit({"type": "agent_start"})
+        with queue_lock:
+            initial_steer = steering.pop(0) if steering else None
+            if initial_steer is not None:
+                queue_update()
         while True:
-            deliver(message)
+            deliver(message, initial_steer)
+            initial_steer = None
             with queue_lock:
                 pending = steering or followups
                 if not pending:
@@ -242,8 +252,13 @@ def run(prompt_handler=None):
             data = model
         with queue_lock:
             route = request.get("streamingBehavior")
-            if watch_smoke and kind == "prompt" and running.is_set() and route in {"steer", "followUp"}:
-                pending, capture = (steering, "watch-steers.jsonl") if route == "steer" else (followups, "watch-followups.jsonl")
+            if watch_smoke and kind == "clear_queue":
+                data = {"steering": list(steering), "followUp": list(followups)}
+                steering.clear()
+                followups.clear()
+                queue_update()
+            if watch_smoke and (kind == "steer" or (kind == "prompt" and running.is_set() and route in {"steer", "followUp"})):
+                pending, capture = (steering, "watch-steers.jsonl") if kind == "steer" or route == "steer" else (followups, "watch-followups.jsonl")
                 message = request.get("message", "")
                 pending.append(message)
                 append(root / capture, {"session": str(session), "message": message})
