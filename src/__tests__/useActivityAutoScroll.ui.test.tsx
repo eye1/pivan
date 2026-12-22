@@ -6,10 +6,12 @@ import { flushAnimationFrames, installResizeObserverMock } from "./test-utils";
 function Transcript({
   name = "Session",
   enabled = true,
+  retained = false,
   version = 0,
 }: {
   name?: string;
   enabled?: boolean;
+  retained?: boolean;
   version?: number;
 }) {
   const {
@@ -20,7 +22,7 @@ function Transcript({
     handleActivityKeyDown,
     handleActivityPointerDown,
   } = useActivityAutoScroll({ activityVersion: version, enabled });
-  return enabled ? (
+  return enabled || retained ? (
     <div
       role="region"
       aria-label={name}
@@ -179,6 +181,29 @@ it("keeps independent A/B reading offsets and clamping does not resume following
   await resize();
   expect(feed.scrollTop).toBe(100);
 });
+
+it.each([false, true])(
+  "reconciles a retained feed after its dock moves (following=%s)",
+  async (following) => {
+    const { rerender, feed } = await pinned();
+    if (!following) scrollTo(feed, 300, -20);
+    const set = watchTop(feed, feed.scrollTop);
+
+    rerender(<Transcript retained enabled={false} />);
+    expect(viewport()).toBe(feed);
+    geometry(feed, 4300, 4200);
+    scrollTo(feed, 0);
+    set.mockClear();
+    await frames();
+    expect(set).not.toHaveBeenCalled();
+
+    geometry(feed, 1600);
+    rerender(<Transcript retained version={1} />);
+    fireEvent.scroll(feed);
+    await frames();
+    expect(set).toHaveBeenCalledExactlyOnceWith(following ? 1100 : 300);
+  },
+);
 
 it("pauses even close to bottom and resumes only on a user return to bottom", async () => {
   const { feed, resize } = await pinned();
