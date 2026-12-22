@@ -240,11 +240,22 @@ export function isTerminalPiRpcResponseFailure(
 function normalizeRpcCommands(
   commands: Array<{ name: string; description?: string; source?: string }> | undefined,
 ): Array<{ name: string; description: string; source: string }> {
-  return (commands ?? []).map((x) => ({
-    name: x.name,
-    description: x.description ?? "",
-    source: x.source ?? "",
-  }));
+  return (commands ?? [])
+    .filter((command) => command.name !== "pivan-reload-models")
+    .map((x) => ({ name: x.name, description: x.description ?? "", source: x.source ?? "" }));
+}
+
+function handleModelChoicesResponse(
+  payload: PiRpcResponsePayload,
+  present: SessionEventContext["present"],
+): boolean {
+  if (payload.command === "pivan_reload_models") return true;
+  if (payload.command !== "get_available_models") return false;
+  if (payload.responseId != null) return true;
+  if (payload.success === false) return false;
+  const data = payload.data as { models?: AvailableModel[] } | null;
+  if (data?.models) present({ kind: "availableModels", value: data.models });
+  return true;
 }
 
 function publishCurrentModel(model: unknown, present: SessionEventContext["present"]): void {
@@ -384,6 +395,7 @@ export function handlePiRpcResponse({
 }): void {
   const { command, data } = payload;
   if (state?.usageDisconnected && payload.success !== false) return;
+  if (handleModelChoicesResponse(payload, present)) return;
   const freshness = recordContextRead(payload, state);
   const copied = command === "clone" || command === "fork";
   if (command === "get_state" && payload.success !== false && !freshness.identity) return;
@@ -426,12 +438,6 @@ export function handlePiRpcResponse({
       present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(data.level) });
     }
     effects.refreshSnapshot(sessionId);
-    return;
-  }
-
-  if (command === "get_available_models") {
-    const models = data as { models?: AvailableModel[] };
-    if (models?.models) present({ kind: "availableModels", value: models.models });
     return;
   }
 

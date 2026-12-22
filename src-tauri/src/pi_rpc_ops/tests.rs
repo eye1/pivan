@@ -487,6 +487,16 @@ fn capture_send_raw_output(input: &str) -> Result<String, String> {
 }
 
 #[test]
+fn model_refresh_writes_only_the_capability_probe_initially() {
+    let input = r#"{"type":"pivan_reload_models","id":"pivan-reload-models-test"}"#;
+    let output = capture_send_raw_output(input).unwrap();
+    assert_eq!(
+        serde_json::from_str::<JsonValue>(&output).unwrap(),
+        serde_json::json!({"type":"get_commands", "id":"pivan-reload-models-test"})
+    );
+}
+
+#[test]
 fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
     let guard_path = Path::new("/pivan/guard.ts");
 
@@ -502,6 +512,8 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
             "/pivan/pivanSessionCatalog.ts".to_string(),
             "--extension".to_string(),
             "/pivan/pivanToolPromptWording.ts".to_string(),
+            "--extension".to_string(),
+            "/pivan/pivanReloadModels.ts".to_string(),
             "--extension".to_string(),
             "/pivan/skill package".to_string(),
             "--append-system-prompt".to_string(),

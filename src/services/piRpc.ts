@@ -272,7 +272,9 @@ export async function piRpcSendRawAndWaitForResponsePayload(
   json: string,
   expectedCommands: string[],
   timeoutMs = 10_000,
+  signal?: AbortSignal,
 ): Promise<PiRpcResponsePayload> {
+  signal?.throwIfAborted();
   const expected = new Set(expectedCommands);
   const expectedResponseId = inspectRawRpcEnvelope(json)?.id ?? null;
   let unlisten: UnlistenFn | null = null;
@@ -291,12 +293,15 @@ export async function piRpcSendRawAndWaitForResponsePayload(
       if (settled) return;
       settled = true;
       if (timeout) globalThis.clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
       cleanup();
       if (error) reject(error);
       else if (payload) resolve(payload);
       else reject(new Error("Pi RPC response listener completed without a payload."));
     };
 
+    const abort = () => finish(undefined, signal?.reason);
+    signal?.addEventListener("abort", abort, { once: true });
     timeout = globalThis.setTimeout(() => {
       finish(
         undefined,
@@ -358,6 +363,36 @@ function makePiRpcRequestId(command: string): string {
       ? cryptoApi.randomUUID()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `pivan-${command}-${suffix}`;
+}
+
+export async function piRpcReadSessionModels(
+  sessionId: string,
+  reload: boolean,
+  signal: AbortSignal,
+): Promise<AvailableModel[]> {
+  if (reload) {
+    const result = await piRpcSendRawAndWaitForResponsePayload(
+      sessionId,
+      JSON.stringify({ type: "pivan_reload_models", id: makePiRpcRequestId("reload-models") }),
+      ["pivan_reload_models"],
+      30_000,
+      signal,
+    );
+    if (result.success !== true) throw new Error("Pi could not refresh model choices.");
+  }
+  const command = "get_available_models";
+  const result = await piRpcSendRawAndWaitForResponsePayload(
+    sessionId,
+    JSON.stringify({ type: command, id: makePiRpcRequestId(command) }),
+    [command],
+    10_000,
+    signal,
+  );
+  const data = result.data as { models?: AvailableModel[] } | null;
+  if (result.success !== true || !Array.isArray(data?.models)) {
+    throw new Error("Pi could not load model choices.");
+  }
+  return data.models;
 }
 
 export function piRpcSetSessionThinkingLevel(sessionId: string, level: string): Promise<void> {

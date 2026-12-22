@@ -1,12 +1,16 @@
 use super::{
     commands, pi_live, task_watch::coordinator::GrantEnd, JsonValue, Path, PiRpcSessionHandle,
 };
+use pivan_domain::pi_live::model_refresh;
 
 impl PiRpcSessionHandle {
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if cmd_type == model_refresh::REQUEST {
+            return self.write_stdin(&model_refresh::probe(&val)?.to_string());
+        }
         if matches!(cmd_type, "switch_session" | "resume_session") {
             if let Some(owner) = &self.ownership {
                 owner.transcript(Path::new(

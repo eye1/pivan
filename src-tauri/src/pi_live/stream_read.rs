@@ -3,6 +3,7 @@ use super::wire::{
 };
 use super::{
     connection_recovery, current_workspace_root, delegation, live_process::NativeLiveStream,
+    model_refresh,
 };
 use pivan_application::pi_live::StreamItem;
 use serde_json::Value as JsonValue;
@@ -31,6 +32,17 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
                             &current_workspace_root()?,
                         )?;
                         return Ok(StreamItem::Skip);
+                    }
+                    if let Some(item) = model_refresh::intercept(&value, |prompt| {
+                        self.state
+                            .lock()
+                            .map_err(|error| error.to_string())?
+                            .get_mut(&self.emitter.sid)
+                            .filter(|handle| handle.child_pid == self.child.id())
+                            .ok_or("Model reload target is no longer live")?
+                            .write_stdin(&prompt.to_string())
+                    }) {
+                        return Ok(item);
                     }
                     self.measurements.observe_at(&value, received_ms);
                     if value.get("type").and_then(JsonValue::as_str) == Some("response")

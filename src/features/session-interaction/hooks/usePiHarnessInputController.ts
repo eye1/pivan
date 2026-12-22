@@ -68,7 +68,7 @@ interface UsePiHarnessInputControllerArgs {
   autocomplete: AutocompleteController;
   promptHistoryEntries: readonly string[];
   onRename?: (name: string) => void | Promise<void>;
-  onRequestSettings: () => void;
+  onOpenUi: (target: "settings" | "model-picker") => void;
   onPromptSubmit?: () => void;
   onAuthCommand?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
 }
@@ -92,7 +92,7 @@ export function usePiHarnessInputController({
   autocomplete,
   promptHistoryEntries,
   onRename,
-  onRequestSettings,
+  onOpenUi,
   onPromptSubmit,
   onAuthCommand,
 }: UsePiHarnessInputControllerArgs) {
@@ -203,7 +203,7 @@ export function usePiHarnessInputController({
               quiet: false,
             }),
           ),
-        requestSettings: onRequestSettings,
+        openUi: onOpenUi,
         requestAuth: onAuthCommand,
       });
     },
@@ -212,7 +212,7 @@ export function usePiHarnessInputController({
       dispatch,
       onAuthCommand,
       onRename,
-      onRequestSettings,
+      onOpenUi,
       sessionId,
       setCompactionLabel,
       setIsCompacting,

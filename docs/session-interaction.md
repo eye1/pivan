@@ -199,10 +199,15 @@ Claude Code may refresh its own provider catalog. General ModelRuntime discovery
 non-networking/non-refreshing; `getAvailable` initializes local availability before
 reading the snapshot, and its auth projection never exports credentials/source labels.
 
-Live workers keep their own catalog. Default/Resume/launch availability still performs
-fresh authoritative reads, not UI-cache certification. A vanished explicit override
-keeps its provider/model payload and a visible unverified warning; it cannot silently
-become an unset override. Planning/implementation consent remains independent.
+**Refresh choices** invalidates the shared catalog and live lists. The initiating
+session reloads in place; others reload from their own Pi process on next open.
+Failure retains rows and offers retry. Reloading respects Pi offline mode and
+never selects a model or sends a chat message.
+
+Default/Resume/launch availability still performs fresh authoritative reads, not
+UI-cache certification. A vanished explicit override keeps its provider/model
+payload and a visible unverified warning; it cannot silently become an unset
+override. Planning/implementation consent remains independent.
 
 ## Screenshot paste and readable sources
 

@@ -119,7 +119,7 @@ describe("input intent and transport contract", () => {
       rejected: vi.fn(),
       failed: vi.fn(),
       renameFailed: vi.fn(),
-      requestSettings: vi.fn(),
+      openUi: vi.fn(),
       requestAuth: vi.fn(),
     };
   }
@@ -162,7 +162,7 @@ describe("input intent and transport contract", () => {
     expect(ports.compactionRequested).toHaveBeenCalledTimes(1);
     expect(ports.sendRaw).toHaveBeenCalledWith('{"type":"compact"}');
     executeSessionCommand(routePiCommand("/settings"), ports);
-    expect(ports.requestSettings).toHaveBeenCalledTimes(1);
+    expect(ports.openUi).toHaveBeenCalledWith("settings");
     expect(ports.sendRaw).toHaveBeenCalledTimes(1);
     executeSessionCommand(routePiCommand("/tree"), ports);
     expect(ports.rejected).toHaveBeenCalledWith(

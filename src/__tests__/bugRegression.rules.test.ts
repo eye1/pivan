@@ -17,20 +17,12 @@ describe("routePiCommand", () => {
     expect(routePiCommand("  not a command")).toBeNull();
   });
 
-  describe("/model", () => {
-    it("returns get_available_models RPC action", () => {
-      const result = routePiCommand("/model");
-      expect(result?.type).toBe("rpc");
-      expect(JSON.parse((result as { json: string }).json)).toEqual({
-        type: "get_available_models",
-      });
-    });
-
-    it("works with extra args", () => {
-      const result = routePiCommand("/model something");
-      expect(result?.type).toBe("rpc");
-    });
-  });
+  it.each(["/model", "/model something", "/MODEL"])(
+    "opens the model picker locally for %s",
+    (command) => {
+      expect(routePiCommand(command)).toEqual({ type: "show-model-picker" });
+    },
+  );
 
   describe("/help", () => {
     it("returns ignore", () => {
@@ -163,11 +155,6 @@ describe("routePiCommand", () => {
   });
 
   describe("case insensitivity", () => {
-    it("handles /MODEL (uppercase)", () => {
-      const result = routePiCommand("/MODEL");
-      expect(result?.type).toBe("rpc");
-    });
-
     it("handles /Compact (mixed case)", () => {
       const result = routePiCommand("/Compact");
       expect(result?.type).toBe("rpc");

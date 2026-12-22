@@ -211,16 +211,6 @@ describe("routePiCommand", () => {
     });
   });
 
-  describe("/model", () => {
-    it("routes to rpc with get_available_models", () => {
-      const action = routePiCommand("/model");
-      expect(action?.type).toBe("rpc");
-      if (action?.type === "rpc") {
-        expect(action.json).toContain("get_available_models");
-      }
-    });
-  });
-
   describe("/resume", () => {
     it("routes to rpc with list_sessions", () => {
       const action = routePiCommand("/resume");

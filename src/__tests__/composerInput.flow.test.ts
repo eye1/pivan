@@ -140,7 +140,7 @@ it.each([
           rejected: vi.fn(),
           failed: vi.fn(),
           renameFailed: vi.fn(),
-          requestSettings: vi.fn(),
+          openUi: vi.fn(),
         }),
     },
   );
@@ -332,7 +332,7 @@ it.each(["active", "completed"])(
       inputRecorded: vi.fn(),
       rejected: vi.fn(),
       renameFailed: vi.fn(),
-      requestSettings: vi.fn(),
+      openUi: vi.fn(),
     });
     expect(setCompacting).toHaveBeenCalledWith(true, "Compacting context...");
     expect(setCompacting).toHaveBeenCalledBefore(sendRaw);

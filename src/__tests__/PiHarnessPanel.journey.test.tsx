@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
@@ -13,14 +13,20 @@ import { measurementFixture } from "./factories/piResponseMeasurement";
 import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 
-const handlers = new Map<string, (event: { payload: unknown }) => void>();
+type Listener = (event: { payload: unknown }) => void;
+const handlers = new Map<string, Set<Listener>>();
+function emit(name: string, payload: unknown) {
+  act(() => handlers.get(name)?.forEach((listener) => listener({ payload })));
+}
 vi.mock("../services/nativeTransport", async (original) => ({
   ...(await original<typeof import("../services/nativeTransport")>()),
   invoke: vi.fn(async () => undefined),
-  listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
-    handlers.set(name, handler);
+  listen: async (name: string, listener: Listener) => {
+    const listeners = handlers.get(name) ?? new Set<Listener>();
+    handlers.set(name, listeners);
+    listeners.add(listener);
     return () => {
-      handlers.delete(name);
+      listeners.delete(listener);
     };
   },
 }));
@@ -69,19 +75,63 @@ function start() {
 
 function reply(command: string, data: unknown, sessionId = "s1", responseId?: string) {
   const payload: PiRpcResponsePayload = { command, data, sessionId, responseId, success: true };
-  act(() => handlers.get("pi-rpc:response")!({ payload }));
+  emit("pi-rpc:response", payload);
 }
 
-function latestStatsRequest(): string {
+function latestRequest(type: string): string {
   for (const [command, args] of [...vi.mocked(invoke).mock.calls].reverse()) {
     if (command !== "pi_rpc_send_raw" || !args || !("sessionId" in args) || !("json" in args))
       continue;
     if (args.sessionId !== "s1" || typeof args.json !== "string") continue;
     const request = JSON.parse(args.json) as { type: string; id: string };
-    if (request.type === "get_session_stats") return request.id;
+    if (request.type === type) return request.id;
   }
-  throw new Error("Expected a stats refresh for s1");
+  throw new Error(`Expected ${type} for s1`);
 }
+const latestStatsRequest = () => latestRequest("get_session_stats");
+
+it("refreshes the busy session picker without replacing its filter or submitting a turn", async () => {
+  vi.mocked(invoke).mockClear();
+  const { store } = start();
+  await act(async () => {});
+  const first = { provider: "fixture", id: "live" };
+  const added = { provider: "fixture", id: "listed" };
+  reply("get_state", { model: first });
+  fireEvent.click(screen.getByRole("button", { name: "fixture/live" }));
+  const dialog = screen.getByRole("dialog", { name: "Select Model" });
+  const filter = screen.getByRole("textbox", { name: "Filter Select Model" });
+  await waitFor(() => latestRequest("get_available_models"));
+  const initialId = latestRequest("get_available_models");
+  reply("get_available_models", { models: [first] }, "s1", initialId);
+  await screen.findByRole("option", { name: /fixture\/live/ });
+
+  const button = screen.getByRole("button", { name: "Refresh choices" });
+  fireEvent.click(button);
+  fireEvent.change(filter, { target: { value: "li" } });
+  expect(button).toBeDisabled();
+  expect(screen.getByRole("option", { name: /fixture\/live/ })).toBeVisible();
+  await waitFor(() => latestRequest("pivan_reload_models"));
+  const refreshId = latestRequest("pivan_reload_models");
+  reply("pivan_reload_models", null, "foreign", refreshId);
+  expect(latestRequest("get_available_models")).toBe(initialId);
+  reply("pivan_reload_models", null, "s1", refreshId);
+  await waitFor(() => expect(latestRequest("get_available_models")).not.toBe(initialId));
+  reply(
+    "get_available_models",
+    { models: [first, added] },
+    "s1",
+    latestRequest("get_available_models"),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /fixture\/listed/ }));
+  expect(dialog).not.toBeInTheDocument();
+  expect(filter).toHaveValue("li");
+  expect(invoke).toHaveBeenCalledWith("pi_rpc_send_raw", {
+    sessionId: "s1",
+    json: JSON.stringify({ type: "set_model", provider: "fixture", modelId: "listed" }),
+  });
+  expect(invoke).not.toHaveBeenCalledWith("pi_rpc_send_input", expect.anything());
+  expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+});
 
 it("routes live RPC status and only this session’s measurements into the Session bar", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1_000_000);
@@ -152,7 +202,7 @@ it.each(["state first", "stats first"])("renders only LLM turns with %s", async 
   expect(screen.getByText("⟳98")).toBeVisible();
   expect(screen.queryByText("⟳262")).not.toBeInTheDocument();
 
-  act(() => handlers.get("pi-rpc:done")!({ payload: { sessionId: "s1" } }));
+  emit("pi-rpc:done", { sessionId: "s1" });
   const afterTurn = latestStatsRequest();
   expect(afterTurn).not.toBe(startupStats);
   reply("get_session_stats", { ...identity, assistantMessages: 99 }, "s1", afterTurn);

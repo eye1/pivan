@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { smokeModelRefresh } from "./smoke-bundled-pi-model-refresh.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(process.argv[2], "Usage: smoke-bundled-pi-compatibility.mjs <fresh-scratch> [pi-package]");
@@ -434,6 +435,11 @@ try {
   for (const { timer } of pending.values()) clearTimeout(timer);
   assert.equal(exit.code, 0, `CLI shutdown: ${JSON.stringify(exit)}; ${stderr.slice(-1000)}`);
 }
+await smokeModelRefresh({
+  root: join(fixture, "model-refresh"),
+  cli: join(piRoot, "dist/bundle/cli.js"),
+  extension: join(repo, "src/piExtensions/pivanReloadModels.ts"),
+});
 console.log(
   JSON.stringify(
     {
@@ -447,6 +453,8 @@ console.log(
       rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
       catalog:
         "actual startup/resume/fork/clone/new hooks, default-folder destinations, RPC and extension rename, explicit clear and identity isolation; no transcript discovery reads",
+      modelRefresh:
+        "real Pi and local synthetic provider; reload and select idle/busy, failure signal, unchanged transcript and turn",
       liveProvider: false,
     },
     null,
