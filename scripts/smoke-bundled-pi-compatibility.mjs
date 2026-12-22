@@ -348,6 +348,13 @@ try {
   assert.equal(state.data.sessionId, "t1438-old-v3");
   assert.equal(state.data.sessionFile, sessionPath);
   assert.equal(state.data.isStreaming, false);
+  const idleSteer = "Fixture advisory notice queued while Pi is idle";
+  assert.equal((await request("steer", { message: idleSteer })).data.disposition, "queued");
+  const queuedIdle = await request("get_state");
+  assert.equal(queuedIdle.data.isStreaming, false);
+  assert.equal(queuedIdle.data.pendingMessageCount, 1);
+  assert(!records.some(({ type }) => type === "agent_start"));
+  assert.deepEqual((await request("clear_queue")).data.steering, [idleSteer]);
   assert(
     !existsSync(defaultSessionDir),
     "opening another folder does not create the default folder",
