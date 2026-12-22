@@ -1,6 +1,7 @@
 scripts/tests/test_connection_recovery_fixture.py
 scripts/tests/test_guardrail_exceptions.py
 scripts/tests/test_guardrail_report.py
+scripts/tests/test_install_prod_signing_notification.py
 scripts/tests/test_installer_git_tools.py
 scripts/tests/test_kanban_session_transition.py
 scripts/tests/test_local_screenshot_capture.py
