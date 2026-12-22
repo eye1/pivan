@@ -155,6 +155,26 @@ describe("About runtime tool presentation", () => {
     expect(line).toContain("— unsupported or malformed version");
   });
 
+  it("copies the effective system Pi override with its status, version and path", () => {
+    const pi = tool("pi", {
+      source: "system",
+      status: "available",
+      version: "1.2.3",
+      path: "/usr/local/bin/pi",
+    });
+    const summary = buildDiagnosticSummary(
+      ABOUT_INFO,
+      null,
+      [],
+      [pi],
+      null,
+      "Workspace selection: none",
+    );
+    expect(summary).toContain(
+      "  Pi: system override · available · version 1.2.3 · /usr/local/bin/pi",
+    );
+  });
+
   it("copies exactly the grouped, ordered presentation shown in the dialog", () => {
     const summary = buildDiagnosticSummary(
       ABOUT_INFO,

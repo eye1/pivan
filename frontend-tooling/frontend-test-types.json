@@ -248,7 +248,7 @@
     "src/__tests__/worktreeRemoval.test.tsx": "dom"
   },
   "renderBytes": {
-    "src/__tests__/AboutDialog.test.tsx": 22083,
+    "src/__tests__/AboutDialog.test.tsx": 21931,
     "src/__tests__/ActivityFeedExpansion.test.tsx": 5212,
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
