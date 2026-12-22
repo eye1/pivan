@@ -7,6 +7,12 @@ use super::generation_compat::{
 use super::*;
 use sha2::{Digest, Sha256};
 
+const CANONICAL_ONLY_HELPERS: [&str; 3] = [
+    LATER_CANONICAL_HELPER,
+    NEWEST_CANONICAL_HELPER,
+    COORDINATOR_HELPER,
+];
+
 fn pre_rename_path(path: &str) -> String {
     path.replace("/epic/", "/rh-epic/")
         .replace("/gh-git/", "/rh-gh-git/")
@@ -43,14 +49,7 @@ fn seed_inventory_with_retired(
     digest.update(format!("{}{suffix}", context(Path::new("<generation-root>"))).as_bytes());
     let mut assets: Vec<_> = ASSETS
         .iter()
-        .filter(|(p, _)| {
-            ![
-                LATER_CANONICAL_HELPER,
-                NEWEST_CANONICAL_HELPER,
-                COORDINATOR_HELPER,
-            ]
-            .contains(p)
-        })
+        .filter(|(p, _)| !CANONICAL_ONLY_HELPERS.contains(p))
         .map(|(p, b)| {
             (
                 pre_rename_path(p),
