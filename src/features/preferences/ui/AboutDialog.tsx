@@ -18,6 +18,7 @@ import {
 } from "../domain/aboutSummary";
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
+import type { OpenTemplateRepair } from "../hooks/useWorkspaceTemplateRepair";
 import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 
 import { copyDiagnosticText } from "./copyDiagnosticText";
@@ -36,10 +37,10 @@ const APP_SHORTCUTS = [
 
 export function AboutDialog({
   onClose,
-  onTemplateReview,
+  onTemplateRepair,
 }: {
   onClose: () => void;
-  onTemplateReview?: (workspaceRoot: string, observations: string) => string | null;
+  onTemplateRepair?: OpenTemplateRepair;
 }) {
   const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
@@ -236,14 +237,8 @@ export function AboutDialog({
             <WorkspaceDriftIndicator
               key={workspaceRoot ?? "no-workspace"}
               root={workspaceRoot}
-              onReview={
-                onTemplateReview &&
-                ((root, observations) => {
-                  const session = onTemplateReview(root, observations);
-                  if (session) onClose();
-                  return Boolean(session);
-                })
-              }
+              onRepair={onTemplateRepair}
+              onRepairOpened={onClose}
             />
           </section>
         </div>

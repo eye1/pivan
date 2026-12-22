@@ -114,7 +114,7 @@ posting worker's stack.
 - `src-tauri/src/workspace_ops/log_tail.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/workspace_ops/screenshots.rs` — `close`, `closedir`, `dup`, `fdopendir`, `from_ptr`, `from_raw_fd`, `openat`, `readdir`
 - `src-tauri/src/workspace_ops/storage_change.rs` — `from_raw_fd`, `geteuid`, `openat`
-- `src-tauri/src/workspace_ops/template_repair/files.rs` — `from_raw_fd`, `openat`, `renameat2`, `renameatx_np`, `unlinkat`
+- `src-tauri/src/workspace_ops/template_repair/files.rs` — `from_raw_fd`, `openat`
 - `src-tauri/src/web_inspector_ops.rs` — `pivan_web_inspector`, `extern "C"`
 - `src-tauri/src/writer_lock.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/workspace_ops/storage_change/inventory.rs` — `__errno_location`, `__error`, `assume_init`, `close`, `closedir`, `fcntl`, `fdopendir`, `from_ptr`, `from_raw_fd`, `fstatat`, `openat`, `readdir`, `*errno`

@@ -422,8 +422,8 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
       {showAbout ? (
         <AboutDialog
           onClose={() => setShowAbout(false)}
-          onTemplateReview={
-            canOpenPiSession ? piSessionLaunchActions.startTemplateReview : undefined
+          onTemplateRepair={
+            canOpenPiSession ? piSessionLaunchActions.startTemplateRepair : undefined
           }
         />
       ) : null}

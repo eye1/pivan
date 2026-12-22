@@ -14,7 +14,8 @@ import {
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
-import { buildWorkspaceTemplateReviewPrompt } from "../prompts/workspaceTemplateReview";
+import { buildWorkspaceTemplateRepairPrompt } from "../prompts/workspaceTemplateRepair";
+import type { TemplateRepairFacts } from "../../../services/workspace";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
@@ -216,21 +217,25 @@ export function useEditorPiSessionLaunchActions({
     ],
   );
 
-  const startTemplateReview = useCallback(
-    (reviewRoot: string, observations: string) => {
-      if (!reviewRoot || store.getState().workspace.summary?.root !== reviewRoot) return null;
-      const label = "Workspace template review";
-      return startOrdinaryPiSession({
-        label,
-        sessionName: label,
-        initialPrompt: buildWorkspaceTemplateReviewPrompt(reviewRoot, observations),
-      });
-    },
+  const startTemplateRepair = useCallback(
+    (facts: TemplateRepairFacts) =>
+      new Promise<boolean>((resolve) => {
+        const root = facts.workspaceRoot;
+        if (store.getState().workspace.summary?.root !== root) return resolve(false);
+        const label = "Workspace template repair";
+        const id = startOrdinaryPiSession({
+          label,
+          initialPrompt: buildWorkspaceTemplateRepairPrompt(facts),
+          shellContext: { templateRepairRoot: root },
+          onInitialPromptResult: resolve,
+        });
+        if (!id) resolve(false);
+      }),
     [store, startOrdinaryPiSession],
   );
 
   return {
-    startTemplateReview,
+    startTemplateRepair,
     newSessionDialog: {
       open: showManualPiSession,
       request: requestNewPiSession,

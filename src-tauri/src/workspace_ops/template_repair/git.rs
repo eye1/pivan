@@ -1,6 +1,7 @@
 use super::files;
 use pivan_domain::git_inspection::normalize_git_hub_remote;
-use std::io::{Read, Write};
+use serde::Serialize;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -79,11 +80,12 @@ fn hex_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Serialize)]
 pub(super) struct Checkout {
     pub(super) root: PathBuf,
     pub(super) head: String,
     pub(super) origin: Option<String>,
+    #[serde(skip)]
     pub(super) identity: (u64, u64),
 }
 
@@ -191,10 +193,6 @@ impl History {
         (head == worktree).then_some((base, head))
     }
 
-    pub(super) fn matches(&self, repo: &Checkout, path: &str, worktree: &[u8]) -> bool {
-        self.verified_blob(repo, path, worktree).is_some()
-    }
-
     pub(super) fn revisions(
         &self,
         repo: &Checkout,
@@ -249,47 +247,4 @@ fn github_repo(remote: &str) -> Option<String> {
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
     };
     (valid(owner) && valid(repo) && remote.trim() == remote).then_some(normalized)
-}
-
-pub(super) fn patch(path: &str, before: &[u8], after: &[u8]) -> Result<String, String> {
-    let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let relative = scaffold_path(path);
-    let a = format!("a/{relative}");
-    let b = format!("b/{relative}");
-    for (name, bytes) in [(&a, before), (&b, after)] {
-        let target = staging.path().join(name);
-        std::fs::create_dir_all(target.parent().ok_or("Missing staged patch parent")?)
-            .and_then(|_| std::fs::File::create_new(target)?.write_all(bytes))
-            .map_err(|error| format!("Could not prepare patch inputs: {error}"))?;
-    }
-    let mut cmd = command(staging.path());
-    cmd.env(
-        "GIT_CEILING_DIRECTORIES",
-        staging.path().parent().ok_or("Missing temporary parent")?,
-    )
-    .args([
-        "diff",
-        "--no-index",
-        "--no-prefix",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--binary",
-        "--",
-        &a,
-        &b,
-    ]);
-    let bytes = run(
-        &mut cmd,
-        4 * files::LIMIT,
-        Instant::now() + Duration::from_secs(3),
-        1,
-    )
-    .ok_or("Git could not produce a bounded local scaffold patch")?;
-    String::from_utf8(bytes).map_err(|error| {
-        format!(
-            "The resulting patch cannot be copied: {}",
-            error.utf8_error()
-        )
-    })
 }

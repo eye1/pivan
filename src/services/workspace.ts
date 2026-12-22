@@ -105,18 +105,12 @@ export function checkWorkspaceTemplateDrift(workspacePath: string) {
   return invoke<WorkspaceTemplateDriftReport>("check_workspace_template_drift", { workspacePath });
 }
 
-type ScaffoldPatchBase = {
-  checkout: string;
-  origin: string;
-  commit: string;
-  path: string;
-};
-
 type TemplateRevisionFact = { commit: string; content: number };
 
-export type TemplateRepairEntry = {
+type TemplateRepairEntry = {
   path: string;
-  missing: boolean;
+  appSha256: string;
+  workspaceSha256: string | null;
   facts: {
     appContent: number;
     workspaceContent: number | null;
@@ -124,37 +118,17 @@ export type TemplateRepairEntry = {
     workspaceHistory: TemplateRevisionFact[] | null;
     sourceHistory: TemplateRevisionFact[] | null;
   };
-  patchUnavailable: string | null;
-  patchBase: ScaffoldPatchBase | null;
 };
 
-export type TemplateRepairPreview = {
-  id: string;
+export type TemplateRepairFacts = {
   workspaceRoot: string;
+  sourceAvailable: boolean | null;
+  sourceCheckout: { root: string; origin: string; head: string } | null;
   entries: TemplateRepairEntry[];
 };
 
-export type TemplateRepairEffect = "restore" | "patch";
-export type TemplateRepairOutcome =
-  | { effect: "restore"; path: string; backup: string | null; error: string | null }
-  | { effect: "patch"; patch: string; base: ScaffoldPatchBase };
-
-export function previewWorkspaceTemplateRepair(workspacePath: string) {
-  return invoke<TemplateRepairPreview>("preview_workspace_template_repair", { workspacePath });
-}
-
-export function confirmWorkspaceTemplateRepair(
-  workspacePath: string,
-  previewId: string,
-  path: string,
-  effect: TemplateRepairEffect,
-) {
-  return invoke<TemplateRepairOutcome>("confirm_workspace_template_repair", {
-    workspacePath,
-    previewId,
-    path,
-    effect,
-  });
+export function getWorkspaceTemplateRepairFacts(workspacePath: string) {
+  return invoke<TemplateRepairFacts>("get_workspace_template_repair_facts", { workspacePath });
 }
 
 export function runPrerequisiteChecks(workspacePath?: string) {

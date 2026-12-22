@@ -1,27 +1,21 @@
-import { useRef } from "react";
 import { useWorkspaceDriftCheck } from "../hooks/useWorkspaceDriftCheck";
-import { useWorkspaceTemplateRepair } from "../hooks/useWorkspaceTemplateRepair";
-import { WorkspaceTemplateRepairPanel } from "./WorkspaceTemplateRepairPanel";
+import {
+  useWorkspaceTemplateRepair,
+  type OpenTemplateRepair,
+} from "../hooks/useWorkspaceTemplateRepair";
 import "./WorkspaceDrift.css";
 
 export function WorkspaceDriftIndicator({
   root,
-  onReview,
+  onRepair,
+  onRepairOpened,
 }: {
   root: string | null;
-  onReview?: (workspaceRoot: string, observations: string) => boolean;
+  onRepair?: OpenTemplateRepair;
+  onRepairOpened?: () => void;
 }) {
   const { state, recheck } = useWorkspaceDriftCheck(root);
   const repair = useWorkspaceTemplateRepair(root, recheck);
-  const recheckButton = useRef<HTMLButtonElement>(null);
-  const repairButton = useRef<HTMLButtonElement>(null);
-  const repairing = repair.state.kind === "confirming";
-
-  function closeRepair() {
-    repair.reset();
-    const primary = repairButton.current;
-    (primary && !primary.disabled ? primary : recheckButton.current)?.focus();
-  }
   const report = state.status === "checked" ? state.report : null;
   const missing = report?.missingRequiredFiles ?? [];
   const changed = report?.changedRequiredFiles ?? [];
@@ -59,10 +53,9 @@ export function WorkspaceDriftIndicator({
         <button
           type="button"
           className="secondary-button compact-button"
-          ref={recheckButton}
-          disabled={!root || state.status === "checking" || repairing}
+          disabled={!root || state.status === "checking"}
           onClick={() => {
-            repair.reset();
+            repair.clearError();
             recheck();
           }}
           title="Read-only check of scaffold-owned files; no workspace files are changed"
@@ -72,16 +65,12 @@ export function WorkspaceDriftIndicator({
         {driftCount > 0 && (
           <button
             type="button"
-            ref={repairButton}
             className="secondary-button compact-button"
-            aria-expanded={repair.state.kind !== "idle"}
-            disabled={repairing}
-            onClick={() => {
-              if (repair.state.kind === "idle") void repair.open();
-              else closeRepair();
-            }}
+            disabled={repair.status === "opening"}
+            onClick={() => void repair.open(onRepair, onRepairOpened)}
+            title="Open an AI session to repair template drift"
           >
-            Repair
+            {repair.status === "opening" ? "Opening…" : "Repair"}
           </button>
         )}
       </div>
@@ -106,7 +95,11 @@ export function WorkspaceDriftIndicator({
           )}
         </details>
       )}
-      <WorkspaceTemplateRepairPanel repair={repair} onClose={closeRepair} onReview={onReview} />
+      {repair.status === "error" && (
+        <p className="workspace-drift-repair-error" role="alert">
+          Couldn’t open the repair session.
+        </p>
+      )}
     </div>
   );
 }
