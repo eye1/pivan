@@ -5,7 +5,6 @@ import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { CleanupPreference } from "../../shared/taskCleanup";
 import type { KanbanAutoContinueSettings } from "../../services/kanbanAutoContinue";
 import { applyKanbanAutoContinue } from "../thunks/kanbanAutoContinueThunks";
-import { applyNeedsYouNotifications } from "../thunks/needsYouNotificationsThunks";
 import type { ClaudeCodeSubscriptionSnapshot } from "../../shared/claudeCodeSubscription";
 import {
   DEFAULT_COCKPIT_AI_TOOL_GROUPS,
@@ -105,7 +104,6 @@ interface UiPrefsState {
     pending: boolean;
     error: string | null;
   };
-  needsYouNotifications: { value: boolean | null; pending: boolean; error: string | null };
   claudeCode: {
     value: ClaudeCodeSubscriptionSnapshot | null;
     requestId: string | null;
@@ -189,7 +187,6 @@ function persistPref<T>(key: string, value: T) {
 
 const initialState: UiPrefsState = {
   kanbanAutoContinue: { value: null, pending: false, error: null },
-  needsYouNotifications: { value: null, pending: false, error: null },
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
   kanbanDetailTarget: null,
@@ -504,17 +501,6 @@ export const uiPrefsSlice = createSlice({
     builder.addCase(applyKanbanAutoContinue.rejected, (state, action) => {
       state.kanbanAutoContinue.pending = false;
       state.kanbanAutoContinue.error = action.payload ?? "Settings request failed.";
-    });
-    builder.addCase(applyNeedsYouNotifications.pending, (state) => {
-      state.needsYouNotifications.pending = true;
-      state.needsYouNotifications.error = null;
-    });
-    builder.addCase(applyNeedsYouNotifications.fulfilled, (state, action) => {
-      state.needsYouNotifications = { value: action.payload, pending: false, error: null };
-    });
-    builder.addCase(applyNeedsYouNotifications.rejected, (state, action) => {
-      state.needsYouNotifications.pending = false;
-      state.needsYouNotifications.error = action.payload ?? "Settings request failed.";
     });
     builder.addCase("selection/taskOpened", (state) => {
       state.fileBrowserIntentGeneration += 1;

@@ -271,7 +271,6 @@
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
         "src/store/thunks/kanbanAutoContinueThunks.ts",
-        "src/store/thunks/needsYouNotificationsThunks.ts",
         "src/store/thunks/claudeCodeSubscriptionThunks.ts",
         "src/styles/20-shared-controls.css",
         "src/styles/80-pickers.css",
