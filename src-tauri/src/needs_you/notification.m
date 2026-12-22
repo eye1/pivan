@@ -126,7 +126,7 @@ static int pivan_needs_you_post_available(const char *body, const char *target) 
             UNMutableNotificationContent *content = [UNMutableNotificationContent new];
             content.title = @"Pivan needs you";
             content.body = [NSString stringWithUTF8String:body];
-            content.sound = UNNotificationSound.defaultSound;
+            content.sound = [UNNotificationSound soundNamed:@"pivan-needs-you.wav"];
             content.userInfo = @{ PivanNotifyTargetKey: [NSString stringWithUTF8String:target] };
             NSString *identifier = [pivan_notify_run stringByAppendingString:NSUUID.UUID.UUIDString];
             UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
