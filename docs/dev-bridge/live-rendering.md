@@ -79,7 +79,9 @@ print("\(action): testPid=\(pid) frontPid=\(target.processIdentifier)")
 ```
 
 `PID` is the receipt's `appPid`, verified against About; `EXE` is the absolute path of
-that instance's debug executable. With the test app in front:
+that instance's debug executable. The helper refuses unless the test app is already
+frontmost, and nothing in it brings the app forward. Bring the owned window to the front
+yourself (a click on that window), confirm the front process is `PID`, then run:
 
 ```bash
 started=$(date +%s)
