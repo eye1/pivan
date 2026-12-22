@@ -26,6 +26,14 @@ export type TaskTypeOption = {
   filterText: string;
 };
 
+export const GENERAL_TASK_TYPE_OPTION: TaskTypeOption = {
+  id: "general",
+  label: "General task (no template)",
+  description:
+    "Use the standard guided task flow for any ticket that does not fit a quick template.",
+  filterText: "general General task no template standard guided task flow",
+};
+
 type CreateTaskEpicPickerItem = { kind: "existing"; epic: EpicSummary } | { kind: "new" };
 
 const CREATE_TASK_NEW_EPIC_PICKER_KEY = "__new_epic__";

@@ -206,6 +206,8 @@ process cannot navigate the new process.
 
 ## Act as operator
 
+To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.
+
 In the Session view, the operator can turn on **Act as operator** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
 
 With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For [Start and Resume](task-successors.md#coordinator-start-and-resume) and [automatic continuation](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop), see their owning contracts.

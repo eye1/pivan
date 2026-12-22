@@ -1,4 +1,8 @@
-# Epic-local task templates
+# Epic templates
+
+[Create task](#create-task-templates) uses templates to shape tickets. [Epic assistant](#epic-assistant-templates) uses them to start a conversation. Both can read epic-local Markdown presets; neither grants consent.
+
+## Create task templates
 
 Create task always offers General and the built-in types, including **Optimize CI**, **Remove dormant code** and **Dependency audit**. An existing epic
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
@@ -53,9 +57,15 @@ recurs and whether earlier changes reached comparable work. It may find nothing 
 changing. It creates no report ticket; only follow-ups you explicitly agree to create
 enter normal Guided Create. Launch and autostart choices do not approve follow-ups.
 
+## Epic assistant templates
+
+In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template**. **None** starts the ordinary epic assistant. Built-in **Coordinator** asks for unresolved run choices in one questionnaire before doing work. See the [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) for what the assistant does after setup.
+
+Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. The built-in lists first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection does not turn on [Act as operator](session-event-workflows.md#act-as-operator). Resume restores the session history without reapplying a template.
+
 ## Author a preset
 
-Create a UTF-8 file such as `task-templates/full-release.md` inside the epic:
+Create a UTF-8 file inside the epic in `task-templates/` for Create task or `assistant-templates/` for Epic assistant. This example is `task-templates/full-release.md`:
 
 ```markdown
 ---
@@ -81,13 +91,13 @@ Files are limited to 64 KiB including metadata. Stems must be 1–80 ASCII lette
 digits, hyphens or underscores, with lowercase `.md` extension. Only immediate
 files are discovered, in filename order, with at most 64 total directory entries
 (including ignored non-Markdown entries). Duplicate display names are allowed;
-identities are `epic:<epic-id>:<stem>`, so `general.md` cannot shadow General.
+identities are `epic:<epic-id>:<stem>` for task presets and `assistant:<epic-id>:<stem>` for assistant presets. A local `general.md` or `coordinator.md` cannot replace the built-in choice.
 
 ## Loading, diagnostics and recovery
 
-Open Create task and choose the existing epic. Definitions reload on dialog open
-or target/workspace change, not continuously while open. New epic has no local
-presets. Reopen after editing/removing a file. No app restart is required.
+Choose an existing epic in the applicable session mode. Definitions reload on dialog open
+or epic/workspace change, not continuously while open. A new epic has no local
+presets. Reopen the dialog after editing or removing a file; no app restart is required.
 
 Missing folders preserve the normal picker. Invalid files produce source-relative
 diagnostics while valid presets and built-ins remain usable. Unreadable folders,
@@ -101,11 +111,10 @@ stale-request token. Epic enumeration is bounded to 4096 immediate entries.
 
 A custom selection carries the validated workspace/epic-bound content snapshot
 shown by the picker. Changing target or reloading invalidates the old snapshot;
-**Unavailable epic template** remains visible and Proceed is disabled until a
-valid type is explicitly selected. Loading/error states never silently replace a
-custom selection with General, nor launch another epic's guidance. Built-ins do
-not depend on successful custom discovery. Independently captured Autostart
-implementation behavior is unchanged.
+the picker shows it as unavailable and disables Proceed or Start until you
+choose again. Loading or errors never silently substitute another template.
+Built-ins (and **None** for Epic assistant) do not depend on custom discovery.
+Independently captured Autostart implementation behavior in Create task is unchanged.
 
 ## Release pilot and testing
 

@@ -1,4 +1,5 @@
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import type { EpicAssistantTemplate } from "../domain/epicAssistantTemplates";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
@@ -21,6 +22,7 @@ interface ManualLaunchInput<Intake, Overrides, Epic> {
   overrides?: Overrides;
   implementationOverrides?: Overrides;
   epic?: Epic;
+  assistantTemplate?: EpicAssistantTemplate;
   guidedCreateTaskIntake?: Intake;
   resumeSession?: PiResumeSessionSummary;
 }
@@ -33,7 +35,7 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
   ): Promise<unknown>;
   isResumeOpen(path: string): boolean;
   captureFocus(): () => boolean;
-  buildEpicPrompt(epic: Epic): Promise<string>;
+  buildEpicPrompt(epic: Epic, template?: EpicAssistantTemplate): Promise<string>;
   close(): void;
   startOrdinary(
     options: LaunchChoices<Overrides> & { resumeSession?: PiResumeSessionSummary },
@@ -47,6 +49,7 @@ export async function launchManualSession<Intake, Overrides, Epic>(
     overrides,
     implementationOverrides,
     epic,
+    assistantTemplate,
     guidedCreateTaskIntake,
     resumeSession,
   }: ManualLaunchInput<Intake, Overrides, Epic>,
@@ -71,7 +74,14 @@ export async function launchManualSession<Intake, Overrides, Epic>(
 
   const canLand = ports.captureFocus();
   const initialPrompt =
-    mode === "epic-assistant" && epic ? await ports.buildEpicPrompt(epic) : undefined;
+    mode === "epic-assistant" && epic
+      ? await (assistantTemplate
+          ? ports.buildEpicPrompt(epic, assistantTemplate)
+          : ports.buildEpicPrompt(epic))
+      : undefined;
+  if (mode === "epic-assistant" && assistantTemplate && !initialPrompt) {
+    throw new Error("Could not prepare the selected assistant template.");
+  }
   ports.close();
   if (mode === "epic-assistant" && epic && initialPrompt) {
     ports.startEpic(epic, {

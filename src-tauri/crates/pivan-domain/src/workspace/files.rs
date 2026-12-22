@@ -185,6 +185,7 @@ pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
             Some("harness-prompts/guided-create-autostart-handoff.md")
         }
         "epic-assistant" => Some("harness-prompts/epic-assistant.md"),
+        "coordinator-assistant" => Some("harness-prompts/coordinator-assistant.md"),
         "harness-sync-repair" => Some("harness-prompts/harness-sync-repair.md"),
         "local-harness-check-repair" => Some("harness-prompts/local-harness-check-repair.md"),
         "kanban-dispatcher" => Some("harness-prompts/kanban-dispatcher.md"),

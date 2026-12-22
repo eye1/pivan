@@ -7,6 +7,7 @@ export type PromptTemplateId =
   | "guided-create-image-retention"
   | "guided-create-autostart-handoff"
   | "epic-assistant"
+  | "coordinator-assistant"
   | "harness-sync-repair"
   | "local-harness-check-repair"
   | "kanban-dispatcher"

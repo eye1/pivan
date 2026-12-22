@@ -1,4 +1,5 @@
-use crate::{epic_task_template_ops, prompt_template_ops, source_browser_ops, workspace_ops};
+use crate::epic_task_template_ops::{self, EpicTemplateKind};
+use crate::{prompt_template_ops, source_browser_ops, workspace_ops};
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
 
 #[tauri::command]
@@ -116,8 +117,29 @@ pub(crate) async fn list_epic_task_templates(
     expected_workspace_root: String,
     epic_id: String,
 ) -> Result<pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog, String> {
+    list_epic_templates(expected_workspace_root, epic_id, EpicTemplateKind::Task).await
+}
+
+#[tauri::command]
+pub(crate) async fn list_epic_assistant_templates(
+    expected_workspace_root: String,
+    epic_id: String,
+) -> Result<pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog, String> {
+    list_epic_templates(
+        expected_workspace_root,
+        epic_id,
+        EpicTemplateKind::Assistant,
+    )
+    .await
+}
+
+async fn list_epic_templates(
+    expected_workspace_root: String,
+    epic_id: String,
+    kind: EpicTemplateKind,
+) -> Result<pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        epic_task_template_ops::list_epic_task_templates(expected_workspace_root, epic_id)
+        epic_task_template_ops::list_epic_templates(expected_workspace_root, epic_id, kind)
     })
     .await
     .map_err(|e| format!("Template discovery failed: {e}"))?

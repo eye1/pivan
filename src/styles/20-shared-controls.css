@@ -284,6 +284,31 @@
   display: none;
 }
 
+.epic-assistant-template-select {
+  position: relative;
+}
+
+.epic-assistant-template-select .modal-input {
+  appearance: none;
+  min-height: 30px;
+  padding: 5px 25px 5px 9px;
+  border-color: color-mix(in srgb, var(--text-muted) 60%, var(--bg-panel-strong));
+  font: inherit;
+  font-weight: normal;
+  line-height: 1.4;
+}
+
+.epic-assistant-template-select .modal-input:focus-visible {
+  border-color: var(--accent-strong);
+  outline: 1px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+
+.epic-assistant-template-field .modal-error-list {
+  max-height: 7em;
+  overflow: auto;
+}
+
 .guided-create-task-inline-fields {
   display: grid;
   gap: 6px;

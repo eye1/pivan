@@ -131,6 +131,7 @@ fn register_invoke_handlers(
         workspace_files::read_log_tail, workspace_files::open_outside_preview_in_default_app,
         workspace_files::read_bundled_prompt_template, workspace_files::list_built_in_assets,
         workspace_files::read_built_in_asset, workspace_files::list_epic_task_templates,
+        workspace_files::list_epic_assistant_templates,
         workspace_files::read_workspace_asset_data_url, workspace_files::open_workspace_path_in_default_app,
         workspace_files::write_workspace_file, workspace_files::search_workspace_files,
         transport::workspace_entries::create_workspace_directory, transport::workspace_entries::create_workspace_file,
