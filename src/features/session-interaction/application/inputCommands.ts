@@ -211,7 +211,7 @@ type CommandPorts = {
   failed: (error: unknown, action: string) => void;
   renameFailed: (error: unknown) => void;
   rename?: (name: string) => void | Promise<void>;
-  requestSettings: () => void;
+  openUi: (target: "settings" | "model-picker") => void;
   requestAuth?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
 };
 
@@ -249,7 +249,10 @@ export function executeSessionCommand(action: PiCommandAction | null, ports: Com
       else void Promise.resolve(ports.rename(action.name)).catch(ports.renameFailed);
       break;
     case "show-settings":
-      ports.requestSettings();
+      ports.openUi("settings");
+      break;
+    case "show-model-picker":
+      ports.openUi("model-picker");
       break;
     case "auth-login":
       ports.requestAuth?.({ mode: "login", providerRef: action.providerRef });

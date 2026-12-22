@@ -93,7 +93,7 @@ export function Composer({
     isCompacting,
     setIsCompacting,
     setCompactionLabel: () => {},
-    onRequestSettings: () => {},
+    onOpenUi: () => {},
     promptHistoryEntries:
       history ?? derivePromptHistoryEntriesFromActivityLog(session?.activityLog ?? []),
     autocomplete: { handleAutocompleteKeyDown: autocomplete },

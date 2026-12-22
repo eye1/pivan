@@ -2,6 +2,7 @@ pub mod auto_continue;
 pub mod call_statistics;
 pub mod connection_recovery;
 pub mod measurement;
+pub mod model_refresh;
 pub mod task_watch;
 
 pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];

@@ -23,6 +23,7 @@ interface Entry {
 }
 let current: Entry | undefined;
 let sequence = 0;
+let refreshRevision = 0;
 
 function publish(entry: Entry) {
   if (entry !== current) return;
@@ -163,7 +164,9 @@ export const modelChoices = {
       if (entry === current && entry.listeners.size) prepare(entry);
     });
   },
+  refreshRevision: () => refreshRevision,
   refresh() {
+    refreshRevision++;
     if (!current) return;
     cancel(current);
     current.successful.clear();

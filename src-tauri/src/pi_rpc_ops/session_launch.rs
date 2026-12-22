@@ -256,6 +256,9 @@ fn prepare_startup_runtime<R: Runtime>(app: &AppHandle<R>) -> Result<StartupRunt
     prompt_context::materialize_tool_prompt_wording(
         &guard_path.with_file_name(prompt_context::TOOL_PROMPT_WORDING_FILE),
     )?;
+    super::model_refresh::materialize(
+        &guard_path.with_file_name(pivan_domain::pi_live::model_refresh::EXTENSION_FILE),
+    )?;
     let skill_package = crate::bundled_skills::materialize(&require_app_support_dir()?)?;
     Ok(StartupRuntime {
         resource_dir,

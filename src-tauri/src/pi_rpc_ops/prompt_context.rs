@@ -54,6 +54,11 @@ pub(super) fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Ve
             .to_string_lossy()
             .to_string(),
         "--extension".to_string(),
+        guard_path
+            .with_file_name(pivan_domain::pi_live::model_refresh::EXTENSION_FILE)
+            .to_string_lossy()
+            .to_string(),
+        "--extension".to_string(),
         skill_package.to_string_lossy().to_string(),
         "--append-system-prompt".to_string(),
         skill_package

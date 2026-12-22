@@ -10,12 +10,7 @@ import {
 import { createPanelSessionChangeGuard, startPanelResume } from "../state/panelSessionResume";
 import { refreshAfterSessionAuth, sessionStatusEvents } from "../state/panelSessionStatus";
 
-import type {
-  AvailableModel,
-  PiResumeSessionSummary,
-  QuestionParams,
-  TreeEntry,
-} from "../../../types/piRpc";
+import type { PiResumeSessionSummary, QuestionParams, TreeEntry } from "../../../types/piRpc";
 
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
@@ -44,6 +39,7 @@ import { PiForkConfirmDialog } from "./PiForkConfirmDialog";
 import { usePiForkConfirmation } from "../hooks/usePiForkConfirmation";
 import { SessionThinkingPicker } from "./SessionThinkingPicker";
 import { usePiThinkingCapabilities } from "../hooks/usePiThinkingCapabilities";
+import { useSessionModelPicker } from "../hooks/useSessionModelPicker";
 
 import { usePiRpcEvents, type PiRpcEventSetters } from "../../../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
@@ -185,7 +181,7 @@ export function PiHarnessPanel({
   }, [captureSelection, isActive, sessionId]);
   const [refreshActivityReferences] = useState(createActivityReferenceRefresh);
 
-  const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
+  const { picker: modelPicker, view: modelChoices } = useSessionModelPicker(sessionId);
   const [compactionRequests] = useState(createCompactionRequestTracker);
   const [isCompacting, setIsCompacting] = useState(false);
   const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
@@ -197,7 +193,6 @@ export function PiHarnessPanel({
   const [settingsData, setSettingsData] = useState<Record<string, unknown> | null>(null);
   const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
 
-  const [userClosedModelPicker, setUserClosedModelPicker] = useState(false);
   const [userClosedResumePicker, setUserClosedResumePicker] = useState(false);
   const [userClosedTree, setUserClosedTree] = useState(false);
   const [thinkingPickerTarget, setThinkingPickerTarget] = useState<{
@@ -224,7 +219,6 @@ export function PiHarnessPanel({
     return () => window.removeEventListener("pivan-dev-bridge-open-pi-auth-dialog", listener);
   }, []);
 
-  const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
   const showTree = treeEntries.length > 0 && !userClosedTree;
 
@@ -371,7 +365,7 @@ export function PiHarnessPanel({
 
   useEffect(() => {
     inputRef.current?.focus();
-  }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, thinkingPickerTarget]);
+  }, [userClosedResumePicker, userClosedTree, thinkingPickerTarget]);
 
   useEffect(
     () => nameInitialization.updateDefault(defaultSessionName),
@@ -401,10 +395,7 @@ export function PiHarnessPanel({
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
       ...sessionStatusEvents(dispatch, sessionId),
-      setAvailableModels: (models) => {
-        setAvailableModels(models);
-        setUserClosedModelPicker(false);
-      },
+      setAvailableModels: modelPicker.acceptSnapshot,
       refreshThinkingCapabilities,
       setAllCommands,
       setResumeSessions: (sessions) => {
@@ -427,6 +418,7 @@ export function PiHarnessPanel({
     }),
     [
       dispatch,
+      modelPicker,
       nameInitialization,
       refreshThinkingCapabilities,
       sessionId,
@@ -479,9 +471,13 @@ export function PiHarnessPanel({
     return () => observer.disconnect();
   }, [inputText, isActive]);
 
-  const openSettings = useCallback(() => {
-    dispatch(appSettingsOpened("pi"));
-  }, [dispatch]);
+  const openInputUi = useCallback(
+    (target: "settings" | "model-picker") => {
+      if (target === "settings") dispatch(appSettingsOpened("pi"));
+      else modelPicker.open();
+    },
+    [dispatch, modelPicker],
+  );
 
   const {
     handleSend,
@@ -514,7 +510,7 @@ export function PiHarnessPanel({
     autocomplete: ac,
     promptHistoryEntries,
     onRename: onCommandRename ?? onRename,
-    onRequestSettings: openSettings,
+    onOpenUi: openInputUi,
     onPromptSubmit: activityScroll.resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
   });
@@ -628,7 +624,7 @@ export function PiHarnessPanel({
       <PiHarnessTranscript
         visible={isActive}
         status={transcriptStatus}
-        hasModels={availableModels.length > 0}
+        hasModels={modelChoices.models.length > 0}
         scroll={activityScroll}
         feed={{
           copyAssistantReply,
@@ -670,10 +666,7 @@ export function PiHarnessPanel({
         elapsed={sessionElapsed}
         measurement={responseMeasurement}
         execution={execution}
-        onOpenModelPicker={() => {
-          setUserClosedModelPicker(false);
-          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
-        }}
+        onOpenModelPicker={() => isConnected && modelPicker.open()}
         onOpenThinkingPicker={() => {
           if (!isConnected || !isActive || isRestoringSession) return;
           setThinkingPickerTarget({ sessionId, model: currentModel });
@@ -713,11 +706,18 @@ export function PiHarnessPanel({
         />
       ) : null}
 
-      {showModelPicker && (
+      {modelChoices.open && (
         <ModelPickerModal
-          models={availableModels}
+          models={modelChoices.models}
           sessionId={sessionId}
-          onClose={() => setUserClosedModelPicker(true)}
+          loading={modelChoices.loading}
+          cached={modelChoices.cached}
+          warning={modelChoices.warning}
+          onRefresh={modelPicker.refresh}
+          onClose={() => {
+            modelPicker.close();
+            inputRef.current?.focus();
+          }}
         />
       )}
 

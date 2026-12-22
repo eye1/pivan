@@ -299,6 +299,7 @@ mod launch_origin;
 mod primary_checkout;
 pub(crate) use launch_origin::LaunchOriginInput;
 mod live_process;
+mod model_refresh;
 pub(crate) mod session_launch;
 
 fn installed_harness_python() -> &'static str {

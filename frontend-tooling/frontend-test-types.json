@@ -624,7 +624,7 @@
     },
     "src/__tests__/factories/cockpitTabLabels.ts": 174,
     "src/__tests__/factories/composerDom.tsx": {
-      "bytes": 3877,
+      "bytes": 3868,
       "reason": "Enable native-drop wiring in the shared connected composer fixture."
     },
     "src/__tests__/factories/coverageMetadata.ts": 1004,

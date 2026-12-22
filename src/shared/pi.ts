@@ -4,6 +4,7 @@ export type PiCommandAction =
   | { type: "error"; message: string }
   | { type: "rename"; name: string }
   | { type: "show-settings" }
+  | { type: "show-model-picker" }
   | { type: "auth-login"; providerRef?: string }
   | { type: "auth-logout" }
   | { type: "send-prompt" }
@@ -52,7 +53,7 @@ export function routePiCommand(text: string): PiCommandAction | null {
 
   switch (cmd) {
     case "model":
-      return { type: "rpc", json: JSON.stringify({ type: "get_available_models" }) };
+      return { type: "show-model-picker" };
     case "help":
       return { type: "ignore" };
     case "compact":
