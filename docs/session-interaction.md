@@ -209,6 +209,16 @@ UI-cache certification. A vanished explicit override keeps its provider/model
 payload and a visible unverified warning; it cannot silently become an unset
 override. Planning/implementation consent remains independent.
 
+## Recent model filtering
+
+Every **Select Model** picker opens with all its choices. **Recent** narrows that
+picker to exact provider/model matches using the same seven-day task evidence as
+the [delegated Create questionnaire](task-create-session.md#launch-questionnaire).
+Ordinary chats and picker selections do not count. The toggle reads on demand
+and turns off on reopen. Text filtering, grouping and keyboard selection still
+work. Unavailable data never falls back to All; pending task refreshes show
+confirmed matches with an incomplete notice.
+
 ## Screenshot paste and readable sources
 
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when

@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14470,
-      "reason": "Register the epic assistant template command in the app's Tauri handler list; discovery remains in its shared adapter."
+      "bytes": 14514,
+      "reason": "Register the epic assistant template and read-only recent task model commands; discovery and cache access remain in workspace adapters."
     }
   ]
 }

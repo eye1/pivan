@@ -12,6 +12,7 @@ export function SelectPickerModal({
   getItemKey,
   getGroup,
   status,
+  controls,
 }: {
   title: string;
   items: unknown[];
@@ -24,6 +25,7 @@ export function SelectPickerModal({
   getItemKey?: (item: unknown) => string;
   getGroup?: (item: unknown) => string;
   status?: React.ReactNode;
+  controls?: React.ReactNode;
 }) {
   const [filter, setFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -148,7 +150,16 @@ export function SelectPickerModal({
           autoCapitalize="off"
           spellCheck={false}
         />
-        {status ? (
+        {controls ? (
+          <div className="pi-select-controls">
+            {controls}
+            {status ? (
+              <div role="status" className="pi-select-description">
+                {status}
+              </div>
+            ) : null}
+          </div>
+        ) : status ? (
           <div role="status" className="pi-select-description">
             {status}
           </div>
