@@ -55,8 +55,7 @@ function mountActions() {
     open = useOpenPiSession({
       dispatch: store.dispatch,
       workspaceSummary: summary,
-      defaultPiModel: null,
-      defaultPiThinkingLevel: null,
+      aiSessionDefaults: store.getState().uiPrefs.aiSessionDefaults,
       setPiTabs,
       setPiFocusCounter: noop,
       responseReadinessBySessionIdRef: readiness,

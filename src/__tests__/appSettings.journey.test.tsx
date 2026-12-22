@@ -20,31 +20,38 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("selects a default model and its thinking level, retains both on remount, and can clear them", async () => {
-  const store = createTestStore();
-  const openSettings = () => renderWithProviders(<AppSettingsModal onClose={vi.fn()} />, { store });
-  const settings = openSettings();
-  const aiSessions = () => within(screen.getByRole("region", { name: "AI sessions" }));
+it("chooses each role's model and thinking, and retains independent resets across reload", async () => {
+  const openSettings = () =>
+    renderWithProviders(<AppSettingsModal onClose={vi.fn()} />, { store: createTestStore() });
+  let settings = openSettings();
+  const group = (name: string) => within(screen.getByRole("group", { name }));
 
-  fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[0]);
-  const modelPicker = screen.getByRole("dialog", { name: "Choose Default Pi Model" });
-  fireEvent.change(within(modelPicker).getByRole("textbox"), { target: { value: "reasoning" } });
-  fireEvent.click(await within(modelPicker).findByRole("option", { name: /example\/reasoning/ }));
+  for (const [role, model, modelLabel, level] of [
+    ["Planner", /example\/compact/, "example/compact", "low"],
+    ["Implementation", /example\/reasoning/, "example/reasoning", "high"],
+  ] as const) {
+    const choose = group(role).getByRole("button", { name: `Choose ${role} model` });
+    fireEvent.click(choose);
+    const modelPicker = screen.getByRole("dialog", { name: `Choose ${role} Model` });
+    fireEvent.click(await within(modelPicker).findByRole("option", { name: model }));
+    expect(choose).toHaveFocus();
+    expect(choose).toHaveAccessibleDescription(modelLabel);
 
-  fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[1]);
-  const thinking = await screen.findByRole("dialog", { name: "Choose Default Pi Thinking Level" });
-  fireEvent.click(within(thinking).getByRole("option", { name: "high" }));
-  expect(localStorage.getItem("pivan.default-pi-model")).toBe(
-    JSON.stringify({ provider: "example", id: "reasoning" }),
-  );
-  expect(localStorage.getItem("pivan.default-pi-thinking-level")).toBe(JSON.stringify("high"));
+    fireEvent.click(group(role).getByRole("button", { name: `Choose ${role} thinking level` }));
+    const thinking = await screen.findByRole("dialog", { name: `Choose ${role} Thinking Level` });
+    fireEvent.click(within(thinking).getByRole("option", { name: level }));
+  }
+
+  settings.unmount();
+  settings = openSettings();
+  expect(group("Planner").getByText("low")).toBeVisible();
+  expect(group("Implementation").getByText("high")).toBeVisible();
+  fireEvent.click(group("Planner").getByRole("button", { name: "Reset Planner model" }));
+  fireEvent.click(group("Planner").getByRole("button", { name: "Reset Planner thinking level" }));
 
   settings.unmount();
   openSettings();
-  expect(aiSessions().getByText("example/reasoning")).toBeVisible();
-  expect(aiSessions().getByText("high")).toBeVisible();
-  const clear = aiSessions().getAllByRole("button", { name: "Use Pi default" });
-  clear.forEach((button) => fireEvent.click(button));
-  expect(clear[0]).toBeDisabled();
-  expect(clear[1]).toBeDisabled();
+  expect(group("Planner").getAllByText("Use Pi default")).toHaveLength(2);
+  expect(group("Implementation").getByText("example/reasoning")).toBeVisible();
+  expect(group("Implementation").getByText("high")).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { piAuthListProviders } from "../features/session-interaction/adapters/piAuth";
 import {
   openOrdinaryPiSession,
   type OrdinarySessionBindings,
@@ -26,6 +27,7 @@ import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 
 vi.mock("../services/piRpc");
+vi.mock("../features/session-interaction/adapters/piAuth");
 const start = vi.mocked(rpc.piRpcStartSession);
 const close = vi.mocked(rpc.piRpcCloseSession);
 const response = vi.mocked(rpc.piRpcSendRawAndWaitForResponsePayload);
@@ -40,6 +42,12 @@ const overrides = { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "
 const savedSettings = { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" };
 const resumeSession = { id: "saved", path, label: "Saved", timestamp: "" };
 const chosenTask = { sessionId: "chosen", label: "Chosen task", cockpitSessionId: 3 };
+const plannerModel = { provider: "fixture", id: "planner" };
+const workerModel = { provider: "fixture", id: "worker" };
+const roleDefaults = {
+  planner: { model: plannerModel, thinking: "low" },
+  implementation: { model: workerModel, thinking: "high" },
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -91,8 +99,7 @@ function setup() {
           dispatch: store.dispatch,
           getState: store.getState,
           workspaceSummary: workspace,
-          defaultPiModel: null,
-          defaultPiThinkingLevel: null,
+          aiSessionDefaults: store.getState().uiPrefs.aiSessionDefaults,
           setPiTabs: (update) => {
             local = update(local);
           },
@@ -348,7 +355,12 @@ describe("ordinary session assembly", () => {
       else start.mockReturnValueOnce(startup.promise);
       const sid = actions.open(
         { openResumePicker: scenario !== "looks up capabilities" },
-        { defaultPiModel: overrides.model },
+        {
+          aiSessionDefaults: {
+            ...roleDefaults,
+            planner: { model: overrides.model, thinking: null },
+          },
+        },
       )!;
       if (scenario === "looks up capabilities")
         await vi.waitFor(() => expect(models).toHaveBeenCalled());
@@ -400,14 +412,17 @@ describe("ordinary session assembly", () => {
     "assembles only %s startup effects",
     async (mode) => {
       const { actions, lifetimes } = setup();
-      const sid = actions.open({
-        label: "Repair",
-        initialPrompt: "  repair  ",
-        launchIdentity: mode === "epic" ? { role: "epic", epicId: "E0007" } : undefined,
-        overrides,
-        openResumePicker: mode === "picker",
-        resumeSession: mode === "selected" ? resumeSession : undefined,
-      })!;
+      const sid = actions.open(
+        {
+          label: "Repair",
+          initialPrompt: "  repair  ",
+          launchIdentity: mode === "epic" ? { role: "epic", epicId: "E0007" } : undefined,
+          overrides,
+          openResumePicker: mode === "picker",
+          resumeSession: mode === "selected" ? resumeSession : undefined,
+        },
+        { aiSessionDefaults: roleDefaults },
+      )!;
       lifetimes.get(sid)?.ready();
       await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
       const issued = commands(sid);
@@ -490,6 +505,137 @@ describe("ordinary session assembly", () => {
     },
   );
 
+  it.each([
+    {
+      name: "exact task",
+      role: "task",
+      workspaceRoot: home,
+      epicId: "E0007",
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.implementation,
+    },
+    {
+      name: "exact ordinary",
+      role: "other",
+      workspaceRoot: home,
+      epicId: "E0007",
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.planner,
+    },
+    {
+      name: "unknown",
+      role: undefined,
+      workspaceRoot: home,
+      epicId: "E0007",
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.planner,
+    },
+    {
+      name: "foreign workspace",
+      role: "task",
+      workspaceRoot: "/other",
+      epicId: "E0007",
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.planner,
+    },
+    {
+      name: "missing epic",
+      role: "task",
+      workspaceRoot: home,
+      epicId: "E9999",
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.planner,
+    },
+    {
+      name: "different file",
+      role: "task",
+      workspaceRoot: home,
+      epicId: "E0007",
+      returnedPath: "/history/other.jsonl",
+      saved: false,
+      expected: roleDefaults.planner,
+    },
+    {
+      name: "valid saved choices",
+      role: "task",
+      workspaceRoot: home,
+      epicId: "E0007",
+      returnedPath: path,
+      saved: true,
+      expected: null,
+    },
+  ] as const)(
+    "uses the right Resume fallback for $name history",
+    async ({ role, workspaceRoot, epicId, returnedPath, saved, expected }) => {
+      const { actions, lifetimes, state } = setup();
+      const original = { model: savedSettings.model, thinkingLevel: "off" };
+      history.mockResolvedValue({
+        sessionPath: returnedPath,
+        entries: [],
+        savedSettings: saved ? original : undefined,
+        savedEpicGrouping: { workspaceRoot, epicId, displayType: role },
+      });
+      models.mockResolvedValue({ models: [plannerModel, workerModel] });
+      vi.mocked(piAuthListProviders).mockResolvedValue({
+        providers: [
+          {
+            id: "fixture",
+            name: "Fixture",
+            status: "ambient",
+            methods: [],
+            storedCredential: false,
+          },
+        ],
+      });
+      const runtime = { ...original };
+      response.mockImplementation(async (sessionId, json) => {
+        const command = JSON.parse(json);
+        if (command.type === "set_model")
+          runtime.model = { provider: command.provider, id: command.modelId };
+        if (command.type === "set_thinking_level") runtime.thinkingLevel = command.level;
+        return {
+          sessionId,
+          command: command.type,
+          success: true,
+          data:
+            command.type === "get_available_thinking_levels"
+              ? { levels: ["off", "low", "high"] }
+              : { ...runtime },
+        };
+      });
+
+      const id = actions.open(
+        { resumeSession: { ...resumeSession, label: "T0007 Task worker" } },
+        { aiSessionDefaults: roleDefaults },
+      )!;
+      lifetimes.get(id)?.ready();
+      await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+      expect(state().piRpc.sessions[id].isConnected).toBe(true);
+      expect(
+        response.mock.calls
+          .map(([, json]) => JSON.parse(json))
+          .filter(({ type }) => type.startsWith("set_")),
+      ).toEqual(
+        expected
+          ? [
+              expect.objectContaining({
+                type: "set_model",
+                provider: expected.model.provider,
+                modelId: expected.model.id,
+              }),
+              expect.objectContaining({ type: "set_thinking_level", level: expected.thinking }),
+            ]
+          : [],
+      );
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["model", "thinking"] as const)(
     "applies the %s default or override once and keeps warnings nonfatal",
     async (kind) => {
@@ -511,13 +657,18 @@ describe("ordinary session assembly", () => {
                   : { thinkingLevel: "high" },
           },
           {
-            defaultPiModel:
-              mode === "default"
-                ? defaultModel
-                : model
-                  ? { provider: "openai", id: "gpt-4" }
-                  : null,
-            defaultPiThinkingLevel: mode === "default" ? defaultThinking : model ? null : "off",
+            aiSessionDefaults: {
+              ...roleDefaults,
+              planner: {
+                model:
+                  mode === "default"
+                    ? defaultModel
+                    : model
+                      ? { provider: "openai", id: "gpt-4" }
+                      : null,
+                thinking: mode === "default" ? defaultThinking : model ? null : "off",
+              },
+            },
           },
         )!;
         await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));

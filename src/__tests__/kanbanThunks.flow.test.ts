@@ -54,8 +54,7 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import {
   cockpitRailPanelSet,
-  defaultPiModelSet,
-  defaultPiThinkingLevelSet,
+  aiSessionDefaultChanged,
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
 
@@ -860,38 +859,65 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it("applies the saved default model before the initial Kanban prompt when no explicit override is selected", async () => {
-    vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValueOnce({
-      models: [{ provider: "openai", id: "gpt-5" }],
-    });
-    const store = createTestStore();
-    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+  it.each(["manual", "guided"])(
+    "applies the Implementation model before the initial %s Start prompt",
+    async (origin) => {
+      vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValueOnce({
+        models: [{ provider: "openai", id: "gpt-5" }],
+      });
+      const store = createTestStore();
+      store.dispatch(
+        aiSessionDefaultChanged({
+          role: "planner",
+          field: "model",
+          value: { provider: "openai", id: "planner" },
+        }),
+      );
+      store.dispatch(
+        aiSessionDefaultChanged({
+          role: "implementation",
+          field: "model",
+          value: { provider: "openai", id: "gpt-5" },
+        }),
+      );
+      if (origin === "guided")
+        vi.mocked(taskReadyOperation).mockResolvedValueOnce({ status: "claimed" });
 
-    await (store.dispatch as AppDispatch)(
-      startKanbanSchedulerDispatcher({
-        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
-      }),
-    ).unwrap();
+      await (store.dispatch as AppDispatch)(
+        startKanbanSchedulerDispatcher({
+          task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+          ...(origin === "guided"
+            ? { guidedReady: { rpcSessionId: "creator", eventId: "published" } }
+            : {}),
+        }),
+      ).unwrap();
 
-    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
-    expect(piRpcSendRaw).toHaveBeenCalledWith(
-      sessionId,
-      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
-    );
-    const modelCallOrder = vi
-      .mocked(piRpcSendRaw)
-      .mock.calls.findIndex(([, payload]) => payload.includes("set_model"));
-    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
-      vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
-    );
-    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
-      "openai/gpt-5 (App Settings default)",
-    );
-  });
+      const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+      expect(piRpcSendRaw).toHaveBeenCalledWith(
+        sessionId,
+        JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+      );
+      const modelCallOrder = vi
+        .mocked(piRpcSendRaw)
+        .mock.calls.findIndex(([, payload]) => payload.includes("set_model"));
+      expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
+        vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
+      );
+      expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+        "openai/gpt-5 (App Settings default)",
+      );
+    },
+  );
 
   it("falls back to Pi default and records a warning when the saved default model is missing", async () => {
     const store = createTestStore();
-    store.dispatch(defaultPiModelSet({ provider: "openai", id: "missing" }));
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "implementation",
+        field: "model",
+        value: { provider: "openai", id: "missing" },
+      }),
+    );
 
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
@@ -909,9 +935,12 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it("applies the saved default thinking level before the initial Kanban prompt when no explicit override is selected", async () => {
+  it("applies Implementation thinking before the initial Kanban prompt when no explicit override is selected", async () => {
     const store = createTestStore();
-    store.dispatch(defaultPiThinkingLevelSet("high"));
+    store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "low" }));
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "high" }),
+    );
 
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
@@ -934,7 +963,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
   it("explicit per-run thinking override wins over the saved default thinking level", async () => {
     const store = createTestStore();
-    store.dispatch(defaultPiThinkingLevelSet("high"));
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "high" }),
+    );
 
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
@@ -968,7 +999,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       levels: ["off", "low", "medium"],
     });
     const store = createTestStore();
-    store.dispatch(defaultPiThinkingLevelSet("xhigh"));
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "xhigh" }),
+    );
 
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
@@ -1145,6 +1178,55 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
       expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
     });
+
+    it.each([null, "off"])(
+      "uses Implementation thinking only if saved Resume thinking is missing (%s)",
+      async (savedThinking) => {
+        const store = createTestStore();
+        store.dispatch(
+          aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "low" }),
+        );
+        store.dispatch(
+          aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: "high" }),
+        );
+        const model = { provider: "fixture", id: "saved" };
+        vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+          sessionPath: metadata().scheduler!.piSessionPath!,
+          entries: [],
+          savedSettings: { model, thinkingLevel: savedThinking },
+        });
+        const payload = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
+        payload.mockImplementation(async (sessionId, json) => ({
+          sessionId,
+          command: JSON.parse(json).type,
+          success: true,
+          data: {
+            sessionName: "Preserved task",
+            model,
+            thinkingLevel: "off",
+            levels: ["off", "low", "high"],
+          },
+        }));
+
+        await store.dispatch(resumeKanbanSchedulerDispatcher({ task: task() })).unwrap();
+        const configs = payload.mock.calls
+          .map(([, json]) => JSON.parse(json))
+          .filter(({ type }) => type.startsWith("set_"));
+        expect(configs).toEqual(
+          savedThinking === null
+            ? [expect.objectContaining({ type: "set_thinking_level", level: "high" })]
+            : [],
+        );
+        if (savedThinking === null) {
+          const thinkingIndex = payload.mock.calls.findIndex(
+            ([, json]) => JSON.parse(json).type === "set_thinking_level",
+          );
+          expect(payload.mock.invocationCallOrder[thinkingIndex]).toBeLessThan(
+            vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
+          );
+        }
+      },
+    );
 
     it("reopens a restored task session in the background without input when asked not to continue", async () => {
       const store = createTestStore();

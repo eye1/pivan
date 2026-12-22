@@ -125,7 +125,7 @@ describe("verified background handoff", () => {
       }
     }
     expect(startKanbanSchedulerDispatcher).toHaveBeenCalledTimes(4);
-    expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+    expect(store.getState().uiPrefs.aiSessionDefaults.implementation.model).toBeNull();
   });
 
   it.each(["rejected", "skipped", "uncertain"])(

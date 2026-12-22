@@ -138,8 +138,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
               {
                 sessionId: rpcSessionId,
                 overrides: sessionOverrides,
-                defaultModel: () => (getState() as RootState).uiPrefs.defaultPiModel,
-                defaultThinking: () => (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+                defaultModel: () =>
+                  (getState() as RootState).uiPrefs.aiSessionDefaults.planner.model,
+                defaultThinking: () =>
+                  (getState() as RootState).uiPrefs.aiSessionDefaults.planner.thinking,
                 includeDefaultModelLabel: false,
               },
               launchPreferenceCapabilities(

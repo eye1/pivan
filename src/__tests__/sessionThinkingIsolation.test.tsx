@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, screen } from "@testing-library/react";
 import { useAppSelector } from "../store/hooks";
+import { aiSessionDefaultChanged } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -24,6 +25,8 @@ vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcSettings: vi.fn(),
   probePiRpcState: vi.fn(),
 }));
+afterEach(() => localStorage.removeItem("pivan.ai-session-defaults"));
+
 function Indicators({ sessionId }: { sessionId: string }) {
   const snapshot = useAppSelector((state) =>
     selectPiSessionStatusSnapshotForSession(state, sessionId),
@@ -111,7 +114,26 @@ it("keeps two real session state owners isolated across global replies, ack, cla
   expect(screen.getByTestId("B")).toHaveTextContent("Think: low");
   expect(screen.getByTestId("B")).toHaveTextContent("200K");
   expect(store.getState().piRpc.sessions.B).toEqual(b);
-  expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+  expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
+    planner: { model: null, thinking: null },
+    implementation: { model: null, thinking: null },
+  });
+  const live = store.getState().piRpc.sessions;
+  act(() => {
+    store.dispatch(
+      aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "minimal" }),
+    );
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "implementation",
+        field: "model",
+        value: { provider: "p", id: "future" },
+      }),
+    );
+  });
+  expect(store.getState().piRpc.sessions).toBe(live);
+  expect(screen.getByTestId("A")).toHaveTextContent("Think: off");
+  expect(screen.getByTestId("B")).toHaveTextContent("Think: low");
 });
 
 describe("capability generations", () => {

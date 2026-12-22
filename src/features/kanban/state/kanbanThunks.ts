@@ -110,8 +110,8 @@ function createRunCapabilities(
     },
     preferences: {
       restoreResume: restorePiResumePreferences,
-      defaultModel: () => getState().uiPrefs.defaultPiModel,
-      defaultThinking: () => getState().uiPrefs.defaultPiThinkingLevel,
+      defaultModel: () => getState().uiPrefs.aiSessionDefaults.implementation.model,
+      defaultThinking: () => getState().uiPrefs.aiSessionDefaults.implementation.thinking,
       modelLabel: formatPiModelLabel,
       applyModel: applyDefaultPiModelPreference,
       applyThinking: applyPiThinkingLevelForActiveModel,

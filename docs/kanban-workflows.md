@@ -131,7 +131,7 @@ Once confirmed, read current checklist and recheck run/RPC/cockpit/path, then us
 
 ## Resume context and input
 
-Before native exact-file startup, capture read-only `savedSettings` from history. The shared Resume adapter keeps Pi's current-branch model/thinking, applies App defaults silently only for absent/unusable values and verifies effective settings before registration/input. Provider authentication is a separate observation; no global preferences or alternate store writes. Failure in startup, state or transport rejects. Resume preserves identity/name, saved gates/controls and changes no fresh-Start precedence.
+Before native exact-file startup, capture read-only `savedSettings` from history. The shared Resume adapter keeps Pi's current-branch model/thinking, applies Implementation defaults silently only for absent/unusable values and verifies effective settings before registration/input. Provider authentication is a separate observation; no global preferences or alternate store writes. Failure in startup, state or transport rejects. Resume preserves identity/name, saved gates/controls and changes no fresh-Start precedence.
 
 After registration, publish transcript and successful edit companion through the shared history fact adapter before awaiting artifacts or sending continuation. Fresh workspace scan resolves relative paths; Kanban keeps explicit assignment (no picker inference or reconstructed current-disk diffs). Registration/activation precedes input and metadata/trace writes. Preserved assistant/question history suppresses auto-input; otherwise send exactly `Continue from where you left off.` after exact-file launch.
 

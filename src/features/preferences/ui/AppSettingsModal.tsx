@@ -1,21 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
   showKanbanStartApprovalOptionsSet,
-  defaultPiModelCleared,
-  defaultPiModelSet,
-  defaultPiThinkingLevelCleared,
-  defaultPiThinkingLevelSet,
+  aiSessionDefaultChanged,
+  type AiSessionDefaultRole,
   workspaceErrorSet,
   restoreOpenSessionsSet,
 } from "../../../store/slices/uiPrefsSlice";
 import {
   selectRestoreOpenSessions,
   selectShowKanbanStartApprovalOptions,
-  selectDefaultPiModel,
-  selectDefaultPiModelLabel,
-  selectDefaultPiThinkingLevel,
-  selectDefaultPiThinkingLevelLabel,
+  selectAiSessionDefaults,
 } from "../../../store/selectors/uiPrefsSelectors";
 import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../../../services/workspace";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
@@ -33,6 +28,14 @@ import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetti
 import { KanbanAutoContinueSettings } from "./KanbanAutoContinueSettings";
 import { WebInspectorSettingsSection } from "./WebInspectorSettingsSection";
 import { NeedsYouNotificationSetting } from "./NeedsYouNotificationSetting";
+import { AiSessionDefaultGroups } from "./AiSessionDefaultGroups";
+import { formatPiModelLabel } from "../../../shared/piModel";
+
+const aiSessionDefaultLabel = { planner: "Planner", implementation: "Implementation" };
+
+type DefaultsPicker = { role: AiSessionDefaultRole } & (
+  { kind: "model" | "thinking-loading" } | { kind: "thinking"; levels: readonly string[] }
+);
 
 export function AppSettingsModal({
   onClose,
@@ -44,10 +47,8 @@ export function AppSettingsModal({
   const dispatch = useAppDispatch();
   const restoreOpenSessions = useAppSelector(selectRestoreOpenSessions);
   const showKanbanStartApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
-  const defaultPiModel = useAppSelector(selectDefaultPiModel);
-  const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
-  const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
-  const defaultPiThinkingLevelLabel = useAppSelector(selectDefaultPiThinkingLevelLabel);
+  const defaults = useAppSelector(selectAiSessionDefaults);
+  const { planner, implementation } = defaults;
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
@@ -62,29 +63,28 @@ export function AppSettingsModal({
     refresh: refreshModelChoices,
     whenReady,
   } = useModelChoices();
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
-  const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
-  const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
-  const thinkingIntent = useRef(0);
-  useEffect(() => {
-    thinkingIntent.current += 1;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Default-model/preparation changes invalidate picker intent, including A→B→A, and must close/reset the old loading UI.
-    setThinkingPickerLoading(false);
-    setThinkingPickerOpen(false);
+  const [picker, setPicker] = useState<DefaultsPicker | null>(null);
+  const pickerIntent = useRef(0);
+  const pickerTrigger = useRef<HTMLButtonElement | null>(null);
+
+  function closePicker() {
+    pickerIntent.current += 1;
+    setPicker(null);
+    pickerTrigger.current?.focus();
+    pickerTrigger.current = null;
+  }
+
+  useLayoutEffect(() => {
+    if (pickerTrigger.current) closePicker();
     return () => {
-      thinkingIntent.current += 1;
+      pickerIntent.current += 1;
     };
-  }, [defaultPiModel, whenReady]);
+  }, [planner.model, implementation.model, whenReady]);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(() => {
-    if (modelPickerOpen) {
-      setModelPickerOpen(false);
-    } else if (thinkingPickerOpen || thinkingPickerLoading) {
-      thinkingIntent.current += 1;
-      setThinkingPickerOpen(false);
-      setThinkingPickerLoading(false);
+    if (picker) {
+      closePicker();
     } else if (resetConfirmationOpen) {
       setResetConfirmationOpen(false);
     } else {
@@ -120,32 +120,34 @@ export function AppSettingsModal({
     });
   }
 
-  function openDefaultModelPicker() {
-    thinkingIntent.current += 1;
-    setThinkingPickerLoading(false);
-    setThinkingPickerOpen(false);
-    setModelPickerOpen(true);
-  }
-
-  function openDefaultThinkingPicker() {
-    const intent = ++thinkingIntent.current;
-    setThinkingPickerLoading(true);
+  function openDefaultPicker(
+    role: AiSessionDefaultRole,
+    field: "model" | "thinking",
+    trigger: HTMLButtonElement,
+  ) {
+    if (field === "thinking" && picker?.kind === "thinking-loading" && picker.role === role) return;
+    const intent = ++pickerIntent.current;
+    pickerTrigger.current = trigger;
+    if (field === "model") {
+      setPicker({ kind: "model", role });
+      return;
+    }
+    const { model } = defaults[role];
+    setPicker({ kind: "thinking-loading", role });
     void chooseDefaultThinking(
-      { model: defaultPiModel, modelLabel: defaultPiModelLabel },
+      { model, modelLabel: model ? formatPiModelLabel(model) : "Use Pi default" },
       modelPickerModels,
       {
         whenReady,
-        isCurrent: () => intent === thinkingIntent.current,
+        isCurrent: () => intent === pickerIntent.current,
         settle: (outcome) => {
           if (outcome.kind === "open") {
-            setThinkingLevels(outcome.levels);
             dispatch(workspaceErrorSet(null));
-            setThinkingPickerOpen(true);
-          } else if (outcome.kind !== "aborted") {
-            setThinkingLevels([]);
-            dispatch(workspaceErrorSet(outcome.message));
+            setPicker({ kind: "thinking", role, levels: outcome.levels });
+          } else {
+            if (outcome.kind !== "aborted") dispatch(workspaceErrorSet(outcome.message));
+            closePicker();
           }
-          setThinkingPickerLoading(false);
         },
       },
     );
@@ -266,63 +268,16 @@ export function AppSettingsModal({
               />
             </label>
             <NeedsYouNotificationSetting />
-            <div className="app-setting-row app-setting-action-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Default Pi model</span>
-                <span className="app-setting-description">
-                  {defaultPiModel
-                    ? `New GUI-launched AI sessions use ${defaultPiModelLabel} when available.`
-                    : "Use Pi's configured default unless you choose a GUI-local default model."}
-                </span>
-              </span>
-              <span className="app-setting-actions">
-                <span className="app-setting-value">{defaultPiModelLabel}</span>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={openDefaultModelPicker}
-                >
-                  Choose
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => dispatch(defaultPiModelCleared())}
-                  disabled={!defaultPiModel}
-                >
-                  Use Pi default
-                </button>
-              </span>
-            </div>
-            <div className="app-setting-row app-setting-action-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Default Pi thinking level</span>
-                <span className="app-setting-description">
-                  {defaultPiThinkingLevel
-                    ? `New GUI-launched AI sessions use ${defaultPiThinkingLevelLabel} only when the final selected model supports it; otherwise Pivan skips the command and uses Pi default.`
-                    : "Use Pi's configured default unless you choose a model-aware GUI-local default thinking level."}
-                </span>
-              </span>
-              <span className="app-setting-actions">
-                <span className="app-setting-value">{defaultPiThinkingLevelLabel}</span>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={openDefaultThinkingPicker}
-                  disabled={thinkingPickerLoading}
-                >
-                  {thinkingPickerLoading ? "Loading…" : "Choose"}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => dispatch(defaultPiThinkingLevelCleared())}
-                  disabled={!defaultPiThinkingLevel}
-                >
-                  Use Pi default
-                </button>
-              </span>
-            </div>
+            <AiSessionDefaultGroups
+              defaults={defaults}
+              labels={aiSessionDefaultLabel}
+              loadingRole={picker?.kind === "thinking-loading" ? picker.role : null}
+              onChoose={openDefaultPicker}
+              onClear={(role, field) => {
+                if (picker) closePicker();
+                dispatch(aiSessionDefaultChanged({ role, field, value: null }));
+              }}
+            />
           </section>
           <section
             className="app-settings-section app-settings-section-card"
@@ -357,18 +312,25 @@ export function AppSettingsModal({
           <PiConfigSettingsSection focusOnOpen={initialSection === "pi"} />
         </div>
 
-        {modelPickerOpen ? (
+        {picker?.kind === "model" ? (
           <ModelPickerModal
-            title="Choose Default Pi Model"
+            key={picker.role}
+            title={`Choose ${aiSessionDefaultLabel[picker.role]} Model`}
             models={modelPickerModels}
             loading={modelPickerLoading}
             cached={modelPickerCached}
             warning={modelChoiceWarning}
             onRefresh={refreshModelChoices}
-            onSelectModel={(model) =>
-              dispatch(defaultPiModelSet({ provider: model.provider, id: model.id }))
+            onSelectModel={({ provider, id }) =>
+              dispatch(
+                aiSessionDefaultChanged({
+                  role: picker.role,
+                  field: "model",
+                  value: { provider, id },
+                }),
+              )
             }
-            onClose={() => setModelPickerOpen(false)}
+            onClose={closePicker}
           />
         ) : null}
 
@@ -428,12 +390,15 @@ export function AppSettingsModal({
           </div>
         ) : null}
 
-        {thinkingPickerOpen ? (
+        {picker?.kind === "thinking" ? (
           <ThinkingLevelPickerModal
-            title="Choose Default Pi Thinking Level"
-            levels={thinkingLevels}
-            onSelectLevel={(level) => dispatch(defaultPiThinkingLevelSet(level))}
-            onClose={() => setThinkingPickerOpen(false)}
+            key={picker.role}
+            title={`Choose ${aiSessionDefaultLabel[picker.role]} Thinking Level`}
+            levels={picker.levels}
+            onSelectLevel={(value) =>
+              dispatch(aiSessionDefaultChanged({ role: picker.role, field: "thinking", value }))
+            }
+            onClose={closePicker}
           />
         ) : null}
 

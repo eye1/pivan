@@ -48,25 +48,6 @@ See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
-### Model and thinking defaults
-
-Settings prepares future-process model choices while open through the existing
-[shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation).
-The model picker opens immediately, including during preparation. Exact thinking
-metadata already available for the default model can open its chooser without waiting
-for another provider. Otherwise thinking remains capability-dependent; no levels are
-invented. A competing model gesture, changed default/workspace/integration context,
-Escape or disposal retires pending thinking intent, so a late reply cannot reopen
-obsolete choices or report an obsolete failure. Preparation never saves defaults;
-only deliberate model/thinking selection or clear does so.
-
-`application/chooseDefaultThinking.ts` settles current intent; Settings owns its
-lifetime and presentation. Evidence: `chooseDefaultThinking.flow.test.ts` and
-`appSettings.journey.test.tsx`. Start's shared-owner/default-path
-compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
-`kanbanBoardPane.journey.test.tsx`. No live-worker catalog, launch verification or task-chain
-authority is derived from prepared choices.
-
 ### Pivan source available for changes
 
 In **App Settings → Workspace**, turn this on if the workspace can change Pivan’s own
@@ -90,6 +71,27 @@ even when the number is 0. The default is 0 and no escalation model, which turns
 the feature off. Settings apply to all workspaces at the next eligible turn end.
 See [unrecorded stops](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop)
 for the stop rules and exclusions.
+
+## Model and thinking defaults
+
+**App Settings → AI sessions** keeps independent Planner and Implementation model/thinking pairs in app-wide `pivan.ai-session-defaults`. If the record is absent on upgrade, both pairs seed from the usable legacy model and thinking values independently; explicit `off` is a choice, not a reset. Resetting a field stores `null` for that role only, so legacy values are not restored on reload. These are local preferences, not Pi global settings or updates to running sessions. [Launch and Resume routing](session-launch-workflows.md#launch-preference-precedence) owns when each pair is used.
+
+Settings prepares future-process model choices while open through the existing
+[shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation).
+The model picker opens immediately, including during preparation. Exact thinking
+metadata already available for that group's model can open its chooser without waiting
+for another provider. Otherwise thinking remains capability-dependent; no levels are
+invented. A competing picker gesture, changed default/workspace/integration context,
+Escape or disposal retires pending thinking intent, so a late reply cannot reopen
+obsolete choices or report an obsolete failure. Preparation never saves defaults;
+only deliberate model/thinking selection or clear does so.
+
+`application/chooseDefaultThinking.ts` settles current intent; Settings owns its
+lifetime and presentation. Evidence: `chooseDefaultThinking.flow.test.ts` and
+`appSettings.journey.test.tsx`. Start's shared-owner/default-path
+compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
+`kanbanBoardPane.journey.test.tsx`. No live-worker catalog, launch verification or task-chain
+authority is derived from prepared choices.
 
 ## Needs-you notifications
 

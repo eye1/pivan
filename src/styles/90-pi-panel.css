@@ -2284,6 +2284,23 @@
   cursor: default;
 }
 
+.ai-session-default-group {
+  padding-top: 6px;
+}
+
+.ai-session-default-group > :is(h4, p) {
+  margin: 0;
+}
+
+.ai-session-default-group .secondary-button:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-muted) 60%, var(--bg-panel-strong));
+}
+
+.ai-session-default-group .secondary-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .app-setting-actions {
   display: flex;
   flex-wrap: wrap;

@@ -5,7 +5,11 @@ import type { AppDispatch } from "../../../store/store";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
 import type { WorkspaceSummary } from "../../../types";
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
-import { restorePiResumePreferences } from "../adapters/resumePreferences";
+import {
+  restorePiResumePreferences,
+  resumeDefaultsForHistory,
+} from "../adapters/resumePreferences";
+import type { AiSessionDefaults } from "../../../store/slices/uiPrefsSlice";
 import {
   sessionError,
   sessionPathUpdated,
@@ -32,16 +36,13 @@ export function createPanelSessionChangeGuard() {
   };
 }
 
-type ResumePreferences = Parameters<typeof restorePiResumePreferences>[0];
-
 export function startPanelResume({
   dispatch,
   sessionId,
   cockpitSessionId,
   session,
   workspace,
-  defaultModel,
-  defaultThinking,
+  aiSessionDefaults,
   isRestoringSession,
   beginChange,
   setActiveSessionPath,
@@ -51,8 +52,7 @@ export function startPanelResume({
   cockpitSessionId?: number | null;
   session: PiResumeSessionSummary;
   workspace: WorkspaceSummary | null;
-  defaultModel: ResumePreferences["defaultModel"];
-  defaultThinking: ResumePreferences["defaultThinking"];
+  aiSessionDefaults: AiSessionDefaults;
   isRestoringSession: boolean;
   beginChange: () => () => boolean;
   setActiveSessionPath: (path: string) => void;
@@ -75,11 +75,12 @@ export function startPanelResume({
       ["resume_session", "switch_session"],
     );
     if (!isCurrent()) return;
+    const defaults = resumeDefaultsForHistory(aiSessionDefaults, history, session.path, workspace);
     await restorePiResumePreferences({
       sessionId,
       savedSettings: history.savedSettings,
-      defaultModel,
-      defaultThinking,
+      defaultModel: defaults.model,
+      defaultThinking: defaults.thinking,
       isCurrent,
     });
     if (!isCurrent()) return;

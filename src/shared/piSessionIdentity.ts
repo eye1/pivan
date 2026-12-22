@@ -4,6 +4,24 @@ export function isPiSessionDisplayType(value: unknown): value is PiSessionDispla
   return value === "epic" || value === "creator" || value === "task" || value === "other";
 }
 
+export interface PiSessionSavedGrouping {
+  workspaceRoot: string;
+  epicId: string | null;
+  displayType?: PiSessionDisplayType;
+}
+
+export function validatedResumeGrouping(
+  grouping: PiSessionSavedGrouping | undefined,
+  workspace: { root: string; epics: readonly { id: string }[] } | null,
+): PiSessionSavedGrouping | undefined {
+  if (!grouping || !workspace || grouping.workspaceRoot !== workspace.root) return undefined;
+  const { epicId } = grouping;
+  return epicId === null ||
+    (/^E\d{4}$/.test(epicId) && workspace.epics.some((epic) => epic.id === epicId))
+    ? grouping
+    : undefined;
+}
+
 export interface PiSessionLaunchIdentity {
   role: PiSessionDisplayType;
   epicId?: string | null;

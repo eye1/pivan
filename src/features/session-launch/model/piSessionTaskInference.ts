@@ -4,7 +4,7 @@ import {
   isPiSessionDisplayType,
   type PiSessionDisplayType,
 } from "../../../shared/piSessionIdentity";
-import { validatedResumeGrouping } from "../domain/shellModel";
+import { validatedResumeGrouping } from "../../../shared/piSessionIdentity";
 import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
 import { findGuidedTaskCreationEvidenceInActivity } from "./guidedTaskCreationAssociation";
 

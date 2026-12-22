@@ -54,7 +54,9 @@ it("keeps compact settings in order and the dismissal footer outside the scroll 
     "Pi configuration",
   ]);
   expect(within(dialog).getByText("/fixture/Application Support/worktrees")).toBeVisible();
-  expect(aiSessions().getAllByRole("button", { name: "Use Pi default" })).toHaveLength(2);
+  expect(
+    aiSessions().getAllByRole("button", { name: /^Reset (Planner|Implementation)/ }),
+  ).toHaveLength(4);
   expect(invoke).not.toHaveBeenCalledWith("run_pi_readiness_check");
 
   const close = within(dialog).getByRole("button", { name: "Close" });
@@ -118,36 +120,66 @@ it("shows reset consequences and cancels without requesting a restart", async ()
   expect(invoke).not.toHaveBeenCalledWith("reset_workspace_and_restart");
 });
 
-it("opens the model picker during preparation and Escape dismisses only the active picker intent", async () => {
-  let finish!: (value: { models: typeof settingsModels }) => void;
-  const catalog = new Promise<{ models: typeof settingsModels }>((resolve) => {
-    finish = resolve;
-  });
-  invoke.mockImplementation(
-    fakeSettingsNative({ pi_rpc_get_available_models_snapshot: () => catalog }),
-  );
-  const store = createTestStore();
-  const { provider, id } = settingsModels[1];
-  store.dispatch(uiPrefsSlice.actions.defaultPiModelSet({ provider, id }));
-  const { onClose } = await renderSettings(store);
-  expect(invoke).toHaveBeenCalledWith(
-    "pi_rpc_get_available_models_snapshot",
-    expect.objectContaining({ preparation: expect.objectContaining({ source: "general" }) }),
-  );
-  fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[0]);
-  const modelPicker = screen.getByRole("dialog", { name: "Choose Default Pi Model" });
-  fireEvent.keyDown(modelPicker, { key: "Escape" });
-  fireEvent.click(aiSessions().getAllByRole("button", { name: "Choose" })[1]);
-  expect(aiSessions().getByRole("button", { name: "Loading…" })).toBeDisabled();
-  fireEvent.keyDown(settingsDialog(), { key: "Escape" });
-  expect(onClose).not.toHaveBeenCalled();
-  expect(aiSessions().getAllByRole("button", { name: "Choose" })).toHaveLength(2);
-  await act(async () => finish({ models: settingsModels }));
-  expect(
-    screen.queryByRole("dialog", { name: "Choose Default Pi Thinking Level" }),
-  ).not.toBeInTheDocument();
-  expect(store.getState().uiPrefs.workspaceError).toBeNull();
-});
+it.each(["Escape", "other picker", "model change", "context change", "dispose"])(
+  "retires pending Planner thinking on %s without changing either default",
+  async (interruption) => {
+    let finish!: (value: { models: typeof settingsModels }) => void;
+    const catalog = new Promise<{ models: typeof settingsModels }>((resolve) => {
+      finish = resolve;
+    });
+    invoke.mockImplementation(
+      fakeSettingsNative({ pi_rpc_get_available_models_snapshot: () => catalog }),
+    );
+    const store = createTestStore();
+    const { provider, id } = settingsModels[1];
+    store.dispatch(
+      uiPrefsSlice.actions.aiSessionDefaultChanged({
+        role: "planner",
+        field: "model",
+        value: { provider, id },
+      }),
+    );
+    const { onClose, unmount } = await renderSettings(store);
+    expect(invoke).toHaveBeenCalledWith(
+      "pi_rpc_get_available_models_snapshot",
+      expect.objectContaining({ preparation: expect.objectContaining({ source: "general" }) }),
+    );
+    const thinking = aiSessions().getByRole("button", { name: "Choose Planner thinking level" });
+    fireEvent.click(thinking);
+    expect(thinking).toHaveAttribute("aria-busy", "true");
+    if (interruption === "Escape") {
+      fireEvent.keyDown(settingsDialog(), { key: "Escape" });
+      expect(thinking).toHaveFocus();
+    } else if (interruption === "other picker") {
+      fireEvent.click(aiSessions().getByRole("button", { name: "Choose Implementation model" }));
+      expect(screen.getByRole("dialog", { name: "Choose Implementation Model" })).toBeVisible();
+    } else if (interruption === "model change") {
+      act(() => {
+        store.dispatch(
+          uiPrefsSlice.actions.aiSessionDefaultChanged({
+            role: "planner",
+            field: "model",
+            value: null,
+          }),
+        );
+      });
+    } else if (interruption === "context change") {
+      act(() => {
+        store.dispatch(workspaceLoaded({ root: "/new-workspace", epics: [], repos: [] }));
+      });
+    } else {
+      unmount();
+    }
+    await act(async () => finish({ models: settingsModels }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("dialog", { name: "Choose Planner Thinking Level" }),
+    ).not.toBeInTheDocument();
+    expect(store.getState().uiPrefs.aiSessionDefaults.planner.thinking).toBeNull();
+    expect(store.getState().uiPrefs.aiSessionDefaults.implementation.thinking).toBeNull();
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  },
+);
 
 it("renders the workspace source switch with the saved per-root choice and a recoverable save error", async () => {
   const saved = new Map<string, boolean>();
