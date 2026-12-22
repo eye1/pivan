@@ -6,12 +6,15 @@ export type SessionRestoreOutcome =
   | { entry: RememberedSession; status: "restored"; continueRequested: boolean }
   | { entry: RememberedSession; status: "skipped"; reason: string };
 
+export type TaskRestoreResult =
+  { action: "resumed" } | { action: "open-history" } | { action: "skip"; reason: string };
+
 export interface SessionRestoreCapabilities {
   isCurrent(): boolean;
   fileAvailable(path: string): Promise<boolean>;
   isOpen(path: string): boolean;
   openSession(entry: RememberedSession, sendContinue: boolean): Promise<string | null>;
-  openTask(entry: RememberedSession, sendContinue: boolean): Promise<string | null>;
+  openTask(entry: RememberedSession, sendContinue: boolean): Promise<TaskRestoreResult>;
 }
 
 const SKIP_REASONS = {
@@ -35,13 +38,25 @@ async function restoreStep(
     if (capabilities.isOpen(entry.path)) {
       return { entry, status: "skipped", reason: "already open" };
     }
-    const failure =
-      step.action === "resume-task"
-        ? await capabilities.openTask(entry, step.sendContinue)
-        : await capabilities.openSession(entry, step.sendContinue);
+    let sendContinue = step.sendContinue;
+    if (step.action === "resume-task") {
+      const task = await capabilities.openTask(entry, sendContinue);
+      if (task.action === "skip") return { entry, status: "skipped", reason: task.reason };
+      if (task.action === "resumed") {
+        return { entry, status: "restored", continueRequested: sendContinue };
+      }
+      if (!capabilities.isCurrent()) {
+        return { entry, status: "skipped", reason: "workspace changed" };
+      }
+      if (capabilities.isOpen(entry.path)) {
+        return { entry, status: "skipped", reason: "already open" };
+      }
+      sendContinue = false;
+    }
+    const failure = await capabilities.openSession(entry, sendContinue);
     return failure
       ? { entry, status: "skipped", reason: failure }
-      : { entry, status: "restored", continueRequested: step.sendContinue };
+      : { entry, status: "restored", continueRequested: sendContinue };
   } catch (error) {
     return {
       entry,

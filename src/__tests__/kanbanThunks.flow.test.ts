@@ -1145,13 +1145,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           connectExactFile();
           resolveLookup!(metadata().scheduler!.piSessionPath!);
         }
-        if (when === "initial") {
-          await expect(pending.unwrap()).rejects.toMatchObject({
-            message: expect.stringContaining("already live"),
-          });
-        } else {
-          await expect(pending.unwrap()).rejects.toContain("already live");
-        }
+        await expect(pending.unwrap()).rejects.toContain("already live");
         expect(piRpcStartSession).not.toHaveBeenCalled();
         expect(piRpcSendInput).not.toHaveBeenCalled();
         expect(writeWorkspaceFile).not.toHaveBeenCalled();
@@ -1421,7 +1415,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       );
       await expect(
         store.dispatch(resumeKanbanSchedulerDispatcher({ task: resumedTask })).unwrap(),
-      ).rejects.toMatchObject({ message: expect.stringContaining("already live") });
+      ).rejects.toContain("already live");
       expect(piRpcStartSession).toHaveBeenCalledTimes(1);
       expect(piRpcSendInput).not.toHaveBeenCalled();
       expect(state.harness.liveCockpitSessionId).toBe(12);
