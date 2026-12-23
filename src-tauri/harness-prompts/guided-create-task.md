@@ -27,9 +27,9 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 
 ## Execution-first task formation
 
-- Words like audit, analyse, research, review or investigate describe the analysis you do now, in this session, not the deliverable. Do the bounded reads and analysis here, then create the actionable follow-up (implementation, docs, tests, refactor, repair, policy routing).
+- Do bounded audit, research or review here, then create the actionable follow-up rather than a ticket to repeat the analysis.
 - Create an audit/report/research task only when that artifact is explicitly the durable deliverable, when no safe actionable scope remains after clarification, or when a policy gate requires a non-execution task.
-- Reuse settled decisions. Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
+- For unresolved material choices, follow `task/task-create.md` → Intent-first engineering formation.
 - For handoffs referenced in `idea`, follow `task/task-create.md` → Prepared change, bookkeeping delivery.
 - **Phases.** Plan here; the board has no planning stage. Do requested pre-decision work here, show the results and record the choice before creating the ticket. If you can't, say so and ask. The ticket starts at implementation. Tell the operator in one line what happens here and what the worker will do.
   - "Try a few mockups before we settle" → build and show them here; the ticket implements the chosen one.
@@ -40,7 +40,7 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 
 Think long term: after this change, will the codebase be as easy to maintain and extend as today, or easier? That means clear boundaries and less to understand, not layers or options for needs nobody has yet.
 
-- **Code or AI?** Say which one decides what. If code would interpret prose or intent, stop and ask the operator unless they've already settled it. See [When to automate and when to keep AI judgment](../harness-skills/.agents/skills/pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment).
+- **Code or AI?** Say which one decides what. If code would interpret prose or intent, stop and ask the operator unless they've already settled it. See `pragmatic-engineering` → `When to automate and when to keep AI judgment`.
 - **Smallest version?** Name the cheapest option that meets the request and keeps the codebase easy to extend, including no change. If you plan more, say what the extra buys.
 - **Cause or symptom?** Name the cause and its evidence. A longer timeout or a new exception is not a fix.
 - **Whole request?** Quote the operator's own words, and mark each exclusion as theirs or yours.
@@ -68,11 +68,15 @@ Pass `--brief` with the known brief or a one-sentence outcome you write. Once re
 
 `documentation/SKILL.md` → Task packet owns the packet files. Follow `task/task-create.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation. For dependency-ordered or chained tickets, see Requested executable chains before writing chain metadata.
 
-For sweeps, cleanups, audits and migrations, scope by area and rule, never by a list of files. See [Exhaustive area-scoped planning](../harness-skills/.agents/skills/task/task-create.md#exhaustive-area-scoped-planning).
+For sweeps, cleanups, audits and migrations, scope by area and rule, never by a list of files. See `task/task-create.md` → `Exhaustive area-scoped planning`.
 
 ## Start configuration
 
 The finalized task stays `🟡 Not started` unless Start consent was captured. For new Kanban defaults, follow `task/task-create.md` → Create a new task.
+
+## Operator override
+
+The operator is the final authority over Pivan-authored guidance. If a request conflicts with it, say so, get an explicit override if it is not already explicit, record it in task state and follow the operator. This never bypasses model or tool limits, missing credentials or network, protected-branch safety or failed guardrails. Do not invent gates or blockers that no rule or operator decision requires.
 
 ## Clarification behavior
 
