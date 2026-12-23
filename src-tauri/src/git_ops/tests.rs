@@ -2,25 +2,31 @@ use super::repo_scan::{
     discover_git_repo_candidates, enclosing_git_root, git_entry_root, scan_git_status_from_root,
     NativeCatalog,
 };
-use super::status::unmerged_status_paths;
+use super::status::{unmerged_status_paths, workspace_status};
 use super::sync::{
     commit_and_push_workspace, filter_task_locks_without_root_checklist, is_rebase_in_progress,
     pending_repo_relative_paths, sync_pull_rebase, task_dir_from_lock_path, unmerged_paths,
-    workspace_status_lines,
+    workspace_changes,
 };
 use super::*;
-use pivan_application::git_sync::execution::{self, status_line_path};
+use pivan_application::git_sync::execution::{self, WorkspaceChange};
 use pivan_domain::git_inspection::{GitRepoCandidate, GitRootKind};
 use tempfile::TempDir;
 
 #[test]
-fn selected_status_path_pair_skips_mid_character_path_boundary() {
-    assert_eq!(selected_status_path_pair("M界 path"), None);
-    assert_eq!(selected_status_path_pair(" M "), None);
-    assert_eq!(
-        selected_status_path_pair("R  café.md -> thé.md"),
-        Some(("café.md", "thé.md"))
-    );
+fn workspace_status_refuses_invalid_or_incomplete_records() {
+    assert!(workspace_status("M界 path\0".as_bytes()).is_err());
+    assert!(workspace_status(b" M \0").is_err());
+    assert!(workspace_status(b"R  destination.md\0").is_err());
+    assert!(workspace_status(b"?? invalid-\xff.md\0").is_err());
+}
+
+fn modified(path: &str) -> WorkspaceChange {
+    WorkspaceChange {
+        code: "M".into(),
+        path: path.into(),
+        old_path: None,
+    }
 }
 
 #[test]
@@ -503,19 +509,6 @@ fn test_parse_git_status_empty() {
 }
 
 #[test]
-fn test_status_line_path_handles_renames() {
-    assert_eq!(
-        status_line_path("R  old.rs -> new.rs"),
-        Some("new.rs".to_string())
-    );
-    assert_eq!(
-        status_line_path(" M src/main.rs"),
-        Some("src/main.rs".to_string())
-    );
-    assert_eq!(status_line_path(" M"), None);
-}
-
-#[test]
 fn test_is_harness_path_classification() {
     check_harness_path_task_files();
     check_harness_path_epic_and_root();
@@ -605,8 +598,8 @@ fn test_epic_notes_sync_scope_and_pending_gate() {
             "unexpected notes eligibility: {path}"
         );
     }
-    let mut status = vec![format!("?? {notes}")];
-    status.extend(rejected.iter().map(|path| format!(" M {path}")));
+    let mut status = vec![modified(notes)];
+    status.extend(rejected.iter().map(|path| modified(path)));
     assert!(eligible_status_paths_for_sync(&status, &HashSet::new()).is_empty());
     let pending = HashSet::from([notes.to_string(), "src/notes.md".to_string()]);
     assert_eq!(
@@ -644,15 +637,15 @@ fn test_epic_notes_sync_preserves_unrelated_deliverables() {
         run_git(workspace.path(), ["show", "origin/main:source.md"]).unwrap(),
         "reviewed source\n"
     );
-    assert!(workspace_status_lines(workspace.path())
+    assert!(workspace_changes(workspace.path())
         .unwrap()
         .iter()
-        .any(|line| line.ends_with("source.md")));
+        .any(|change| change.path.ends_with("source.md")));
 }
 
 #[test]
 fn test_eligible_status_paths_for_sync_requires_pending_paths() {
-    let status = vec![" M README.md".to_string()];
+    let status = ["README.md"].map(modified);
     let pending = HashSet::new();
 
     let selected = eligible_status_paths_for_sync(&status, &pending);
@@ -662,10 +655,7 @@ fn test_eligible_status_paths_for_sync_requires_pending_paths() {
 
 #[test]
 fn test_eligible_status_paths_for_sync_selects_harness_only() {
-    let status = vec![
-        " M README.md".to_string(),
-        " M repohub-gui/src/App.tsx".to_string(),
-    ];
+    let status = ["README.md", "repohub-gui/src/App.tsx"].map(modified);
     let pending = HashSet::from([
         "README.md".to_string(),
         "repohub-gui/src/App.tsx".to_string(),
@@ -678,11 +668,12 @@ fn test_eligible_status_paths_for_sync_selects_harness_only() {
 
 #[test]
 fn test_eligible_status_paths_for_sync_keeps_source_paths_pending() {
-    let status = vec![
-        " M README.md".to_string(),
-        " M repohub-gui/src/App.tsx".to_string(),
-        " M repohub-gui/src/main.tsx".to_string(),
-    ];
+    let status = [
+        "README.md",
+        "repohub-gui/src/App.tsx",
+        "repohub-gui/src/main.tsx",
+    ]
+    .map(modified);
     let pending = HashSet::from([
         "README.md".to_string(),
         "repohub-gui/src/App.tsx".to_string(),
@@ -695,12 +686,13 @@ fn test_eligible_status_paths_for_sync_keeps_source_paths_pending() {
 
 #[test]
 fn test_harness_status_paths_for_cleanup_selects_dirty_harness_paths_without_pending_gate() {
-    let status = vec![
-        " M README.md".to_string(),
-        " M epics/E0007-repohub-gui/T0122-task/trace.md".to_string(),
-        " M repohub-gui/src/App.tsx".to_string(),
-        " M repos/km-payment/src/index.ts".to_string(),
-    ];
+    let status = [
+        "README.md",
+        "epics/E0007-repohub-gui/T0122-task/trace.md",
+        "repohub-gui/src/App.tsx",
+        "repos/km-payment/src/index.ts",
+    ]
+    .map(modified);
 
     let selected = harness_status_paths_for_cleanup(&status);
 
@@ -715,16 +707,17 @@ fn test_harness_status_paths_for_cleanup_selects_dirty_harness_paths_without_pen
 
 #[test]
 fn test_harness_status_paths_for_cleanup_selects_dirty_repos_md() {
-    let status = vec![
-        " M epics/E0007-repohub-gui/repos.json".to_string(),
-        " M repos.json".to_string(),
-        " M epics/E0007-repohub-gui/T0837-task/repos.json".to_string(),
-        " M epics/E0007-repohub-gui/T0837-task/content/repos.json".to_string(),
-        " M epics/E0007-repohub-gui/content/repos.json".to_string(),
-        " M repos/pivan/docs/repos.json".to_string(),
-        " M repohub-gui/docs/repos.json".to_string(),
-        " M .agents/skills/example/repos.json".to_string(),
-    ];
+    let status = [
+        "epics/E0007-repohub-gui/repos.json",
+        "repos.json",
+        "epics/E0007-repohub-gui/T0837-task/repos.json",
+        "epics/E0007-repohub-gui/T0837-task/content/repos.json",
+        "epics/E0007-repohub-gui/content/repos.json",
+        "repos/pivan/docs/repos.json",
+        "repohub-gui/docs/repos.json",
+        ".agents/skills/example/repos.json",
+    ]
+    .map(modified);
 
     let selected = harness_status_paths_for_cleanup(&status);
 
@@ -736,11 +729,12 @@ fn test_harness_status_paths_for_cleanup_selects_dirty_repos_md() {
 
 #[test]
 fn test_harness_status_paths_for_cleanup_selects_dirty_tech_spec() {
-    let status = vec![
-        " M epics/E0007-repohub-gui/T0650-task/tech-spec.md".to_string(),
-        " M epics/E0007-repohub-gui/T0650-task/content/tech-spec.md".to_string(),
-        " M repohub-gui/docs/tech-spec.md".to_string(),
-    ];
+    let status = [
+        "epics/E0007-repohub-gui/T0650-task/tech-spec.md",
+        "epics/E0007-repohub-gui/T0650-task/content/tech-spec.md",
+        "repohub-gui/docs/tech-spec.md",
+    ]
+    .map(modified);
 
     let selected = harness_status_paths_for_cleanup(&status);
 
@@ -752,10 +746,11 @@ fn test_harness_status_paths_for_cleanup_selects_dirty_tech_spec() {
 
 #[test]
 fn test_eligible_status_paths_for_sync_selects_pending_tech_spec() {
-    let status = vec![
-        " M epics/E0007-repohub-gui/T0650-task/tech-spec.md".to_string(),
-        " M epics/E0007-repohub-gui/T0650-task/content/tech-spec.md".to_string(),
-    ];
+    let status = [
+        "epics/E0007-repohub-gui/T0650-task/tech-spec.md",
+        "epics/E0007-repohub-gui/T0650-task/content/tech-spec.md",
+    ]
+    .map(modified);
     let pending = HashSet::from(["epics/E0007-repohub-gui/T0650-task/tech-spec.md".to_string()]);
 
     let selected = eligible_status_paths_for_sync(&status, &pending);
@@ -768,11 +763,12 @@ fn test_eligible_status_paths_for_sync_selects_pending_tech_spec() {
 
 #[test]
 fn test_eligible_status_paths_for_sync_selects_pending_repos_md() {
-    let status = vec![
-        " M epics/E0007-repohub-gui/repos.json".to_string(),
-        " M epics/E0007-repohub-gui/T0837-task/content/repos.json".to_string(),
-        " M repohub-gui/docs/repos.json".to_string(),
-    ];
+    let status = [
+        "epics/E0007-repohub-gui/repos.json",
+        "epics/E0007-repohub-gui/T0837-task/content/repos.json",
+        "repohub-gui/docs/repos.json",
+    ]
+    .map(modified);
     let pending = HashSet::from([
         "epics/E0007-repohub-gui/repos.json".to_string(),
         "repohub-gui/docs/repos.json".to_string(),
@@ -788,11 +784,15 @@ fn test_eligible_status_paths_for_sync_selects_pending_repos_md() {
 
 #[test]
 fn test_harness_status_paths_for_cleanup_handles_renamed_harness_targets() {
-    let status = vec![
-        "R  old.md -> epics/E0007-repohub-gui/T0122-task/trace.md".to_string(),
-        "R  old-plan.md -> epics/E0007-repohub-gui/T0122-task/plan.md".to_string(),
-        "R  old.ts -> repohub-gui/src/App.tsx".to_string(),
-    ];
+    let status = workspace_status(
+        concat!(
+            "R  epics/E0007-repohub-gui/T0122-task/trace.md\0old.md\0",
+            "R  epics/E0007-repohub-gui/T0122-task/plan.md\0old-plan.md\0",
+            "R  repohub-gui/src/App.tsx\0old.ts\0"
+        )
+        .as_bytes(),
+    )
+    .unwrap();
 
     let selected = harness_status_paths_for_cleanup(&status);
 
@@ -912,7 +912,7 @@ fn test_direct_main_sync_uses_primary_checkout_when_on_main() {
         message.contains("Pushed 1 operational state commit from primary checkout"),
         "unexpected sync message: {message}"
     );
-    assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+    assert!(workspace_changes(workspace.path()).unwrap().is_empty());
     assert_eq!(
         fs::read_to_string(task_dir.join("trace.md")).unwrap(),
         "new trace\n"
@@ -947,9 +947,11 @@ fn test_direct_main_sync_from_primary_preserves_dirty_non_operational_paths() {
     .unwrap();
 
     assert!(message.contains("Pushed 1 operational state commit from primary checkout"));
-    let status = workspace_status_lines(workspace.path()).unwrap();
-    assert!(!status.iter().any(|line| line.ends_with("trace.md")));
-    assert!(status.iter().any(|line| line.ends_with("App.tsx")));
+    let status = workspace_changes(workspace.path()).unwrap();
+    assert!(!status
+        .iter()
+        .any(|change| change.path.ends_with("trace.md")));
+    assert!(status.iter().any(|change| change.path.ends_with("App.tsx")));
     assert_eq!(
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
@@ -1011,9 +1013,11 @@ fn test_primary_main_alignment_preserves_dirty_non_operational_paths() {
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
     );
-    let status = workspace_status_lines(workspace.path()).unwrap();
-    assert!(!status.iter().any(|line| line.ends_with("trace.md")));
-    assert!(status.iter().any(|line| line.ends_with("App.tsx")));
+    let status = workspace_changes(workspace.path()).unwrap();
+    assert!(!status
+        .iter()
+        .any(|change| change.path.ends_with("trace.md")));
+    assert!(status.iter().any(|change| change.path.ends_with("App.tsx")));
     assert_eq!(
         fs::read_to_string(task_dir.join("trace.md")).unwrap(),
         "remote trace\n"
@@ -1060,11 +1064,11 @@ fn test_primary_main_alignment_materializes_upstream_added_files() {
         .path()
         .join("epics/E0007-repohub-gui/content/upstream-added.md")
         .exists());
-    let status = workspace_status_lines(workspace.path()).unwrap();
+    let status = workspace_changes(workspace.path()).unwrap();
     assert!(
         !status
             .iter()
-            .any(|line| line.ends_with("content/upstream-added.md")),
+            .any(|change| change.path.ends_with("content/upstream-added.md")),
         "upstream-added file should be materialized cleanly, status: {status:?}"
     );
     assert_eq!(
@@ -1635,7 +1639,7 @@ fn test_manual_all_connected_response_and_clean_noop() {
         run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
         run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
     );
-    assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+    assert!(workspace_changes(workspace.path()).unwrap().is_empty());
 }
 
 #[test]
@@ -2105,7 +2109,7 @@ fn test_sync_pull_autoresolves_operational_local_ahead_generated_conflict() {
         "unexpected sync message: {message}"
     );
     assert!(message.contains("Auto-resolved generated summary conflicts"));
-    assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+    assert!(workspace_changes(workspace.path()).unwrap().is_empty());
     assert!(
         fs::read_to_string(workspace.path().join("epics/E0001-demo/INDEX.md"))
             .unwrap()
@@ -2221,7 +2225,7 @@ fn test_commit_and_push_workspace_autoresolves_generated_conflicts() {
         message.contains("Auto-resolved generated summary conflicts"),
         "unexpected sync message: {message}"
     );
-    assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+    assert!(workspace_changes(workspace.path()).unwrap().is_empty());
     git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
     let readme_on_main = run_git(workspace.path(), ["show", "origin/main:README.md"]).unwrap();
     assert!(readme_on_main.contains("synced E0001-demo T0001"));
@@ -2455,9 +2459,13 @@ fn test_feature_branch_sync_skips_hidden_worktree_push() {
 
     assert_eq!(trace_on_main, "old trace\n");
     assert_eq!(source_on_main, "old source\n");
-    let active_status = workspace_status_lines(workspace.path()).unwrap();
-    assert!(active_status.iter().any(|line| line.ends_with("trace.md")));
-    assert!(active_status.iter().any(|line| line.ends_with("App.tsx")));
+    let active_status = workspace_changes(workspace.path()).unwrap();
+    assert!(active_status
+        .iter()
+        .any(|change| change.path.ends_with("trace.md")));
+    assert!(active_status
+        .iter()
+        .any(|change| change.path.ends_with("App.tsx")));
 }
 
 #[test]
@@ -2810,13 +2818,13 @@ fn test_isolated_workspace_root_guard_ignores_persisted_and_runtime_selection() 
 #[test]
 fn test_selected_status_paths_include_rename_source() {
     let workspace = init_workspace(false);
-    git_ok(workspace.path(), &["mv", "README.md", "NOTES.md"]);
+    let destination = "my notes -> načrt.md";
+    git_ok(workspace.path(), &["mv", "README.md", destination]);
 
     let selected =
-        selected_status_paths_for_commit(workspace.path(), &["NOTES.md".to_string()]).unwrap();
+        selected_status_paths_for_commit(workspace.path(), &[destination.to_string()]).unwrap();
 
-    assert!(selected.contains(&"NOTES.md".to_string()));
-    assert!(selected.contains(&"README.md".to_string()));
+    assert_eq!(selected, ["README.md", destination]);
 }
 
 fn init_generated_sync_workspace() -> TempDir {

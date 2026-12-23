@@ -45,9 +45,16 @@ pub trait WorkspacePaths {
     ) -> Vec<String>;
 }
 
+#[derive(Debug)]
+pub struct WorkspaceChange {
+    pub code: String,
+    pub path: String,
+    pub old_path: Option<String>,
+}
+
 pub trait GitMutation {
     fn workspace_sync_state(&self, root: &Path) -> Result<WorkspaceSyncState, String>;
-    fn workspace_status_lines(&self, root: &Path) -> Result<Vec<String>, String>;
+    fn workspace_changes(&self, root: &Path) -> Result<Vec<WorkspaceChange>, String>;
     fn current_branch(&self, root: &Path) -> Result<Option<String>, String>;
     fn remote_changed_paths_since_head(&self, root: &Path) -> Result<HashSet<String>, String>;
     fn epic_status_dirty_diff_is_status_only(
@@ -185,13 +192,13 @@ pub fn sync_pull_rebase(
         return Ok(format_sync_pull_hard_stop(
             "native pull skipped because the harness checkout is not on `main`",
             &state,
-            &effects.workspace_status_lines(&repo_root)?,
+            &effects.workspace_changes(&repo_root)?,
             "Switch the harness checkout back to `main`, then retry sync.",
             None,
         ));
     }
 
-    let dirty_status = effects.workspace_status_lines(&repo_root)?;
+    let dirty_status = effects.workspace_changes(&repo_root)?;
     if stage == PullStage::InspectLocalAhead {
         let local_ahead = classify_local_ahead_commits(effects, &repo_root)?;
         if evaluate_divergence(&local_ahead.unsafe_paths) == DivergenceDecision::StopUnsafeAhead {
@@ -264,7 +271,7 @@ pub fn sync_pull_rebase(
 pub fn format_sync_pull_hard_stop(
     reason: &str,
     state: &WorkspaceSyncState,
-    dirty_status: &[String],
+    dirty_status: &[WorkspaceChange],
     next_action: &str,
     detail: Option<&str>,
 ) -> String {
@@ -279,7 +286,7 @@ pub fn format_sync_pull_hard_stop(
     )
 }
 
-pub fn format_dirty_status_summary(status: &[String]) -> String {
+fn format_dirty_status_summary(status: &[WorkspaceChange]) -> String {
     if status.is_empty() {
         return "none".to_string();
     }
@@ -287,10 +294,13 @@ pub fn format_dirty_status_summary(status: &[String]) -> String {
     let mut parts = status
         .iter()
         .take(5)
-        .filter_map(|line| {
-            let path = status_line_path(line)?;
-            let code = status_line_code(line);
-            Some(format!("{} ({code}, {})", path, dirty_path_category(&path)))
+        .map(|change| {
+            format!(
+                "{} ({}, {})",
+                change.path.escape_debug(),
+                change.code,
+                dirty_path_category(&change.path)
+            )
         })
         .collect::<Vec<_>>();
     let remaining = status.len().saturating_sub(parts.len());
@@ -298,10 +308,6 @@ pub fn format_dirty_status_summary(status: &[String]) -> String {
         parts.push(format!("+{remaining} more"));
     }
     parts.join("; ")
-}
-
-pub fn status_line_code(line: &str) -> String {
-    line.get(..2).map_or("?", str::trim).to_string()
 }
 
 pub fn dirty_path_category(rel: &str) -> &'static str {
@@ -337,13 +343,9 @@ pub fn is_dirty_regenerable_generated_summary_path(
 pub fn resolve_dirty_generated_summary_fast_forward(
     effects: &(impl GitMutation + SummaryWorkspace),
     repo_root: &Path,
-    dirty_status: &[String],
+    dirty_status: &[WorkspaceChange],
 ) -> Result<Option<GeneratedConflictResolution>, String> {
-    let dirty_paths = dirty_status
-        .iter()
-        .filter_map(|line| status_line_path(line))
-        .collect::<Vec<_>>();
-    if dirty_paths.is_empty() {
+    if dirty_status.is_empty() {
         return Ok(None);
     }
 
@@ -351,7 +353,7 @@ pub fn resolve_dirty_generated_summary_fast_forward(
     let mut generated_paths = Vec::new();
     let mut preserved_paths = Vec::new();
     let mut blocked_paths = Vec::new();
-    for path in dirty_paths {
+    for path in dirty_status.iter().map(|change| change.path.clone()) {
         if is_dirty_regenerable_generated_summary_path(effects, repo_root, &path)? {
             generated_paths.push(path);
         } else if remote_changed_paths.contains(&path) {
@@ -468,7 +470,7 @@ pub fn selected_pending_workspace_sync_paths(
     repo_root: &Path,
     pending_rel_paths: &HashSet<String>,
 ) -> Result<Vec<String>, String> {
-    let status = effects.workspace_status_lines(repo_root)?;
+    let status = effects.workspace_changes(repo_root)?;
     Ok(effects.filter_task_locks_without_root_checklist(
         repo_root,
         eligible_status_paths_for_sync(&status, pending_rel_paths),
@@ -645,12 +647,12 @@ pub fn selected_requested_operational_paths(
     paths: &[String],
 ) -> Result<Vec<String>, String> {
     let requested_paths = paths.iter().cloned().collect::<HashSet<_>>();
-    let status = effects.workspace_status_lines(repo_root)?;
+    let status = effects.workspace_changes(repo_root)?;
     Ok(effects.filter_task_locks_without_root_checklist(
         repo_root,
         status
-            .iter()
-            .filter_map(|line| status_line_path(line))
+            .into_iter()
+            .map(|change| change.path)
             .filter(|rel| requested_paths.contains(rel))
             .collect::<Vec<_>>(),
     ))
@@ -720,7 +722,7 @@ pub fn align_primary_main_to_origin_preserving_worktree(
         return Ok(None);
     }
 
-    let dirty_status = effects.workspace_status_lines(repo_root)?;
+    let dirty_status = effects.workspace_changes(repo_root)?;
     match effects.fast_forward_main(repo_root) {
         Ok(()) => Ok(Some(
             "Primary checkout fast-forwarded to origin/main without overwriting dirty files."
@@ -742,22 +744,22 @@ pub fn align_primary_main_to_origin_preserving_worktree(
 }
 
 pub fn eligible_status_paths_for_sync(
-    status: &[String],
+    status: &[WorkspaceChange],
     pending_rel_paths: &HashSet<String>,
 ) -> Vec<String> {
     status
         .iter()
-        .filter_map(|line| status_line_path(line))
-        .filter(|rel| pending_rel_paths.contains(rel))
-        .filter(|rel| is_operational_state_path(rel))
+        .map(|change| &change.path)
+        .filter(|rel| pending_rel_paths.contains(*rel) && is_operational_state_path(rel))
+        .cloned()
         .collect()
 }
 
-pub fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String> {
+pub fn harness_status_paths_for_cleanup(status: &[WorkspaceChange]) -> Vec<String> {
     status
         .iter()
-        .filter_map(|line| status_line_path(line))
-        .filter(|rel| is_operational_state_path(rel))
+        .filter(|change| is_operational_state_path(&change.path))
+        .map(|change| change.path.clone())
         .collect()
 }
 
@@ -770,7 +772,7 @@ pub fn commit_and_push_harness_changes(
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
     let selected_paths = effects.filter_task_locks_without_root_checklist(
         &repo_root,
-        harness_status_paths_for_cleanup(&effects.workspace_status_lines(&repo_root)?),
+        harness_status_paths_for_cleanup(&effects.workspace_changes(&repo_root)?),
     );
     sync_operational_state_paths_to_main(
         effects,
@@ -779,20 +781,4 @@ pub fn commit_and_push_harness_changes(
         &selected_paths,
         "harness cleanup",
     )
-}
-
-pub fn status_line_path(line: &str) -> Option<String> {
-    if line.len() < 4 {
-        return None;
-    }
-    Some(
-        line.get(3..)?
-            .trim()
-            .split(" -> ")
-            .last()
-            .unwrap_or("")
-            .trim_end_matches('/')
-            .to_string(),
-    )
-    .filter(|path| !path.is_empty())
 }

@@ -1,5 +1,5 @@
 use super::*;
-use pivan_application::git_sync::execution;
+use pivan_application::git_sync::execution::{self, WorkspaceChange};
 
 pub(super) fn sync_operational_state_paths_to_main(
     workspace_root: &Path,
@@ -23,13 +23,13 @@ pub(super) fn align_primary_main_to_origin_preserving_worktree(
 }
 
 pub(super) fn eligible_status_paths_for_sync(
-    status: &[String],
+    status: &[WorkspaceChange],
     pending_rel_paths: &HashSet<String>,
 ) -> Vec<String> {
     execution::eligible_status_paths_for_sync(status, pending_rel_paths)
 }
 
-pub(super) fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String> {
+pub(super) fn harness_status_paths_for_cleanup(status: &[WorkspaceChange]) -> Vec<String> {
     execution::harness_status_paths_for_cleanup(status)
 }
 

@@ -3,26 +3,13 @@ use super::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-#[test]
-fn status_line_code_uses_fallback_for_mid_character_prefix() {
-    assert_eq!(status_line_code("M界 path"), "?");
-    assert_eq!(status_line_code("M"), "?");
-    assert_eq!(status_line_code(" M café.md"), "M");
-}
-
-#[test]
-fn status_line_path_ignores_mid_character_separator() {
-    assert_eq!(status_line_path("M界 path"), None);
-    assert_eq!(status_line_path(" M "), None);
-    assert_eq!(status_line_path(" M café.md").as_deref(), Some("café.md"));
-}
-
 pub(super) enum Reply {
     Unit,
     Text(String),
     OptionalText(Option<String>),
     Root(Option<PathBuf>),
     Paths(Vec<String>),
+    Status(Vec<WorkspaceChange>),
     Set(HashSet<String>),
     Count(u32),
     Bool(bool),
@@ -65,6 +52,13 @@ fn fail(name: &'static str) -> Step {
 }
 fn paths(values: &[&str]) -> Reply {
     Reply::Paths(values.iter().map(|s| s.to_string()).collect())
+}
+fn modified(path: &str) -> WorkspaceChange {
+    WorkspaceChange {
+        code: "M".into(),
+        path: path.into(),
+        old_path: None,
+    }
 }
 fn text(value: &str) -> Reply {
     Reply::Text(value.to_string())
@@ -133,9 +127,9 @@ impl GitMutation for Script {
         };
         Ok(value)
     }
-    fn workspace_status_lines(&self, _root: &Path) -> Result<Vec<String>, String> {
-        let Reply::Paths(value) = self.next("workspace_status_lines")? else {
-            panic!("wrong reply for workspace_status_lines");
+    fn workspace_changes(&self, _root: &Path) -> Result<Vec<WorkspaceChange>, String> {
+        let Reply::Status(value) = self.next("workspace_changes")? else {
+            panic!("wrong reply for workspace_changes");
         };
         Ok(value)
     }
@@ -533,11 +527,15 @@ fn fetch_failure_stops_before_observation_and_post_fetch_branch_is_authoritative
                 behind: 1,
             }),
         ),
-        ok("workspace_status_lines", paths(&[" M authored.md"])),
+        ok(
+            "workspace_changes",
+            Reply::Status(vec![modified("my café.md")]),
+        ),
     ]);
     let outcome = sync_pull_rebase(&script, root()).unwrap();
     assert!(outcome.contains("not on `main`"));
     assert!(outcome.contains("feature-now"));
+    assert!(outcome.contains("my café.md (M, user/source)"));
     script.finish();
 }
 
@@ -696,7 +694,10 @@ fn pi_flush_checks_remote_before_staging_when_tracking_ref_shows_authored_histor
             "pending_repo_relative_paths",
             Reply::Set(HashSet::from(["README.md".into()])),
         ),
-        ok("workspace_status_lines", paths(&[" M README.md"])),
+        ok(
+            "workspace_changes",
+            Reply::Status(vec![modified("README.md")]),
+        ),
         ok(
             "filter_task_locks_without_root_checklist",
             paths(&["README.md"]),
@@ -763,7 +764,10 @@ fn operational_alignment_reobserves_requested_status_before_staging() {
         ok("unpushed_commit_count", Reply::Count(0)),
         ok("head_revision", text("same")),
         ok("main_revision", text("same")),
-        ok("workspace_status_lines", paths(&[" M authored.md"])),
+        ok(
+            "workspace_changes",
+            Reply::Status(vec![modified("authored.md")]),
+        ),
         ok("filter_task_locks_without_root_checklist", paths(&[])),
         ok("unpushed_commit_count", Reply::Count(0)),
     ]);
@@ -794,7 +798,7 @@ fn local_ahead_refusal_uses_actual_paths_before_any_rebase() {
                 behind: 1,
             }),
         ),
-        ok("workspace_status_lines", paths(&[])),
+        ok("workspace_changes", Reply::Status(Vec::new())),
         ok("unpushed_commit_count", Reply::Count(1)),
         ok(
             "local_ahead_changes",
@@ -871,7 +875,7 @@ fn dirty_recovery_failure_preserves_partial_restore_but_does_not_commit_or_push(
         fail("fast_forward_main"),
     ]);
     assert_eq!(
-        resolve_dirty_generated_summary_fast_forward(&script, root(), &[" M README.md".into()])
+        resolve_dirty_generated_summary_fast_forward(&script, root(), &[modified("README.md")])
             .unwrap_err(),
         "failed fast_forward_main"
     );

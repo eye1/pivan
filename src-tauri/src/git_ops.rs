@@ -26,7 +26,6 @@ mod status;
 #[cfg(test)]
 use mutation_lock::GIT_SYNC_LOCK;
 use mutation_lock::{Admission, MutationGuard, INTERACTIVE_WAIT, REFUSE};
-use status::selected_status_path_pair;
 
 fn wait(interactive: bool) -> std::time::Duration {
     if interactive {
@@ -451,13 +450,19 @@ fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
         .partition(|path| repo_root.join(path).exists());
 
     if !existing_paths.is_empty() {
-        let mut args = vec!["add".to_string(), "-A".to_string(), "--".to_string()];
+        let mut args = vec![
+            "--literal-pathspecs".into(),
+            "add".into(),
+            "-A".into(),
+            "--".into(),
+        ];
         args.extend(existing_paths);
         run_git_command_dynamic(repo_root, &args)?;
     }
 
     if !missing_paths.is_empty() {
         let mut args = vec![
+            "--literal-pathspecs".to_string(),
             "rm".to_string(),
             "--cached".to_string(),
             "--ignore-unmatch".to_string(),
@@ -504,17 +509,10 @@ fn selected_status_paths_for_commit(
 ) -> Result<Vec<String>, String> {
     let requested = requested_paths.iter().cloned().collect::<BTreeSet<_>>();
     let mut selected = BTreeSet::new();
-    let status_lines = sync::workspace_status_lines(repo_root)?;
-
-    for line in status_lines {
-        let Some((first_path, final_path)) = selected_status_path_pair(&line) else {
-            continue;
-        };
-        if requested.contains(final_path) {
-            selected.insert(final_path.to_string());
-            if final_path != first_path {
-                selected.insert(first_path.to_string());
-            }
+    for change in sync::workspace_changes(repo_root)? {
+        if requested.contains(&change.path) {
+            selected.insert(change.path);
+            selected.extend(change.old_path);
         }
     }
 
@@ -531,6 +529,7 @@ fn selected_status_paths_for_commit(
 
 fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bool, String> {
     let mut args = vec![
+        "--literal-pathspecs".to_string(),
         "diff".to_string(),
         "--cached".to_string(),
         "--quiet".to_string(),
