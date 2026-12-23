@@ -10,16 +10,13 @@
 }
 
 .breadcrumb-filename {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
-}
-
-.editor-breadcrumb-built-in .breadcrumb-filename {
   min-width: 0;
   overflow: hidden;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .breadcrumb-trail {

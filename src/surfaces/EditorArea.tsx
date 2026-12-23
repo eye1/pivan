@@ -292,8 +292,6 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               </svg>
             </button>
 
-            <KeepAwakeButton />
-
             <button
               className={`editor-action-btn${showScheduler ? " active" : ""}`}
               onClick={() => setShowScheduler(true)}
@@ -356,6 +354,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               isRepairRunning={repairRemoteCi.isRepairRunning}
             />
             <BackgroundTaskStartsIndicator />
+            <KeepAwakeButton />
             <MemoryIndicator />
           </div>
         </div>

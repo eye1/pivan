@@ -153,7 +153,7 @@ When you quit and reopen Pivan, the sessions that were open in that workspace co
 
 ### Let sessions finish before the Mac sleeps
 
-Click the sun by App Settings to [keep the Mac awake while AI sessions work](preferences-diagnostics.md#keep-mac-awake-while-sessions-run). When no session is working, Pivan notifies you before it lets the Mac idle-sleep. Leave the lid open; closing it still lets the Mac sleep.
+Click the sun beside the memory indicator to [keep the Mac awake while AI sessions work](preferences-diagnostics.md#keep-mac-awake-while-sessions-run). When no session is working, Pivan notifies you before it lets the Mac idle-sleep. Leave the lid open; closing it still lets the Mac sleep.
 
 ### Keep sessions handy with pins
 

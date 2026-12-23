@@ -97,8 +97,8 @@ it("groups toolbar actions and keeps navigation shortcuts and decorative control
   expect(groups.map(titles)).toEqual([
     ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
     ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
-    ["App Settings", "Keep Mac awake while sessions run: Off", "Scheduler", "About Pivan"],
-    ["memory-indicator"],
+    ["App Settings", "Scheduler", "About Pivan"],
+    ["Keep Mac awake while sessions run: Off", "memory-indicator"],
   ]);
   expect(toolbar.querySelectorAll(".editor-action-btn--featured")).toHaveLength(3);
   expect(toolbar.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);
