@@ -46,7 +46,9 @@ pub(super) fn attach<R: Runtime>(
         .as_deref()
         != Some(epic_id)
     {
-        return Err(format!("The app could not save this session's epic. {RETRY}"));
+        return Err(format!(
+            "The app could not save this session's epic. {RETRY}"
+        ));
     }
     emitter
         .app
