@@ -5,7 +5,7 @@ from uuid import uuid4
 from task_channel_io import canonical_channel, channel_value
 from task_channel_records import START_REQUEST_LIMIT, TASK_METADATA_LIMIT, publish, read_record
 from task_start_policy import (
-    check_selection_capability, check_snapshot_visit, delegation_grant, finalizer_released_run, start_request,
+    check_review_capability, check_selection_capability, check_snapshot_visit, delegation_grant, finalizer_released_run, start_request,
     successor_reference, validate_operator_message, validate_task_reference,
 )
 from task_successor import complete as complete_successor
@@ -48,15 +48,18 @@ def snapshot(task, workspace):
         task = successor
 
 
-def request(task, operator_message, action, wait=15, selection=None, no_subscribe=False):
+def request(task, operator_message, action, wait=15, selection=None, no_subscribe=False, *, review_request=None):
     channel, binding = context()
+    if review_request is not None:
+        check_review_capability(binding)
     check_selection_capability(binding, selection)
     message = read_record(channel / "operator-message.json")["id"] if operator_message == "latest" else operator_message
     validate_operator_message(message)
-    return submit(channel, binding, task, action, wait, selection, no_subscribe, message=message)
+    return submit(channel, binding, task, action, wait, selection, no_subscribe, message=message,
+                  review_request=review_request)
 
 
-def delegated_request(task, action, no_subscribe=False, wait=15, *, selection=None):
+def delegated_request(task, action, no_subscribe=False, wait=15, *, selection=None, review_request=None):
     try:
         directory = watch_inbox()
         binding = read_record(directory.parent / "start-context.json")
@@ -70,11 +73,15 @@ def delegated_request(task, action, no_subscribe=False, wait=15, *, selection=No
     grant_id = delegation_grant(outcome)
     if grant_id is None:
         return None
+    if review_request is not None:
+        check_review_capability(binding)
     check_selection_capability(binding, selection, delegated=True)
-    return submit(directory.parent, binding, task, action, wait, selection, no_subscribe, grant_id=grant_id)
+    return submit(directory.parent, binding, task, action, wait, selection, no_subscribe, grant_id=grant_id,
+                  review_request=review_request)
 
 
-def submit(channel, binding, task, action, wait, selection, no_subscribe, *, message=None, grant_id=None):
+def submit(channel, binding, task, action, wait, selection, no_subscribe, *, message=None, grant_id=None,
+           review_request=None):
     workspace = Path(binding["workspaceRoot"])
     task = canonical(task, workspace)
     identity = task.stat()
@@ -82,7 +89,8 @@ def submit(channel, binding, task, action, wait, selection, no_subscribe, *, mes
     payload = start_request(str(task), f"{identity.st_dev}:{identity.st_ino}", message, action,
                             snapshot(task, workspace) if include_chain else [], selection,
                             no_subscribe and (channel / "session-watch-v1" / "capability.json").is_file(),
-                            grant_id=grant_id, nonce=uuid4().hex if grant_id else None)
+                            grant_id=grant_id, nonce=uuid4().hex if grant_id else None,
+                            review_request=review_request)
     publish(channel / f"request-{payload['id']}.json", payload, limit=START_REQUEST_LIMIT)
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait

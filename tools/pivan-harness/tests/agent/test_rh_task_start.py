@@ -1,9 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
+import io
 import json
 from pathlib import Path
 import runpy
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 import task_ready
@@ -159,7 +161,7 @@ def test_coordinator_choices_require_a_grant_and_capability(monkeypatch, capsys,
     if accepted:
         assert calls == [((tmp_path, context, Path("/canonical"), "resume" if resume else "start", 15,
                            {"model": {"provider": "fixture", "id": "model"}, "thinkingLevel": "high"}, False),
-                          {"grant_id": "f" * 32})]
+                          {"grant_id": "f" * 32, "review_request": None})]
     else:
         assert calls == []
 
@@ -177,3 +179,63 @@ def test_operator_message_results_and_exit_semantics_unchanged(monkeypatch, caps
     assert main() == (1 if status == "rejected" else 0)
     assert json.loads(capsys.readouterr().out) == result
     assert calls == [(Path("/canonical"), "latest", "start")]
+
+
+@pytest.mark.parametrize("args,stdin,message", [
+    (["--review"], b"Do it", None),
+    (["--stdin"], b"Do it", None),
+    (["--review", "--stdin", "--resume"], b"Do it", None),
+    (["--review", "--stdin"], b"  \n", "original request on stdin"),
+    (["--review", "--stdin"], b"x" * 8193, "original request on stdin"),
+    (["--review", "--stdin"], b"\xff", "valid UTF-8"),
+])
+def test_review_refuses_option_conflicts_and_unusable_requests(monkeypatch, capsys, start, args, stdin, message):
+    main, shell = start
+    for name in ("request", "delegated_request", "handoff"):
+        monkeypatch.setitem(shell, name, lambda *_a, **_k: pytest.fail("must not publish"))
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(stdin)))
+    monkeypatch.setattr(sys, "argv", ["task-start", "/canonical", *args])
+    if message is None:
+        with pytest.raises(SystemExit):
+            main()
+    else:
+        assert main() == 1
+        assert message in json.loads(capsys.readouterr().out)["message"]
+
+
+@pytest.mark.parametrize("operator,capability,grant", [
+    (True, True, False), (True, False, False), (False, True, True), (False, False, True), (False, True, False),
+])
+def test_review_publishes_the_request_only_with_authority_and_capability(
+        monkeypatch, capsys, start, tmp_path, operator, capability, grant):
+    from task_start import delegated_request
+
+    main, shell = start
+    adapters = delegated_request.__globals__
+    context = {"coordinatorStart": 1, "startSelection": 1, "coordinatorSelection": 1, "workspaceRoot": str(tmp_path)}
+    if capability:
+        context["review"] = 1
+    task = build_task(build_workspace(tmp_path, "E0005-test") / "T0951-ready", status="✅ Done")
+    monkeypatch.setitem(adapters, "context", lambda: (tmp_path, context))
+    monkeypatch.setitem(adapters, "watch_inbox", lambda: tmp_path / "session-watch-v1")
+    monkeypatch.setitem(adapters, "read_record", lambda path: context if path.name == "start-context.json" else {"id": "a" * 64})
+    monkeypatch.setitem(adapters, "watch_request", lambda *_a, **_k: {
+        "status": "ok", "enabled": grant, "grantId": "f" * 32 if grant else None,
+    })
+    published = []
+    monkeypatch.setitem(adapters, "publish", lambda _path, payload, **_k: published.append(payload))
+    monkeypatch.setitem(adapters, "time", SimpleNamespace(monotonic=iter((0, 99)).__next__))
+    monkeypatch.setitem(shell, "handoff", lambda *_: pytest.fail("must not fall back"))
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"Make it faster\n")))
+    monkeypatch.setattr(sys, "argv", ["task-start", str(task), "--review", "--stdin"]
+                        + (["--operator-message", "latest"] if operator else []))
+    accepted = capability and (operator or grant)
+    assert main() == (0 if accepted else 1)
+    result = json.loads(capsys.readouterr().out)
+    if accepted:
+        assert result["status"] == "unknown"
+        [payload] = published
+        assert (payload["action"], payload["reviewRequest"], payload["snapshot"]) == ("review", "Make it faster\n", [])
+        assert ("operatorMessageId" in payload) is operator
+    else:
+        assert result["status"] == "rejected" and published == []

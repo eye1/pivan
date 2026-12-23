@@ -1,5 +1,5 @@
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
-use pivan_domain::task::metadata::has_in_progress_heading;
+use pivan_domain::task::metadata::{has_in_progress_heading, is_successful_done_status};
 use pivan_domain::task_authority::{
     valid_request_id as valid_id, CoordinatorGrant, ResumeBinding, StartAttempt as Attempt,
     StartRequest as Request,
@@ -34,6 +34,7 @@ pub(crate) trait CoordinatorAuthority {
     fn authorize(&self, request: &Request) -> Result<CoordinatorGrant, String>;
     fn check_scope(&self, task: &str) -> Result<(), String>;
     fn live_owner(&self, task: &str) -> Option<LiveOwner>;
+    fn live_reviewer(&self, task: &str) -> Option<LiveOwner>;
 }
 
 pub(crate) fn recorded_worker_link(task: &str) -> Option<(String, Option<String>)> {
@@ -68,6 +69,8 @@ struct Context {
     coordinator_start: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     coordinator_selection: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review: Option<u8>,
     workspace_root: PathBuf,
     rpc_session_id: String,
     task_path: Option<String>,
@@ -237,6 +240,7 @@ impl Channel {
             start_selection: Some(1),
             coordinator_start: Some(1),
             coordinator_selection: Some(1),
+            review: Some(1),
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
@@ -315,6 +319,7 @@ impl Channel {
             start_selection: Some(1),
             coordinator_start: Some(1),
             coordinator_selection: Some(1),
+            review: Some(1),
             workspace_root: self.context.workspace_root.clone(),
             rpc_session_id: self.context.rpc_session_id.clone(),
             task_path: self.context.task_path.clone(),
@@ -620,6 +625,23 @@ fn resume_binding(workspace: &Path, target: &str) -> Result<ResumeBinding, Strin
         previous_rpc: saved("piSession")?.into(),
         session_path: saved("piSessionPath")?.into(),
     })
+}
+
+fn verify_review_target(workspace: &Path, target: &str) -> Result<(), String> {
+    canonical_target(workspace, target)?;
+    check_worker_controls(target)?;
+    let file = fs::File::open(Path::new(target).join("checklist.md"))
+        .map_err(|_e| "Task checklist unavailable; nothing was launched")?;
+    let content = String::from_utf8(bounded_bytes(file, TASK_METADATA_LIMIT)?)
+        .map_err(|_e| "Task checklist is not UTF-8; nothing was launched")?;
+    let (status, _, _) = pivan_domain::task::metadata::parse_task_status(&content);
+    if !is_successful_done_status(status.as_deref()) {
+        return Err(format!(
+            "Review needs a Done task; its checklist status is {}. Nothing was launched.",
+            status.as_deref().unwrap_or("missing")
+        ));
+    }
+    Ok(())
 }
 
 fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {

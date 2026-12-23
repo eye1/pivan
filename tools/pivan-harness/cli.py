@@ -71,7 +71,7 @@ HELP_GROUPS = (
         ("create-epic", "Create and publish a canonical epic."),
         ("create-task-stub", "Create and publish a minimal task packet."),
         ("lock", "Acquire or refresh a task lock."),
-        ("task-start", "Request an authorized Start, Resume or chain action."),
+        ("task-start", "Request an authorized Start, Resume, review or chain action."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
         ("task-subscribe", "Watch a task for session idle events."),
         ("task-unsubscribe", "Stop watching a task from this conversation."),

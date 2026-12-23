@@ -80,6 +80,18 @@ The target starts through the ordinary dispatcher in a separate background sessi
 
 An enabled coordinator omits `--operator-message`. Use `task-start <task>` for Start, `task-start <task> --resume` to reopen its exact recorded worker without sending an automatic prompt, or `--approve-chain` / `--revoke` on the named predecessor. On Start or Resume, add `--model provider/model` and/or `--thinking-level level` to override the session's normal settings. As with an operator-message Start, Pivan confirms each choice in Pi before sending task input. A refused or unconfirmed choice is not a successful Start/Resume; if a worker was already allocated, preserve its session for recovery rather than retrying. Every affected member must be a created or watched task in that conversation's workspace. Ordinary readiness, exclusive ownership, Stop/Pause, saved gates and launch reconciliation still apply. The native outcome records `coordinator` with the session and grant identities instead of a chat reference; a helper cannot assert a grant. Revoking the toggle excludes new requests, not effects already admitted. Successful coordinator approval watches every member of that approved snapshot unless `--no-subscribe` is set, so a coordinator can hear later members when they start automatically. Use matching app and runtime versions.
 
+## Reviewer launch
+
+```bash
+pivan-harness task-start <task> --review --stdin [--operator-message latest] [--model provider/model] [--thinking-level level]
+```
+
+Launches a reviewer for a Done task under the [review guide](../src-tauri/harness-skills/.agents/skills/task/review.md), with the operator's original request on stdin (1 to 8192 UTF-8 bytes). Authority is that of Start: a coordinator grant within its created or watched tasks, or an operator message naming any task. There is no creator handoff. Model choice, outcomes, `--no-subscribe` and unchanged navigation also follow Start.
+
+A review needs a Done checklist status, checked at claim and again before spawn, and no pending Stop or Pause. A task has at most one live reviewer: another request reports `live-session` with role `review`, on both authority routes.
+
+The reviewer is a task-linked session with role `review`, not a worker: it takes no task lock, scheduler record, worktree or chain channel, and Start, Resume and the worker's ownership ignore it, so a follow-up worker can run beside it. It receives no shared task guidance; its bundled starting prompt names the guide, the task and the request. A newer helper refuses an app without the `review` capability before publishing.
+
 ## Running links and revocation
 
 For an authorized link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot. Direct chat uses:
@@ -134,7 +146,7 @@ establishes inactivity or permission to retry.
 - **Claimed / launching:** attempt reserved/committed, not confirmed startup. Never blindly replay.
 - **Started:** ordinary dispatcher session linkage confirmed.
 - **Applied:** a link approval/revocation was applied; no worker launch is implied.
-- **Live session:** coordinator Start/Resume found an existing owner. The `live-session` result includes `sessionId`, `role` and `taskPath`. Exit 0 means the owner was found, not that Start/Resume happened. No launch is claimed. Use [`task-message`](session-event-workflows.md#watch-a-task-and-message-its-session) to contact the owner.
+- **Live session:** coordinator Start/Resume found an existing owner, or a review found a live reviewer. The `live-session` result includes `sessionId`, `role` and `taskPath`. Exit 0 means the owner was found, not that Start/Resume happened. No launch is claimed. Use [`task-message`](session-event-workflows.md#watch-a-task-and-message-its-session) to contact the owner.
 - **Rejected / skipped / uncertain:** inspect the exact request if its channel is still available, and reconcile the target Kanban, session and startup claim. Use normal Resume for a preserved session. Do not republish, purge ledgers or restart completed predecessors to force continuation.
 
 The successor ledger retains legacy v1 edge/run evidence. New edges additionally bind declarations; old consent is not silently converted to changed-link approval. Legacy fresh-run channels receive registration automatically, and legacy helper entry points remain readable. Limits remain 128 edges, 256 successor runs, and 64 live messages/attempts per task-start channel. Channel cleanup does not compact successor ledgers or delete startup claims.

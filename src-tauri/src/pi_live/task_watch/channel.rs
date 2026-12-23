@@ -567,7 +567,7 @@ pub(super) fn creator_target<'a>(
         "No live session for that watched creator request; use the task path after publication"
             .to_owned()
     };
-    if role == Some(Role::Implementation)
+    if matches!(role, Some(Role::Implementation | Role::Review))
         || !caller
             .and_then(|handle| handle.start_channel.as_ref())
             .is_some_and(|channel| {
@@ -607,7 +607,7 @@ fn select_target<'a>(
     };
     if matches.next().is_some() {
         return Err(if role.is_none() {
-            "More than one live session; specify --role planning or --role implementation"
+            "More than one live session; specify --role planning, implementation or review"
         } else {
             "More than one live session has that role; close the duplicate before messaging"
         }

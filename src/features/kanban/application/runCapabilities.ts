@@ -135,6 +135,7 @@ export type KanbanRunCapabilities = {
       runId: string;
       hitlGates: KanbanStartHitlGates;
     }): Promise<string>;
+    reviewerPrompt(task: KanbanTask, request: string): Promise<string>;
     shellContext(task: KanbanTask): ShellContext;
     parseMetadata(content: string | null): KanbanMetadata | null;
     prompts: {
@@ -162,12 +163,18 @@ export type KanbanRunCapabilities = {
       task: KanbanTask;
       runId: string;
     }): boolean;
+    registerReviewer(input: {
+      rpcSessionId: string;
+      cockpitSessionId: number;
+      label: string;
+      task: KanbanTask;
+    }): void;
     activateTask(cockpitSessionId: number, taskPath: string): Promise<unknown>;
     initialPrompt(input: {
       sessionId: string;
       text: string;
-      source: "kanban-dispatcher";
-      runId: string;
+      source: "kanban-dispatcher" | "manual";
+      runId?: string;
       taskPath: string;
       cockpitSessionId: number;
     }): void;

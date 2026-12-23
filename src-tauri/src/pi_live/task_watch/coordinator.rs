@@ -222,6 +222,21 @@ pub(crate) struct StartWatch {
     sessions: Vec<LiveSession>,
 }
 
+impl LiveSession {
+    fn is_on(&self, workspace: &Path, relative: &str) -> bool {
+        self.task.as_deref().is_some_and(|path| {
+            task_reference(workspace, path, false).ok().as_deref() == Some(relative)
+        })
+    }
+
+    fn owner(&self) -> LiveOwner {
+        LiveOwner {
+            session_id: self.id.clone(),
+            role: self.role,
+        }
+    }
+}
+
 impl StartWatch {
     pub(crate) fn for_channel(
         state: &super::super::RpcGlobalState,
@@ -299,23 +314,29 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
         let saved = recorded_worker_link(task);
         self.sessions
             .iter()
+            .filter(|live| live.role != Role::Review)
             .filter(|live| {
-                live.task.as_deref().is_some_and(|path| {
-                    task_reference(workspace, path, false).ok().as_deref() == Some(&relative)
-                }) || saved.as_ref().is_some_and(|(rpc, transcript)| {
-                    let same_transcript = transcript
-                        .as_ref()
-                        .is_some_and(|path| live.transcript.as_ref() == Some(path));
-                    same_transcript
-                        || (&live.id == rpc
-                            && live.transcript.as_ref().zip(transcript.as_ref()).is_none())
-                })
+                live.is_on(workspace, &relative)
+                    || saved.as_ref().is_some_and(|(rpc, transcript)| {
+                        let same_transcript = transcript
+                            .as_ref()
+                            .is_some_and(|path| live.transcript.as_ref() == Some(path));
+                        same_transcript
+                            || (&live.id == rpc
+                                && live.transcript.as_ref().zip(transcript.as_ref()).is_none())
+                    })
             })
             .min_by_key(|live| (live.role != Role::Implementation, live.id.as_str()))
-            .map(|live| LiveOwner {
-                session_id: live.id.clone(),
-                role: live.role,
-            })
+            .map(LiveSession::owner)
+    }
+
+    fn live_reviewer(&self, task: &str) -> Option<LiveOwner> {
+        let workspace = Path::new(&self.binding.workspace);
+        let relative = task_reference(workspace, task, false).ok()?;
+        self.sessions
+            .iter()
+            .find(|live| live.role == Role::Review && live.is_on(workspace, &relative))
+            .map(LiveSession::owner)
     }
 
     fn check_scope(&self, task: &str) -> Result<(), String> {

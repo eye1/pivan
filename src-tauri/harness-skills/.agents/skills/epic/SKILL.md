@@ -67,6 +67,10 @@ Append only when the session:
 
 Never append analysis, opinions, answers, read-only status checks, task shaping or creation, or anything a task already traces (link the task instead). Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
+## Reviews on request
+
+When the operator asks for a review of named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from the workspace `coordinator-defaults.md` when it names one. This needs no Coordinator mode, and no coverage policy applies: a trivial task is reviewed if asked. Report the verdicts and ask before reopening anything.
+
 ## Repository catalog CI targets
 
 Catalogs follow [Repository Catalog Schema v1](repo-catalog-schema.md): repository

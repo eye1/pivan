@@ -2,6 +2,7 @@ use super::*;
 use crate::test_support::task_world::TaskWorld;
 use serde_json::json;
 use std::fs;
+use std::path::PathBuf;
 
 fn quiet_control() -> Control {
     Control::notifying(|| {}, |_| {})
@@ -296,5 +297,168 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         claim(&mut channel, "e", &grant.grant_id, false)?["status"],
         "rejected"
     );
+    Ok(())
+}
+
+struct ReviewWorld {
+    workspace: PathBuf,
+    grant: Grant,
+    watch: StartWatch,
+    channel: crate::task_start::Channel,
+    _root: tempfile::TempDir,
+}
+
+impl ReviewWorld {
+    fn new() -> Result<Self, String> {
+        let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let workspace = root.path().canonicalize().map_err(|e| e.to_string())?;
+        let control = quiet_control();
+        control.set(&control.view()?.revision, true, "caller")?;
+        let grant = control.grant().ok_or("missing grant")?;
+        let watch = StartWatch {
+            binding: Binding {
+                workspace: workspace.to_string_lossy().into_owned(),
+                transcript: "/caller".into(),
+                store: workspace.join("watch.json"),
+            },
+            control: Some(control),
+            origin_task: None,
+            sessions: Vec::new(),
+        };
+        let channel = start_channel(&workspace)?;
+        Ok(Self {
+            workspace,
+            grant,
+            watch,
+            channel,
+            _root: root,
+        })
+    }
+
+    fn task(&self, name: &str, status: &str) -> Result<String, String> {
+        TaskWorld::new(&self.workspace)
+            .task("E0001-demo", name, status)
+            .to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "task path".into())
+    }
+
+    fn claim(&mut self, task: &str, operator: bool) -> Result<(String, serde_json::Value), String> {
+        self.channel
+            .operator_input(&format!("Review it, please {task} {operator}"))?;
+        let message: serde_json::Value = serde_json::from_slice(
+            &fs::read(self.channel.directory.join("operator-message.json"))
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let id = uuid::Uuid::new_v4().simple().to_string().repeat(2);
+        let mut request = json!({"taskStart":1,"id":id,"target":task,
+            "targetIdentity":crate::task_successor::directory_identity(Path::new(task))?,
+            "action":"review","snapshot":[],"reviewRequest":"Make it faster"});
+        if operator {
+            request["operatorMessageId"] = message["id"].clone();
+        } else {
+            request["coordinatorGrantId"] = json!(self.grant.grant_id);
+        }
+        fs::write(
+            self.channel.directory.join(format!("request-{id}.json")),
+            request.to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+        let outcome = self.channel.operation_with_watch(
+            &self.workspace,
+            "claim",
+            Some(&id),
+            None,
+            Some(&self.watch),
+            |_| panic!("no subscription before launch"),
+        )?;
+        Ok((id, outcome))
+    }
+}
+
+fn session_on(task: &str, id: &str, role: Role) -> LiveSession {
+    LiveSession {
+        id: id.into(),
+        task: Some(task.to_owned()),
+        transcript: Some(format!("/{id}.jsonl")),
+        role,
+    }
+}
+
+#[test]
+fn a_review_needs_a_done_task_authority_and_no_live_reviewer() -> Result<(), String> {
+    let mut world = ReviewWorld::new()?;
+    let done = world.task("T0001-done", "✅ Done")?;
+    let open = world.task("T0002-open", "🟡 In progress")?;
+
+    let (_, outside) = world.claim(&done, false)?;
+    assert_eq!(outside["status"], "rejected");
+    assert!(outside["message"]
+        .as_str()
+        .is_some_and(|m| m.contains("outside")));
+    let (_, not_done) = world.claim(&open, true)?;
+    assert_eq!(not_done["status"], "rejected");
+    assert!(not_done["message"]
+        .as_str()
+        .is_some_and(|m| m.contains("Done")));
+
+    world.watch.subscribe(&[&done])?;
+    world.watch.sessions = vec![session_on(&done, "reviewer", Role::Review)];
+    for operator in [false, true] {
+        let (_, refused) = world.claim(&done, operator)?;
+        assert_eq!(refused["status"], "live-session");
+        assert_eq!(refused["sessionId"], "reviewer");
+        assert_eq!(refused["role"], "review");
+    }
+    assert!(crate::task_start::CoordinatorAuthority::live_owner(&world.watch, &done).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_reviewer_launches_beside_the_worker_and_is_confirmed_by_its_session() -> Result<(), String> {
+    let mut world = ReviewWorld::new()?;
+    let done = world.task("T0001-done", "✅ Done")?;
+    let done = done.as_str();
+    world.watch.subscribe(&[done])?;
+    world.watch.sessions = vec![session_on(done, "worker", Role::Implementation)];
+    let (id, claimed) = world.claim(done, false)?;
+    assert_eq!(claimed["status"], "claimed");
+    assert_eq!(claimed["action"], "review");
+    assert_eq!(claimed["reviewRequest"], "Make it faster");
+    let channel = &mut world.channel;
+    assert!(
+        channel.check_launch_role(&id, false).is_err(),
+        "not a worker start"
+    );
+    channel.check_launch_role(&id, true)?;
+    channel.launch(
+        &id,
+        done,
+        "reviewer",
+        "/reviewer.jsonl",
+        |_| Err("no history".into()),
+        |_| Ok(()),
+    )?;
+    world
+        .watch
+        .sessions
+        .push(session_on(done, "reviewer", Role::Review));
+    let mut subscribed = Vec::new();
+    let finished = world.channel.operation_with_watch(
+        &world.workspace,
+        "finish",
+        Some(&id),
+        Some("started"),
+        Some(&world.watch),
+        |tasks| {
+            subscribed.extend(tasks.iter().map(|task| task.to_string()));
+            Ok(())
+        },
+    )?;
+    assert_eq!(finished["status"], "started");
+    assert!(finished.get("reviewRequest").is_none());
+    assert_eq!(subscribed, [done]);
+    assert!(!Path::new(done).join("kanban.json").exists());
     Ok(())
 }

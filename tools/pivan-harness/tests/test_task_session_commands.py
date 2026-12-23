@@ -22,6 +22,7 @@ CLOSE = SHELL.with_name("rh-task-session-close.py")
     ("task-message", ["--creator", "a" * 32, "--stdin"], "Questionnaire answers:\nFixture only",
      {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}, "ok"),
     ("task-session-close", ["task", "--role", "implementation"], "", {"action": "close", "role": "implementation"}, "closed"),
+    ("task-session-close", ["task", "--role", "review"], "", {"action": "close", "role": "review"}, "closed"),
     ("task-session-close", ["--creator", "a" * 32], "", {"action": "close", "creatorRequestId": "a" * 32}, "refused"),
     ("task-session-close", ["task"], "", {"action": "close", "role": None}, "unknown"),
 ])

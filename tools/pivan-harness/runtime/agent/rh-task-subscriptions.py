@@ -23,7 +23,7 @@ def main(command, argv):
         target = parser.add_mutually_exclusive_group(required=True)
         target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
         target.add_argument("--creator", metavar="REQUEST_ID", help="Request ID of a watched delegated creator before publication")
-        parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both task roles are live")
+        parser.add_argument("--role", choices=("planning", "implementation", "review"), help="Required if more than one task role is live")
         parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
         parser.add_argument("--model", metavar="PROVIDER/MODEL", help="Switch a settled idle session before messaging")
         parser.add_argument("--thinking-level", metavar="LEVEL", help="Set thinking on a settled idle session: " + ", ".join(THINKING_LEVELS))

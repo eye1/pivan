@@ -25,6 +25,7 @@ vi.mock("../services/promptTemplates", () => ({
       {
         "kanban-dispatcher":
           "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
+        "task-reviewer": "{{taskId}} {{taskSlug}} {{taskPath}} {{requestBlock}}",
       } as Record<string, string>
     )[id],
   })),
@@ -165,6 +166,9 @@ function fixture(failure?: string) {
         step("registered");
         return true;
       },
+      registerReviewer: () => {
+        step("registeredReviewer");
+      },
       activateTask: async () => {
         step("activate");
       },
@@ -203,6 +207,43 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it.each([undefined, "setExplicitModel:1"])(
+    "sends a review request only after the chosen model is confirmed (failure: %s)",
+    async (failure) => {
+      const f = fixture(failure);
+      f.ports.admission.start = async () => ({
+        status: "claimed",
+        taskPath: f.task.path,
+        selection: { model: { provider: "fixture", id: "model" } },
+      });
+      const start = vi.spyOn(f.ports.sessions, "start");
+      let prompt = "";
+      f.ports.sessions.startInput = async (_id, input) => {
+        f.events.push("input");
+        prompt = input;
+      };
+      const before = new Map(f.files);
+      const review = createKanbanRunWorkflows(f.ports).review({
+        task: f.task,
+        claim: { sessionId: "origin", requestId: "id" },
+        request: "Make ``` faster",
+      });
+      if (failure) {
+        await expect(review).rejects.toThrow("no task input was sent");
+        expect(f.events).not.toContain("input");
+      } else {
+        await review;
+        expect(f.events.indexOf("setExplicitModel")).toBeLessThan(f.events.indexOf("input"));
+        expect(prompt).toContain("````text\nMake ``` faster\n````");
+      }
+      expect(f.events).toContain("registeredReviewer");
+      expect(start.mock.calls[0][2]).toMatchObject({ displayType: "reviewer" });
+      expect(start.mock.calls[0][2]).not.toHaveProperty("taskGuidanceRole");
+      expect(f.files).toEqual(before);
+      expect(f.events).not.toContain("claim");
+    },
+  );
+
   it.each([
     { model: { provider: "fixture", id: "model" }, thinkingLevel: "high" },
     { model: { provider: "fixture", id: "model" } },

@@ -15,7 +15,8 @@ export type PromptTemplateId =
   | "kanban-dispatcher"
   | "cockpit-friction-proposal"
   | "cockpit-widget-analysis"
-  | "storage-cleanup";
+  | "storage-cleanup"
+  | "task-reviewer";
 
 export type BundledPromptTemplate = {
   id: PromptTemplateId;

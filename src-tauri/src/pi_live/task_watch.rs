@@ -63,6 +63,7 @@ pub(crate) struct WatchSession {
     scheduled: bool,
     restore_pending: bool,
     identity_probe: Option<String>,
+    pub(crate) reviewer: bool,
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
@@ -146,7 +147,9 @@ impl Drop for WatchSession {
 
 impl PiRpcSessionHandle {
     fn watch_role(&self) -> Role {
-        if self.task_created_channel.as_ref().is_some_and(|channel| {
+        if self.task_watch.reviewer {
+            Role::Review
+        } else if self.task_created_channel.as_ref().is_some_and(|channel| {
             channel
                 .lock()
                 .is_ok_and(|channel| channel.is_live_planner())

@@ -77,8 +77,8 @@ and does not change runtime admission or command-specific help.
 Fresh Guided Create conversations (direct or delegated) and fresh dispatcher
 workers receive `task/SKILL.md`, `task/task-state.md` and `task/kanban-stages.md`
 in that order. The launch paths send an explicit context-only role; unknown or
-absent roles, Resume/restoration, picker/probe, ordinary, epic and standalone
-repair do not receive the guides. A reserved worker transcript does not make
+absent roles, Resume/restoration, picker/probe, ordinary, epic, reviewer and
+standalone repair do not receive the guides. A reserved worker transcript does not make
 Start a Resume. The hint is independent of display identity and Start authority.
 
 Native startup uses the exact text and advertised paths of the validated bundled
@@ -91,7 +91,7 @@ cover absent or unusable context; Pivan supplies bytes, not proof the model foll
 
 ## Durable session display identity
 
-Known epic grouping and display type (epic/creator/task/other) are
+Known epic grouping and display type (epic/creator/task/reviewer/other) are
 optional native display metadata, independent of the Pi-owned name and transient
 launch authority. Native context changes and correlated saved
 identity observations publish a bounded, atomic sidecar bound to canonical workspace,
@@ -115,8 +115,13 @@ over this legacy cosmetic-name recognition, so renaming an ordinary session to a
 canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
 group-only.
 
+The reviewer type is also the session's [reviewer role](task-successors.md#reviewer-launch):
+native reads it from the companion on Resume, before the session can receive task
+messages or emit events, and the task link comes from the transcript path. It grants
+no authority.
+
 Sidebar AI Sessions uses the resolved type for a monochrome icon at the lower right
-of Epic assistant, Create task and implementation rows; ordinary rows stay unmarked.
+of Epic assistant, Create task, implementation and Reviewer rows; ordinary rows stay unmarked.
 The status stays at the lower left, separate from the icon and the checklist-progress
 fill. Idle and running use a dot without visible text; other states retain their words.
 Status remains available to assistive technology, and the row's accessible description

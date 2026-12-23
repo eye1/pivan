@@ -14,7 +14,7 @@ pub(crate) fn update_pi_rpc_shell_context(
     context: Option<PiRpcShellContextInput>,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
-    let (path, owner, creator_channel) = {
+    let (path, owner, creator_channel, reviewer) = {
         let sessions = state
             .lock()
             .map_err(|error| format!("Lock error: {error}"))?;
@@ -26,6 +26,7 @@ pub(crate) fn update_pi_rpc_shell_context(
                 .ok_or("Session has no shell context")?,
             handle.ownership.clone(),
             handle.task_created_channel.clone(),
+            handle.task_watch.reviewer,
         )
     };
     let planner = creator_channel.as_ref().is_some_and(|channel| {
@@ -33,7 +34,7 @@ pub(crate) fn update_pi_rpc_shell_context(
             .lock()
             .is_ok_and(|channel| channel.is_live_planner())
     });
-    if !planner {
+    if !planner && !reviewer {
         if let (Some(owner), Some(task)) = (
             owner,
             context

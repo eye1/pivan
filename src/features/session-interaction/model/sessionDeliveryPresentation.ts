@@ -1,5 +1,11 @@
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
 
+const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
+  planning: "Planning",
+  implementation: "Implementation",
+  review: "Reviewer",
+};
+
 export function presentSessionDeliveryEvent(
   event: Pick<
     PiSessionDeliveryEvent,
@@ -10,7 +16,7 @@ export function presentSessionDeliveryEvent(
   const badge = event.endedWith === "error" ? "Error" : event.endedWith === "stop" ? "Stop" : null;
   return {
     taskLabel: event.task ? event.taskId || "Task" : "Delegated creator",
-    role: event.role === "planning" ? "Planning" : "Implementation",
+    role: roleLabels[event.role],
     lane: event.lane || "No lane",
     ending: event.endedWith || "Unknown ending",
     badge,

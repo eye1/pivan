@@ -47,6 +47,18 @@ describe("inferTaskForResumedPiSession", () => {
     ).toBe(task356.path);
   });
 
+  it("finds a reviewer's task from its transcript path, whatever other tasks it read", () => {
+    const id =
+      "kanban__review-1a2b3c4d__attempt-1__E0005-pivan__epic.md__T0356-pi-resume-task-cockpit-selection";
+    const result = inferTaskForResumedPiSession({
+      workspace: workspace(),
+      session: { id, label: id, path: `/sessions/${id}.jsonl` },
+      entries: [{ type: "text", delta: `Compared with ${task170.path}`, ts: 1 }],
+    });
+
+    expect(result).toMatchObject({ taskPath: task356.path, source: "session-metadata" });
+  });
+
   it("matches task-labelled Pi session names without requiring a sidebar selection", () => {
     const result = inferTaskForResumedPiSession({
       workspace: workspace(),

@@ -4,7 +4,7 @@ export interface PiSessionDeliveryEvent {
   time: string;
   task: string;
   taskId: string;
-  role: "planning" | "implementation";
+  role: "planning" | "implementation" | "review";
   creatorRequestId?: string;
   sessionId: string;
   lane: string | null;

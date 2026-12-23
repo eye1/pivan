@@ -14,6 +14,8 @@ pub trait StartEvidence {
     fn revoke(&self, target: &str, snapshot: &[ChainNode]) -> Result<(), String>;
     fn task_metadata(&self, target: &str) -> Result<Value, String>;
     fn verify_ready(&self, target: &str) -> Result<(), String>;
+    fn verify_review(&self, target: &str) -> Result<(), String>;
+    fn confirm_review_session(&self, target: &str, rpc: &str) -> Result<(), String>;
     fn persist_launch(
         &self,
         id: &str,
@@ -43,9 +45,15 @@ pub fn validate_request(
         None if native_messages.contains(&request.operator_message_id) => (),
         _ => return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into()),
     }
+    if !request.valid_review_request() {
+        return Err(
+            "A review carries the operator's original request (1 to 8192 bytes); no other action does"
+                .into(),
+        );
+    }
     if let Some(selection) = &request.selection {
-        let allowed_action =
-            request.action == "start" || request.action == "resume" && coordinator.is_some();
+        let allowed_action = matches!(request.action.as_str(), "start" | "review")
+            || request.action == "resume" && coordinator.is_some();
         if !allowed_action
             || !selection.valid_shape()
             || selection
@@ -62,7 +70,7 @@ pub fn validate_request(
     }
     if !matches!(
         request.action.as_str(),
-        "start" | "approve-chain" | "revoke"
+        "start" | "approve-chain" | "revoke" | "review"
     ) && !(request.action == "resume" && coordinator.is_some())
     {
         return Err("Unsupported task-start action".into());
@@ -80,6 +88,12 @@ pub fn apply_request(
                 return Err("Immediate start does not implicitly approve a new chain; use explicit approve-chain intent".into());
             }
             evidence.verify_target(&request.target).map(|()| None)
+        }
+        "review" => {
+            if !request.snapshot.is_empty() {
+                return Err("Review cannot approve a chain".into());
+            }
+            evidence.verify_review(&request.target).map(|()| None)
         }
         "resume" => {
             if !request.snapshot.is_empty() {
@@ -122,6 +136,8 @@ pub fn launch<T>(
                 "The retained worker changed before Resume; inspect its current session".into(),
             );
         }
+    } else if request.is_review() {
+        evidence.verify_review(target)?;
     } else {
         check_start_readiness(evidence, target, rpc, session)?;
     }
@@ -177,6 +193,29 @@ fn check_start_readiness(
     evidence.verify_ready(target)
 }
 
+fn confirm_started(evidence: &impl StartEvidence, attempt: &StartAttempt) -> Result<(), String> {
+    let (rpc, session) = attempt
+        .launch_identity
+        .as_ref()
+        .ok_or("No native launch commitment")?;
+    if attempt.request.is_review() {
+        return evidence.confirm_review_session(&attempt.request.target, rpc);
+    }
+    let metadata = evidence.task_metadata(&attempt.request.target)?;
+    if metadata
+        .pointer("/scheduler/piSessionPath")
+        .and_then(Value::as_str)
+        != Some(session.as_str())
+        || !metadata
+            .pointer("/scheduler/piSession")
+            .and_then(Value::as_str)
+            .is_some_and(|value| value.starts_with(&format!("{rpc} cockpit:")))
+    {
+        return Err("No confirmed target session; retained attempt remains uncertain".into());
+    }
+    Ok(())
+}
+
 pub fn finish(
     evidence: &impl StartEvidence,
     attempt: &mut StartAttempt,
@@ -184,24 +223,7 @@ pub fn finish(
 ) -> Result<(), String> {
     if matches!(attempt.status.as_str(), "claimed" | "launching") {
         if outcome == Some("started") {
-            let (rpc, session) = attempt
-                .launch_identity
-                .as_ref()
-                .ok_or("No native launch commitment")?;
-            let metadata = evidence.task_metadata(&attempt.request.target)?;
-            if metadata
-                .pointer("/scheduler/piSessionPath")
-                .and_then(Value::as_str)
-                != Some(session.as_str())
-                || !metadata
-                    .pointer("/scheduler/piSession")
-                    .and_then(Value::as_str)
-                    .is_some_and(|value| value.starts_with(&format!("{rpc} cockpit:")))
-            {
-                return Err(
-                    "No confirmed target session; retained attempt remains uncertain".into(),
-                );
-            }
+            confirm_started(evidence, attempt)?;
         }
         attempt.status = if attempt.status == "claimed"
             && attempt.launch_identity.is_none()

@@ -6,8 +6,9 @@ export type TaskStartResult = {
   status: string;
   taskPath?: string;
   sessionId?: string;
-  role?: "planning" | "implementation";
-  action?: "resume";
+  role?: "planning" | "implementation" | "review";
+  action?: "resume" | "review";
+  reviewRequest?: string;
   message?: string;
   selection?: { model?: { provider: string; id: string }; thinkingLevel?: string };
 };

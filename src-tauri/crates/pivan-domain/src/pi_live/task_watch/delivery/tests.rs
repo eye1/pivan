@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     pi_history::delivery::parse,
-    session_idle::{Payload, Source},
+    session_idle::{Payload, Role, Source},
 };
 
 #[test]

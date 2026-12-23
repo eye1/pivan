@@ -32,6 +32,7 @@ Judge intent, blast radius and validation cost, not file or line counts. If a si
 - Size and split PRs by risk, rollback, CI cost and conflict surface, not by how much a person can read.
 - In [handoffs and PR descriptions](../gh-git/SKILL.md#opening-and-updating-prs), give intent, changes by category, guardrail coverage and uncovered risks. Call out unusual shapes: large test deletions, safety-code edits, shipped-skill growth, or guardrail or ratchet baseline changes.
 - The agent still reviews the whole branch before publication. The optional `reviewPr` human gate still pauses before merge so the operator can inspect the outcome.
+- An independent AI session may [review merged work](../task/review.md); it is advisory and replaces no guardrail.
 - Record qualifying recurring risks through the [friction sweep](../task/task-state.md#0-friction--learning-scan-mandatory) and use [existing intake](../task/task-create.md#where-improvements-belong) to propose guardrails, not more review ceremony.
 
 ## Build quality in and shorten feedback
@@ -74,7 +75,7 @@ Choose evidence for the whole branch and incoming base, not just the latest comm
 
 ## Integrate continuously and grow pipeline confidence
 
-- Keep integration feedback understandable and diagnosable; CI layer selection and artifact-promotion design belong to [ci-design](../ci-design/SKILL.md). Exact commands, required checks, merge rules and release authority remain with repository and Pivan workflow guidance.
+- Keep integration feedback understandable and diagnosable; CI layer selection and artifact-promotion design belong to [ci-design](../ci-design/SKILL.md).
 
 ## Automate repeatably and make systems reproducible
 

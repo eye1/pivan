@@ -443,6 +443,15 @@ pub(crate) fn picker_epics(
 pub(crate) fn read(path: &Path, workspace: &Path) -> Result<Option<Value>, String> {
     read_from(&root(), path, workspace)
 }
+
+pub(crate) fn saved_display_type(path: &Path, workspace: &Path) -> Option<DisplayType> {
+    saved_display_type_from(&root(), path, workspace)
+}
+
+fn saved_display_type_from(root: &Path, path: &Path, workspace: &Path) -> Option<DisplayType> {
+    let identity = Identity::read(path, workspace).ok()?;
+    load(root, &identity).ok()??.display_type
+}
 fn read_from(root: &Path, path: &Path, workspace: &Path) -> Result<Option<Value>, String> {
     let identity = Identity::read(path, workspace)?;
     let saved = load(root, &identity)?;

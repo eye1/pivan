@@ -40,6 +40,10 @@ describe("session delivery presentation", () => {
     expect(presentSessionDeliveryEvent({ ...event, time: "not a date" }).localTime).toBeNull();
   });
 
+  it("labels a reviewer apart from the implementation worker", () => {
+    expect(presentSessionDeliveryEvent({ ...event, role: "review" }).role).toBe("Reviewer");
+  });
+
   it("identifies an unpublished creator", () => {
     expect(
       presentSessionDeliveryEvent({ ...event, task: "", taskId: "", role: "planning", lane: null }),
