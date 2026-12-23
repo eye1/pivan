@@ -36,6 +36,18 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
   - "Compare two libraries" → compare here; the ticket uses the winner.
   - "Add a toggle to X" → nothing to do first; create the ticket directly.
 
+## Challenge the approach before writing the plan
+
+Think long term: after this change, will the codebase be as easy to maintain and extend as today, or easier? That means clear boundaries and less to understand, not layers or options for needs nobody has yet.
+
+- **Code or AI?** Say which one decides what. If code would interpret prose or intent, stop and ask the operator unless they've already settled it. See [When to automate and when to keep AI judgment](../harness-skills/.agents/skills/pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment).
+- **Smallest version?** Name the cheapest option that meets the request and keeps the codebase easy to extend, including no change. If you plan more, say what the extra buys.
+- **Cause or symptom?** Name the cause and its evidence. A longer timeout or a new exception is not a fix.
+- **Whole request?** Quote the operator's own words, and mark each exclusion as theirs or yours.
+- **Cheapest proof?** Say what must be proven and at which layer, not how many tests to write.
+
+A trivial fix answers in a line or two. No separate form, report, checklist section or approval step.
+
 ## Ready to create (existing epic)
 
 Do not create the task until each item is gathered, resolved or explicitly marked unavailable with the reason:
@@ -54,26 +66,13 @@ Pass `--brief` with the known brief or a one-sentence outcome you write. Once re
 
 ## Writing the packet
 
-`documentation/SKILL.md` → Task packet owns what `plan.md`, `checklist.md`, `trace.md` and `tech-spec.md` hold and how large each is; `task/task-create.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation own the steps. In short:
+`documentation/SKILL.md` → Task packet owns the packet files. Follow `task/task-create.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation. For dependency-ordered or chained tickets, see Requested executable chains before writing chain metadata.
 
-- Write the checklist Goal as the task outcome (the brief, not delivery mechanics); retain normal navigation links.
-- A small change gets no spec: record `Technical specification: not applicable — <reason>`.
-- Cite standing policy instead of copying it: `task` → Unified run contract, Diagnosis and bounded necessary repair, Delivery before agent completion; `delivery-engineering` → Early smoke and stable-head validation; epic `repos.json` CI setup. State only task-specific deviations or stronger obligations, once, with their source.
-- Sweeps, cleanups, audits and pattern migrations: follow `task/task-create.md` → Exhaustive area-scoped planning (scope areas, classification rules and exhaustive discovery, not file-list ceilings).
-- Give the coder `task` → Bounded implementation deviation and the approved batch boundary; material expansion stops for approval.
-- Reconcile the whole packet with the accepted conversation before `**Task creation state:** finalized`.
-
-## Executable successor chains
-
-For dependency-ordered or chained tickets, follow `task/task-create.md` → Requested executable chains before writing chain metadata.
+For sweeps, cleanups, audits and migrations, scope by area and rule, never by a list of files. See [Exhaustive area-scoped planning](../harness-skills/.agents/skills/task/task-create.md#exhaustive-area-scoped-planning).
 
 ## Start configuration
 
 The finalized task stays `🟡 Not started` unless Start consent was captured. For new Kanban defaults, follow `task/task-create.md` → Create a new task.
-
-## Operator override
-
-The operator is the final authority over Pivan-authored guidance. If a request conflicts with it, say so, get an explicit override if it is not already explicit, record it in task state and follow the operator. This never bypasses model or tool limits, missing credentials or network, protected-branch safety or failed guardrails.
 
 ## Clarification behavior
 
