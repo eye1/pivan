@@ -16,7 +16,7 @@ def main(argv):
         epilog="Prints one JSON result. Exit 0 only when macOS accepted the notification. Never retries.",
     )
     parser.add_argument("--stdin", action="store_true", required=True, help="Read a reason of up to 256 UTF-8 bytes")
-    parser.add_argument("--task", type=resolve_arg, help="Task directory to fall back to on click (default: caller's task)")
+    parser.add_argument("--task", type=resolve_arg, help="Task to show and fall back to (default: target session's task)")
     parser.add_argument("--session", help="Exact live session ID to open on click (default: caller's session)")
     args = parser.parse_args(argv)
     try:

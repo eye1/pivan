@@ -502,7 +502,7 @@
     {"module": "rh-task-scratch", "bytes": 3904, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-session-close", "bytes": 1493, "reason": "Accept the review role as a close target."},
     {"module": "rh-window-capture", "bytes": 1563, "reason": "Thin argument, output and exit-code shell over the window capture use case."},
-    {"module": "rh-notify", "bytes": 1718, "reason": "Thin notification input and outcome shell over the live session channel."},
+    {"module": "rh-notify", "bytes": 1716, "reason": "Thin notification input and outcome shell over the live session channel."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
     {"module": "rh-task-start", "bytes": 6623, "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."},
     {"module": "rh-task-subscriptions", "bytes": 3096, "reason": "Accept the review role as a message target."},
