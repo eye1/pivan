@@ -55,6 +55,7 @@ COMMANDS = {
     "task-base-sync": "agent/rh-task-base-sync.py",
     "task-base-recover": "agent/rh-task-base-recover.py",
     "task-scratch": "agent/rh-task-scratch.py",
+    "window-capture": "agent/rh-window-capture.py",
     "task-retention": "agent/rh-task-retention.py",
     "storage-report": "agent/rh-storage-report.py",
     "storage-remove": "agent/rh-storage-remove.py",
@@ -111,6 +112,7 @@ HELP_GROUPS = (
     )),
     ("Artifacts and resources", (
         ("task-scratch", "Resolve scratch (path), import screenshots, or report its hygiene."),
+        ("window-capture", "Save a picture of one named window of another app to task evidence."),
         ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
         ("storage-report", "Report storage cleanup candidates and kept items per category (read-only)."),
         ("storage-remove", "Remove exact named storage-report candidates after fresh checks."),
@@ -587,6 +589,8 @@ def argument_checks(command: str, args: list[str]) -> list[tuple[str, str]] | No
     for index, value in enumerate(args):
         previous = args[index - 1] if index else None
         if command == "create-task-stub" and previous in ("--work-type", "--area", "--brief"):
+            continue
+        if command == "window-capture" and previous in ("--app", "--title"):
             continue
         checks.append(("path", value))
         if previous == "--task-id":

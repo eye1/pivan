@@ -31,6 +31,18 @@ Without an output argument, the helper creates a unique timestamp/UUID PNG under
 on stdout and metadata on stderr. Its second argument is ignored for compatibility; pass a
 CSS selector as the third argument for a DOM subtree. If capture fails, preserve the helper output.
 
+## Another app's window
+
+`capture-self` pictures only Pivan. To check how a document looks in another app, save one window of that app to the task's evidence scratch (macOS):
+
+```bash
+pivan-harness window-capture "$PIVAN_TASK_PATH" --app "Microsoft Word" --title "report"
+```
+
+`--app` is the window owner's name and `--title` is case-sensitive text in the window title; exactly one window must match. Success prints the PNG path under `evidence/screenshots/`, the matched title and the pixel size. The command makes one attempt and never captures the screen, a region or another window.
+
+Exit 1 leaves no file and says why: no or several matching windows, a closed window, a locked screen or sleeping display, missing Screen Recording permission, or macOS's own error when none of these was observed. It never requests permission, wakes the display or keeps it on. Open and inspect the picture before [recording it](../cli/kanban.md#smoke-evidence).
+
 ## Curated product images
 
 `docs/images/` holds the operator-approved product screenshots shown in the
