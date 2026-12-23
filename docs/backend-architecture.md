@@ -61,6 +61,7 @@ Domain `git_sync::paths::path_class` gives each path one class:
 | Path                                                                     | Sync commits it | In an unpushed commit             |
 | ------------------------------------------------------------------------ | --------------- | --------------------------------- |
 | `README.md`, epic `INDEX.md` and `trace.md`, root task state and `.lock` | yes             | safe                              |
+| `epics/E…/briefs/<feature>.md` (direct children only)                    | yes             | safe                              |
 | epic `epic.md`                                                           | yes             | safe if only status lines changed |
 | epic `notes.md`, `repos.json`                                            | yes             | unsafe                            |
 | anything else                                                            | no              | unsafe                            |

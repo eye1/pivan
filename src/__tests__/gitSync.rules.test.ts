@@ -41,6 +41,12 @@ describe("gitSync path classification", () => {
     ).toBe("harness");
   });
 
+  it("classifies a Markdown brief directly in an epic's briefs folder as harness state", () => {
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/briefs/feature.md`, ROOT).className).toBe(
+      "harness",
+    );
+  });
+
   it("keeps reviewed deliverables out of direct-to-main harness sync", () => {
     expect(classifyGitSyncPath(`${ROOT}/.agents/commands/rh-task.md`, ROOT).className).toBe(
       "workspace",

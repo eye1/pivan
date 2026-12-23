@@ -16,6 +16,14 @@ pub fn path_class(rel: &str) -> PathClass {
             "notes.md" | "repos.json" => PathClass::Authored,
             _ => PathClass::Other,
         },
+        ["epics", epic, "briefs", name]
+            if epic.starts_with('E')
+                && epic.len() > 1
+                && name.len() > 3
+                && name.ends_with(".md") =>
+        {
+            PathClass::State
+        }
         ["epics", epic, task, name]
             if epic.starts_with('E')
                 && task.starts_with('T')
