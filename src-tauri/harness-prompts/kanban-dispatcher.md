@@ -59,7 +59,7 @@ Before stopping with unfinished work, record the reason with `kanban-transition`
 3. **What changed:** one or two plain sentences on the user-visible result.
 4. **Needs you:** name the action or say “nothing”.
 5. **Friction (Done only):** Copy N from `Friction entries: N` printed by `task-finalize`. Only when N ≥ 1, add its own line after **Needs you**: `[Friction recorded: N entries](/absolute/task/path/friction.md)` (use “1 entry” for one). Omit the line on Cancelled or when the count is zero.
-6. **LLM turns (Done only):** Copy `LLM turns: N` from `task-finalize` (skip if absent or `unavailable`); split N by phase (implementation, checks, smoke, CI/delivery); say *expected* (why) or *avoidable* (what would save turns).
+6. **LLM turns (Done only):** Omit if `task-finalize` has no `LLM turns: N` or reports `unavailable`. Use a bold **LLM turns** label, not a heading, then a one-row Markdown table: `Total | Implementation | Checks | Smoke | CI/delivery`. Copy N as the total and split it by phase (use 0 for an empty phase). Below the table, write a separate **Expected:** (why) or **Avoidable:** (what would save turns) sentence without repeating the counts.
 7. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green.
 
 Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer. Do not print change size: Pivan attaches merged-PR sizes to a Done handoff itself.
