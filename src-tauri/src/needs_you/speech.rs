@@ -1,7 +1,8 @@
+use crate::child_process::reap;
 use std::{
     io::{self, Write},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
@@ -152,47 +153,27 @@ fn play(program: &Path, text: &str, limit: Duration, exiting: &AtomicBool) -> io
         .take()
         .ok_or_else(|| io::Error::other("speech stdin unavailable"))
         .and_then(|mut pipe| pipe.write_all(text.as_bytes()));
-    if let Err(error) = written {
-        stop_child(&mut child)?;
-        return Err(error);
-    }
-    loop {
+    let outcome = written.and_then(|()| loop {
         if exiting.load(Ordering::Acquire) {
-            stop_child(&mut child)?;
-            return Ok(Playback::Stopped);
+            break Ok(Playback::Stopped);
         }
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return Ok(if status.success() {
-                    Playback::Finished
-                } else {
-                    Playback::Failed
-                })
-            }
-            Ok(None) => {}
-            Err(error) => {
-                stop_child(&mut child)?;
-                return Err(error);
-            }
+        if let Some(status) = child.try_wait()? {
+            break Ok(if status.success() {
+                Playback::Finished
+            } else {
+                Playback::Failed
+            });
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            stop_child(&mut child)?;
-            return Ok(Playback::TimedOut);
+            break Ok(Playback::TimedOut);
         }
         thread::park_timeout(POLL.min(remaining));
+    });
+    if !matches!(outcome, Ok(Playback::Finished | Playback::Failed)) {
+        reap(&mut child, true, "notifications")?;
     }
-}
-
-fn stop_child(child: &mut Child) -> io::Result<()> {
-    let killed = child.kill();
-    if let Err(error) = killed {
-        if child.try_wait()?.is_none() {
-            return Err(error);
-        }
-    }
-    child.wait()?;
-    Ok(())
+    outcome
 }
 
 #[cfg(test)]
