@@ -445,6 +445,12 @@ else:
                 + self.diagnostics(run),
             )
 
+    def wait_for_supervisor_settlement(self, run):
+        supervisor = launcher.read_receipt(run).get('supervisorPid')
+        deadline = time.monotonic() + 10
+        while type(supervisor) is int and launcher.group_members(supervisor) and time.monotonic() < deadline:
+            time.sleep(0.05)
+
     def start(self, instance="one", mode="ready", extra=(), *, timeout=8):
         (self.repo / "mode").write_text(mode)
         ports = FIXTURE_PORTS.allocate()
@@ -871,6 +877,15 @@ else:
         provider.parent.mkdir(parents=True)
         provider.write_text('raise SystemExit("fixture only")\n')
         (self.fixture / '.comparison-provider.json').write_text('{"oid":"abc","pulls":[]}')
+        script = self.repo / 'scripts/dev_smoke_launch.py'
+        script.write_text(script.read_text().replace('if __name__ == "__main__":', '''
+original_write_receipt = write_receipt
+def write_receipt(run, receipt):
+    original_write_receipt(run, receipt)
+    if receipt['status'] == 'stopped':
+        time.sleep(1.5)
+
+if __name__ == "__main__":'''))
         for instance, text, flags, option in (
             ('comparison', '# Disposable Git comparison fixture\n', ('--git-comparison-fixture',), 'gitComparisonFixture'),
             ('branch', '# Disposable protected-branch fixture\n', ('--source-harness', '--branch-health-fixture'), 'branchHealthFixture'),
@@ -881,6 +896,7 @@ else:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 run = self.scratch / instance
                 self.assert_stop_succeeds(run)
+                self.wait_for_supervisor_settlement(run)
                 adapter = run / 'bin' / ('gh' if instance == 'comparison' else 'pivan-harness')
                 adapter.write_text('stale adapter')
                 result = self.relaunch(instance)
