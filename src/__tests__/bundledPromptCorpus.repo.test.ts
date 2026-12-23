@@ -29,6 +29,8 @@ const ids = [
   "guided-create-autostart-handoff",
   "epic-assistant",
   "coordinator-assistant",
+  "improvement-coordinator-assistant",
+  "coordinator-setup",
   "harness-sync-repair",
   "local-harness-check-repair",
   "kanban-dispatcher",

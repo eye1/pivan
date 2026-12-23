@@ -1,11 +1,9 @@
 import {
-  COORDINATOR_TEMPLATE_ID,
+  BUILT_IN_EPIC_ASSISTANT_TEMPLATES,
   type AssistantTemplateCatalog,
   type EpicAssistantTemplate,
 } from "../domain/epicAssistantTemplates";
 import type { EpicTemplateCatalog } from "../domain/epicTaskTemplates";
-
-const COORDINATOR_DESCRIPTION = "Set up a coordinated run across several tasks.";
 
 export function EpicAssistantTemplateField({
   catalog,
@@ -24,13 +22,12 @@ export function EpicAssistantTemplateField({
   disabled: boolean;
   onChange: (id: string) => void;
 }) {
-  const coordinator = selection === COORDINATOR_TEMPLATE_ID;
-  const value = stale
-    ? "__unavailable"
-    : coordinator
-      ? COORDINATOR_TEMPLATE_ID
-      : (selection?.id ?? "");
-  const description = coordinator ? COORDINATOR_DESCRIPTION : selection?.description;
+  const selected =
+    typeof selection === "string"
+      ? { id: selection, description: BUILT_IN_EPIC_ASSISTANT_TEMPLATES[selection].description }
+      : selection;
+  const value = stale ? "__unavailable" : (selected?.id ?? "");
+  const description = selected?.description;
   return (
     <div className="epic-assistant-template-field">
       <label className="modal-label">
@@ -49,9 +46,11 @@ export function EpicAssistantTemplateField({
               </option>
             ) : null}
             <option value="">None</option>
-            <option value={COORDINATOR_TEMPLATE_ID} title={COORDINATOR_DESCRIPTION}>
-              Coordinator
-            </option>
+            {Object.entries(BUILT_IN_EPIC_ASSISTANT_TEMPLATES).map(([id, template]) => (
+              <option key={id} value={id} title={template.description}>
+                {template.name}
+              </option>
+            ))}
             {catalog.templates.map((template) => (
               <option key={template.id} value={template.id} title={template.description}>
                 {template.name}
@@ -95,7 +94,7 @@ export function EpicTemplateFeedback({
       {error ? (
         <p className="modal-error" role="alert">
           {assistant
-            ? `Epic assistant templates unavailable: ${error}. None and Coordinator are still available.`
+            ? `Epic assistant templates unavailable: ${error}. None, Coordinator, and Improvement coordinator are still available.`
             : `Epic templates unavailable: ${error}. Fix the folder or reopen Create task to retry; built-ins remain available.`}
         </p>
       ) : null}

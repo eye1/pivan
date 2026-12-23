@@ -3,7 +3,8 @@ import {
   launchManualSession,
   launchRepairSession,
 } from "../features/session-launch/application/editorSessionLaunch";
-import { COORDINATOR_TEMPLATE_ID } from "../features/session-launch/domain/epicAssistantTemplates";
+
+const COORDINATOR_TEMPLATE_ID = "builtin:coordinator";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

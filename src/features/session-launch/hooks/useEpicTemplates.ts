@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { listEpicAssistantTemplates } from "../adapters/epicAssistantTemplates";
 import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
 import {
-  COORDINATOR_TEMPLATE_ID,
+  isBuiltInAssistantTemplateId,
   type EpicAssistantTemplate,
 } from "../domain/epicAssistantTemplates";
 import type { EpicTemplateCatalog } from "../domain/epicTaskTemplates";
@@ -58,7 +58,7 @@ export function useEpicAssistantTemplate(
   const [picked, setPicked] = useState<EpicAssistantTemplate>();
   const result = useEpicTemplateCatalog(workspaceRoot, epicId, listEpicAssistantTemplates);
   const selection =
-    picked === COORDINATOR_TEMPLATE_ID || (picked && result.catalog.templates.includes(picked))
+    typeof picked === "string" || (picked && result.catalog.templates.includes(picked))
       ? picked
       : undefined;
   return {
@@ -67,9 +67,9 @@ export function useEpicAssistantTemplate(
     stale: Boolean(picked && !selection),
     onChange: (id: string) =>
       setPicked(
-        id === COORDINATOR_TEMPLATE_ID
+        isBuiltInAssistantTemplateId(id)
           ? id
           : result.catalog.templates.find((item) => item.id === id),
       ),
-  };
+  } as const;
 }

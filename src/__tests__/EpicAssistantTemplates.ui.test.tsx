@@ -3,10 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { listEpicAssistantTemplates } from "../features/session-launch/adapters/epicAssistantTemplates";
 import { listEpicTaskTemplates } from "../features/session-launch/adapters/epicTaskTemplates";
-import {
-  COORDINATOR_TEMPLATE_ID,
-  type AssistantTemplateCatalog,
-} from "../features/session-launch/domain/epicAssistantTemplates";
+import type { AssistantTemplateCatalog } from "../features/session-launch/domain/epicAssistantTemplates";
 import {
   installScrollIntoViewMock,
   makeEpicSummary,
@@ -83,7 +80,7 @@ describe("epic assistant template choice", () => {
       within(picker())
         .getAllByRole("option")
         .map((option) => option.getAttribute("value")),
-    ).toEqual(["", COORDINATOR_TEMPLATE_ID, custom.id]);
+    ).toEqual(["", "builtin:coordinator", "builtin:improvement-coordinator", custom.id]);
     const name = screen.getByRole("textbox", { name: "Name (optional)" });
     fireEvent.change(name, { target: { value: "Weekly coordination" } });
     fireEvent.change(picker(), { target: { value: custom.id } });
@@ -120,12 +117,15 @@ describe("epic assistant template choice", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
     fireEvent.click(start());
     expect(onStart).not.toHaveBeenCalled();
-    fireEvent.change(picker(), { target: { value: COORDINATOR_TEMPLATE_ID } });
+    const improvement = within(picker()).getByRole("option", { name: "Improvement coordinator" });
+    fireEvent.change(picker(), { target: { value: improvement.getAttribute("value") } });
+    expect(picker()).toHaveAccessibleDescription(improvement.title);
     fireEvent.click(start());
     expect(onStart).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         mode: "epic-assistant",
-        assistantTemplate: COORDINATOR_TEMPLATE_ID,
+        assistantTemplate: "builtin:improvement-coordinator",
+        epic: expect.objectContaining({ id: "E0006" }),
       }),
     );
   });
