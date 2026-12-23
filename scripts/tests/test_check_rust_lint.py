@@ -23,7 +23,8 @@ def row(path=SOURCE, code=RATCHETED, count=1, **fields):
 
 
 def span(path="src/lib.rs", start=10, **fields):
-    return {"file_name": path, "byte_start": start, "byte_end": start + 5, "is_primary": True, **fields}
+    return {"file_name": path, "byte_start": start, "byte_end": start + 5, "line_start": 7,
+            "is_primary": True, **fields}
 
 
 class RustLintTests(unittest.TestCase):
@@ -57,7 +58,7 @@ class RustLintTests(unittest.TestCase):
     def diagnostic(self, *spans, level="warning", code=RATCHETED, target=SOURCE, package="member"):
         return {"reason": "compiler-message", "package_id": package, "target": {"src_path": str(self.root / target)},
                 "message": {"level": level, "code": {"code": code}, "spans": spans,
-                            "rendered": "Rendered compiler finding\n"}}
+                            "message": "indexing may panic", "rendered": "Rendered compiler finding\n"}}
 
     def set_output(self, *events, success=True, finish=True, stderr=""):
         finished = [{**FINISHED, "success": success}] if finish else []
@@ -91,14 +92,20 @@ class RustLintTests(unittest.TestCase):
         ))])
 
     def test_new_grown_and_stale_counts(self):
-        for findings, reason in (([self.diagnostic(span("src/new.rs"))], "new violation"),
-                                 ([self.diagnostic(span(), span(start=30))], "grew"),
-                                 ([], "stale")):
+        for findings, reason, expected in (
+                ([self.diagnostic(span("src/new.rs", line_start=12))], "new violation",
+                 f"new violation: {SECOND} {RATCHETED} (1)\n  {SECOND}:12: indexing may panic"),
+                ([self.diagnostic(span(), span(start=30, line_start=23))], "grew",
+                 f"grew: {SOURCE} {RATCHETED} (1 -> 2)\n  {SOURCE}:7: indexing may panic\n"
+                 f"  {SOURCE}:23: indexing may panic"),
+                ([], "stale", f"stale: {SOURCE} {RATCHETED} (1 -> 0); shrink the baseline")):
             with self.subTest(reason=reason):
                 self.set_output(*findings)
                 status, out, err = self.invoke()
                 self.assertEqual((status, err), (3, ""))
-                self.assertIn(reason, out)
+                self.assertIn(expected, out)
+                if reason == "stale":
+                    self.assertNotIn("indexing may panic", out)
         self.write_rows(row(count=2))
         self.set_output(self.diagnostic(span()))
         self.assertIn("stale", self.invoke()[1])
