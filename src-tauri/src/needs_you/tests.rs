@@ -13,8 +13,8 @@ fn reasons_are_byte_bounded_and_plain() {
     assert!(Notification::new(target(), &"é".repeat(128)).is_ok());
     assert!(Notification::new(target(), &format!("{}x", "é".repeat(128))).is_err());
     assert!(Notification::new(target(), " \r\n\x00").is_err());
-    let notice = Notification::new(target(), " A\x00B\u{85}\r\n ").unwrap();
-    assert_eq!(notice.text, "AB");
+    let notice = Notification::new(target(), " A\x00B\u{85}C\nD\r\n ").unwrap();
+    assert_eq!(notice.text, "A B C D");
 }
 
 #[test]

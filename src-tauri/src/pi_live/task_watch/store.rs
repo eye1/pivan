@@ -1,5 +1,11 @@
 use super::task_reference;
-use pivan_domain::pi_live::task_watch::{IdleEvent, Watches};
+use pivan_domain::pi_live::task_watch::{
+    eviction::{Edit, Protection, BATCH},
+    IdleEvent, Watches,
+};
+
+#[path = "store/facts.rs"]
+mod facts;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -35,7 +41,7 @@ pub(super) fn read<T>(
 pub(super) fn update<T>(
     path: &Path,
     workspace: &str,
-    action: impl FnOnce(&mut Watches) -> Result<T, String>,
+    action: impl FnOnce(&mut Edit<'_, facts::WorkspaceFacts<'_>>) -> Result<T, String>,
 ) -> Result<T, String> {
     update_with_hint(path, workspace, action, super::relations::notify)
 }
@@ -43,24 +49,74 @@ pub(super) fn update<T>(
 pub(super) fn update_with_hint<T>(
     path: &Path,
     workspace: &str,
-    action: impl FnOnce(&mut Watches) -> Result<T, String>,
+    action: impl FnOnce(&mut Edit<'_, facts::WorkspaceFacts<'_>>) -> Result<T, String>,
     notify: impl FnOnce(),
 ) -> Result<T, String> {
     let guard = ACCESS
         .lock()
         .map_err(|error| format!("Task subscriptions unavailable: {error}"))?;
     let mut all = load(path)?;
-    let result = action(all.entry(workspace.to_owned()).or_default())?;
-    let bytes = serde_json::to_vec(&all)
-        .map_err(|error| format!("Cannot encode task subscriptions: {:?}", error.classify()))?;
-    if bytes.len() > MAX_BYTES {
-        return Err("Task subscription storage is full; unsubscribe from unused tasks".into());
-    }
+    let mut cache = facts::Cache::default();
+    let mut facts = cache.for_workspace(workspace);
+    let mut edit = Edit::new(all.entry(workspace.to_owned()).or_default(), &mut facts);
+    let result = action(&mut edit)?;
+    let protected = edit.finish();
+    let bytes = encode_with_room(&mut all, workspace, &protected, &mut cache, MAX_BYTES)?;
     crate::atomic_file::replace(path, &bytes)
         .map_err(|error| format!("Cannot save task subscriptions: {}", error.kind()))?;
     drop(guard);
     notify();
     Ok(result)
+}
+
+fn encode_with_room(
+    all: &mut Workspaces,
+    workspace: &str,
+    protected: &Protection,
+    cache: &mut facts::Cache,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    fn encode(all: &Workspaces) -> Result<Vec<u8>, String> {
+        serde_json::to_vec(all)
+            .map_err(|error| format!("Cannot encode task subscriptions: {:?}", error.classify()))
+    }
+
+    let mut bytes = encode(all)?;
+    if bytes.len() <= limit {
+        return Ok(bytes);
+    }
+    let unprotected = Protection::default();
+    let mut candidates: Vec<_> = all
+        .iter()
+        .flat_map(|(root, watches)| {
+            let protected = if root == workspace {
+                protected
+            } else {
+                &unprotected
+            };
+            watches
+                .evictions(&mut cache.for_workspace(root), protected)
+                .into_iter()
+                .map(move |candidate| (candidate, root.clone()))
+        })
+        .collect();
+    candidates.sort_unstable();
+    let mut candidates = candidates.into_iter().peekable();
+    let mut batch = BATCH;
+    while candidates.peek().is_some() {
+        for (candidate, root) in candidates.by_ref().take(batch) {
+            let watches = all
+                .get_mut(&root)
+                .ok_or("Task subscription workspace unavailable")?;
+            candidate.remove(watches);
+        }
+        bytes = encode(all)?;
+        if bytes.len() <= limit {
+            return Ok(bytes);
+        }
+        batch *= 2;
+    }
+    Err("Task subscription storage is full; unsubscribe from unused tasks".into())
 }
 
 fn load(path: &Path) -> Result<Workspaces, String> {
@@ -107,3 +163,7 @@ pub(super) fn available(watches: &Watches, workspace: &str, subscriber: &str) ->
         .cloned()
         .collect()
 }
+
+#[cfg(test)]
+#[path = "store/tests.rs"]
+mod tests;

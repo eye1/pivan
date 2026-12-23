@@ -17,6 +17,7 @@ enum PivanNotifyResult {
 };
 
 static NSString *const PivanNotifyTargetKey = @"pivanNeedsYouTarget";
+static NSString *const PivanNotifyPrefix = @"pivan-needs-you-";
 static NSString *pivan_notify_run;
 static bool pivan_notify_has_identity;
 static UNUserNotificationCenter *pivan_notify_center API_AVAILABLE(macos(10.14));
@@ -48,7 +49,7 @@ API_AVAILABLE(macos(10.14))
  didReceiveNotificationResponse:(UNNotificationResponse *)response
           withCompletionHandler:(void (^)(void))complete {
     UNNotificationRequest *request = response.notification.request;
-    if ([request.identifier hasPrefix:pivan_notify_run] &&
+    if ([request.identifier hasPrefix:PivanNotifyPrefix] &&
         [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier]) {
         id payload = request.content.userInfo[PivanNotifyTargetKey];
         pivan_notify_click([payload isKindOfClass:NSString.class] ? [payload UTF8String] : NULL);
@@ -67,7 +68,7 @@ static void pivan_needs_you_install_available(PivanNotifyClick clicked) {
     pivan_notify_has_identity = true;
     @try {
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-        pivan_notify_run = [NSString stringWithFormat:@"pivan-needs-you-%@-", NSUUID.UUID.UUIDString];
+        pivan_notify_run = [NSString stringWithFormat:@"%@%@-", PivanNotifyPrefix, NSUUID.UUID.UUIDString];
         pivan_notify_click = clicked;
         delegate = [PivanNeedsYouDelegate new];
         center.delegate = delegate;

@@ -53,7 +53,10 @@ impl Notification {
         if raw.len() > 256 {
             return Err("Notification reason exceeds 256 UTF-8 bytes".into());
         }
-        let plain: String = raw.chars().filter(|ch| !ch.is_control()).collect();
+        let plain: String = raw
+            .chars()
+            .map(|ch| if ch.is_control() { ' ' } else { ch })
+            .collect();
         let text = plain.trim();
         if text.is_empty() {
             return Err("Supply a nonblank notification reason on stdin".into());

@@ -152,7 +152,9 @@ pivan-harness task-message epics/E0005-pivan/T0123-example --role implementation
 pivan-harness task-unsubscribe epics/E0005-pivan/T0123-example
 ```
 
-A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` until explicitly removed. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. Older apps need a matching app/runtime upgrade for these commands.
+A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. Older apps need a matching app/runtime upgrade for these commands.
+
+Pivan makes room only when a write would exceed a limit. It drops links to missing conversations or task folders first, then the oldest closed tasks without undelivered events, then the oldest closed tasks with them. Open tasks and tasks whose status cannot be confirmed aren’t removed to make room unless their conversation or task folder is gone. At the 128-watch conversation limit, only that conversation’s watch links are removed; creator ownership stays. If a watch was dropped and you reopen the task, subscribe again to receive its events. A write still fails if there is not enough room to reclaim.
 
 The [Sidebar Open view](session-launch-workflows.md#open-ai-sessions) uses the creator and watch links for display only.
 
@@ -182,11 +184,11 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 
 Any live Pivan session with a matching app and runtime can send one notification
 on macOS 10.14 or later without **Coordinator mode**. Write a nonblank reason (up to 256
-UTF-8 bytes) to stdin. Control characters are stripped; overlong input is
+UTF-8 bytes) to stdin. Control characters become spaces; overlong input is
 rejected, not truncated. Keep secrets out of reasons: macOS can show them on the
-lock screen. The defaults are the calling session and its task, if known. Each
-option overrides one destination; the task must exist and an explicit session ID
-must identify an exact live session in the caller's workspace.
+lock screen. `--session` selects an exact live session in the caller's workspace
+and defaults to the calling session. The notification uses the selected session's
+task, if any, unless `--task` names a different existing task in that workspace.
 
 The command writes one JSON object with `status` and `message`. It exits 0 only
 for `delivered` (macOS accepted the request; this does not mean anyone saw it).
@@ -200,9 +202,10 @@ for `delivered` (macOS accepted the request; this does not mean anyone saw it).
 | `rejected`      | The input, live app channel or explicit target was invalid or unavailable. Nothing was posted.                                          |
 
 Pivan does not retry. Clicking a notification brings Pivan forward and selects
-its live session, else the task. If neither still exists, no selection changes.
-Clicks never start or reopen sessions, and a notification from a previous app
-process cannot navigate the new process.
+its live session, else the task. This also applies to a notification from an earlier
+run when Pivan is already running with that workspace open. If neither destination
+exists, no selection changes. Clicks never start or reopen sessions; a click that
+cold-launches Pivan does not navigate.
 
 ## Attach an epic assistant to its epic
 

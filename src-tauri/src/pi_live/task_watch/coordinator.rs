@@ -278,10 +278,7 @@ impl StartWatch {
             .map(|task| task_reference(Path::new(&self.binding.workspace), task, true))
             .collect::<Result<Vec<_>, _>>()?;
         store::update(&self.binding.store, &self.binding.workspace, |w| {
-            for path in paths {
-                w.subscribe(&path, &self.binding.transcript)?;
-            }
-            Ok(())
+            w.subscribe_all(&paths, &self.binding.transcript)
         })
     }
 }

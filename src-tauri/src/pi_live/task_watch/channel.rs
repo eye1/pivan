@@ -456,19 +456,21 @@ fn notification_target(
     session: Option<&str>,
 ) -> Result<crate::needs_you::Target, String> {
     let session_id = session.unwrap_or(sid);
-    let live = handles
+    let target = handles
         .get(session_id)
-        .and_then(|handle| handle.task_watch.binding())
-        .is_some_and(|target| target.workspace == binding.workspace);
-    if !live {
-        return Err("No matching live session in this workspace; no notification was sent".into());
-    }
+        .filter(|handle| {
+            handle
+                .task_watch
+                .binding()
+                .is_some_and(|target| target.workspace == binding.workspace)
+        })
+        .ok_or("No matching live session in this workspace; no notification was sent")?;
     let workspace = Path::new(&binding.workspace);
     let task = match task {
         Some(path) => Some(task_reference(workspace, path, true)?),
-        None => handles
-            .get(sid)
-            .and_then(|handle| handle.task_path.as_deref())
+        None => target
+            .task_path
+            .as_deref()
             .and_then(|path| task_reference(workspace, path, true).ok()),
     };
     Ok(crate::needs_you::Target {

@@ -751,6 +751,7 @@ fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
     let workspace = root.path().canonicalize().unwrap();
     let world = crate::test_support::task_world::TaskWorld::new(&workspace);
     let task_path = world.task("E0001-demo", "T0001-one", "🟡 In progress");
+    let helper_task = world.task("E0001-demo", "T0002-two", "🟡 In progress");
     let binding = Binding {
         workspace: workspace.to_str().unwrap().into(),
         transcript: "/caller.jsonl".into(),
@@ -768,9 +769,9 @@ fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
     origin.task_watch.binding = Some(binding.clone());
     origin.task_path = Some(task_path.to_str().unwrap().into());
 
-    let mut route = |task: Option<&str>, session: Option<&str>| {
+    let route = |handles: &mut Handles, task: Option<&str>, session: Option<&str>| {
         apply(
-            &mut handles,
+            handles,
             "caller",
             &binding,
             Request::Notify {
@@ -780,7 +781,7 @@ fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
             },
         )
     };
-    let Some(FollowUp::Notify(notice)) = route(None, None).unwrap().1 else {
+    let Some(FollowUp::Notify(notice)) = route(&mut handles, None, None).unwrap().1 else {
         panic!("expected one notification");
     };
     assert_eq!(notice.target.session_id, "caller");
@@ -788,12 +789,28 @@ fn notify_uses_caller_defaults_and_rejects_unknown_targets_without_a_grant() {
         notice.target.task.as_deref(),
         Some("epics/E0001-demo/T0001-one")
     );
-    let Some(FollowUp::Notify(notice)) = route(None, Some("helper")).unwrap().1 else {
+    let Some(FollowUp::Notify(notice)) = route(&mut handles, None, Some("helper")).unwrap().1
+    else {
         panic!("expected one notification to the explicit session");
     };
     assert_eq!(notice.target.session_id, "helper");
-    assert!(route(None, Some("missing")).is_err());
-    assert!(route(Some("epics/E0001-demo/T0002-missing"), None).is_err());
+    assert!(
+        notice.target.task.is_none(),
+        "do not borrow the caller's task"
+    );
+    handles.get_mut("helper").unwrap().task_path = Some(helper_task.to_str().unwrap().into());
+    for (task, expected) in [
+        (None, "epics/E0001-demo/T0002-two"),
+        (task_path.to_str(), "epics/E0001-demo/T0001-one"),
+    ] {
+        let Some(FollowUp::Notify(notice)) = route(&mut handles, task, Some("helper")).unwrap().1
+        else {
+            panic!("expected one notification to the explicit session");
+        };
+        assert_eq!(notice.target.task.as_deref(), Some(expected));
+    }
+    assert!(route(&mut handles, None, Some("missing")).is_err());
+    assert!(route(&mut handles, Some("epics/E0001-demo/T0003-missing"), None).is_err());
     handles.clear();
     assert!(caller.wait().unwrap().success());
     assert!(helper.wait().unwrap().success());
