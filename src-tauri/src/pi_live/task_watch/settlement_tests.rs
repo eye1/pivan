@@ -198,7 +198,6 @@ fn watch_event() -> Vec<Queued> {
 fn message() -> Vec<Queued> {
     vec![Queued::Message {
         sender: "caller".into(),
-        decision: true,
         text: "Finalize".into(),
     }]
 }

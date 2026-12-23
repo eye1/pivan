@@ -66,7 +66,6 @@ pub(super) struct Route {
     pub(super) target: String,
     pub(super) key: &'static str,
     pub(super) reference: String,
-    decision: bool,
 }
 
 impl Route {
@@ -423,7 +422,6 @@ fn apply(
             if !handle.task_watch.enqueue(Queued::Message {
                 sender: sid.to_owned(),
                 text: message.text,
-                decision: route.decision,
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
@@ -471,31 +469,26 @@ impl Message {
         sid: &str,
         binding: &Binding,
     ) -> Result<Route, String> {
-        if self.text.trim().is_empty() || self.text.len() > TEXT_LIMIT {
-            return Err(
-                "Supply nonblank direction text (maximum 8192 UTF-8 bytes) on stdin".into(),
-            );
-        }
         let caller = handles.get(sid);
         let grant = caller
             .and_then(|handle| handle.task_watch.coordinator.as_ref())
-            .and_then(super::coordinator::Control::grant);
-        if self.selection.is_some()
-            && !grant
-                .as_ref()
-                .is_some_and(|grant| self.coordinator_grant_id.as_deref() == Some(&grant.grant_id))
+            .and_then(super::coordinator::Control::grant)
+            .ok_or("Coordinator mode is off; ask the operator to turn it on in this session. No message was sent.")?;
+        if self.selection.is_some() && self.coordinator_grant_id.as_deref() != Some(&grant.grant_id)
         {
             return Err(
                 "Model and thinking choices require the current Coordinator mode grant".into(),
             );
         }
-        let decision = grant.is_some();
+        if self.text.trim().is_empty() || self.text.len() > TEXT_LIMIT {
+            return Err("Supply nonblank message text (maximum 8192 UTF-8 bytes) on stdin".into());
+        }
         let (target, key, reference) =
             match (self.task.as_deref(), self.creator_request_id.as_deref()) {
                 (Some(task), None) => {
                     let task = task_reference(Path::new(&binding.workspace), task, true)?;
                     (
-                        task_target(handles, binding, &task, self.role, decision, None)?,
+                        task_target(handles, binding, &task, self.role, None)?,
                         "task",
                         task,
                     )
@@ -507,10 +500,8 @@ impl Message {
                 ),
                 _ => return Err("Supply exactly one task path or creator request ID".into()),
             };
-        if decision {
-            if let Some(path) = caller.and_then(|handle| handle.task_path.as_deref()) {
-                crate::task_start::check_worker_controls(path)?;
-            }
+        if let Some(path) = caller.and_then(|handle| handle.task_path.as_deref()) {
+            crate::task_start::check_worker_controls(path)?;
         }
         if let Some(path) = handles
             .get(target)
@@ -522,7 +513,6 @@ impl Message {
             target: target.to_owned(),
             key,
             reference,
-            decision,
         })
     }
 }
@@ -532,17 +522,11 @@ pub(super) fn task_target<'a>(
     binding: &Binding,
     task: &str,
     role: Option<Role>,
-    decision: bool,
     recorded_worker_history: Option<&str>,
 ) -> Result<&'a str, String> {
     let (subscribed, created) = super::coordinator::scope(binding, task)?;
-    if !(subscribed || decision && created) {
-        return Err(if decision {
-            "Task is outside this coordinator's created or subscribed tasks"
-        } else {
-            "This session is not subscribed to that task; use task-subscribe first"
-        }
-        .into());
+    if !(subscribed || created) {
+        return Err("Task is outside this coordinator's created or subscribed tasks".into());
     }
     let workspace = Path::new(&binding.workspace);
     select_target(
