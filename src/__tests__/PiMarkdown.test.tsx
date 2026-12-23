@@ -32,6 +32,18 @@ describe("PiMarkdown", () => {
     expect(buttons[1]).toHaveFocus();
   });
 
+  it("copies list-fenced code without the fence indent, preserving relative indentation", async () => {
+    const { writeText } = installClipboardMock();
+    const body = "   cat <<'END'\n  payload\n   END\n\n   if True:\n       print('ok')";
+    render(
+      <PiTextBody text={`- Example\n\n   \`\`\`\n${body}\n   \`\`\``} renderMarkdown copyCode />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy code" })));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      "cat <<'END'\npayload\nEND\n\nif True:\n    print('ok')",
+    );
+  });
+
   it("waits for the clipboard and exposes rejection without claiming success", async () => {
     const { writeText } = installClipboardMock();
     let reject!: (error: Error) => void;

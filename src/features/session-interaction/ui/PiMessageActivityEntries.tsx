@@ -7,6 +7,30 @@ import { ReplyCopyButton } from "./ReplyCopyButton";
 import { SessionDeliveryCards } from "./SessionDeliveryCards";
 import type { EntryProps } from "./PiActivityEntry";
 
+export function AssistantReplySummary({
+  entry,
+  onInspectMessage,
+  canCopy,
+}: {
+  entry: Extract<PiRpcActivityEntry, { type: "text" }>;
+  canCopy?: boolean;
+} & Pick<EntryProps, "onInspectMessage">) {
+  const trace = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
+  return (
+    <>
+      💬 Assistant
+      {canCopy ? (
+        <span className="pi-assistant-summary-actions">
+          <ReplyCopyButton label="Copy message" text={entry.delta} />
+          {trace}
+        </span>
+      ) : (
+        trace
+      )}
+    </>
+  );
+}
+
 export function AssistantMessageEntry({
   entry,
   isStreaming,
@@ -35,19 +59,8 @@ export function AssistantMessageEntry({
     copyAssistantReply &&
     entry.assistantMessage?.finalized !== false &&
     Boolean(entry.delta.trim());
-  const trace = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
   const assistantSummary = (
-    <>
-      💬 Assistant
-      {canCopy ? (
-        <span className="pi-assistant-summary-actions">
-          <ReplyCopyButton label="Copy message" text={entry.delta} />
-          {trace}
-        </span>
-      ) : (
-        trace
-      )}
-    </>
+    <AssistantReplySummary entry={entry} onInspectMessage={onInspectMessage} canCopy={canCopy} />
   );
   if (isStreaming) {
     return (

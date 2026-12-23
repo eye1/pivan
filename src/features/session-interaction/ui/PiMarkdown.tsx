@@ -180,6 +180,7 @@ function SimplePiMarkdown({
   let listItems: Array<{ content: React.ReactNode; children: React.ReactNode[] }> = [];
   let codeBlock: string[] | null = null;
   let codeFence = "";
+  let codeFenceIndent = 0;
 
   function flushList() {
     if (listItems.length === 0) return;
@@ -216,7 +217,14 @@ function SimplePiMarkdown({
       copyCode && body.trim() ? (
         <div key={key} className="pi-entry-copyable-code">
           {pre}
-          <ReplyCopyButton label="Copy code" text={body} />
+          <ReplyCopyButton
+            label="Copy code"
+            text={
+              codeFenceIndent === 0
+                ? body
+                : body.replace(/^[ \t]+/gm, (indent) => indent.slice(codeFenceIndent))
+            }
+          />
         </div>
       ) : (
         pre
@@ -243,6 +251,7 @@ function SimplePiMarkdown({
     if (fence) {
       flushList();
       codeFence = fence;
+      codeFenceIndent = line.length - line.trimStart().length;
       codeBlock = [];
       continue;
     }
