@@ -82,6 +82,12 @@ synchronous call. The single native owner retains the returned ID only on succes
 release uses only that owned ID and clears it on success. A drop may retry a failed
 release. macOS also discards assertions on process exit.
 
+The macOS SDK declares `clock_gettime_nsec_np(clockid_t)` returning `uint64_t`.
+Pivan passes only the valid `CLOCK_MONOTONIC_RAW` value; there are no pointers
+or mutable state across the call. This clock advances
+while asleep and is used only for notice recency. The hold and release deadlines
+remain on Rust's `Instant`.
+
 The lid shim in `keep_awake/lid.c` takes and returns only integers and C `bool`.
 `pivan_set_lid_sleep_disabled` writes one scalar over a root-domain connection
 that it opens on first use and keeps until the process exits, as the physical test
@@ -112,7 +118,7 @@ can reap it, then only waits. It neither signals nor reaps by PID.
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/managed_git_tools.rs` — `getuid`
-- `src-tauri/src/keep_awake/macos.rs` — `pivan_acquire_idle_sleep_assertion`, `pivan_lid_watch`, `pivan_power_source`, `pivan_release_idle_sleep_assertion`, `pivan_set_lid_sleep_disabled`
+- `src-tauri/src/keep_awake/macos.rs` — `clock_gettime_nsec_np`, `pivan_acquire_idle_sleep_assertion`, `pivan_lid_watch`, `pivan_power_source`, `pivan_release_idle_sleep_assertion`, `pivan_set_lid_sleep_disabled`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
 - `src-tauri/src/needs_you/macos.rs` — `from_ptr`, `pivan_needs_you_install`, `pivan_needs_you_post`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`

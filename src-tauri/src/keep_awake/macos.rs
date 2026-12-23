@@ -1,7 +1,9 @@
 use super::Power;
 use pivan_domain::keep_awake::lid::PowerSource;
+use std::time::Duration;
 
 extern "C" {
+    fn clock_gettime_nsec_np(clock_id: libc::clockid_t) -> u64;
     fn pivan_acquire_idle_sleep_assertion(id: *mut u32) -> i32;
     fn pivan_release_idle_sleep_assertion(id: u32) -> i32;
     fn pivan_set_lid_sleep_disabled(disabled: bool) -> i32;
@@ -38,6 +40,10 @@ pub(super) fn watch(parent: u32, event: extern "C" fn(i32)) {
     if let Ok(parent) = i32::try_from(parent) {
         unsafe { pivan_lid_watch(parent, event) }
     }
+}
+
+pub(super) fn elapsed_including_sleep(_awake: Duration) -> Duration {
+    Duration::from_nanos(unsafe { clock_gettime_nsec_np(libc::CLOCK_MONOTONIC_RAW) })
 }
 
 #[derive(Default)]
