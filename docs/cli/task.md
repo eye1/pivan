@@ -211,8 +211,8 @@ Before reservation or task/generated-file effects, task creation fetches current
 main and inspects every unpublished parent edge. Non-operational, mixed,
 unreadable, empty/ambiguous or merge ancestry refuses, retaining unrelated local
 bytes/staging. Clean and supported operational-only ancestry remain eligible under
-the native local-ahead allowlist (not the broader pending-path policy); epic status
-requires status-only diff evidence. Fetch/tracking-ref movement is independently
+the app's [unpushed-commit path policy](../backend-architecture.md#git-sync-capability-contract);
+epic status requires status-only diff evidence. Fetch/tracking-ref movement is independently
 reportable even when no task is created. Before push, expected HEAD, original
 parent and tracking snapshot are revalidated; push names the verified commit SHA,
 not mutable HEAD. Lost snapshots retain partial task/commit effects for inspection,
@@ -284,10 +284,11 @@ permission and other non-lock failures. Configured hooks still run normally thro
 Git's path-scoped (`commit --only`) behavior; they are not disabled or replayed after
 an uncertain result.
 
-The helper checks staged paths, snapshots HEAD/ref, the Git-resolved index and
-helper-owned file contents, and rechecks them after failure and waiting. Changed
-inputs refuse continuation; native path-scoped commits also keep unrelated staging
-that races the last check out of the task commit. Retry diagnostics go to stderr;
+Paths staged by others are reported as a warning, stay staged and never enter the
+task commit, which is path-scoped and checked afterwards for its paths and parent.
+The helper snapshots HEAD/ref, the Git-resolved index and helper-owned file
+contents, and rechecks them after failure and waiting. Changed inputs refuse
+continuation. Retry diagnostics go to stderr;
 successful JSON and post-push task-created notifications remain unchanged.
 
 Persistent contention fails nonzero without removing the Git lock. Let the owning
@@ -343,8 +344,9 @@ After preparation use `create-task-stub --reconcile <absolute-requestPath> --jso
 for fresh remote proof. Standalone CLI (no native origin) may explicitly request
 one effect with `--publish-pending`; native-origin requests must use their existing
 admitted native owner, not that flag. Reconciliation never allocates an ID, resets
-files or creates a worker. Only fresh exact-commit ancestry plus retained identity,
-regular artifacts and a unique INDEX row emits the original publication-v1 receipt.
+files or creates a worker. Only fresh ancestry of the recorded commit, or of its
+[replayed copy](#replayed-and-already-published-tickets), plus retained identity,
+regular artifacts and a unique INDEX row emits the publication-v1 receipt.
 A pending request/claim is never that receipt, a success notice or task-start consent.
 Persistent provider/protection/identity problems remain affected-action gates;
 retain safe planning and report the exact owner/request and next action.
@@ -365,8 +367,9 @@ original failure, preserving helper and foreign bytes rather than cleaning expos
 preparation. Run the same `--reconcile <requestPath> --json` in the originating session;
 no extra operator message is needed solely for routine recovery. This route observes,
 never reserves/renumbers or pushes unknown history. Fresh remote/local Git proof must
-identify one original added task object matching the recorded initial bytes, safe
-operational ancestry, directory binding and current creation identity. An unrelated
+identify one added task object matching the recorded initial bytes, directory binding
+and current creation identity; a commit not yet on `origin/main` also needs safe
+operational ancestry after the admitted parent. An unrelated
 manual ticket, changed original artifacts, replaced directory or ambiguous history
 refuses; matching title/path/creator alone is insufficient.
 
@@ -383,6 +386,17 @@ are not native pending requests, consent or receipts; native readers see only th
 existing known-commit protocol. Unknown claims never replay. Older helpers cannot
 recover these records; [installed-helper compatibility](runtime.md#installed-helper-compatibility)
 applies without historical-ticket migration.
+
+## Replayed and already-published tickets
+
+A ticket already on `origin/main` needs no push, so reconcile does not judge the
+other files in the commit that carried it. Sync may also have replayed the ticket
+commit under a new ID. For both attempt and pending records, when the recorded
+commit is not on `origin/main`, reconcile accepts the one commit after the recorded
+base that added this task's checklist there, if its original task files are
+byte-identical to the recorded ones. None falls back to the local state; several or
+differing commits refuse. The receipt names the commit on `origin/main`; a pending
+result keeps the original `requestId`.
 
 ## Legacy failed-push recovery
 

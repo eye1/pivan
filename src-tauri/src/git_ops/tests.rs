@@ -1161,16 +1161,22 @@ fn test_local_ahead_epic_policy_requires_observed_status_only_diff() {
     assert_ne!(status_changed, original);
     fs::write(workspace.path().join(rel), &status_changed).unwrap();
     git_commit_all(workspace.path(), "status only");
-    assert!(is_operational_local_ahead_path(workspace.path(), rel).unwrap());
+    assert!(
+        align_primary_main_to_origin_preserving_worktree(workspace.path())
+            .unwrap()
+            .unwrap()
+            .contains("operational-only")
+    );
     fs::write(
         workspace.path().join(rel),
         format!("{status_changed}\nAuthored change.\n"),
     )
     .unwrap();
     git_commit_all(workspace.path(), "authored content");
-    assert!(!is_operational_local_ahead_path(workspace.path(), rel).unwrap());
     assert!(
-        !is_operational_local_ahead_path(workspace.path(), "epics/E0001-demo/notes.md").unwrap()
+        align_primary_main_to_origin_preserving_worktree(workspace.path())
+            .unwrap_err()
+            .contains(rel)
     );
 }
 
@@ -1697,7 +1703,7 @@ fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
     let remote_before = run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap();
     let message = sync_workspace_on_pi_start(workspace.path(), || true).unwrap();
     assert!(
-        message.contains("non-operational or ambiguous path(s): \"remote-only.md\", \"staged.rs\""),
+        message.contains("non-operational or ambiguous path(s): \"staged.rs\". "),
         "{message}"
     );
     assert_eq!(
@@ -3217,3 +3223,5 @@ fn status_scan_runs_git_directly_without_python_or_records() {
         .count();
     assert_eq!(records, 1);
 }
+
+mod divergence;

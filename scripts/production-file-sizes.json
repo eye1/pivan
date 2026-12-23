@@ -22,11 +22,6 @@
       "reason": "Existing release driver coordinates build, signing, packaging and verification."
     },
     {
-      "path": "src-tauri/crates/pivan-application/src/git_sync/execution.rs",
-      "bytes": 36807,
-      "reason": "Existing Git sync executor owns guarded operations and partial results."
-    },
-    {
       "path": "src-tauri/crates/pivan-domain/src/readiness.rs",
       "bytes": 37784,
       "reason": "Existing readiness rules combine task admission, controls and blockers."
@@ -83,7 +78,7 @@
     },
     {
       "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py",
-      "bytes": 53762,
+      "bytes": 41407,
       "reason": "Existing task stub publisher coordinates admission, persistence and recovery."
     }
   ]

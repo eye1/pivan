@@ -120,7 +120,7 @@
   "sizes": [
     {
       "path": "src/app_operations.rs",
-      "bytes": 32467,
+      "bytes": 32359,
       "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid."
     },
     {

@@ -1,4 +1,4 @@
-use super::local_ahead::LocalAheadClassification;
+use super::local_ahead::{LocalAheadClassification, LocalChange};
 use super::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -29,6 +29,8 @@ pub(super) enum Reply {
     Facts(WorkspaceSyncState),
     Continuation(RebaseContinuation),
     AheadDetails(Vec<AheadCommit>),
+    Changes(Vec<LocalChange>),
+    Replay(Replay),
 }
 type Step = (&'static str, Result<Reply, String>);
 struct Script {
@@ -66,6 +68,24 @@ fn paths(values: &[&str]) -> Reply {
 }
 fn text(value: &str) -> Reply {
     Reply::Text(value.to_string())
+}
+fn changes(values: &[&str]) -> Reply {
+    Reply::Changes(
+        values
+            .iter()
+            .map(|path| LocalChange {
+                revision: "commit".into(),
+                base: Some("parent".into()),
+                path: path.to_string(),
+            })
+            .collect(),
+    )
+}
+fn replay_unavailable() -> [Step; 2] {
+    [
+        ok("unpushed_commit_count", Reply::Count(0)),
+        ok("replay_local_commits", Reply::Replay(Replay::Unavailable)),
+    ]
 }
 fn root() -> &'static Path {
     Path::new("/disposable")
@@ -144,6 +164,8 @@ impl GitMutation for Script {
     fn epic_status_commit_diff_is_status_only(
         &self,
         _root: &Path,
+        _base: &str,
+        _revision: &str,
         _path: &str,
     ) -> Result<bool, String> {
         let Reply::Bool(value) = self.next("epic_status_commit_diff_is_status_only")? else {
@@ -278,9 +300,15 @@ impl GitMutation for Script {
         };
         Ok(value)
     }
-    fn local_ahead_paths(&self, _root: &Path) -> Result<String, String> {
-        let Reply::Text(value) = self.next("local_ahead_paths")? else {
-            panic!("wrong reply for local_ahead_paths");
+    fn local_ahead_changes(&self, _root: &Path) -> Result<Vec<LocalChange>, String> {
+        let Reply::Changes(value) = self.next("local_ahead_changes")? else {
+            panic!("wrong reply for local_ahead_changes");
+        };
+        Ok(value)
+    }
+    fn replay_local_commits(&self, _root: &Path) -> Result<Replay, String> {
+        let Reply::Replay(value) = self.next("replay_local_commits")? else {
+            panic!("wrong reply for replay_local_commits");
         };
         Ok(value)
     }
@@ -461,10 +489,6 @@ fn git_only_consumers_do_not_require_summary_or_path_roles() {
             "epics/E0001-example/epic.md"
         )
         .unwrap());
-        assert!(
-            is_operational_local_ahead_path(effects, root(), "epics/E0001-example/epic.md")
-                .unwrap()
-        );
         assert_eq!(
             classify_local_ahead_commits(effects, root()).unwrap(),
             LocalAheadClassification::default()
@@ -476,7 +500,6 @@ fn git_only_consumers_do_not_require_summary_or_path_roles() {
     }
     let script = Script::new(vec![
         ok("epic_status_dirty_diff_is_status_only", Reply::Bool(true)),
-        ok("epic_status_commit_diff_is_status_only", Reply::Bool(true)),
         ok("unpushed_commit_count", Reply::Count(0)),
         ok("git_add_paths", Reply::Unit),
         ok("selected_staged", Reply::Bool(true)),
@@ -520,15 +543,16 @@ fn fetch_failure_stops_before_observation_and_post_fetch_branch_is_authoritative
 
 #[test]
 fn push_retry_is_bounded_and_fetch_failure_does_not_replace_last_push_error() {
-    let script = Script::new(vec![
-        fail("push_main"),
-        fail("fetch_main"),
+    let mut steps = vec![fail("push_main"), fail("fetch_main")];
+    steps.extend(replay_unavailable());
+    steps.extend([
         ok("pull_rebase_main", Reply::Unit),
         fail("push_main"),
         ok("fetch_main", Reply::Unit),
-        ok("pull_rebase_main", Reply::Unit),
-        fail("push_main"),
     ]);
+    steps.extend(replay_unavailable());
+    steps.extend([ok("pull_rebase_main", Reply::Unit), fail("push_main")]);
+    let script = Script::new(steps);
     assert_eq!(
         push_with_rebase_retry(&script, root()).unwrap_err(),
         "failed push_main"
@@ -538,13 +562,14 @@ fn push_retry_is_bounded_and_fetch_failure_does_not_replace_last_push_error() {
 
 #[test]
 fn failed_pull_without_rebase_aborts_best_effort_and_keeps_pull_error() {
-    let script = Script::new(vec![
-        fail("push_main"),
-        ok("fetch_main", Reply::Unit),
+    let mut steps = vec![fail("push_main"), ok("fetch_main", Reply::Unit)];
+    steps.extend(replay_unavailable());
+    steps.extend([
         fail("pull_rebase_main"),
         ok("is_rebase_in_progress", Reply::Bool(false)),
         fail("abort_rebase"),
     ]);
+    let script = Script::new(steps);
     assert_eq!(
         push_with_rebase_retry(&script, root()).unwrap_err(),
         "failed pull_rebase_main"
@@ -557,6 +582,8 @@ fn mixed_authored_conflicts_abort_without_checkout_regeneration_or_staging() {
     let script = Script::new(vec![
         fail("push_main"),
         ok("fetch_main", Reply::Unit),
+        ok("unpushed_commit_count", Reply::Count(1)),
+        ok("local_ahead_changes", changes(&["authored.md"])),
         fail("pull_rebase_main"),
         ok("is_rebase_in_progress", Reply::Bool(true)),
         ok("unmerged_paths", paths(&["README.md", "authored.md"])),
@@ -568,6 +595,35 @@ fn mixed_authored_conflicts_abort_without_checkout_regeneration_or_staging() {
         .starts_with("failed pull_rebase_main\nGenerated summary conflict autoresolver stopped:"));
     assert!(error.contains("unsafe or ambiguous conflicts remain: authored.md"));
     assert!(script.staged.borrow().is_empty());
+    script.finish();
+}
+
+#[test]
+fn replayed_state_commits_are_pushed_without_a_rebase() {
+    let script = Script::new(vec![
+        fail("push_main"),
+        ok("fetch_main", Reply::Unit),
+        ok("unpushed_commit_count", Reply::Count(1)),
+        ok("local_ahead_changes", changes(&["README.md"])),
+        ok("replay_local_commits", Reply::Replay(Replay::Combined)),
+        ok("push_main", Reply::Unit),
+    ]);
+    assert!(push_with_rebase_retry(&script, root()).unwrap().is_none());
+    script.finish();
+}
+
+#[test]
+fn unobservable_local_commits_stop_before_any_combining() {
+    let script = Script::new(vec![
+        fail("push_main"),
+        ok("fetch_main", Reply::Unit),
+        ok("unpushed_commit_count", Reply::Count(1)),
+        fail("local_ahead_changes"),
+    ]);
+    assert_eq!(
+        push_with_rebase_retry(&script, root()).unwrap_err(),
+        "failed local_ahead_changes"
+    );
     script.finish();
 }
 
@@ -648,8 +704,8 @@ fn pi_flush_checks_remote_before_staging_when_tracking_ref_shows_authored_histor
         ok("current_branch", Reply::OptionalText(Some("main".into()))),
         ok("unpushed_commit_count", Reply::Count(1)),
         ok(
-            "local_ahead_paths",
-            text("epics/E0001-example/content/reference.md\n"),
+            "local_ahead_changes",
+            changes(&["epics/E0001-example/content/reference.md"]),
         ),
         ok("fetch_main", Reply::Unit),
         ok("unpushed_commit_count", Reply::Count(0)),
@@ -683,8 +739,8 @@ fn pi_flush_preserves_the_refusal_when_authored_history_cannot_be_confirmed() {
         let mut steps = vec![
             ok("unpushed_commit_count", Reply::Count(1)),
             ok(
-                "local_ahead_paths",
-                text("epics/E0001-example/content/reference.md\n"),
+                "local_ahead_changes",
+                changes(&["epics/E0001-example/content/reference.md"]),
             ),
         ];
         steps.extend(refresh);
@@ -740,7 +796,10 @@ fn local_ahead_refusal_uses_actual_paths_before_any_rebase() {
         ),
         ok("workspace_status_lines", paths(&[])),
         ok("unpushed_commit_count", Reply::Count(1)),
-        ok("local_ahead_paths", text("README.md\nauthored.md\n")),
+        ok(
+            "local_ahead_changes",
+            changes(&["README.md", "authored.md"]),
+        ),
         ok(
             "local_ahead_details",
             Reply::AheadDetails(vec![AheadCommit {

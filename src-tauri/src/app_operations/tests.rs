@@ -509,3 +509,21 @@ fn operations_express_mutation_intent_and_deadlines() {
     );
     assert_eq!(Operation::Validate.contract().2, Duration::from_secs(10));
 }
+
+#[test]
+fn publication_reconcile_accepts_a_replayed_commit_only_once_published() {
+    let result = |state: &str, commit: &str| json!({"commit": commit, "publication": {"state": state, "requestId": "requested"}});
+    for (state, commit, accepted) in [
+        ("published", "requested", true),
+        ("published", "replayed", true),
+        ("pending", "requested", true),
+        ("pending", "replayed", false),
+        ("uncertain", "replayed", false),
+    ] {
+        assert_eq!(
+            validate_result("task.publication-reconcile", &result(state, commit)).is_ok(),
+            accepted,
+            "{state} {commit}"
+        );
+    }
+}

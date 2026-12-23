@@ -239,15 +239,15 @@ def test_transient_index_lock_publishes_once_without_operator_retry(tmp_path):
     assert [args[0] for args in recorded_calls(tmp_path / "git.log") if args and args[0] == "add"] == ["add", "add"]
 
 
-def test_concurrent_staging_after_lock_clears_is_not_committed(tmp_path):
+def test_concurrent_staging_after_lock_clears_stays_staged_and_uncommitted(tmp_path):
     ws, _ = init_repo_with_remote(tmp_path)
     (ws / "unrelated-staged.txt").write_text("concurrent content\n")
     result = create_stub(ws, env=contention_environment(tmp_path, ws, "concurrent"))
-    assert result.returncode == 1
+    assert result.returncode == 0, result.stderr
     assert git(ws, "show", ":unrelated-staged.txt").stdout == "concurrent content\n"
     assert git(ws, "diff", "--cached", "--name-only").stdout.strip() == "unrelated-staged.txt"
-    assert not (ws / TASK).exists() and receipts(tmp_path / "channel") == []
-    assert git(ws, "rev-list", "--count", "origin/main").stdout.strip() == "1"
+    assert "unrelated-staged.txt" not in git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout
+    assert len(receipts(tmp_path / "channel")) == 1
 
 
 def competing_publisher_hook(remote, marker, task_id):

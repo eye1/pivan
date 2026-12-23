@@ -42,21 +42,33 @@ branch, ahead, behind). Application `git_sync::evaluate_pull` returns:
 | ------------------- | ----------------------------------------------------------------------------------- |
 | `UpToDate`          | Behind is zero, **before** branch/ahead checks; no status or local-ahead query.     |
 | `StopNonMain`       | Behind on a non-main/detached checkout; adapter reads status and formats a warning. |
-| `InspectLocalAhead` | Diverged main; adapter reads status and classifies current Git diffs.               |
+| `InspectLocalAhead` | Diverged main; adapter reads status and classifies each local commit's changes.     |
 | `FastForward`       | Behind main without local-ahead commits; adapter attempts fast-forward/recovery.    |
 
-`evaluate_divergence` permits operational rebase only with no observed unsafe
-paths; observation errors propagate first. The classifier uses the **two-tip**
-`git diff origin/main..HEAD`, so remote-only authored changes can trigger refusal.
-For escaped refusal diagnostics only, native code reads up to six local-ahead
-commit IDs/subjects and NUL-delimited paths. Canonical paths supply owners;
-unknown, non-task, omitted or unavailable details never waive refusal.
+`evaluate_divergence` permits combining only with no observed unsafe paths;
+observation errors propagate first and are never "safe". A local commit is judged
+by **what it changes itself**, without rename folding: each commit in
+`origin/main..HEAD` against its parent, and a merge against each parent already on
+`origin/main`, so a merge that drops a reviewed change shows that path. A root
+commit or a merge with no such parent is unsafe. A later revert does not clear an
+earlier authored change, and a file changed only on the remote is never counted.
+Refusals name paths the local commits changed; native code adds up to six commit
+IDs/subjects, and canonical paths supply owners. Unknown, non-task, omitted or
+unavailable details never waive refusal.
 
-Domain `git_sync::paths` owns lexical eligibility. Pending operational state
-includes README, epic INDEX/epic/repos/notes, root task state and locks. Local-ahead
-eligibility is narrower: epic notes/repos are unsafe and epic.md requires observed
-status-only diff evidence. No path name alone proves that authored content is
-safe. Prefix matching is lexical eligibility, not ID/path validation.
+Domain `git_sync::paths::path_class` gives each path one class:
+
+| Path                                                                     | Sync commits it | In an unpushed commit             |
+| ------------------------------------------------------------------------ | --------------- | --------------------------------- |
+| `README.md`, epic `INDEX.md` and `trace.md`, root task state and `.lock` | yes             | safe                              |
+| epic `epic.md`                                                           | yes             | safe if only status lines changed |
+| epic `notes.md`, `repos.json`                                            | yes             | unsafe                            |
+| anything else                                                            | no              | unsafe                            |
+
+The publication helper answers the last column the same way; both are tested
+against `tools/pivan-harness/tests/fixtures/git-sync-path-policy-v1.json`. No path
+name alone proves that authored content is safe. Prefix matching is lexical
+eligibility, not ID/path validation.
 
 Domain `git_sync` decides whether observed epic diff or conflict text changes only
 status lines or blank lines. Selected-root authorization, source/worktree exclusion,
@@ -392,8 +404,10 @@ and does not replace interference guards for unmanaged Git.
 - Application owns pull/no-op/refusal precedence, operational path selection,
   main alignment, three push attempts, best-effort fetch/abort, twenty rebase
   continuation iterations, generated-only classification, regeneration and
-  stage ordering. It consumes the distinct pending/local-ahead policy described above.
+  stage ordering. It consumes the path policy described above.
   Native Git builds arguments, reads diff/conflict text and converts process errors.
+- [Combining after a refused push](#combining-after-a-refused-push) owns how local
+  commits move onto a newer `origin/main`.
 - Mixed authored/generated conflicts refuse **before** checkout, regeneration
   or staging. Generated recovery restores upstream inputs before resolving
   checklist targets; a missing checklist can leave a partial restore. After
@@ -409,6 +423,27 @@ and does not replace interference guards for unmanaged Git.
   returned successfully is not a successful mutation. Later failure does not roll
   back partial fetch/index/restore/commit effects.
 
+### Combining after a refused push
+
+Every commit, pull and cleanup route uses `push_with_rebase_retry`. After a refused
+push and fetch, if every local commit is safe, the native replay
+(`git_ops/sync/replay.rs`) builds the commits on `origin/main` as objects
+(`merge-tree`, `commit-tree`), keeping messages and authors and dropping a commit
+that becomes empty. It then moves the index and files with `read-tree -m -u` and
+`main` with a compare-and-swap `update-ref`. No clean tree is required:
+
+- Staged, unstaged and untracked work stays byte-identical.
+- An uncommitted change (deletion and untracked file included) to a path that
+  `origin/main` also changed refuses, leaving HEAD, index and files unchanged.
+- `main` moves only while HEAD is still the inspected commit. A refused ref update
+  restores the index and files; if that fails, the error names the exact state.
+- Replay is not attempted for unsafe or merge commits, a conflict, an unfinished
+  merge or pick, a commit with a declared encoding, or a repository with a
+  `pre-rebase` hook. Those keep `git pull --rebase`, which needs a clean tree and
+  owns the generated-summary resolver.
+
+Replay runs no hooks; the following push is an ordinary non-force push with hooks.
+
 ### Consumer bounds without new ports
 
 Effect-taking functions in `application/git_sync/execution.rs` declare only the
@@ -423,7 +458,8 @@ express usage, not authorization or atomicity. Further segregation needs consume
 
 For a target-discovery error, start at `build_generated_sync_targets`; native checklist
 discovery needs connected fixtures. For unsafe-ahead refusal, read
-`classify_local_ahead_commits`, domain path policy and native two-tip diff behavior.
+`classify_local_ahead_commits`, domain path policy and the per-commit observation in
+`git_ops/sync/local_ahead.rs`.
 Real-Git stories in `git_ops/tests.rs` and core ordered-effect tests cover refusal, retry,
 partial effects and leases.
 
@@ -482,7 +518,7 @@ See the [command contract](../src-tauri/command-contract.json) for exact registr
 
 For Git-sync refusal, follow registration → `transport::git::sync_workspace_on_pi_start`
 → `git_ops` admission → `git_sync::execution` and domain paths. Core tests explain
-policy; native and real-Git tests explain the two-tip observation, exact diagnostics
+policy; native and real-Git tests explain the per-commit observation, exact diagnostics
 and partial effects. Read the relevant adapter for OS errors, lock ownership or
 external helper policy.
 

@@ -42,6 +42,7 @@
     {"path": "tools/pivan-harness/tests/fixtures/task-created-v1.json", "domains": ["rust"], "reader": "src-tauri/src/task_created/tests.rs"},
     {"path": "tools/pivan-harness/runtime/task-identity-protocol.json", "domains": ["rust"], "reader": "src-tauri/src/task_identity/tests.rs"},
     {"path": "tools/pivan-harness/tests/fixtures/task-id-contract-v1.json", "domains": ["rust"], "reader": "src-tauri/src/task_identity/tests.rs"},
+    {"path": "tools/pivan-harness/tests/fixtures/git-sync-path-policy-v1.json", "domains": ["rust"], "reader": "src-tauri/src/git_ops/tests/divergence.rs"},
     {"path": "src/__tests__/fixtures/task-run-legacy.json", "domains": ["rust"], "reader": "src-tauri/src/task_metadata/tests.rs"},
     {"path": "tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json", "domains": ["rust"], "reader": "src-tauri/src/task_metadata/tests.rs"},
     {"path": "tools/pivan-harness/tests/fixtures/exact-merge-control-v2.json", "domains": ["rust"], "reader": "src-tauri/src/task_metadata/tests.rs"},

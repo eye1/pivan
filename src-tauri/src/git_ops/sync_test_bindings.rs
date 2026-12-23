@@ -33,10 +33,6 @@ pub(super) fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String>
     execution::harness_status_paths_for_cleanup(status)
 }
 
-pub(super) fn is_operational_local_ahead_path(repo_root: &Path, rel: &str) -> Result<bool, String> {
-    execution::is_operational_local_ahead_path(&sync::NativeSync, repo_root, rel)
-}
-
 pub(super) fn push_with_rebase_retry(
     repo_root: &Path,
 ) -> Result<Option<GeneratedConflictResolution>, String> {

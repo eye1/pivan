@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -109,3 +110,12 @@ def test_retained_identity_requires_original_creator_time_and_id(changed):
 @pytest.mark.parametrize("rows,unique", [(0, False), (1, True), (2, False)])
 def test_retained_task_requires_one_generated_row(rows, unique):
     assert rules.has_unique_index_row("| slug (T0001-task/checklist.md) |\n" * rows, "T0001-task") is unique
+
+
+PATH_POLICY = json.loads((Path(__file__).resolve().parents[1] / "fixtures/git-sync-path-policy-v1.json").read_text())
+UNPUSHED_KIND = {"state": "operational", "status-only": "status-diff", "authored": "unsafe", "other": "unsafe"}
+
+
+@pytest.mark.parametrize("case", PATH_POLICY["cases"], ids=lambda case: case["path"])
+def test_publication_path_kind_follows_the_shared_app_policy(case):
+    assert rules.publication_path_kind(case["path"]) == UNPUSHED_KIND[case["class"]]
