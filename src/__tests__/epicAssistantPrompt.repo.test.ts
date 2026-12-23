@@ -88,7 +88,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     ).rejects.toThrow(/no longer available/);
   });
 
-  it("loads Coordinator and its first reply example renders one seven-question form", async () => {
+  it("loads Coordinator and its first reply example renders one six-question form", async () => {
     const asset = bundledPrompt("coordinator-assistant");
     const forms =
       parsePivanQuestionnaireMessageParts(asset.content)?.filter(
@@ -100,7 +100,6 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       "planningModel",
       "implementationModel",
       "escalationModel",
-      "parallelLimit",
       "friction",
       "stopConditions",
     ]);

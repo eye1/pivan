@@ -36,17 +36,6 @@ For run setup, use this first-reply rule instead of the default greeting. Reuse 
       "allowOther": true
     },
     {
-      "id": "parallelLimit",
-      "label": "Parallel limit",
-      "prompt": "How many tasks may run at once?",
-      "options": [
-        { "value": "1", "label": "One" },
-        { "value": "2", "label": "Two" },
-        { "value": "3", "label": "Three" }
-      ],
-      "allowOther": true
-    },
-    {
       "id": "friction",
       "label": "Friction handling",
       "prompt": "How should I handle useful improvement findings?",
