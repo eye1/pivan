@@ -56,7 +56,7 @@ def package(tmp_path, monkeypatch):
         put(pi / f"node_modules/{name}", mode=0o755)
     put(pi / "pivan-claude-code.ts")
     extension = "@earendil-works/pi-claude-code"
-    source = "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/d5b5e04c314d3452d357174d16d10dda34daa2d2"
+    source = "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/53f46bb5f05ac97c01f077b5bc7b6bb765ce415f"
     dependencies[extension] = source
     put(pi / "package.json", json.dumps({"dependencies": dependencies}).encode())
     hashes = {}

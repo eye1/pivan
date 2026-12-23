@@ -77,40 +77,24 @@ assert.deepEqual(
   { effort: "high" },
 );
 
-const patchedFiles = ["src/claude-cli.ts", "src/transcript.ts"];
+const patchedFile = "node_modules/@earendil-works/pi-claude-code/src/claude-cli.ts";
 const patcher = join(repo, "scripts/patch-bundled-claude-code.mjs");
-const beforeWarm = patchedFiles.map((file) =>
-  readFileSync(join(bundle, "node_modules/@earendil-works/pi-claude-code", file), "utf8"),
-);
+const beforeWarm = readFileSync(join(bundle, patchedFile));
 const warm = spawnSync(process.execPath, [patcher, bundle], { encoding: "utf8" });
 assert.equal(warm.status, 0, warm.stderr);
-assert.deepEqual(
-  patchedFiles.map((file) =>
-    readFileSync(join(bundle, "node_modules/@earendil-works/pi-claude-code", file), "utf8"),
-  ),
-  beforeWarm,
-);
+assert.deepEqual(readFileSync(join(bundle, patchedFile)), beforeWarm);
 const badBundle = join(root, "bad-patch-input");
-mkdirSync(join(badBundle, "node_modules/@earendil-works/pi-claude-code/src"), { recursive: true });
+const badTarget = join(badBundle, patchedFile);
+mkdirSync(dirname(badTarget), { recursive: true });
 writeFileSync(
   join(badBundle, "claude-code-resource.json"),
   readFileSync(join(bundle, "claude-code-resource.json")),
 );
-for (const [index, file] of patchedFiles.entries()) {
-  writeFileSync(
-    join(badBundle, "node_modules/@earendil-works/pi-claude-code", file),
-    beforeWarm[index],
-  );
-}
-for (const file of patchedFiles) {
-  const target = join(badBundle, "node_modules/@earendil-works/pi-claude-code", file);
-  const original = readFileSync(target, "utf8");
-  writeFileSync(target, "unexpected upstream input");
-  const refused = spawnSync(process.execPath, [patcher, badBundle], { encoding: "utf8" });
-  assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /Unexpected Claude Code patch input/);
-  writeFileSync(target, original);
-}
+writeFileSync(badTarget, "unexpected upstream input");
+const refused = spawnSync(process.execPath, [patcher, badBundle], { encoding: "utf8" });
+assert.notEqual(refused.status, 0);
+assert.match(refused.stderr, /Unexpected Claude Code patch input/);
+assert.equal(readFileSync(badTarget, "utf8"), "unexpected upstream input");
 
 const env = {
   PATH: process.env.PATH,
