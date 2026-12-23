@@ -18,6 +18,8 @@ fn only_ac_power_sets_the_switch() {
         let mut rule = LidRule::default();
         assert_eq!(rule.advance(Hold, source, at(0)), expected, "{source:?}");
         assert_eq!(rule.engaged(), engaged, "{source:?}");
+        let arrival = if engaged { Leave } else { Set };
+        assert_eq!(rule.advance(PowerChanged, Ac, at(1)), arrival, "{source:?}");
     }
 }
 
@@ -36,13 +38,6 @@ fn losing_ac_clears_at_once_and_its_return_sets_again() {
             assert_eq!(rule.advance(input, source, at(0)), expected, "{lost:?}");
         }
     }
-}
-
-#[test]
-fn a_hold_begun_on_battery_is_covered_once_ac_arrives() {
-    let mut rule = LidRule::default();
-    assert_eq!(rule.advance(Hold, Battery, at(0)), Leave);
-    assert_eq!(rule.advance(PowerChanged, Ac, at(1)), Set);
 }
 
 #[test]

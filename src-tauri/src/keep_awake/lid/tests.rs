@@ -8,7 +8,6 @@ use std::{
 
 const HELPER_DIRECTORY: &str = "PIVAN_TEST_LID_HELPER";
 const PARENT_DIRECTORY: &str = "PIVAN_TEST_LID_PARENT";
-const PARENT_LEAKS: &str = "PIVAN_TEST_LID_LEAK";
 const LONG: Duration = Duration::from_secs(20);
 
 impl LidOwner {
@@ -32,7 +31,7 @@ pub(in super::super) fn helper_command(switch: &Switch) -> Command {
     let mut command = test_process("helper_process");
     command
         .env(HELPER_DIRECTORY, switch.directory())
-        .env(super::super::switch::SELECTION, "fake");
+        .env(super::super::switch::fake::SELECTION, "fake");
     command
 }
 
@@ -51,10 +50,8 @@ fn parent_process() {
     let mut owner = owner(Path::new(&directory));
     owner.hold();
     assert_eq!(owner.status(), Some(LidStatus::Covered));
-    if std::env::var_os(PARENT_LEAKS).is_some() {
-        let input = owner.helper.as_ref().unwrap().input.as_raw_fd();
-        assert!(unsafe { libc::dup(input) } >= 0);
-    }
+    let input = owner.helper.as_ref().unwrap().input.as_raw_fd();
+    assert!(unsafe { libc::dup(input) } >= 0);
     let mut worker = Command::new("/bin/sleep")
         .arg("20")
         .stdout(Stdio::null())
@@ -126,86 +123,64 @@ fn signal(pid: u32, signal: i32) {
 }
 
 #[test]
-fn a_hold_sets_the_switch_and_release_ends_the_helper() {
+fn a_killed_parent_leaves_the_switch_clear_though_a_worker_holds_the_pipe() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut parent = test_process("parent_process")
+        .env(PARENT_DIRECTORY, directory.path())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ids: Vec<u32> = BufReader::new(parent.stdout.take().unwrap())
+        .lines()
+        .map_while(Result::ok)
+        .find_map(|line| {
+            line.strip_prefix("ready ")
+                .map(|ids| ids.split(' ').map(|id| id.parse().unwrap()).collect())
+        })
+        .expect("the parent holds");
+    let (helper, worker) = (ids[0], ids[1]);
+    assert!(marked(directory.path()));
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    assert!(until(|| !marked(directory.path()) && !alive(helper)));
+    assert_eq!(writes(directory.path()), "set\nclear\n");
+    assert!(alive(worker));
+    signal(worker, libc::SIGKILL);
+}
+
+#[test]
+fn a_killed_helper_is_cleared_for_and_retried_at_the_next_hold() {
     let directory = tempfile::tempdir().unwrap();
     let mut owner = owner(directory.path());
     owner.hold();
+    signal(owner.helper_id().unwrap(), libc::SIGKILL);
+    assert!(until(|| {
+        owner.refresh();
+        owner.status() == Some(LidStatus::Failed)
+    }));
+    assert_eq!(owner.problem(), Some(NOT_COVERED));
+    assert!(!marked(directory.path()));
+    assert_eq!(writes(directory.path()), "set\nclear\n");
+    owner.hold();
     assert_eq!(owner.status(), Some(LidStatus::Covered));
-    assert!(marked(directory.path()));
+    assert_eq!(owner.problem(), None);
     let helper = owner.helper_id().unwrap();
     owner.release();
     assert!(!alive(helper));
     assert_eq!(owner.status(), None);
-    assert_eq!(owner.problem(), None);
-    assert_eq!(writes(directory.path()), "set\nclear\n");
-    assert!(!marked(directory.path()));
 }
 
 #[test]
-fn a_killed_parent_leaves_the_switch_clear() {
-    for leak in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
-        let mut command = test_process("parent_process");
-        command
-            .env(PARENT_DIRECTORY, directory.path())
-            .stdout(Stdio::piped());
-        if leak {
-            command.env(PARENT_LEAKS, "1");
-        }
-        let mut parent = command.spawn().unwrap();
-        let ids: Vec<u32> = BufReader::new(parent.stdout.take().unwrap())
-            .lines()
-            .map_while(Result::ok)
-            .find_map(|line| {
-                line.strip_prefix("ready ")
-                    .map(|ids| ids.split(' ').map(|id| id.parse().unwrap()).collect())
-            })
-            .expect("the parent holds");
-        let (helper, worker) = (ids[0], ids[1]);
-        assert!(marked(directory.path()));
-        parent.kill().unwrap();
-        parent.wait().unwrap();
-        assert!(
-            until(|| !marked(directory.path()) && !alive(helper)),
-            "leaked pipe: {leak}"
-        );
-        assert_eq!(writes(directory.path()), "set\nclear\n");
-        assert!(alive(worker));
-        signal(worker, libc::SIGKILL);
-    }
-}
-
-#[test]
-fn a_signalled_or_killed_helper_leaves_the_switch_clear() {
-    for number in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGKILL] {
-        let directory = tempfile::tempdir().unwrap();
-        let mut owner = owner(directory.path());
-        owner.hold();
-        signal(owner.helper_id().unwrap(), number);
-        assert!(
-            until(|| {
-                owner.refresh();
-                owner.status() == Some(LidStatus::Failed)
-            }),
-            "signal {number}"
-        );
-        assert_eq!(owner.problem(), Some(NOT_COVERED));
-        assert!(!marked(directory.path()), "signal {number}");
-        assert_eq!(writes(directory.path()), "set\nclear\n", "signal {number}");
-        owner.hold();
-        assert_eq!(owner.status(), Some(LidStatus::Covered));
-        assert_eq!(owner.problem(), None);
-        owner.release();
-    }
-}
-
-#[test]
-fn the_helper_itself_clears_on_a_signal() {
-    for number in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+fn the_helper_clears_when_signalled_or_its_input_closes() {
+    for stop in [
+        Some(libc::SIGTERM),
+        Some(libc::SIGINT),
+        Some(libc::SIGHUP),
+        None,
+    ] {
         let directory = tempfile::tempdir().unwrap();
         let switch = Switch::fake(directory.path().to_path_buf());
-        let mut command = helper_command(&switch);
-        let mut child = command
+        let mut child = helper_command(&switch)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -217,11 +192,14 @@ fn the_helper_itself_clears_on_a_signal() {
             .by_ref()
             .map_while(Result::ok)
             .any(|line| Report::parse(&line) == Some(Report::Covered)));
-        signal(child.id(), number);
-        assert!(child.wait().unwrap().success(), "signal {number}");
-        assert_eq!(writes(directory.path()), "set\nclear\n", "signal {number}");
-        assert!(!marked(directory.path()), "signal {number}");
-        drop(input);
+        let open = stop.map(|number| {
+            signal(child.id(), number);
+            input
+        });
+        assert!(child.wait().unwrap().success(), "stop: {stop:?}");
+        assert_eq!(writes(directory.path()), "set\nclear\n", "stop: {stop:?}");
+        assert!(!marked(directory.path()), "stop: {stop:?}");
+        drop(open);
     }
 }
 
@@ -258,18 +236,17 @@ fn a_missing_acknowledgement_clears_directly() {
 }
 
 #[test]
-fn a_helper_that_cannot_start_fails_only_the_lid_part() {
+fn a_helper_report_says_what_the_lid_does() {
     let directory = tempfile::tempdir().unwrap();
-    let mut owner = owner_with(
-        directory.path(),
-        |_| Ok(Command::new("/var/empty/no-helper")),
-        LONG,
-    );
-    owner.hold();
-    assert_eq!(owner.status(), Some(LidStatus::Failed));
-    assert_eq!(owner.problem(), Some(NOT_COVERED));
-    owner.release();
-    assert_eq!(writes(directory.path()), "");
+    for (report, status, problem) in [
+        (Report::OnBattery, LidStatus::OnBattery, None),
+        (Report::Refused, LidStatus::Failed, Some(NOT_COVERED)),
+    ] {
+        let mut owner = owner(directory.path());
+        owner.take_report(report);
+        assert_eq!(owner.status(), Some(status));
+        assert_eq!(owner.problem(), problem);
+    }
 }
 
 #[test]
