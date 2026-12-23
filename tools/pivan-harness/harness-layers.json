@@ -56,6 +56,7 @@
         "rh-task-successor",
         "rh-trace",
         "rh-validate-harness",
+        "rh-window-capture",
         "rh-workspace-publish",
         "rh-dev-process-audit",
         "rh-worktree-audit",
@@ -171,6 +172,12 @@
       "modules": ["source_setup_rules", "task_base_sync_rules"]
     },
     {
+      "name": "window-capture-rules",
+      "layer": "domain",
+      "role": "Window matching and the message for each reason no window picture was made.",
+      "modules": ["window_capture_rules"]
+    },
+    {
       "name": "process-and-tools",
       "layer": "adapter",
       "role": "Managed Git/tool resolution, operation records, index-lock recovery, execution environment and Git probes.",
@@ -188,6 +195,12 @@
         "harness_validation_io",
         "task_pr_merge_io"
       ]
+    },
+    {
+      "name": "window-capture-macos",
+      "layer": "adapter",
+      "role": "macOS window list, lock and display state, permission preflight and one window capture.",
+      "modules": ["window_capture_macos"]
     },
     {
       "name": "filesystem-and-locks",
@@ -396,6 +409,12 @@
       "modules": ["dev_process_audit", "worktree_audit"]
     },
     {
+      "name": "window-capture-use-case",
+      "layer": "application",
+      "role": "One window capture attempt into task evidence, with facts gathered only to explain a failure.",
+      "modules": ["window_capture"]
+    },
+    {
       "name": "task-source-use-cases",
       "layer": "application",
       "role": "Sequence source allocation, safe integration of the saved base and inspection of historical recovery attempts.",
@@ -437,7 +456,7 @@
     {"module": "app_interface", "bytes": 17036, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
-    {"module": "cli", "bytes": 34958, "reason": "Register notify in the live-session command catalog and dispatch it without unrelated workspace admission."},
+    {"module": "cli", "bytes": 35207, "reason": "Register window-capture and keep its app and title text out of path checks."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
@@ -480,6 +499,7 @@
     {"module": "rh-task-retention", "bytes": 1406, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 3904, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-session-close", "bytes": 1483, "reason": "Thin helper-close argument and outcome shell over the native task-watch channel."},
+    {"module": "rh-window-capture", "bytes": 1563, "reason": "Thin argument, output and exit-code shell over the window capture use case."},
     {"module": "rh-notify", "bytes": 1718, "reason": "Thin notification input and outcome shell over the live session channel."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
     {"module": "rh-task-start", "bytes": 5652, "reason": "Expose native live-owner receipts and explicit coordinator choices without fallback to creator handoff."},

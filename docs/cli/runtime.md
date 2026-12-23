@@ -160,7 +160,7 @@ are never touched.
 
 ## Operational file manifest
 
-`cli.py::COMMANDS` is the dispatch truth; this table maps each named command to its runtime path and any former workspace script.
+`cli.py::COMMANDS` is the dispatch truth; this table maps commands to runtime paths and former workspace scripts.
 
 | Previous workspace path                        | Pivan runtime path                                 | Named command                  |
 | ---------------------------------------------- | -------------------------------------------------- | ------------------------------ |
@@ -199,6 +199,7 @@ are never touched.
 | Pivan-native command                           | `runtime/agent/rh-storage-report.py`               | `storage-report`               |
 | Pivan-native command                           | `runtime/agent/rh-storage-remove.py`               | `storage-remove`               |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                 | `task-scratch`                 |
+| — | `runtime/agent/rh-window-capture.py` | `window-capture` |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`            | `task-source-setup`            |
 | Pivan-native command                           | `runtime/agent/rh-task-base-sync.py`               | `task-base-sync`               |
 | Pivan-native command                           | `runtime/agent/rh-task-base-recover.py`            | `task-base-recover`            |
@@ -208,9 +209,9 @@ are never touched.
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py`            | `workspace-publish`            |
 | scripts/hygiene/rh-worktree-audit.py         | `runtime/rh-worktree-audit.py`                     | `worktree-audit`               |
 
-Shared runtime helpers are not commands: `runtime/agent/checklist_reminder.py` provides
-the advisory used by `kanban-transition`, `trace`, `task-pr` and `task-finalize`;
-`workspace-publish` also uses `runtime/agent/git_mutation_lock.py`.
+Helpers, not commands: `runtime/agent/checklist_reminder.py` advises
+`kanban-transition`, `trace`, `task-pr` and `task-finalize`;
+`workspace-publish` uses `runtime/agent/git_mutation_lock.py`.
 
 ## Validation ownership
 

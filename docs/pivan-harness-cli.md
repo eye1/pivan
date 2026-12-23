@@ -153,6 +153,7 @@ Use `pivan-harness <command> --help` for options.
 | `task-retention` | Show scheduler cleanup plans for closed tasks (read-only).                 |
 | `storage-report` | Report storage cleanup candidates and kept items per category (read-only). |
 | `storage-remove` | Remove exact named storage-report candidates after fresh checks.           |
+| `window-capture` | [Picture one named window](dev-bridge/screenshots.md#another-apps-window). |
 
 **Setup, testing and hygiene**
 
