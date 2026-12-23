@@ -69,7 +69,11 @@ export const reconcileTaskReady = createAsyncThunk<
               navigation: { stayInKanban: true },
             }),
           ).unwrap();
-          result = await taskReadyOperation(rpcSessionId, request.eventId, "finish", "started");
+          try {
+            result = await taskReadyOperation(rpcSessionId, request.eventId, "finish", "started");
+          } catch {
+            continue;
+          }
         } catch (error) {
           result = await taskReadyOperation(
             rpcSessionId,

@@ -162,41 +162,90 @@ describe("verified background handoff", () => {
     },
   );
 
-  it.each(["dispatcher", "finish", "disconnected"])(
-    "preserves uncertain recovery after %s failure and processes the next ticket",
-    async (failure) => {
+  it.each(["session-unavailable", "Finish failed"])(
+    "keeps a successful start silent when recording it fails with %s",
+    async (error) => {
       const store = createTestStore();
       store.dispatch(workspaceLoaded(workspace));
-      if (failure === "dispatcher") {
-        launch.mockRejectedValueOnce(new Error("Dispatcher failed"));
-      } else {
+      vi.mocked(taskReadyOperation).mockImplementation(async (_session, event, op, outcome) => {
+        if (event === "T0001" && op === "finish") throw new Error(error);
+        return { status: op === "finish" ? outcome! : "claimed" };
+      });
+
+      await store.dispatch(reconcileTaskReady({ rpcSessionId: "creator" })).unwrap();
+
+      expect(store.getState().uiPrefs.notifications).toEqual([]);
+      expect(launch).toHaveBeenCalledTimes(2);
+      expect(
+        vi.mocked(startKanbanSchedulerDispatcher).mock.calls.map(([args]) => args.task.id),
+      ).toEqual(["T0001", "T0002"]);
+      expect(vi.mocked(taskReadyOperation).mock.calls).toEqual([
+        ["creator", "T0001", "claim"],
+        ["creator", "T0001", "finish", "started"],
+        ["creator", "T0002", "claim"],
+        ["creator", "T0002", "finish", "started"],
+      ]);
+    },
+  );
+
+  it.each([
+    ["Dispatcher failed", "use Resume"],
+    ["session-unavailable", "Origin disconnected during handoff."],
+  ])(
+    "warns and attempts uncertain recovery when startup fails with %s",
+    async (error, recovery) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      launch.mockRejectedValueOnce(new Error(error));
+      if (error === "session-unavailable") {
         vi.mocked(taskReadyOperation)
           .mockResolvedValueOnce({ status: "claimed" })
-          .mockRejectedValueOnce(new Error("Finish failed"));
-        if (failure === "disconnected") {
-          vi.mocked(taskReadyOperation).mockRejectedValueOnce(new Error("Origin gone"));
-        }
+          .mockRejectedValueOnce(new Error(error));
       }
 
       await store.dispatch(reconcileTaskReady({ rpcSessionId: "creator" })).unwrap();
 
       expect(startKanbanSchedulerDispatcher).toHaveBeenCalledTimes(2);
-      expect(taskReadyOperation).toHaveBeenCalledWith("creator", "T0001", "finish", "uncertain");
+      expect(taskReadyOperation).toHaveBeenNthCalledWith(
+        2,
+        "creator",
+        "T0001",
+        "finish",
+        "uncertain",
+      );
       expect(taskReadyOperation).toHaveBeenLastCalledWith("creator", "T0002", "finish", "started");
       expect(store.getState().uiPrefs.notifications).toEqual([
         {
           id: "task-ready-T0001",
           type: "warning",
           message: expect.stringContaining(
-            failure === "dispatcher" ? "Dispatcher failed" : "Finish failed",
+            `autostart uncertain. Failed to start implementation: ${error}.`,
           ),
         },
       ]);
-      expect(store.getState().uiPrefs.notifications[0].message).toContain(
-        failure === "disconnected" ? "Origin disconnected during handoff." : "use Resume",
-      );
+      expect(store.getState().uiPrefs.notifications[0].message).toContain(recovery);
     },
   );
+
+  it("still warns when finish returns a non-started status", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    vi.mocked(taskReadyOperation)
+      .mockResolvedValueOnce({ status: "claimed" })
+      .mockResolvedValueOnce({ status: "rejected", message: "Outcome rejected." });
+
+    await store.dispatch(reconcileTaskReady({ rpcSessionId: "creator" })).unwrap();
+
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(taskReadyOperation).toHaveBeenLastCalledWith("creator", "T0002", "finish", "started");
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      {
+        id: "task-ready-T0001",
+        type: "warning",
+        message: `${tasks[0].path.slice(4)}: autostart rejected. Outcome rejected.`,
+      },
+    ]);
+  });
 
   it("starts each idle candidate once, leaving a skipped ticket available on the next idle", async () => {
     const store = createTestStore();
