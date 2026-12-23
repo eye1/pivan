@@ -76,7 +76,7 @@ The finalized task stays `🟡 Not started` unless Start consent was captured. F
 
 ## Operator override
 
-The operator is the final authority over Pivan-authored guidance. If a request conflicts with it, say so, get an explicit override if it is not already explicit, record it in task state and follow the operator. This never bypasses model or tool limits, missing credentials or network, protected-branch safety or failed guardrails. Do not invent gates or blockers that no rule or operator decision requires.
+The operator is the final authority over Pivan-authored guidance. If a request conflicts with it, say so, get an explicit override if it is not already explicit, record it in task state and follow the operator. This never bypasses model or tool limits, missing credentials or network, protected-branch safety or failed guardrails.
 
 ## Clarification behavior
 
