@@ -189,14 +189,11 @@ fn a_completion_signal_releases_both_holds_after_speech() {
     let (_, token) = hold.controller.step(Duration::from_secs(31)).unwrap();
     let (finished, speech) = mpsc::channel();
     let completion = service.0.clone();
-    let start = Instant::now() - Duration::from_secs(33);
+    let start = Instant::now().checked_sub(Duration::from_secs(33)).unwrap();
     let reporting =
         std::thread::spawn(move || report_notification(&completion, token, start, Some(speech)));
-    let Input::Posted {
-        token,
-        at,
-        speaking,
-    } = hold.receiver.recv_timeout(Duration::from_secs(2)).unwrap()
+    let Input::Posted(token, at, speaking) =
+        hold.receiver.recv_timeout(Duration::from_secs(2)).unwrap()
     else {
         panic!("expected a post acknowledgment before speech ends");
     };

@@ -30,11 +30,7 @@ pub(crate) struct Status {
 
 enum Input {
     Activity(u64, Activity, bool),
-    Posted {
-        token: u64,
-        at: Duration,
-        speaking: bool,
-    },
+    Posted(u64, Duration, bool),
     Spoken(u64),
     #[cfg(target_os = "macos")]
     Lid,
@@ -218,19 +214,11 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             Ok(Input::Activity(id, activity, interrupted)) => {
                 controller.policy.observe(id, activity, interrupted);
             }
-            Ok(Input::Posted {
-                token,
-                at,
-                speaking,
-            }) => {
-                if !controller.policy.posted(token, at, speaking) {
-                    continue;
-                }
+            Ok(Input::Posted(token, at, speaking)) => {
+                controller.policy.posted(token, at, speaking);
             }
             Ok(Input::Spoken(token)) => {
-                if !controller.policy.spoken(token) {
-                    continue;
-                }
+                controller.policy.spoken(token);
             }
             #[cfg(target_os = "macos")]
             Ok(Input::Lid) => controller.lid.refresh(),
@@ -293,11 +281,7 @@ fn report_notification(
     speech: Option<Receiver<()>>,
 ) {
     if completion
-        .send(Input::Posted {
-            token,
-            at: start.elapsed(),
-            speaking: speech.is_some(),
-        })
+        .send(Input::Posted(token, start.elapsed(), speech.is_some()))
         .is_err()
     {
         return;
