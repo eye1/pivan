@@ -208,13 +208,36 @@ fn background_cleanup_combines_a_diverged_main_with_unrelated_dirt() {
 #[test]
 fn sync_commits_and_pushes_a_new_feature_brief() {
     let fixture = Diverged::new();
-    let brief = "epics/E0001-demo/briefs/feature.md";
-    write(fixture.root(), brief, "# Feature brief\n");
+    let briefs = [
+        ("epics/E0001-demo/briefs/feature.md", "# Ordinary brief\n"),
+        ("epics/E0001-demo/briefs/my feature.md", "# Spaced brief\n"),
+        ("epics/E0001-demo/briefs/načrt.md", "# Slovenian brief\n"),
+    ];
+    for (path, text) in briefs {
+        write(fixture.root(), path, text);
+    }
 
     commit_and_push_harness_changes(fixture.root()).unwrap();
 
     fixture.assert_combined();
-    assert_eq!(fixture.remote_file(brief), "# Feature brief\n");
+    let changed = git_out(
+        fixture.remote.path(),
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "-z",
+            "main",
+        ],
+    );
+    assert_eq!(
+        changed.split_terminator('\0').collect::<Vec<_>>(),
+        briefs.map(|(path, _)| path)
+    );
+    for (path, text) in briefs {
+        assert_eq!(fixture.remote_file(path), text);
+    }
 }
 
 #[test]

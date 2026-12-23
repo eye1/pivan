@@ -5,7 +5,7 @@ use super::{
     resolve_git_root, run_git, run_git_command, run_git_command_dynamic, run_git_output,
     selected_status_paths_for_commit,
 };
-use pivan_application::git_sync::execution::{self, status_line_path};
+use pivan_application::git_sync::execution::{self, WorkspaceChange};
 use pivan_application::git_sync::execution::{
     AheadCommit, GitMutation, LocalChange, RebaseContinuation, Replay, SummaryWorkspace,
     WorkspacePaths,
@@ -98,6 +98,7 @@ impl manual::ManualCommit for NativeManual {
     fn commit_selected(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String> {
         self.require_transaction()?;
         let mut args = vec![
+            "--literal-pathspecs".to_string(),
             "commit".to_string(),
             "-m".to_string(),
             message.to_string(),
@@ -133,8 +134,8 @@ impl GitMutation for NativeSync {
     fn workspace_sync_state(&self, root: &Path) -> Result<WorkspaceSyncState, String> {
         workspace_sync_state(root)
     }
-    fn workspace_status_lines(&self, root: &Path) -> Result<Vec<String>, String> {
-        workspace_status_lines(root)
+    fn workspace_changes(&self, root: &Path) -> Result<Vec<WorkspaceChange>, String> {
+        workspace_changes(root)
     }
     fn current_branch(&self, root: &Path) -> Result<Option<String>, String> {
         current_branch(root)
@@ -300,14 +301,9 @@ fn workspace_sync_state(repo_root: &Path) -> Result<WorkspaceSyncState, String> 
 fn remote_changed_paths_since_head(repo_root: &Path) -> Result<HashSet<String>, String> {
     let output = run_git(
         repo_root,
-        ["diff", "--name-only", "HEAD..origin/main", "--"],
+        ["diff", "--name-only", "-z", "HEAD..origin/main", "--"],
     )?;
-    Ok(output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| line.to_string())
-        .collect())
+    Ok(output.split_terminator('\0').map(str::to_string).collect())
 }
 
 fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
@@ -407,20 +403,18 @@ pub(super) fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<S
     execution::commit_and_push_harness_changes(&NativeSync, workspace_root)
 }
 
-pub(super) fn workspace_status_lines(repo_root: &Path) -> Result<Vec<String>, String> {
-    let output = run_git(
+pub(super) fn workspace_changes(repo_root: &Path) -> Result<Vec<WorkspaceChange>, String> {
+    let output = run_git_output(
         repo_root,
-        ["status", "--porcelain=v1", "--untracked-files=all"],
+        ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )?;
-    Ok(output
-        .lines()
-        .filter(|line| !line.is_empty())
-        .filter(|line| match status_line_path(line) {
-            Some(path) => !path.starts_with("repos/"),
-            None => true,
-        })
-        .map(|line| line.to_string())
-        .collect())
+    if !output.status.success() {
+        return Err(format!(
+            "Failed to inspect workspace changes: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    super::status::workspace_status(&output.stdout)
 }
 
 fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
