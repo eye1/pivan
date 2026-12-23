@@ -45,7 +45,7 @@ const npmFallbacks = new Map([
     "pi-schema",
     "pi-telemetry",
     "pi-tui",
-  ].map((name) => [`@earendil-works/${name}@1.10.0`, [fallback("earendil-pi")]]),
+  ].map((name) => [`@earendil-works/${name}@1.11.0`, [fallback("earendil-pi")]]),
 ]);
 
 function npmNotices(directory, metadata) {

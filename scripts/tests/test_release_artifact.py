@@ -54,6 +54,7 @@ def package(tmp_path, monkeypatch):
     for name in ("@earendil-works/pi-coding-agent/dist/bundle/cli.js", "web-tree-sitter/web-tree-sitter.js",
                  "web-tree-sitter/web-tree-sitter.wasm", "tree-sitter-bash/tree-sitter-bash.wasm"):
         put(pi / f"node_modules/{name}", mode=0o755)
+    put(pi / "pivan-claude-code.ts")
     extension = "@earendil-works/pi-claude-code"
     source = "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/d5b5e04c314d3452d357174d16d10dda34daa2d2"
     dependencies[extension] = source
@@ -117,6 +118,7 @@ def test_positive_artifact_and_structural_xml_version(package):
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-node/LICENSE",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/tree-sitter-bash/tree-sitter-bash.wasm",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/pivan-claude-code.ts",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/LICENSE",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/stream.ts",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/transcript.ts",
