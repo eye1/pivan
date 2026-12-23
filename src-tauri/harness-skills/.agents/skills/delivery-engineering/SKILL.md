@@ -91,14 +91,6 @@ Add resilience mechanics only for a concrete failure mode and verify their behav
 - Verify or sign artifacts when policy requires it, and preserve traceability from reviewed source to delivered artifact.
 - Defer exact controls and risk acceptance to repository security policy; delivery speed never authorizes a bypass.
 
-## Version what operates the system
-
-Keep environment-specific secrets outside source while versioning their schemas and required references.
-
-## Learn from production and improve daily
-
-Use delivery measures to improve the system and test hypotheses, not to rank or punish individuals.
-
 ## Forming a new epic
 
 Before choosing workstreams, map the path to value (queues, handoffs, owners), validation, pipelines and integration points. Name who owns the shipped artifacts and their recovery. Mark inapplicable non-software concerns N/A. [epic](../epic/SKILL.md) owns creation.

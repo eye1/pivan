@@ -39,7 +39,7 @@ A new epic, or a feature larger than one task, is shaped with the operator befor
 1. Question the idea and look for evidence: what happens today, who needs the change and what would show it works.
 2. Ask the planner's challenge questions about the whole feature: code or AI, smallest version, cause or symptom, whole request, cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
 3. Agree what is left out.
-4. Once the epic is settled, write a one-page brief in its `content/`: goal, decisions, left out, stages and open questions. Workspace sync does not commit `content/`, and an uncommitted file there stops other tasks' source setup, so publish it under `task` → [Explicit workspace maintenance](../task/task-execution.md#explicit-workspace-maintenance).
+4. Once the epic is settled, write a one-page brief in its `content/`: goal, decisions, left out, stages and open questions. Workspace sync does not commit `content/`, so publish it under `task` → [Explicit workspace maintenance](../task/task-execution.md#explicit-workspace-maintenance).
 5. Turn only the first stage into tasks.
 6. Keep the brief current, so the session can be compacted or replaced at any time.
 

@@ -36,6 +36,8 @@ Do not let subjective "cleanliness" override working behavior or expand a task i
 
 Find the layer that owns the decision. Put policy there, not in each caller, adapter, view or persistence path. Keep boundary translations at the edge so a worker can change the decision without tracing vendor or wire details. Make dependency direction visible: stable policy should not depend on volatile delivery details unless the repository deliberately chooses that trade-off.
 
+Add a layer, option or abstraction only for a need that exists now; never split just to satisfy a pattern.
+
 Before adding a mechanism, consider [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for examples of where reuse or deletion works better than another layer.
 
 ## Tests and feedback
@@ -51,6 +53,7 @@ Before adding a mechanism, consider [pragmatic-engineering](../pragmatic-enginee
 
 - Distinguish expected failures from defects. Keep useful context, never swallow failures silently, and never expose secrets or sensitive data in errors, logs or fixtures.
 - Optimize only against an explicit target measured on a representative workload.
+- Do not write comments that restate the code; let a name or a test say it.
 
 ## Review and refactoring
 
