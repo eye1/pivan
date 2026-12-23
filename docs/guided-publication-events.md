@@ -135,7 +135,7 @@ Manual and automatic Start share exclusive `.pivan/kanban-start-claims/<epic>--<
 
 Producer refusals from `task-start` carry fixed, secret-safe `reason`, `stage` and `recovery` fields ([refusal fields](cli/task.md#summary-synchronization-and-guided-handoff)); incidental errors use an unclassified fallback, never raw exception text or private channel contents. Early origin/capability/publication refusals perform no progress sync or request write; unsafe new targets are verified before creator writes. A retained request still reads its outcome without a second sync or verification.
 
-Native results and correlated notifications distinguish started, rejected/skipped and uncertain. Missing capability is a coordinated app/runtime upgrade or manual recovery condition, not permission to use HTTP, the smoke bridge or prose parsing. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
+Native results and correlated notifications distinguish started, rejected/skipped and uncertain. A failed worker start still warns. After the dispatcher confirms startup, a failure to write `finish started` (for example, because the creator closed) does not warn, mark the start uncertain or retry it. The claim stays consumed and the drain moves to the next ticket. An explicit non-started status returned by `finish` still warns. Missing capability is a coordinated app/runtime upgrade or manual recovery condition, not permission to use HTTP, the smoke bridge or prose parsing. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
 ## Verified handoff fixture
 
