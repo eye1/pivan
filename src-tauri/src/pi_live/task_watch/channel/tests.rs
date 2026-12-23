@@ -238,34 +238,43 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         .queued
         .is_empty());
     set_grant(&state);
-    for (busy, route) in [(false, "prompt"), (true, "steer")] {
-        state
-            .0
-            .lock()
-            .unwrap()
-            .get_mut(&creator)
-            .unwrap()
-            .notification
-            .busy = busy;
-        let (receipt, wake) = with_binding(&binding).unwrap();
-        assert!(matches!(wake, Some(FollowUp::Deliver(target)) if target == creator));
-        assert_eq!(receipt["creatorRequestId"], request);
-        assert_eq!(receipt["delivery"], "queued");
-        assert_eq!(receipt["route"], route);
-        let mut handles = state.0.lock().unwrap();
-        let handle = handles.get_mut(&creator).unwrap();
-        handle.notification.busy = false;
-        let queued = handle.task_watch.queued.pop().unwrap();
-        assert!(
-            matches!(queued, Queued::Message { sender, text } if sender == "caller" && text.starts_with("Questionnaire answers:"))
-        );
-    }
+    assert_creator_delivery_routes(&state, &creator, &request, || with_binding(&binding));
     assert_creator_selection_is_bound(&state, app.handle().clone(), &binding, &request);
     assert_creator_close_routing(&state, &binding, &request, &creator);
     assert!(with_binding(&binding).is_err(), "closed creator");
     state.0.lock().unwrap().clear();
     for mut child in children {
         assert!(child.wait().unwrap().success());
+    }
+}
+
+fn assert_creator_delivery_routes(
+    state: &RpcGlobalState,
+    creator: &str,
+    request: &str,
+    send: impl Fn() -> Result<(Value, Option<FollowUp>), String>,
+) {
+    for (busy, route) in [(false, "prompt"), (true, "steer")] {
+        state
+            .0
+            .lock()
+            .unwrap()
+            .get_mut(creator)
+            .unwrap()
+            .notification
+            .busy = busy;
+        let (receipt, wake) = send().unwrap();
+        assert!(matches!(wake, Some(FollowUp::Deliver(target)) if target == creator));
+        assert_eq!(receipt["creatorRequestId"], request);
+        assert_eq!(receipt["delivery"], "queued");
+        assert_eq!(receipt["route"], route);
+        let mut handles = state.0.lock().unwrap();
+        let handle = handles.get_mut(creator).unwrap();
+        handle.notification.busy = false;
+        let queued = handle.task_watch.queued.pop().unwrap();
+        assert!(
+            matches!(queued, Queued::Message { sender, text } if sender == "caller" && text.starts_with("Questionnaire answers:"))
+        );
     }
 }
 
@@ -409,6 +418,45 @@ fn bind_selection_worker<R: Runtime>(
     });
 }
 
+fn plain_task_message(
+    state: &RpcGlobalState,
+    binding: &Binding,
+    task: &str,
+    role: Option<Role>,
+) -> Result<(Value, Option<FollowUp>), String> {
+    apply(
+        &mut state.0.lock().unwrap(),
+        "caller",
+        binding,
+        Request::Message(Message {
+            task: Some(task.into()),
+            creator_request_id: None,
+            role,
+            text: "Fixture decision".into(),
+            selection: None,
+            coordinator_grant_id: None,
+        }),
+    )
+}
+
+fn assert_watched_task_refuses_without_grant(
+    state: &RpcGlobalState,
+    binding: &Binding,
+    task: &str,
+) {
+    subscribe(binding, task).unwrap();
+    for role in [None, Some(Role::Implementation)] {
+        assert!(plain_task_message(state, binding, task, role)
+            .unwrap_err()
+            .starts_with("Coordinator mode is off"));
+    }
+    let reference = task_reference(Path::new(&binding.workspace), task, true).unwrap();
+    store::update(&binding.store, &binding.workspace, |w| {
+        Ok(w.unsubscribe(&reference, &binding.transcript))
+    })
+    .unwrap();
+}
+
 #[test]
 fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     use super::super::{selection::Attempt, InputHold};
@@ -447,27 +495,8 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
             message.selection.as_ref().unwrap(),
         )
     };
-    let plain = |role| {
-        apply(
-            &mut state.0.lock().unwrap(),
-            "caller",
-            &binding,
-            Request::Message(Message {
-                task: Some(task.to_str().unwrap().into()),
-                creator_request_id: None,
-                role,
-                text: "Fixture decision".into(),
-                selection: None,
-                coordinator_grant_id: None,
-            }),
-        )
-    };
-    subscribe(&binding, task.to_str().unwrap()).unwrap();
-    for role in [None, Some(Role::Implementation)] {
-        assert!(plain(role)
-            .unwrap_err()
-            .starts_with("Coordinator mode is off"));
-    }
+    let plain = || plain_task_message(&state, &binding, task.to_str().unwrap(), None);
+    assert_watched_task_refuses_without_grant(&state, &binding, task.to_str().unwrap());
     assert!(reserve(&message)
         .err()
         .unwrap()
@@ -477,11 +506,6 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
         assert!(handles["worker"].task_watch.queued.is_empty());
         assert!(handles["worker"].task_watch.input_hold == InputHold::None);
     }
-    let reference = task_reference(&workspace, task.to_str().unwrap(), true).unwrap();
-    store::update(&binding.store, &binding.workspace, |w| {
-        Ok(w.unsubscribe(&reference, &binding.transcript))
-    })
-    .unwrap();
     set_grant(&state);
     message.coordinator_grant_id = state.0.lock().unwrap()["caller"]
         .task_watch
@@ -490,12 +514,10 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
         .unwrap()
         .grant()
         .map(|grant| grant.grant_id);
-    assert!(plain(None)
-        .unwrap_err()
-        .contains("outside this coordinator"));
+    assert!(plain().unwrap_err().contains("outside this coordinator"));
     assert!(reserve(&message).is_err(), "out of scope");
     subscribe(&binding, task.to_str().unwrap()).unwrap();
-    assert_eq!(plain(None).unwrap().0["delivery"], "queued");
+    assert_eq!(plain().unwrap().0["delivery"], "queued");
     obstruct_fixture(&state, "none");
     fs::write(
         task.join("kanban.json"),
@@ -504,22 +526,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     .unwrap();
     assert!(reserve(&message).is_err(), "Pause holds");
     fs::write(task.join("kanban.json"), br#"{"scheduler":{}}"#).unwrap();
-    for (flag, reason) in [
-        ("busy", "The target has an active turn"),
-        ("question", "The target has an unanswered question"),
-        ("ui-prompt", "The target has an unanswered question"),
-        ("queued", "The target has pending session input"),
-        ("compacting", "The target is compacting its context"),
-        ("tool", "The target has a running tool"),
-        (
-            "unconfirmed",
-            "The target's current activity could not be confirmed",
-        ),
-    ] {
-        obstruct_fixture(&state, flag);
-        assert_eq!(reserve(&message).err().as_deref(), Some(reason), "{flag}");
-    }
-    obstruct_fixture(&state, "none");
+    assert_selection_obstructions(&state, || reserve(&message));
     let attempt = reserve(&message).expect("settled scoped session reserves selection");
     assert!(
         reserve(&message).is_err(),
@@ -544,6 +551,28 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     for mut child in children {
         assert!(child.wait().unwrap().success());
     }
+}
+
+fn assert_selection_obstructions(
+    state: &RpcGlobalState,
+    reserve: impl Fn() -> Result<super::super::selection::Attempt, String>,
+) {
+    for (flag, reason) in [
+        ("busy", "The target has an active turn"),
+        ("question", "The target has an unanswered question"),
+        ("ui-prompt", "The target has an unanswered question"),
+        ("queued", "The target has pending session input"),
+        ("compacting", "The target is compacting its context"),
+        ("tool", "The target has a running tool"),
+        (
+            "unconfirmed",
+            "The target's current activity could not be confirmed",
+        ),
+    ] {
+        obstruct_fixture(state, flag);
+        assert_eq!(reserve().err().as_deref(), Some(reason), "{flag}");
+    }
+    obstruct_fixture(state, "none");
 }
 
 fn register_settings_session<R: Runtime>(
