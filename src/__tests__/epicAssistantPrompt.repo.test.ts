@@ -1,7 +1,7 @@
 import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it, vi } from "vitest";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
-import { COORDINATOR_TEMPLATE_ID } from "../features/session-launch/domain/epicAssistantTemplates";
+import { GUIDED_CREATE_TASK_CATEGORIES } from "../features/session-launch/prompts/guidedTaskCreation";
 import { parsePivanQuestionnaireMessageParts } from "../features/session-interaction/domain/questionnaire";
 import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
@@ -20,6 +20,23 @@ const epic = {
 function prompt() {
   return buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
 }
+
+function setupQuestionnaire(content: string) {
+  const forms = parsePivanQuestionnaireMessageParts(content)?.filter(
+    (part) => part.type === "questionnaire",
+  );
+  expect(forms).toHaveLength(1);
+  expect(forms?.[0]?.payload.confirmation).toBeUndefined();
+  return forms![0]!.payload.questions;
+}
+
+const commonSetupQuestionIds = [
+  "planningModel",
+  "implementationModel",
+  "escalationModel",
+  "friction",
+  "stopConditions",
+];
 
 describe("buildWorkspaceEpicAssistantPrompt", () => {
   it("renders the selected epic context", async () => {
@@ -88,31 +105,49 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     ).rejects.toThrow(/no longer available/);
   });
 
-  it("loads Coordinator and its first reply example renders one six-question form", async () => {
-    const asset = bundledPrompt("coordinator-assistant");
-    const forms =
-      parsePivanQuestionnaireMessageParts(asset.content)?.filter(
-        (part) => part.type === "questionnaire",
-      ) ?? [];
-    expect(forms).toHaveLength(1);
-    expect(forms[0]?.payload.questions.map(({ id }) => id)).toEqual([
-      "goal",
-      "planningModel",
-      "implementationModel",
-      "escalationModel",
-      "friction",
-      "stopConditions",
-    ]);
-    expect(forms[0]?.payload.confirmation).toBeUndefined();
-    const text = await buildWorkspaceEpicAssistantPrompt({
-      epic,
-      workspaceRoot: "/ws",
-      assistantTemplate: COORDINATOR_TEMPLATE_ID,
-    });
-    expect(text.startsWith(await prompt())).toBe(true);
-    expect(text).toContain(
-      `Template guidance: Coordinator (${COORDINATOR_TEMPLATE_ID}, ${asset.relativePath})`,
+  it.each([
+    ["builtin:coordinator", "Coordinator", "coordinator-assistant", ["goal"]],
+    [
+      "builtin:improvement-coordinator",
+      "Improvement coordinator",
+      "improvement-coordinator-assistant",
+      ["taskTypes", "focus"],
+    ],
+  ] as const)(
+    "appends %s with one setup example and the shared first-reply rules",
+    async (assistantTemplate, name, promptId, scopeQuestionIds) => {
+      const asset = bundledPrompt(promptId);
+      const text = await buildWorkspaceEpicAssistantPrompt({
+        epic,
+        workspaceRoot: "/ws",
+        assistantTemplate,
+      });
+      const base = await prompt();
+      expect(text.startsWith(base)).toBe(true);
+      const added = text.slice(base.length);
+      expect(added).toContain(
+        `Template guidance: ${name} (${assistantTemplate}, ${asset.relativePath})`,
+      );
+      const guidance = added.match(/````text\n([\s\S]*)\n````\n$/)?.[1];
+      expect(guidance).toBeDefined();
+      expect(guidance).toContain(bundledPrompt("coordinator-setup").content.trimEnd());
+      expect(setupQuestionnaire(guidance!).map(({ id }) => id)).toEqual([
+        ...scopeQuestionIds,
+        ...commonSetupQuestionIds,
+      ]);
+    },
+  );
+
+  it("offers exactly the built-in Guided Create types plus coordinator picks", () => {
+    const questions = setupQuestionnaire(
+      bundledPrompt("improvement-coordinator-assistant").content,
     );
-    expect(text).toContain(asset.content);
+    const types = questions.find(({ id }) => id === "taskTypes");
+    expect(types?.multiSelect).toBe(true);
+    expect(types?.allowOther).not.toBe(true);
+    expect(types?.options).toEqual([
+      { value: "coordinator-picks", label: "Coordinator picks" },
+      ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
+    ]);
   });
 });

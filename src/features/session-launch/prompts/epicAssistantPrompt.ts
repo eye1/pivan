@@ -5,7 +5,7 @@ import {
 } from "../../../services/promptTemplates";
 import type { EpicSummary } from "../../../types";
 import {
-  COORDINATOR_TEMPLATE_ID,
+  BUILT_IN_EPIC_ASSISTANT_TEMPLATES,
   type EpicAssistantTemplate,
 } from "../domain/epicAssistantTemplates";
 import { renderPromptLiteralBlock } from "./promptLiteralBlock";
@@ -23,15 +23,17 @@ export async function buildWorkspaceEpicAssistantPrompt(
   const choice = input.assistantTemplate;
   if (!choice) return prompt;
 
-  if (choice === COORDINATOR_TEMPLATE_ID) {
-    const bundled = await readBundledPromptTemplate("coordinator-assistant");
-    return appendTemplateGuidance(
-      prompt,
-      "Coordinator",
-      choice,
-      bundled.relativePath,
-      bundled.content,
-    );
+  if (typeof choice === "string") {
+    const { name, promptId } = BUILT_IN_EPIC_ASSISTANT_TEMPLATES[choice];
+    const [bundled, setup] = await Promise.all([
+      readBundledPromptTemplate(promptId),
+      readBundledPromptTemplate("coordinator-setup"),
+    ]);
+    const keys = ["coordinatorSetup"];
+    const guidance = renderBundledPromptTemplate(bundled, keys, keys, {
+      coordinatorSetup: setup.content.trimEnd(),
+    });
+    return appendTemplateGuidance(prompt, name, choice, bundled.relativePath, guidance);
   }
   if (choice.epicId !== input.epic.id || choice.workspaceRoot !== input.workspaceRoot) {
     throw new Error(

@@ -31,6 +31,14 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/coordinator-assistant.md"),
     ),
     (
+        "harness-prompts/improvement-coordinator-assistant.md",
+        include_str!("../harness-prompts/improvement-coordinator-assistant.md"),
+    ),
+    (
+        "harness-prompts/coordinator-setup.md",
+        include_str!("../harness-prompts/coordinator-setup.md"),
+    ),
+    (
         "harness-prompts/harness-sync-repair.md",
         include_str!("../harness-prompts/harness-sync-repair.md"),
     ),
