@@ -3,14 +3,22 @@ import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { afterEach, expect, it, vi } from "vitest";
 import * as chatDrop from "../services/piChatDrop";
 import * as workspace from "../services/workspace";
-import { sessionConnecting, turnIdle } from "../features/session-interaction/state/piRpcSlice";
+import {
+  sessionActivityIdentityChanged,
+  sessionConnected,
+  sessionConnecting,
+  sessionDisconnected,
+  turnIdle,
+} from "../features/session-interaction/state/piRpcSlice";
 import { derivePromptHistoryEntriesFromActivityLog } from "../features/session-interaction/domain/piPromptHistory";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { useAppSelector } from "../store/hooks";
 import { Composer, composer, deleteImage, pasteImage, sendInput } from "./factories/composerDom";
+import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { createTestStore } from "./factories/index";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 
+vi.mock("../hooks/usePiRpcEvents", () => ({ usePiRpcEvents: vi.fn() }));
 vi.mock("../services/piChatDrop", () => ({
   setChatDropTarget: vi.fn(async () => {}),
   listenChatDrop: vi.fn(),
@@ -123,6 +131,76 @@ function nativeDropHarness() {
     },
   };
 }
+
+async function stageDraftInFirstTab() {
+  installResizeObserverMock();
+  const native = nativeDropHarness();
+  const store = createTestStore();
+  for (const id of ["s1", "s2"]) {
+    store.dispatch(sessionConnecting(id));
+    store.dispatch(sessionConnected(id));
+  }
+  const tabs = (active: "s1" | "s2", firstOpen = true) => (
+    <>
+      {firstOpen && <PiHarnessPanel key="s1" sessionId="s1" isActive={active === "s1"} />}
+      <PiHarnessPanel key="s2" sessionId="s2" isActive={active === "s2"} />
+    </>
+  );
+  const view = renderWithProviders(tabs("s1"), { store });
+  fireEvent.change(composer(), { target: { value: "Keep this draft" } });
+  pasteImage(composer(), "pasted");
+  await screen.findByRole("button", { name: "Remove pasted.png" });
+  const file = { id: "file-id", name: "notes.txt", byteSize: 12 };
+  native.claim.mockResolvedValueOnce({ attachments: [file], refused: [] });
+  await waitFor(() => expect(native.arm).toHaveBeenCalledWith(expect.any(String), "s1"));
+  act(() => native.drop("s1"));
+  await screen.findByRole("button", { name: "Remove notes.txt" });
+  return {
+    store,
+    show: (active: "s1" | "s2", firstOpen = true) => view.rerender(tabs(active, firstOpen)),
+    file,
+  };
+}
+
+it("keeps pasted images and dropped files only in their original tab's unsent draft", async () => {
+  const { show, file } = await stageDraftInFirstTab();
+  show("s2");
+  expect(composer()).toHaveValue("");
+  expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
+  await act(async () => show("s1"));
+  expect(composer()).toHaveValue("Keep this draft");
+  expect(screen.getByRole("button", { name: "Remove pasted.png" })).toBeVisible();
+  expect(screen.getByRole("button", { name: `Remove ${file.name}` })).toBeVisible();
+  expect(deleteImage).not.toHaveBeenCalled();
+  expect(chatDrop.releaseChatDrop).not.toHaveBeenCalledWith("s1", [file]);
+  expect(sendInput).not.toHaveBeenCalled();
+});
+
+it.each(["conversation change", "disconnect", "close"] as const)(
+  "discards both kinds of draft attachments on %s while the tab is inactive",
+  async (boundary) => {
+    const { store, show, file } = await stageDraftInFirstTab();
+    show("s2");
+    expect(deleteImage).not.toHaveBeenCalled();
+    if (boundary === "close") {
+      show("s2", false);
+    } else {
+      act(() =>
+        store.dispatch(
+          boundary === "disconnect"
+            ? sessionDisconnected("s1")
+            : sessionActivityIdentityChanged("s1"),
+        ),
+      );
+    }
+    await waitFor(() => {
+      expect(deleteImage).toHaveBeenCalledExactlyOnceWith("/tmp/pasted.png");
+      expect(chatDrop.releaseChatDrop).toHaveBeenCalledWith("s1", [file]);
+    });
+    show("s1");
+    expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
+  },
+);
 
 it("stages a mixed drop without replacing the draft and sends a file alone after removal", async () => {
   const native = nativeDropHarness();

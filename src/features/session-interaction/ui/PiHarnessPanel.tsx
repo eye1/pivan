@@ -259,6 +259,15 @@ export function PiHarnessPanel({
     Boolean(s.piRpc.sessions[sessionId]?.isRestoringSession),
   );
   const isConnected = !isRestoringSession && Boolean(sessionState?.isConnected);
+  const attachmentIdentity = useAppSelector(({ piRpc }) => {
+    const session = piRpc.sessions[sessionId];
+    return JSON.stringify([
+      session?.connectionGeneration,
+      session?.activityIdentityGeneration,
+      activeSessionPath,
+      Boolean(session?.isConnected && !session.isRestoringSession),
+    ]);
+  });
   const [sessionChangeGuard] = useState(createPanelSessionChangeGuard);
   useEffect(() => sessionChangeGuard.invalidate, [sessionChangeGuard, sessionId]);
   const beginSessionChange = () =>
@@ -494,11 +503,7 @@ export function PiHarnessPanel({
     inputBarState,
   } = usePiHarnessInputController({
     sessionId,
-    attachmentIdentity: JSON.stringify([
-      sessionState?.connectionGeneration,
-      activeSessionPath,
-      isConnected,
-    ]),
+    attachmentIdentity,
     dropEnabled: isActive && !isCompacting,
     inputText,
     setInputText,

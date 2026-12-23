@@ -260,6 +260,8 @@ same preview and inline image submission as paste. Other files are available to 
 as local snapshots, not provider-native document uploads. You can send attachments
 with or without text. Ordinary slash commands don't take attachments; answering an
 inline questionnaire can include staged images but leaves non-image files in the draft.
+Switching tabs keeps staged files and pasted images with their original draft.
+Changing conversations in the same tab, disconnecting, or closing it clears them.
 
 Each file can be up to 32 MiB, with up to eight dropped attachments pending per
 session and a shared temporary-storage limit. Regular files inside symlinked or
