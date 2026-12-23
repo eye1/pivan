@@ -266,23 +266,8 @@
   align-items: center;
 }
 
-.new-pi-session-mode-option span {
-  display: grid;
-  gap: 3px;
-}
-
-.new-pi-session-mode-option small {
-  color: var(--text-muted);
-  line-height: 1.35;
-}
-
-.new-pi-session-mode-dialog .new-pi-session-mode-option span {
+.new-pi-session-mode-dialog .new-pi-session-mode-option strong {
   min-width: 0;
-  gap: 2px;
-}
-
-.new-pi-session-mode-dialog .new-pi-session-mode-option small {
-  display: none;
 }
 
 .epic-assistant-template-select {

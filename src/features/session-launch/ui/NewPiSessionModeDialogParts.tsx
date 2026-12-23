@@ -64,7 +64,11 @@ export function NewPiSessionModeOptions({
     <fieldset className="new-pi-session-mode-fieldset">
       <legend>Session mode</legend>
       {(Object.keys(MODE_OPTIONS) as NewPiSessionMode[]).map((value) => (
-        <label className="new-pi-session-mode-option" key={value}>
+        <label
+          className="new-pi-session-mode-option"
+          key={value}
+          title={MODE_OPTIONS[value].description}
+        >
           <input
             type="radio"
             name="new-pi-session-mode"
@@ -73,10 +77,7 @@ export function NewPiSessionModeOptions({
             onChange={() => onChooseMode(value)}
             disabled={disabled}
           />
-          <span>
-            <strong>{MODE_OPTIONS[value].label}</strong>
-            <small>{MODE_OPTIONS[value].description}</small>
-          </span>
+          <strong>{MODE_OPTIONS[value].label}</strong>
         </label>
       ))}
     </fieldset>
