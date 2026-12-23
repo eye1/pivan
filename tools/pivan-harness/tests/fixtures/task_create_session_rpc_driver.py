@@ -124,6 +124,42 @@ def review_turn(workspace, root, message, emit, session, model):
     return True
 
 
+def harness(workspace, *args, **options):
+    result = subprocess.run(["pivan-harness", *args], cwd=workspace, capture_output=True,
+                            text=True, timeout=45, **options)
+    return {"exit": result.returncode, "output": result.stdout, "error": result.stderr}
+
+
+def attached_epic(root):
+    records = [json.loads(line) for line in (root / "session-epic.jsonl").read_text().splitlines()]
+    receipts = [json.loads(record["attach"]["output"]) for record in records if record["attach"]["exit"] == 0]
+    return Path(receipts[-1]["epicPath"])
+
+
+def epic_smoke(workspace, root, message, emit, session):
+    if not message.startswith("epic "):
+        return False
+    command, _, value = message.removeprefix("epic ").partition(" ")
+    if command == "trace":
+        harness(workspace, "trace", "append", str(attached_epic(root) / "trace.md"),
+                "--bullet", "Fixture: the epic was created from a shaped idea.")
+        assistant(emit, session, "Epic trace appended.")
+        return True
+    record = {"session": str(session)}
+    if command == "create":
+        for section in ("goal", "why", "scope"):
+            (root / f"epic-{section}.md").write_text(f"Disposable {section}.\n")
+        record["create"] = harness(
+            workspace, "create-epic", value, "--title", "Shaped fixture", "--kind", "initiative",
+            "--goal-file", str(root / "epic-goal.md"), "--why-file", str(root / "epic-why.md"),
+            "--scope-file", str(root / "epic-scope.md"), "--json")
+        value = json.loads(record["create"]["output"])["epic_id"]
+    record["attach"] = harness(workspace, "session-epic", value)
+    append(root / "session-epic.jsonl", record)
+    assistant(emit, session, "Attach result: " + record["attach"]["output"])
+    return True
+
+
 def bound_fixture_task(workspace):
     origin = Path(os.environ["PIVAN_TASK_START_CHANNEL"])
     task = Path(json.loads((origin / "start-context.json").read_text())["taskPath"]).resolve(strict=True)
@@ -153,6 +189,8 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
     if watch_smoke(workspace, root, message, emit, session, steer_during_hold):
         return
     if review_turn(workspace, root, message, emit, session, model):
+        return
+    if epic_smoke(workspace, root, message, emit, session):
         return
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
@@ -220,6 +258,8 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
             saved = json.loads((root / "last-create-request.json").read_text())
         else:
             epic = {"negative": "E1111", "folder": "E9999-test-epic", "folder-typo": "E9999-typo"}.get(scenario, "E9999")
+            if scenario.startswith("attached"):
+                epic = attached_epic(root).name
             value = {"epicId": epic, "idea": "Delegated creator smoke " + scenario}
             if scenario == "hint":
                 value["slug"] = "billing-r2"
