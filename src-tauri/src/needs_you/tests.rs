@@ -25,7 +25,8 @@ fn disabled_or_unreadable_setting_never_calls_the_delivery_seam() {
             needs_you(),
             || Ok(false),
             |_| panic!("macOS is not consulted")
-        ),
+        )
+        .0,
         Outcome::Suppressed(_)
     ));
     assert!(matches!(
@@ -33,7 +34,8 @@ fn disabled_or_unreadable_setting_never_calls_the_delivery_seam() {
             needs_you(),
             || Err("bad file".into()),
             |_| panic!("macOS is not consulted")
-        ),
+        )
+        .0,
         Outcome::Unknown(_)
     ));
     assert_eq!(
@@ -42,9 +44,10 @@ fn disabled_or_unreadable_setting_never_calls_the_delivery_seam() {
             || Ok(true),
             |audience| {
                 assert!(matches!(audience, Audience::NeedsYou(_)));
-                Outcome::Unknown("seam called")
+                (Outcome::Unknown("seam called"), None)
             }
-        ),
+        )
+        .0,
         Outcome::Unknown("seam called")
     );
 }
@@ -57,9 +60,38 @@ fn completion_never_reads_the_needs_you_setting() {
             || panic!("must not read the setting"),
             |audience| {
                 assert!(matches!(audience, Audience::SessionsQuiet));
-                Outcome::Unknown("seam called")
+                (Outcome::Unknown("seam called"), None)
             }
-        ),
+        )
+        .0,
         Outcome::Unknown("seam called")
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn notify_returns_its_receipt_before_speech_has_ended() {
+    let (still_speaking, completion) = std::sync::mpsc::channel();
+    let (reply, result) = std::sync::mpsc::channel();
+    let caller = std::thread::spawn(move || {
+        let notice = Notification::new(target(), "Answer").unwrap();
+        reply
+            .send(notice.deliver_with(
+                || Ok(true),
+                |_, _| {
+                    (
+                        Outcome::Delivered("macOS accepted the notification."),
+                        Some(completion),
+                    )
+                },
+            ))
+            .unwrap();
+    });
+    let receipt = result.recv_timeout(std::time::Duration::from_secs(2));
+    drop(still_speaking);
+    caller.join().unwrap();
+    assert_eq!(
+        receipt.unwrap(),
+        serde_json::json!({"status": "delivered", "message": "macOS accepted the notification."})
     );
 }

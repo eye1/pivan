@@ -6,6 +6,7 @@ use std::time::Duration;
 const GRACE: Duration = Duration::from_secs(30);
 const POST_LIMIT: Duration = Duration::from_secs(7);
 const SOUND: Duration = Duration::from_secs(5);
+const SPEECH_HOLD_LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Activity {
@@ -41,8 +42,16 @@ pub enum Action {
 enum Hold {
     Working,
     Grace(Duration),
-    Posting { deadline: Duration, token: u64 },
+    Posting {
+        deadline: Duration,
+        token: u64,
+    },
     Sound(Duration),
+    Speaking {
+        token: u64,
+        sound_until: Duration,
+        deadline: Duration,
+    },
 }
 
 #[derive(Default)]
@@ -76,13 +85,37 @@ impl Policy {
         self.interrupted = false;
     }
 
-    pub fn posted(&mut self, token: u64, now: Duration) -> bool {
-        if matches!(self.hold, Some(Hold::Posting { token: current, .. }) if current == token) {
-            self.hold = Some(Hold::Sound(now + SOUND));
-            true
-        } else {
-            false
+    pub fn posted(&mut self, token: u64, now: Duration, speaking: bool) -> bool {
+        if !matches!(self.hold, Some(Hold::Posting { token: current, .. }) if current == token) {
+            return false;
         }
+        let sound_until = now + SOUND;
+        self.hold = Some(if speaking {
+            Hold::Speaking {
+                token,
+                sound_until,
+                deadline: now + SPEECH_HOLD_LIMIT,
+            }
+        } else {
+            Hold::Sound(sound_until)
+        });
+        true
+    }
+
+    pub fn spoken(&mut self, token: u64) -> bool {
+        let Some(Hold::Speaking {
+            token: current,
+            sound_until,
+            ..
+        }) = self.hold
+        else {
+            return false;
+        };
+        if token != current {
+            return false;
+        }
+        self.hold = Some(Hold::Sound(sound_until));
+        true
     }
 
     pub fn holding(&self) -> bool {
@@ -92,7 +125,10 @@ impl Policy {
     pub fn deadline(&self) -> Option<Duration> {
         match self.hold {
             Some(
-                Hold::Grace(deadline) | Hold::Posting { deadline, .. } | Hold::Sound(deadline),
+                Hold::Grace(deadline)
+                | Hold::Posting { deadline, .. }
+                | Hold::Sound(deadline)
+                | Hold::Speaking { deadline, .. },
             ) => Some(deadline),
             None | Some(Hold::Working) => None,
         }
@@ -128,11 +164,15 @@ impl Policy {
                 });
                 return Some(Action::Notify { notice, token });
             }
-            Hold::Posting { deadline, .. } | Hold::Sound(deadline) if now >= deadline => {
+            Hold::Posting { deadline, .. }
+            | Hold::Sound(deadline)
+            | Hold::Speaking { deadline, .. }
+                if now >= deadline =>
+            {
                 self.hold = None;
                 return Some(Action::Release);
             }
-            Hold::Grace(_) | Hold::Posting { .. } | Hold::Sound(_) => {}
+            Hold::Grace(_) | Hold::Posting { .. } | Hold::Sound(_) | Hold::Speaking { .. } => {}
         }
         None
     }

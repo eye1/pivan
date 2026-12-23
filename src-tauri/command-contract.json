@@ -88,6 +88,8 @@
   "save_task_cleanup_preferences": ["policy", "expected_revision"],
   "get_needs_you_notifications": [],
   "set_needs_you_notifications": ["enabled"],
+  "get_speak_notifications": [],
+  "set_speak_notifications": ["enabled"],
   "get_keep_awake_status": ["app"],
   "set_keep_awake_enabled": ["app", "enabled"],
   "start_task_retention_scheduler": ["state", "workspace_root", "run_id"],

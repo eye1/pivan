@@ -39,7 +39,7 @@ fn grace_and_notice_follow_the_last_working_session() {
                 token: 1
             })
         );
-        policy.posted(1, at(133));
+        policy.posted(1, at(133), false);
         assert_eq!(policy.advance(true, at(137)), None);
         assert_eq!(policy.advance(true, at(138)), Some(Action::Release));
         assert_eq!(policy.advance(true, at(139)), None);
@@ -64,7 +64,7 @@ fn renewed_work_cancels_grace_and_invalidates_an_in_flight_post() {
         })
     );
     policy.observe(1, Activity::Working, false);
-    policy.posted(1, at(63));
+    policy.posted(1, at(63), false);
     assert_eq!(policy.deadline(), None);
     policy.observe(1, Activity::Idle, false);
     policy.advance(true, at(64));
@@ -75,8 +75,74 @@ fn renewed_work_cancels_grace_and_invalidates_an_in_flight_post() {
             token: 2
         })
     );
-    policy.posted(1, at(95));
+    policy.posted(1, at(95), false);
     assert_eq!(policy.advance(true, at(101)), Some(Action::Release));
+}
+
+fn posting() -> Policy {
+    let mut policy = holding();
+    policy.observe(1, Activity::Idle, false);
+    policy.advance(true, at(1));
+    assert_eq!(
+        policy.advance(true, at(31)),
+        Some(Action::Notify {
+            notice: Notice::Finished,
+            token: 1
+        })
+    );
+    policy
+}
+
+#[test]
+fn settling_waits_for_both_sound_and_speech_but_never_past_the_speech_limit() {
+    for (speech_ends, release) in [(Some(35), 38), (Some(45), 45), (None, 93)] {
+        let mut policy = posting();
+        assert!(policy.posted(1, at(33), true));
+        assert_eq!(policy.deadline(), Some(at(93)));
+        if let Some(ends) = speech_ends {
+            assert_eq!(policy.advance(true, at(ends - 1)), None);
+            assert!(!policy.spoken(2));
+            assert!(policy.spoken(1));
+            if ends < release {
+                assert_eq!(policy.advance(true, at(release - 1)), None);
+            }
+        } else {
+            assert_eq!(policy.advance(true, at(release - 1)), None);
+        }
+        assert_eq!(policy.advance(true, at(release)), Some(Action::Release));
+        assert!(!policy.spoken(1));
+    }
+}
+
+#[test]
+fn no_post_still_expires_at_the_posting_limit() {
+    let mut policy = posting();
+    assert_eq!(policy.advance(true, at(37)), None);
+    assert_eq!(policy.advance(true, at(38)), Some(Action::Release));
+    assert!(!policy.posted(1, at(39), true));
+}
+
+#[test]
+fn new_work_invalidates_speech_and_disabling_releases_even_during_speech() {
+    let mut policy = posting();
+    assert!(policy.posted(1, at(33), true));
+    policy.observe(1, Activity::Working, false);
+    assert!(!policy.spoken(1));
+    assert_eq!(policy.advance(true, at(93)), None);
+    assert!(policy.holding());
+    policy.observe(1, Activity::Idle, false);
+    policy.advance(true, at(100));
+    assert_eq!(
+        policy.advance(true, at(130)),
+        Some(Action::Notify {
+            notice: Notice::Finished,
+            token: 2
+        })
+    );
+    assert!(policy.posted(2, at(131), true));
+    assert!(!policy.spoken(1));
+    assert_eq!(policy.advance(false, at(132)), Some(Action::Release));
+    assert!(!policy.spoken(2));
 }
 
 #[test]

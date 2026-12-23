@@ -26,7 +26,10 @@ import { CleanupSettingsSection } from "./CleanupSettingsSection";
 import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
 import { WebInspectorSettingsSection } from "./WebInspectorSettingsSection";
-import { NeedsYouNotificationSetting } from "./NeedsYouNotificationSetting";
+import {
+  NeedsYouNotificationSetting,
+  SpeakNotificationsSetting,
+} from "./NeedsYouNotificationSetting";
 import { AiSessionDefaultGroups } from "./AiSessionDefaultGroups";
 import { formatPiModelLabel } from "../../../shared/piModel";
 
@@ -267,6 +270,7 @@ export function AppSettingsModal({
               />
             </label>
             <NeedsYouNotificationSetting />
+            <SpeakNotificationsSetting />
             <AiSessionDefaultGroups
               defaults={defaults}
               labels={aiSessionDefaultLabel}
