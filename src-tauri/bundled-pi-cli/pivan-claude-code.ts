@@ -1,7 +1,7 @@
 import { isModelType, type AnyModel, type Provider } from "@earendil-works/pi-ai";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import claudeCode from "./node_modules/@earendil-works/pi-claude-code/src/index.ts";
+import claudeCode from "@earendil-works/pi-claude-code/src/index.ts";
 
 const currentModels = new Map(
   getBuiltinModels("anthropic")
