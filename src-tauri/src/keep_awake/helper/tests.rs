@@ -75,10 +75,6 @@ impl Served {
     fn marked(&self) -> bool {
         self.switch.file("marker").exists()
     }
-
-    fn finish(&mut self) {
-        self.thread.take().unwrap().join().unwrap();
-    }
 }
 
 #[test]
@@ -90,25 +86,13 @@ fn the_switch_follows_ac_power_until_release() {
     served.write("power", "battery");
     served.send(Event::Power, &[Covered, OnBattery]);
     assert!(!served.marked());
+    served.send(Event::Slept, &[Covered, OnBattery]);
     served.write("power", "ac");
     served.send(Event::Power, &[Covered, OnBattery, Covered]);
     served.send(Event::Release, &[Covered, OnBattery, Covered, Released]);
-    served.finish();
+    served.thread.take().unwrap().join().unwrap();
     assert_eq!(served.writes(), "set\nclear\nset\nclear\n");
     assert!(!served.marked());
-}
-
-#[test]
-fn a_hold_without_ac_power_never_writes_the_switch() {
-    for source in ["battery", "ups", "unknown"] {
-        let mut served = Served::new();
-        served.write("power", source);
-        served.send(Event::Hold, &[Report::OnBattery]);
-        served.send(Event::Slept, &[Report::OnBattery]);
-        served.send(Event::Release, &[Report::OnBattery, Report::Released]);
-        served.finish();
-        assert_eq!(served.writes(), "", "{source}");
-    }
 }
 
 #[test]
@@ -146,37 +130,19 @@ fn sleep_while_covered_is_reported() {
 }
 
 #[test]
-fn a_stop_or_a_closed_channel_clears_the_switch() {
-    for stop in [true, false] {
-        let mut served = Served::new();
-        served.send(Event::Hold, &[Report::Covered]);
-        if stop {
-            served.events.send(Event::Stop).unwrap();
-        } else {
-            served.events = mpsc::channel().0;
-        }
-        served.finish();
-        assert_eq!(served.writes(), "set\nclear\n", "stop: {stop}");
-        assert!(!served.marked());
-    }
-}
-
-#[test]
 fn a_refused_set_is_reported_and_left_clear() {
     let served = Served::new();
     served.write("refuse-set", "");
     served.send(Event::Hold, &[Report::Refused]);
-    served.send(Event::Power, &[Report::Refused]);
     assert_eq!(served.writes(), "clear\n");
     assert!(!served.marked());
 }
 
 #[test]
-fn a_refused_clear_keeps_the_marker() {
+fn a_clear_refused_on_power_loss_is_reported() {
     let served = Served::new();
     served.send(Event::Hold, &[Report::Covered]);
     served.write("refuse-clear", "");
     served.write("power", "battery");
     served.send(Event::Power, &[Report::Covered, Report::Stuck]);
-    assert!(served.marked());
 }

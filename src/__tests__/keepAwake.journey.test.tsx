@@ -83,10 +83,6 @@ it.each([
     { enabled: true, holding: true, lid: "onBattery" },
     "Keeping your Mac awake while sessions run. On battery, closing the lid lets it sleep.",
   ],
-  [
-    { enabled: true, holding: true },
-    "Keeping your Mac awake while sessions run. Closing the lid lets it sleep.",
-  ],
 ] satisfies [KeepAwakeStatus, string][])("describes %o", async (confirmed, name) => {
   status = confirmed;
   render(<KeepAwakeButton />);

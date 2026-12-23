@@ -1,3 +1,6 @@
+#[cfg(any(debug_assertions, test))]
+pub(super) mod fake;
+
 use super::macos;
 use pivan_domain::keep_awake::lid::PowerSource;
 use std::{
@@ -6,7 +9,6 @@ use std::{
     time::Duration,
 };
 
-pub(super) const SELECTION: &str = "PIVAN_KEEP_AWAKE_LID";
 const CLEAR_ATTEMPTS: u32 = 10;
 const CLEAR_PAUSE: Duration = Duration::from_millis(200);
 
@@ -14,29 +16,49 @@ pub(super) fn note(message: impl std::fmt::Display) {
     writeln!(std::io::stderr(), "[keep awake] {message}").ok();
 }
 
+pub(super) trait Lever: Sync {
+    fn prefix(&self) -> &'static str;
+    fn source(&self, switch: &Switch) -> PowerSource;
+    fn write(&self, switch: &Switch, disabled: bool) -> Result<(), String>;
+}
+
+struct System;
+
+impl Lever for System {
+    fn prefix(&self) -> &'static str {
+        "keep-awake-lid"
+    }
+
+    fn source(&self, _: &Switch) -> PowerSource {
+        macos::power_source()
+    }
+
+    fn write(&self, _: &Switch, disabled: bool) -> Result<(), String> {
+        macos::set_lid_sleep_disabled(disabled)
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Switch {
     directory: PathBuf,
-    fake: bool,
+    lever: &'static dyn Lever,
 }
 
 impl Switch {
+    #[cfg(any(debug_assertions, test))]
     pub(super) fn configured(directory: PathBuf) -> Option<Self> {
-        let development = cfg!(any(debug_assertions, test));
-        match std::env::var(SELECTION).ok().as_deref() {
-            Some("fake") if development => Some(Self::fake(directory)),
-            selection if selection == Some("real") || !development => Some(Self {
-                directory,
-                fake: false,
-            }),
-            _ => None,
-        }
+        fake::selected(directory)
     }
 
-    pub(super) fn fake(directory: PathBuf) -> Self {
+    #[cfg(not(any(debug_assertions, test)))]
+    pub(super) fn configured(directory: PathBuf) -> Option<Self> {
+        Some(Self::system(directory))
+    }
+
+    fn system(directory: PathBuf) -> Self {
         Self {
             directory,
-            fake: true,
+            lever: &System,
         }
     }
 
@@ -45,52 +67,19 @@ impl Switch {
     }
 
     pub(super) fn file(&self, name: &str) -> PathBuf {
-        let prefix = if self.fake {
-            "keep-awake-lid-fake"
-        } else {
-            "keep-awake-lid"
-        };
-        self.directory.join(format!("{prefix}.{name}"))
+        self.directory
+            .join(format!("{}.{name}", self.lever.prefix()))
     }
 
     pub(super) fn source(&self) -> PowerSource {
-        if !self.fake {
-            return macos::power_source();
-        }
-        match std::fs::read_to_string(self.file("power")).as_deref() {
-            Ok("battery") => PowerSource::Battery,
-            Ok("ups") => PowerSource::Ups,
-            Ok("unknown") => PowerSource::Unknown,
-            _ => PowerSource::Ac,
-        }
-    }
-
-    fn write(&self, disabled: bool) -> Result<(), String> {
-        if !self.fake {
-            return macos::set_lid_sleep_disabled(disabled);
-        }
-        let action = if disabled { "set" } else { "clear" };
-        if self.file(&format!("refuse-{action}")).exists() {
-            return Err(format!("the fake switch refused to {action}"));
-        }
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.file("log"))
-            .and_then(|mut log| writeln!(log, "{action}"))
-            .map_err(|error| error.to_string())?;
-        if disabled && self.file("power-after-set").exists() {
-            std::fs::rename(self.file("power-after-set"), self.file("power"))
-                .map_err(|error| error.to_string())?;
-        }
-        Ok(())
+        self.lever.source(self)
     }
 
     pub(super) fn engage(&self) -> Result<(), String> {
         std::fs::create_dir_all(&self.directory)
             .and_then(|()| crate::atomic_file::replace(&self.file("marker"), &[]))
             .map_err(|error| error.to_string())?;
-        self.write(true)
+        self.lever.write(self, true)
     }
 
     fn marked(&self) -> bool {
@@ -105,7 +94,7 @@ impl Switch {
             return true;
         }
         for attempt in 1..=CLEAR_ATTEMPTS {
-            match self.write(false) {
+            match self.lever.write(self, false) {
                 Ok(()) => {
                     if let Err(error) = std::fs::remove_file(self.file("marker")) {
                         note(format_args!("Could not remove the lid marker: {error}"));
