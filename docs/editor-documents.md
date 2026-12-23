@@ -146,10 +146,10 @@ external writes.
 ## Read-only tool log previews
 
 Tool-input/output links in Cockpit Session and Debug use public `openFile`, as do
-workspace and Sources trees. Project paths ending in `.log`, `.progress`, or
-`.stderr` (case-insensitive) delegate to `userOpenLogPreview`. Other recognized files
-keep normal text, Markdown, image, catalog-checkout and system-app routing, including
-ordinary-reader rejections. Recognition preserves text and performs no IO. Tool
+workspace and Sources trees. Project paths ending in `.log`, `.progress`, `.stderr`,
+or `.err` (case-insensitive) delegate to `userOpenLogPreview`. Other files keep normal
+text, Markdown, image, catalog-checkout and system-app routing, including ordinary-reader
+rejections. Recognition preserves text and performs no IO. Tool
 activation requires the originating workspace to remain selected. Explicit system-open
 and non-project artifact/cockpit commands are unchanged.
 

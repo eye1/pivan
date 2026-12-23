@@ -1,5 +1,5 @@
 export function hasLogSuffix(path: string): boolean {
-  return /\.(?:log|progress|stderr)$/i.test(path);
+  return /\.(?:log|progress|stderr|err)$/i.test(path);
 }
 
 export type LogTailSnapshot = {
