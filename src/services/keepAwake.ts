@@ -3,6 +3,7 @@ import { invoke, listen, type UnlistenFn } from "./nativeTransport";
 export interface KeepAwakeStatus {
   enabled: boolean;
   holding: boolean;
+  lid?: "covered" | "onBattery" | "failed";
   error?: string;
 }
 

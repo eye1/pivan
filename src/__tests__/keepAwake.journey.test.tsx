@@ -38,7 +38,7 @@ it("uses a focusable native toggle and follows the three confirmed states", asyn
   off.focus();
   expect(off).toHaveFocus();
   fireEvent.click(off, { detail: 0 });
-  const on = await screen.findByRole("button", { name: /On.*Closing the lid/, pressed: true });
+  const on = await screen.findByRole("button", { name: /On.*needs AC power/, pressed: true });
   expect(native.setKeepAwakeEnabled).toHaveBeenCalledWith(true);
   expect(on.querySelector("circle")).toHaveAttribute("fill", "none");
   await act(async () => {
@@ -60,11 +60,52 @@ it("loads the saved setting and keeps the last confirmation if saving fails", as
     }),
   );
   render(<KeepAwakeButton />);
-  const on = await screen.findByRole("button", { name: /On.*Closing the lid/, pressed: true });
+  const on = await screen.findByRole("button", { name: /On.*needs AC power/, pressed: true });
   fireEvent.click(on);
   expect(on).toBeDisabled();
   await act(async () => rejectSave(new Error("Could not save setting")));
   expect(screen.getByRole("status")).toHaveTextContent("Could not save setting");
   await waitFor(() => expect(on).toBeEnabled());
   expect(on).toHaveAttribute("aria-pressed", "true");
+});
+
+it.each([
+  [{ enabled: false, holding: false }, "Keep Mac awake while sessions run: Off"],
+  [
+    { enabled: true, holding: false },
+    "Keep Mac awake while sessions run: On. With the lid closed, this needs AC power.",
+  ],
+  [
+    { enabled: true, holding: true, lid: "covered" },
+    "Keeping your Mac awake while sessions run, even with the lid closed.",
+  ],
+  [
+    { enabled: true, holding: true, lid: "onBattery" },
+    "Keeping your Mac awake while sessions run. On battery, closing the lid lets it sleep.",
+  ],
+  [
+    { enabled: true, holding: true },
+    "Keeping your Mac awake while sessions run. Closing the lid lets it sleep.",
+  ],
+] satisfies [KeepAwakeStatus, string][])("describes %o", async (confirmed, name) => {
+  status = confirmed;
+  render(<KeepAwakeButton />);
+  expect(await screen.findByRole("button", { name })).toHaveAttribute("title", name);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+
+it("shows a failed lid part with the badge and keeps the idle hold", async () => {
+  status = {
+    enabled: true,
+    holding: true,
+    lid: "failed",
+    error: "Could not keep the Mac awake with the lid closed.",
+  };
+  render(<KeepAwakeButton />);
+  const button = await screen.findByRole("button", {
+    name: "Keeping your Mac awake while sessions run. Closing the lid lets it sleep.",
+  });
+  expect(screen.getByRole("status")).toHaveTextContent(status.error ?? "");
+  expect(button).toHaveAccessibleDescription(/with the lid closed/);
+  expect(button.querySelector("circle")).toHaveAttribute("fill", "currentColor");
 });
