@@ -66,7 +66,7 @@
     {
       "capability": "keep-awake",
       "layer": "outer",
-      "role": "App-wide opt-in and macOS idle-sleep assertion lifetime; only receives live session activity and owns no session control.",
+      "role": "App-wide opt-in, macOS idle-sleep assertion and lid-sleep switch lifetime with its helper process; only receives live session activity and owns no session control.",
       "units": ["src/keep_awake"]
     },
     {

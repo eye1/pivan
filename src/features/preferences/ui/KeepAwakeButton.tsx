@@ -1,21 +1,27 @@
 import { useId } from "react";
+import type { KeepAwakeStatus } from "../../../services/keepAwake";
 import { useKeepAwake } from "../hooks/useKeepAwake";
 import "./KeepAwakeButton.css";
 
-const LID_LIMIT = "Closing the lid still lets it sleep.";
+const NAME = "Keep Mac awake while sessions run";
+const HOLDING = "Keeping your Mac awake while sessions run";
+
+function describe(status: KeepAwakeStatus | null, unavailable: boolean): string {
+  if (!status) return `${NAME}: ${unavailable ? "Unavailable" : "Loading"}`;
+  if (status.holding) {
+    if (status.lid === "covered") return `${HOLDING}, even with the lid closed.`;
+    if (status.lid === "onBattery") {
+      return `${HOLDING}. On battery, closing the lid lets it sleep.`;
+    }
+    return `${HOLDING}. Closing the lid lets it sleep.`;
+  }
+  return status.enabled ? `${NAME}: On. With the lid closed, this needs AC power.` : `${NAME}: Off`;
+}
 
 export function KeepAwakeButton() {
   const { status, error, saving, toggle } = useKeepAwake();
   const errorId = useId();
-  const label = status?.holding
-    ? `Keeping your Mac awake while sessions run. ${LID_LIMIT}`
-    : status?.enabled
-      ? `Keep Mac awake while sessions run: On. ${LID_LIMIT}`
-      : status
-        ? "Keep Mac awake while sessions run: Off"
-        : error
-          ? "Keep Mac awake while sessions run: Unavailable"
-          : "Keep Mac awake while sessions run: Loading";
+  const label = describe(status, Boolean(error));
 
   return (
     <span className="keep-awake-control">

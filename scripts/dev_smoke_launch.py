@@ -145,6 +145,7 @@ def child_environment(fixture: Path, run: Path, instance: str, ports: list[int])
         "PIVAN_STATE_LOG_DIR": str(run / "state-log"),
         "PIVAN_DEV_BRIDGE": "1",
         "PIVAN_DEV_NO_WATCH": "1",
+        "PIVAN_KEEP_AWAKE_LID": "fake",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
     return env

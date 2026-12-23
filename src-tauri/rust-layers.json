@@ -225,8 +225,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14727,
-      "reason": "Register the keep-awake preference commands and native service startup and actual-exit hooks; policy, persistence and power effects remain in their owners."
+      "bytes": 14776,
+      "reason": "Register the keep-awake preference commands and native service startup and actual-exit hooks and export the lid helper entry for main; policy, persistence and power effects remain in their owners."
     }
   ]
 }

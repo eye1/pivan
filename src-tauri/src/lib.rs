@@ -21,6 +21,7 @@ mod git_ops;
 mod harness_runtime;
 mod kanban_start;
 mod keep_awake;
+pub use keep_awake::run_lid_helper_if_requested;
 mod lifecycle_diagnostics;
 mod local_ci_history;
 mod managed_git_tools;
