@@ -7,6 +7,8 @@ it.each<{ request: OpenDocumentRequest; fallback: boolean | null }>([
   { request: { path: "/ws/run.LOG", source: "project" }, fallback: true },
   { request: { path: "/ws/ci-wait.PROGRESS", source: "project" }, fallback: true },
   { request: { path: "/checkout/merge.StdErr", source: "project" }, fallback: false },
+  { request: { path: "/ws/ci-wait-1.err", source: "project" }, fallback: true },
+  { request: { path: "/checkout/ci-wait-1.ERR", source: "project" }, fallback: false },
   { request: { path: "/checkout-other/x.log", source: "project" }, fallback: true },
   {
     request: { path: "/ws/run.log", source: "project", sourceCheckout: "/other" },
@@ -15,6 +17,8 @@ it.each<{ request: OpenDocumentRequest; fallback: boolean | null }>([
   { request: { path: "/ws/run.log.txt", source: "project" }, fallback: null },
   { request: { path: "/ws/wait.progress.json", source: "project" }, fallback: null },
   { request: { path: "/ws/run.stderr.txt", source: "project" }, fallback: null },
+  { request: { path: "/ws/ci-wait-1.err.json", source: "project" }, fallback: null },
+  { request: { path: "/ws/ci-wait-1.err.txt", source: "project" }, fallback: null },
   { request: { path: "/ws/run.log", source: "task-artifact" }, fallback: null },
   { request: { path: "/ws/wait.progress", source: "task-artifact" }, fallback: null },
   { request: { path: "/ws/merge.stderr", source: "task-cockpit" }, fallback: null },
