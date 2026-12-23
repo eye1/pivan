@@ -99,7 +99,41 @@ The app-wide toolbar toggle is off by default and persists in native settings.
 When enabled, Pivan prevents idle system sleep while a live AI session is in a
 turn, running a command/tool or compacting. A session waiting for a dialog or
 questionnaire answer does not count as working. Background jobs do not count.
-Closing the lid still lets the Mac sleep; the display may turn off or lock.
+The display may turn off or lock.
+
+While that hold is active and the Mac is on AC power, closing the lid does not
+sleep it either. There is no second setting.
+
+- On battery, on a UPS or with an unknown power source, closing the lid sleeps the
+  Mac. Unplugging with the lid already closed sleeps it at once, without a
+  notification.
+- Releasing the hold, turning the toggle off, quitting, a crash or a force quit
+  restores lid-closed sleep. After the completion notification a closed Mac sleeps.
+- If the lid part fails, the button says so and the idle-sleep hold stays.
+
+Known limits:
+
+- Pivan uses an undocumented macOS switch. A macOS update can change or remove it.
+- macOS power management uses the same switch. If it clears it while the lid is
+  closed, for example after an external display change, the Mac sleeps. Pivan
+  reports this after the wake but cannot prevent it. It sets the switch again
+  after a wake or display change.
+- Pivan cannot see whether another app, such as Amphetamine, also wants the switch
+  on. When Pivan lets go, it clears it for both.
+- macOS still sleeps the Mac when it overheats.
+
+If the Mac will not sleep with the lid closed, restart it.
+
+A small helper process, the Pivan binary started with `--keep-awake-lid-helper`,
+sets and clears the switch. It clears it on request, on AC loss, on a signal and
+when Pivan exits, and it ends with the hold. If the helper dies, Pivan clears the
+switch itself. A marker file (`keep-awake-lid.marker` beside the setting) lets the
+next launch clear it if both died.
+
+Development builds leave the real switch alone. `PIVAN_KEEP_AWAKE_LID=fake`
+records writes in `keep-awake-lid-fake.*` files instead, and the
+[disposable dev launcher](dev-bridge.md) sets it; `real` lets a development build
+use the real switch, which it then shares with an installed app.
 
 After about 30 seconds with no working sessions, Pivan posts a completion
 notification and lets go after a short sound window. New work cancels the pending
@@ -108,7 +142,8 @@ is called “All work done.” The notification uses the needs-you sound, but is
 gated by that setting. Clicking it brings Pivan forward without selecting a session.
 Turning the toggle off or quitting releases without a new notification.
 
-`get_keep_awake_status` returns `enabled`, `holding` and an optional `error`.
+`get_keep_awake_status` returns `enabled`, `holding`, an optional `lid`
+(`covered`, `onBattery` or `failed`, only while holding) and an optional `error`.
 `set_keep_awake_enabled` saves the native preference before applying it. Unreadable
 storage is off with a visible error; a failed assertion is not shown as holding.
 The toolbar reads on mount and on [status changes](integration-event-sources.md#keep-awake-status).

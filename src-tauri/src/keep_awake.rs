@@ -1,7 +1,13 @@
 #[cfg(target_os = "macos")]
+mod helper;
+#[cfg(target_os = "macos")]
+mod lid;
+#[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod switch;
 
-use pivan_domain::keep_awake::{Action, Activity, Notice, Policy};
+use pivan_domain::keep_awake::{lid::LidStatus, Action, Activity, Notice, Policy};
 use serde::Serialize;
 use std::{
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -17,12 +23,16 @@ pub(crate) struct Status {
     enabled: bool,
     holding: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    lid: Option<LidStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
 
 enum Input {
     Activity(u64, Activity, bool),
     Posted(u64),
+    #[cfg(target_os = "macos")]
+    Lid,
     Get(Sender<Status>),
     Set(bool, Sender<Result<(), String>>),
     Exit(Sender<()>),
@@ -106,13 +116,33 @@ trait Power {
     fn release(&mut self) -> Result<(), String>;
 }
 
-struct Controller<P> {
+trait Lid {
+    fn hold(&mut self);
+    fn release(&mut self);
+    fn dismiss(&mut self);
+    #[cfg(target_os = "macos")]
+    fn refresh(&mut self);
+    fn status(&self) -> Option<LidStatus>;
+    fn problem(&self) -> Option<&'static str>;
+}
+
+struct Controller<P, L> {
     power: P,
+    lid: L,
     policy: Policy,
     status: Status,
 }
 
-impl<P: Power> Controller<P> {
+impl<P: Power, L: Lid> Controller<P, L> {
+    fn snapshot(&self) -> Status {
+        let mut status = self.status.clone();
+        status.lid = self.lid.status().filter(|_| status.holding);
+        status.error = status
+            .error
+            .or_else(|| self.lid.problem().map(str::to_string));
+        status
+    }
+
     fn step(&mut self, now: Duration) -> Option<(Notice, u64)> {
         match self.policy.advance(self.status.enabled, now) {
             Some(Action::Acquire) => match self.power.acquire() {
@@ -120,6 +150,7 @@ impl<P: Power> Controller<P> {
                     self.policy.acquired();
                     self.status.holding = true;
                     self.status.error = None;
+                    self.lid.hold();
                 }
                 Err(error) => self.status.error = Some(error),
             },
@@ -139,6 +170,7 @@ impl<P: Power> Controller<P> {
             }
             Err(error) => self.status.error = Some(error),
         }
+        self.lid.release();
     }
 }
 
@@ -147,11 +179,22 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
     let power = macos::Assertion::default();
     #[cfg(not(target_os = "macos"))]
     let power = UnsupportedPower;
+    #[cfg(target_os = "macos")]
+    let lid = {
+        let changed = completion.clone();
+        lid::installed(move || {
+            changed.send(Input::Lid).ok();
+        })
+    };
+    #[cfg(not(target_os = "macos"))]
+    let lid = UnsupportedLid;
     let mut controller = Controller {
         power,
+        lid,
         policy: Policy::default(),
         status: load_status(),
     };
+    controller.lid.release();
     let start = Instant::now();
     loop {
         let input = match controller.policy.deadline() {
@@ -160,11 +203,11 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
                 .recv()
                 .map_err(|mpsc::RecvError| RecvTimeoutError::Disconnected),
         };
-        let before = controller.status.clone();
+        let before = controller.snapshot();
         let mut reply = None;
         match input {
             Ok(Input::Get(sender)) => {
-                sender.send(controller.status.clone()).ok();
+                sender.send(controller.snapshot()).ok();
                 continue;
             }
             Ok(Input::Activity(id, activity, interrupted)) => {
@@ -175,11 +218,17 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
                     continue;
                 }
             }
+            #[cfg(target_os = "macos")]
+            Ok(Input::Lid) => controller.lid.refresh(),
             Ok(Input::Set(enabled, sender)) => {
                 let result = save_enabled(enabled);
                 if result.is_ok() {
                     controller.status.enabled = enabled;
                     controller.status.error = None;
+                    if !enabled {
+                        controller.lid.release();
+                        controller.lid.dismiss();
+                    }
                 } else {
                     sender.send(result).ok();
                     continue;
@@ -210,13 +259,50 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
                 );
             }
         }
-        if controller.status != before {
+        if controller.snapshot() != before {
             app.emit(STATUS_CHANGED, ()).ok();
         }
         if let Some(sender) = reply {
             sender.send(Ok(())).ok();
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct UnsupportedLid;
+
+#[cfg(not(target_os = "macos"))]
+impl Lid for UnsupportedLid {
+    fn hold(&mut self) {}
+
+    fn release(&mut self) {}
+
+    fn dismiss(&mut self) {}
+
+    fn status(&self) -> Option<LidStatus> {
+        None
+    }
+
+    fn problem(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+pub fn run_lid_helper_if_requested() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let mut arguments = std::env::args_os().skip(1);
+        if arguments
+            .next()
+            .is_some_and(|argument| argument == helper::ARGUMENT)
+        {
+            if let Some(directory) = arguments.next() {
+                helper::run(directory.into());
+            }
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(not(target_os = "macos"))]

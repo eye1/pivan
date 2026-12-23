@@ -1,4 +1,14 @@
-use super::*;
+use super::{lid::LidOwner, *};
+use pivan_domain::keep_awake::lid::LidStatus;
+
+fn without_lid() -> LidOwner {
+    LidOwner::new(
+        None,
+        |_| Err(std::io::Error::other("no lid switch")),
+        || {},
+        Duration::ZERO,
+    )
+}
 
 #[derive(Default)]
 struct FakePower {
@@ -24,7 +34,7 @@ impl Power for FakePower {
 }
 
 pub(crate) struct TestHold {
-    controller: Controller<FakePower>,
+    controller: Controller<FakePower, LidOwner>,
     receiver: Receiver<Input>,
 }
 
@@ -34,6 +44,7 @@ impl TestHold {
         let hold = Self {
             controller: Controller {
                 power: FakePower::default(),
+                lid: without_lid(),
                 policy: Policy::default(),
                 status: Status {
                     enabled: true,
@@ -96,4 +107,132 @@ fn acquire_failure_is_visible_and_a_later_session_change_can_retry() {
     another.update(Activity::Working, false);
     hold.acquired();
     assert!(hold.controller.status.error.is_none());
+}
+
+#[test]
+fn a_lid_failure_leaves_the_idle_hold_intact() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut hold, service) = TestHold::new();
+    hold.controller.lid = LidOwner::new(
+        Some(switch::Switch::fake(directory.path().to_path_buf())),
+        |_| Ok(std::process::Command::new("/var/empty/no-helper")),
+        || {},
+        Duration::ZERO,
+    );
+    let mut signal = service.session();
+    signal.update(Activity::Working, false);
+    hold.acquired();
+    let status = hold.controller.snapshot();
+    assert!(status.holding);
+    assert_eq!(status.lid, Some(LidStatus::Failed));
+    assert_eq!(status.error.as_deref(), Some(lid::NOT_COVERED));
+
+    signal.update(Activity::Idle, false);
+    hold.ended(Notice::Finished);
+    let status = hold.controller.snapshot();
+    assert_eq!(status.lid, None);
+    assert_eq!(status.error.as_deref(), Some(lid::NOT_COVERED));
+    hold.controller.lid.dismiss();
+    assert_eq!(hold.controller.snapshot().error, None);
+}
+
+fn with_fake_switch(directory: &std::path::Path) -> (TestHold, Service) {
+    let (mut hold, service) = TestHold::new();
+    hold.controller.lid = LidOwner::new(
+        Some(switch::Switch::fake(directory.to_path_buf())),
+        |switch| Ok(lid::tests::helper_command(switch)),
+        || {},
+        Duration::from_secs(20),
+    );
+    (hold, service)
+}
+
+fn fake(directory: &std::path::Path, name: &str) -> std::path::PathBuf {
+    switch::Switch::fake(directory.to_path_buf()).file(name)
+}
+
+fn writes(directory: &std::path::Path) -> String {
+    std::fs::read_to_string(fake(directory, "log")).unwrap_or_default()
+}
+
+#[test]
+fn the_lid_stays_covered_through_the_completion_sound() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut hold, service) = with_fake_switch(directory.path());
+    let mut signal = service.session();
+    signal.update(Activity::Working, false);
+    hold.acquired();
+    assert_eq!(hold.controller.snapshot().lid, Some(LidStatus::Covered));
+
+    signal.update(Activity::Idle, false);
+    hold.consume(Duration::from_secs(1));
+    let (_, token) = hold.controller.step(Duration::from_secs(31)).unwrap();
+    hold.controller
+        .policy
+        .posted(token, Duration::from_secs(33));
+    assert_eq!(writes(directory.path()), "set\n");
+    assert_eq!(hold.controller.step(Duration::from_secs(38)), None);
+    assert_eq!(writes(directory.path()), "set\nclear\n");
+    assert!(!fake(directory.path(), "marker").exists());
+    assert_eq!(hold.controller.snapshot().lid, None);
+}
+
+#[test]
+fn turning_off_or_exiting_clears_the_lid_switch() {
+    for turn_off in [true, false] {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut hold, service) = with_fake_switch(directory.path());
+        let mut signal = service.session();
+        signal.update(Activity::Working, false);
+        hold.acquired();
+        if turn_off {
+            hold.controller.status.enabled = false;
+            assert_eq!(hold.controller.step(Duration::ZERO), None);
+        } else {
+            hold.controller.release();
+        }
+        assert!(!hold.controller.power.holding, "turn off: {turn_off}");
+        assert_eq!(writes(directory.path()), "set\nclear\n");
+        assert!(!fake(directory.path(), "marker").exists());
+    }
+}
+
+#[test]
+fn battery_refusals_keep_the_idle_hold_and_say_what_the_lid_does() {
+    for (file, value, lid_status, problem, log) in [
+        ("power", "battery", LidStatus::OnBattery, None, ""),
+        (
+            "refuse-set",
+            "",
+            LidStatus::Failed,
+            Some(lid::NOT_COVERED),
+            "clear\n",
+        ),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(fake(directory.path(), file), value).unwrap();
+        let (mut hold, service) = with_fake_switch(directory.path());
+        let mut signal = service.session();
+        signal.update(Activity::Working, false);
+        hold.acquired();
+        let status = hold.controller.snapshot();
+        assert_eq!(status.lid, Some(lid_status), "{file}");
+        assert_eq!(status.error.as_deref(), problem, "{file}");
+        assert_eq!(writes(directory.path()), log, "{file}");
+    }
+}
+
+#[test]
+fn a_refused_clear_is_reported_and_keeps_the_marker() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut hold, service) = with_fake_switch(directory.path());
+    let mut signal = service.session();
+    signal.update(Activity::Working, false);
+    hold.acquired();
+    std::fs::write(fake(directory.path(), "refuse-clear"), []).unwrap();
+    hold.controller.release();
+    let status = hold.controller.snapshot();
+    assert!(!status.holding);
+    assert_eq!(status.error.as_deref(), Some(lid::STUCK));
+    assert!(fake(directory.path(), "marker").exists());
 }

@@ -78,7 +78,7 @@ not global storage. The dedicated picker uses the originating model's capabiliti
 ## Keep-awake status
 
 `keep-awake:status-changed` is a payload-free native invalidation when the enabled,
-holding or error value changes. The toolbar subscribes before reading
+holding, lid or error value changes. The toolbar subscribes before reading
 `get_keep_awake_status`, refreshes on this event and does not poll. The event
 changes no UI selection or Pi/session state. See the [preference contract](preferences-diagnostics.md#keep-mac-awake-while-sessions-run).
 
