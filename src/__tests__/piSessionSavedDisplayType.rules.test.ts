@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  attachPiSessionEpic,
   reconcilePiSessionPlacement,
   type PiSessionIdentityFacts,
   type PiSessionPlacementState,
@@ -116,5 +117,27 @@ describe("saved display types", () => {
       false,
     );
     expect(switched.rows[0].identity.role).toBe("other");
+  });
+  it("moves a launched or resumed epic assistant under the epic it attaches", () => {
+    const launched: PiSessionTabInfo = {
+      sessionId: "launched",
+      cockpitSessionId: 8,
+      label: "Epic assistant",
+      launchIdentity: { role: "epic" },
+    };
+    const reopened = resumed("epic");
+    reopened.savedGrouping!.epicId = null;
+    const tabs = attachPiSessionEpic(
+      attachPiSessionEpic([launched, reopened], "launched", "E0005"),
+      "resumed",
+      "E0007",
+    );
+    expect(
+      reconcilePiSessionPlacement(empty, tabs, facts, false).rows.map((row) => row.identity),
+    ).toEqual([
+      { epicId: "E0005", role: "epic", taskNumber: null },
+      { epicId: "E0007", role: "epic", taskNumber: null },
+    ]);
+    expect(tabs[1].launchIdentity).toBeUndefined();
   });
 });

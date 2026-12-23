@@ -204,6 +204,18 @@ its live session, else the task. If neither still exists, no selection changes.
 Clicks never start or reopen sessions, and a notification from a previous app
 process cannot navigate the new process.
 
+## Attach an epic assistant to its epic
+
+An epic assistant started with **No epic yet** runs this once its epic is created or chosen:
+
+```bash
+pivan-harness session-epic E0014
+```
+
+The argument is an epic ID or exact folder name in the workspace. The command uses the calling session's private inbox. Native reads that conversation's [saved display identity](session-launch-workflows.md#durable-session-display-identity) and accepts only an epic assistant that has no epic, or already has this one. It writes the epic to the session's shell context, saves it, reads it back and tells the open tab, which moves under the epic with its epic trace. No polling is involved.
+
+The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
+
 ## Coordinator mode
 
 To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.

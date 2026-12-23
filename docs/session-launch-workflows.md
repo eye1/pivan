@@ -115,6 +115,11 @@ over this legacy cosmetic-name recognition, so renaming an ordinary session to a
 canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
 group-only.
 
+An epic assistant can start without an epic. It is saved as an epic assistant with no
+epic, shows under **Other** and has no epic shell context. It gets its epic once, through
+[`session-epic`](session-event-workflows.md#attach-an-epic-assistant-to-its-epic), in the
+same conversation; Resume then restores epic and role like any other epic assistant.
+
 The reviewer type is also the session's [reviewer role](task-successors.md#reviewer-launch):
 native reads it from the companion on Resume, before the session can receive task
 messages or emit events, and the task link comes from the transcript path. It grants

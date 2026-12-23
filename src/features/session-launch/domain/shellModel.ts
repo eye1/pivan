@@ -48,6 +48,22 @@ function taskProgressForTab(
     : null;
 }
 
+export function attachPiSessionEpic(
+  tabs: PiSessionTabInfo[],
+  sessionId: string,
+  epicId: string,
+): PiSessionTabInfo[] {
+  return tabs.map((tab) =>
+    tab.sessionId === sessionId
+      ? {
+          ...tab,
+          ...(tab.launchIdentity ? { launchIdentity: { ...tab.launchIdentity, epicId } } : {}),
+          ...(tab.savedGrouping ? { savedGrouping: { ...tab.savedGrouping, epicId } } : {}),
+        }
+      : tab,
+  );
+}
+
 export interface RegisteredPiSessionTab {
   sessionId: string;
   cockpitSessionId: number;
