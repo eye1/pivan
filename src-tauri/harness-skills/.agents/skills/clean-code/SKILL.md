@@ -11,9 +11,9 @@ description: >
 
 # clean-code — changeable, verifiable, operable software
 
-Use this guide to improve engineering judgment, not to enforce a style school. Optimize for software that another person can understand, verify, change, deploy and operate safely.
+Use this guide to improve engineering judgment, not to enforce a style school.
 
-Related owners: [pragmatic-engineering](../pragmatic-engineering/SKILL.md) owns warning signs of speculative layers, hidden policy and tests that preserve unwanted behavior. [delivery-engineering](../delivery-engineering/SKILL.md) owns rollout, rollback, migration staging, resilience mechanics (timeouts, retries, idempotency, limits) and validation sequencing. This skill owns local structure, responsibility boundaries, API/data contracts and test design.
+Make it possible for an agent with limited context to find where a decision lives, change it in one obvious place and test it without reading the whole stack. That matters more than polishing individual functions.
 
 ## Priority order
 
@@ -26,42 +26,17 @@ When principles compete, prefer:
 5. simple, cohesive, changeable design;
 6. local elegance and style preferences.
 
-Ask what change pressure or failure risk a design addresses. Do not let subjective "cleanliness" override working behavior or expand a task into unrelated cleanup.
+Do not let subjective "cleanliness" override working behavior or expand a task into unrelated cleanup.
 
 ## Before changing code
 
-- Confirm the required behavior, invariants, non-goals and compatibility constraints.
-- Identify who owns the behavior, where its trust and architectural boundaries are, and which concerns should stay independent.
-- Enumerate the important success, failure, cancellation, timeout, data, security and rollback cases.
-- Choose the cheapest test and evidence levels that can prove the change.
-- Select the smallest reversible design that meets the requirement.
 - Stop and clarify rather than guess when public behavior, destructive effects, data ownership, security or scope is unclear.
 
 ## Separation of concerns first
 
-Separate by cohesive responsibility and reason to change, not by file, function, class or layer counts.
+Find the layer that owns the decision. Put policy there, not in each caller, adapter, view or persistence path. Keep boundary translations at the edge so a worker can change the decision without tracing vendor or wire details. Make dependency direction visible: stable policy should not depend on volatile delivery details unless the repository deliberately chooses that trade-off.
 
-- Give each unit one primary responsibility and a clear owner. Keep what changes together close together; keep unrelated change drivers apart.
-- Keep domain policy out of UI rendering, frameworks, persistence, transport and vendor mechanics. Translate at explicit boundaries instead of leaking wire or framework details inward.
-- Make dependency direction visible: stable policy should not depend on volatile delivery details unless the repository deliberately chooses that trade-off.
-- Keep orchestration thin enough that decisions, side effects and failure handling can be understood and tested separately.
-- Add a boundary only when it protects a real responsibility, change cadence, test seam, trust boundary or ownership handoff; do not split merely to satisfy a pattern.
-
-## Simple, coherent design
-
-- Name things by domain meaning. Avoid vague buckets such as `utils`, and comments that compensate for inaccurate names.
-- Keep inputs, outputs, state changes and side effects explicit. Prefer shallow, unsurprising control flow over clever compression.
-- Make units small enough to understand in context, without arbitrary line, parameter or function-size limits.
-- Remove duplicated _knowledge_ that is likely to diverge, not every repeated token. Tolerate local repetition until the shared concept and its variation points are understood.
-- Handle known requirements with the simplest design; leave speculative abstraction, configuration and optimization out (see pragmatic-engineering).
-
-## Boundaries, APIs and data
-
-- Validate untrusted input at the trust boundary and return precise, actionable failures.
-- Make invalid states hard to represent through types, constructors, schemas and explicit state transitions where the benefit justifies the complexity.
-- Define API contracts by observable behavior: accepted input, output, errors, idempotency, ordering, compatibility and side effects. Expose the smallest stable contract that supports real use; hide details callers should not coordinate.
-- Use dependency inversion when it materially improves testability, replaceability or policy independence, not for every dependency.
-- Give serialization, time, concurrency and partial failure deliberate semantics at the boundary.
+Before adding a mechanism, consider [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for examples of where reuse or deletion works better than another layer.
 
 ## Tests and feedback
 
@@ -75,25 +50,18 @@ Separate by cohesive responsibility and reason to change, not by file, function,
 ## Errors, security and documentation
 
 - Distinguish expected failures from defects. Keep useful context, never swallow failures silently, and never expose secrets or sensitive data in errors, logs or fixtures.
-- Emit bounded, structured diagnostics that say what failed, where, and with which safe correlation context.
-- Parameterize commands and queries, encode output for its sink, default to least privilege, and keep authentication separate from authorization.
-- Document decisions, constraints, invariants, public contracts, failure modes and recovery, not a prose copy of obvious code.
 - Optimize only against an explicit target measured on a representative workload.
 
 ## Review and refactoring
 
-- In your self-review, check correctness, requirements, simplicity, security, compatibility, tests, readability, data effects and operational impact. Distinguish blocking defects from optional suggestions; style alone isn't a blocker when repository conventions are met. See [guardrails and outcome review](../delivery-engineering/SKILL.md#guardrails-and-outcome-review) for the operator's role.
-- Keep intent and risk visible in focused diffs. Demand stronger evidence for irreversible, security-sensitive, data-changing, concurrent or widely coupled changes.
+- Distinguish blocking defects from optional suggestions; style alone isn't a blocker when repository conventions are met. See [guardrails and outcome review](../delivery-engineering/SKILL.md#guardrails-and-outcome-review) for the operator's role.
+- Demand stronger evidence for irreversible, security-sensitive, data-changing, concurrent or widely coupled changes.
 - Keep refactoring behavior-preserving and validated. Separate risky cleanup from feature changes when that helps isolate regressions or makes rollback safer. Refactor for concrete design pressure, not to broaden scope.
-
-## Heuristics, not laws
-
-SOLID, DRY, KISS, YAGNI, composition over inheritance, least surprise, fail fast and illegal-state prevention are useful questions about design pressure, not rules. Apply one only when it improves the local outcome and evidence.
 
 ## Forming a new epic
 
-From this skill's angle, define the outcome, responsibility boundary, owner and non-goals; identify cohesive domain and operational seams, data ownership and trust boundaries; and split workstreams only where ownership, risk, sequencing or independently verifiable outcomes justify it. Prefer end-to-end slices over one workstream per technical layer. Delivery and smoke concerns belong to their own skills.
+Name each workstream's outcome and owner, including who owns the data and trust boundaries. Prefer end-to-end slices over one workstream per technical layer.
 
 ## Avoid dogma
 
-Do not require micro-functions, one class per concept, universal TDD, inheritance bans, fixed duplication counts, maximal abstraction, speculative optimization, style-only rewrites or unrelated cleanup. The right design is the least complicated one that satisfies the behavior, boundaries, evidence and operational obligations of the current change.
+Do not require micro-functions, one class per concept, universal TDD, inheritance bans, fixed duplication counts, maximal abstraction, speculative optimization, style-only rewrites or unrelated cleanup.
