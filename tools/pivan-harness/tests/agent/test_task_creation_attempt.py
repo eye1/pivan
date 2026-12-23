@@ -47,12 +47,17 @@ def interrupted(stub, ws, mode):
         if mode == "mixed":
             (ws / f"epics/{EPIC}/T0099-foreign").mkdir()
             (ws / f"epics/{EPIC}/T0099-foreign/trace.md").write_text("foreign operational state\n")
+        if mode == "sync":
+            for name in ("T0099-foreign/trace.md", "T0099-foreign/plan.md", "trace.md", "notes.md"):
+                path = ws / f"epics/{EPIC}" / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("carried by the same sync commit\n")
         git(ws, "add", "README.md", "epics")
         if mode == "source":
             (ws / "source.txt").write_text("not operational\n")
             git(ws, "add", "source.txt")
         git(ws, "commit", "-m", "external operational sync")
-        if mode == "remote":
+        if mode in ("remote", "sync"):
             git(ws, "push", "origin", "HEAD:main")
         raise StubError("barrier: external writer stole helper commit interval")
     with mock.patch.object(stub, "commit_stub", side_effect=barrier):
@@ -96,14 +101,133 @@ def test_generic_operational_commit_cannot_authorize_push_of_foreign_state(attem
     assert stub.reconcile_creation_attempt(path)["publication"]["state"] == "published" and len(receipts(channel)) == 1
 
 
-def test_unmanaged_foreign_staging_is_not_admitted_or_cleaned(attempt_workspace):
+def test_foreign_staging_stays_staged_and_out_of_the_ticket_commit(attempt_workspace):
     stub, ws, remote, channel = attempt_workspace
-    before = head(remote, "main")
     result = interrupted(stub, ws, "staged")
-    assert result["publication"]["state"] == "uncertain" and "unexpected staged paths" in result["publication"]["failure"]
-    assert stub.reconcile_creation_attempt(Path(result["publication"]["requestPath"]))["publication"]["state"] == "uncertain"
-    assert git(ws, "show", ":foreign.txt").stdout == "foreign staged bytes\n" and Path(result["task_dir"]).is_dir()
-    assert head(remote, "main") == before and not receipts(channel)
+    assert result["publication"]["state"] == "published", result
+    assert git(ws, "diff", "--cached", "--name-only").stdout == "foreign.txt\n"
+    assert git(ws, "show", ":foreign.txt").stdout == "foreign staged bytes\n"
+    assert "foreign.txt" not in git(remote, "ls-tree", "-r", "--name-only", "main").stdout
+    assert head(remote, "main") == result["commit"] and len(receipts(channel)) == 1
+
+
+def test_ticket_carried_by_a_later_sync_commit_reconciles_to_one_receipt(attempt_workspace):
+    stub, ws, remote, channel = attempt_workspace
+    result = interrupted(stub, ws, "sync")
+    path = Path(result["publication"]["requestPath"])
+    for _ in range(2):
+        recovered = stub.reconcile_creation_attempt(path)
+        assert recovered["publication"]["state"] == "published"
+        assert recovered["commit"] == head(remote, "main")
+    assert_one_receipt_for(channel, head(remote, "main"))
+
+
+def clone_of(remote):
+    other = remote.parent / "replay-clone"
+    git(remote.parent, "clone", str(remote), str(other))
+    for key, value in (("user.name", "Other"), ("user.email", "other@example.com")):
+        git(other, "config", key, value)
+    return other
+
+
+def replay_onto_advanced_remote(ws, remote, *, edit=None):
+    other = clone_of(remote)
+    (other / "reviewed.txt").write_text("merged pull request\n")
+    git(other, "add", "reviewed.txt")
+    git(other, "commit", "-m", "reviewed change")
+    git(other, "fetch", str(ws), "main")
+    for commit in git(other, "rev-list", "--reverse", "origin/main..FETCH_HEAD").stdout.split():
+        git(other, "cherry-pick", commit)
+    if edit:
+        edit(other)
+    git(other, "push", "origin", "main")
+    return head(other)
+
+
+def operational_commit_before_creation(ws):
+    task = ws / f"epics/{EPIC}/T0098-earlier"
+    task.mkdir()
+    (task / "trace.md").write_text("earlier operational state\n")
+    git(ws, "add", "epics")
+    git(ws, "commit", "-m", "earlier sync")
+
+
+def align_like_sync(ws):
+    git(ws, "fetch", "origin", "main")
+    git(ws, "reset", "--keep", "origin/main")
+
+
+def assert_one_receipt_for(channel, commit):
+    assert [receipt["commit"] for receipt in receipts(channel)] == [commit]
+
+
+@pytest.mark.parametrize("earlier,aligned", [(False, False), (True, False), (True, True)])
+def test_replayed_ticket_reconciles_an_attempt_record(attempt_workspace, earlier, aligned):
+    stub, ws, remote, channel = attempt_workspace
+    if earlier:
+        operational_commit_before_creation(ws)
+    path = Path(interrupted(stub, ws, "local")["publication"]["requestPath"])
+    original = head(ws)
+    replayed = replay_onto_advanced_remote(ws, remote)
+    assert replayed != original
+    if aligned:
+        align_like_sync(ws)
+    for _ in range(2):
+        recovered = stub.reconcile_creation_attempt(path)
+        assert recovered["publication"]["state"] == "published" and recovered["commit"] == replayed
+    assert_one_receipt_for(channel, replayed)
+
+
+@pytest.mark.parametrize("aligned", [False, True])
+def test_replayed_ticket_reconciles_a_pending_record(attempt_workspace, aligned):
+    stub, ws, remote, channel = attempt_workspace
+    attempt = Path(interrupted(stub, ws, "local")["publication"]["requestPath"])
+    pending = stub.reconcile_creation_attempt(attempt)
+    assert pending["publication"]["state"] == "pending"
+    request = Path(pending["publication"]["requestPath"])
+    replayed = replay_onto_advanced_remote(ws, remote)
+    if aligned:
+        align_like_sync(ws)
+    for _ in range(2):
+        recovered = stub.reconcile_pending(request, publish=True, native_origin="attempt-origin")
+        assert recovered["publication"]["state"] == "published" and recovered["commit"] == replayed
+        assert recovered["publication"]["requestId"] == pending["commit"] != replayed
+    assert stub.reconcile_creation_attempt(attempt)["commit"] == replayed
+    assert head(remote, "main") == replayed
+    assert_one_receipt_for(channel, replayed)
+
+
+def change_original_plan(task):
+    def edit(other):
+        (other / task / "plan.md").write_text("rewritten during replay\n")
+        git(other, "add", "epics")
+        git(other, "commit", "--amend", "--no-edit")
+    return edit
+
+
+def add_the_ticket_twice(task):
+    def edit(other):
+        original = head(other)
+        git(other, "rm", "-r", "--quiet", str(task))
+        git(other, "commit", "-m", "remove")
+        git(other, "checkout", original, "--", str(task))
+        git(other, "commit", "-m", "add again")
+    return edit
+
+
+@pytest.mark.parametrize("record", ["attempt", "pending"])
+@pytest.mark.parametrize("damage", [change_original_plan, add_the_ticket_twice])
+def test_replayed_ticket_that_differs_or_repeats_leaves_no_receipt(attempt_workspace, record, damage):
+    stub, ws, remote, channel = attempt_workspace
+    result = interrupted(stub, ws, "local")
+    path = Path(result["publication"]["requestPath"])
+    if record == "pending":
+        path = Path(stub.reconcile_creation_attempt(path)["publication"]["requestPath"])
+    task = Path(result["task_dir"]).relative_to(ws)
+    pushed = replay_onto_advanced_remote(ws, remote, edit=damage(task))
+    with pytest.raises(StubError):
+        stub.reconcile(path)
+    assert head(remote, "main") == pushed and not receipts(channel)
 
 
 @pytest.mark.parametrize("mode", ["source", "mutated", "replaced", "origin", "missing-bound", "missing-prepared"])

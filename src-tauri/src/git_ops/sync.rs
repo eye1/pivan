@@ -7,7 +7,8 @@ use super::{
 };
 use pivan_application::git_sync::execution::{self, status_line_path};
 use pivan_application::git_sync::execution::{
-    AheadCommit, AheadPath, GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
+    AheadCommit, GitMutation, LocalChange, RebaseContinuation, Replay, SummaryWorkspace,
+    WorkspacePaths,
 };
 use pivan_application::git_sync::manual;
 use pivan_domain::git_sync::RepositoryFacts as WorkspaceSyncState;
@@ -15,11 +16,13 @@ use pivan_domain::git_sync::{
     conflict_text_changes_are_status_only, diff_text_changes_are_status_only,
     epic_index_conflict_slug, epic_status_path_slug,
 };
-use pivan_domain::task::identity::canonical_task_owner;
 use pivan_domain::task::identity::valid_task_reference;
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+mod local_ahead;
+pub(super) mod replay;
 
 pub(super) struct NativeSync;
 
@@ -149,9 +152,11 @@ impl GitMutation for NativeSync {
     fn epic_status_commit_diff_is_status_only(
         &self,
         root: &Path,
+        base: &str,
+        revision: &str,
         path: &str,
     ) -> Result<bool, String> {
-        epic_status_commit_diff_is_status_only(root, path)
+        epic_status_commit_diff_is_status_only(root, base, revision, path)
     }
     fn checkout_head(&self, root: &Path, paths: &[String]) -> Result<(), String> {
         checkout_head(root, paths)
@@ -186,6 +191,9 @@ impl GitMutation for NativeSync {
     fn push_main(&self, root: &Path) -> Result<(), String> {
         run_git_command(root, ["push", "origin", "main"])
     }
+    fn replay_local_commits(&self, root: &Path) -> Result<Replay, String> {
+        replay::replay_local_commits(root)
+    }
     fn pull_rebase_main(&self, root: &Path) -> Result<(), String> {
         run_git_command(root, ["pull", "--rebase", "origin", "main"])
     }
@@ -216,44 +224,11 @@ impl GitMutation for NativeSync {
     fn main_revision(&self, root: &Path) -> Result<String, String> {
         run_git(root, ["rev-parse", "origin/main"])
     }
-    fn local_ahead_paths(&self, root: &Path) -> Result<String, String> {
-        run_git(root, ["diff", "--name-only", "origin/main..HEAD", "--"])
+    fn local_ahead_changes(&self, root: &Path) -> Result<Vec<LocalChange>, String> {
+        local_ahead::changes(root)
     }
     fn local_ahead_details(&self, root: &Path) -> Result<Vec<AheadCommit>, String> {
-        let revisions = run_git(root, ["rev-list", "--max-count=6", "origin/main..HEAD"])?;
-        revisions
-            .lines()
-            .map(|revision| {
-                let subject = run_git(root, ["log", "-1", "--format=%s", revision])?;
-                let paths = run_git(
-                    root,
-                    [
-                        "diff-tree",
-                        "--root",
-                        "-m",
-                        "-r",
-                        "--no-renames",
-                        "--no-commit-id",
-                        "--name-only",
-                        "-z",
-                        revision,
-                        "--",
-                    ],
-                )?;
-                Ok(AheadCommit {
-                    revision: revision.to_string(),
-                    subject: subject.trim_end_matches('\n').to_string(),
-                    paths: paths
-                        .split('\0')
-                        .filter(|p| !p.is_empty())
-                        .map(|path| AheadPath {
-                            path: path.to_string(),
-                            owner: canonical_task_owner(path),
-                        })
-                        .collect(),
-                })
-            })
-            .collect()
+        local_ahead::details(root)
     }
     fn continue_rebase(&self, root: &Path) -> Result<RebaseContinuation, String> {
         let output = run_git_output(root, ["-c", "core.editor=true", "rebase", "--continue"])?;
@@ -457,10 +432,24 @@ fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
     )
 }
 
-fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
+fn epic_status_commit_diff_is_status_only(
+    repo_root: &Path,
+    base: &str,
+    revision: &str,
+    rel: &str,
+) -> Result<bool, String> {
     let diff = run_git(
         repo_root,
-        ["diff", "--unified=0", "origin/main..HEAD", "--", rel],
+        [
+            "diff",
+            "--unified=0",
+            "--no-ext-diff",
+            "--no-textconv",
+            base,
+            revision,
+            "--",
+            rel,
+        ],
     )?;
     Ok(diff_text_changes_are_status_only(&diff))
 }

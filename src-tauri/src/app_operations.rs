@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 mod process;
+use pivan_domain::task_authority::reconcile_result_identity_is_valid;
 use process::{configure_app_command, stop_child};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -446,16 +447,12 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
         | "source-worktree.inspect-destructive"
         | "source-worktree.remove-destructive" => validate_source_worktree_result(operation, value),
         "task.publication-reconcile" => {
-            let commit = value.get("commit").and_then(Value::as_str);
-            commit.is_some()
-                && matches!(
-                    value.pointer("/publication/state").and_then(Value::as_str),
-                    Some("published" | "pending" | "uncertain")
-                )
-                && value
-                    .pointer("/publication/requestId")
-                    .and_then(Value::as_str)
-                    == commit
+            let text = |pointer| value.pointer(pointer).and_then(Value::as_str);
+            reconcile_result_identity_is_valid(
+                text("/publication/state"),
+                text("/commit"),
+                text("/publication/requestId"),
+            )
         }
         "remote-ci.repair-inspect" => validate_remote_ci_repair_inspect(value),
         "remote-ci.repair-start" => {

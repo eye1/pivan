@@ -187,5 +187,19 @@ pub fn ready_outcome(outcome: Option<&str>) -> &'static str {
     }
 }
 
+pub fn reconcile_result_identity_is_valid(
+    state: Option<&str>,
+    commit: Option<&str>,
+    request: Option<&str>,
+) -> bool {
+    commit.is_some()
+        && request.is_some()
+        && match state {
+            Some("published") => true,
+            Some("pending" | "uncertain") => request == commit,
+            _ => false,
+        }
+}
+
 #[cfg(test)]
 mod pending_tests;

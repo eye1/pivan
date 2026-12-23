@@ -1,12 +1,18 @@
 use super::{ahead_blocker_context, escaped_context, GitMutation};
-use pivan_domain::git_sync::{local_ahead_path, LocalAheadPath};
+use pivan_domain::git_sync::{path_class, PathClass};
 use std::collections::BTreeSet;
 use std::path::Path;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalChange {
+    pub revision: String,
+    pub base: Option<String>,
+    pub path: String,
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct LocalAheadClassification {
     pub(super) count: u32,
-    pub(super) paths: Vec<String>,
     pub(super) unsafe_paths: Vec<String>,
 }
 
@@ -64,40 +70,35 @@ pub(super) fn classify_local_ahead_commits(
         return Ok(LocalAheadClassification::default());
     }
 
-    let output = effects.local_ahead_paths(root)?;
-    let paths = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-
-    let mut unsafe_paths = Vec::new();
-    for rel in &paths {
-        if !is_operational_local_ahead_path(effects, root, rel)? {
-            unsafe_paths.push(rel.clone());
+    let mut unsafe_paths = BTreeSet::new();
+    for change in effects.local_ahead_changes(root)? {
+        if !unsafe_paths.contains(&change.path) && !is_operational_change(effects, root, &change)? {
+            unsafe_paths.insert(change.path);
         }
     }
 
     Ok(LocalAheadClassification {
         count,
-        paths,
-        unsafe_paths,
+        unsafe_paths: unsafe_paths.into_iter().collect(),
     })
 }
 
-pub fn is_operational_local_ahead_path(
+fn is_operational_change(
     effects: &impl GitMutation,
     root: &Path,
-    rel: &str,
+    change: &LocalChange,
 ) -> Result<bool, String> {
-    match local_ahead_path(rel) {
-        LocalAheadPath::Operational => Ok(true),
-        LocalAheadPath::NeedsStatusOnlyDiff => {
-            effects.epic_status_commit_diff_is_status_only(root, rel)
-        }
-        LocalAheadPath::Unsafe => Ok(false),
+    let Some(base) = change.base.as_deref() else {
+        return Ok(false);
+    };
+    match path_class(&change.path) {
+        PathClass::State => Ok(true),
+        PathClass::EpicStatus => effects.epic_status_commit_diff_is_status_only(
+            root,
+            base,
+            &change.revision,
+            &change.path,
+        ),
+        PathClass::Authored | PathClass::Other => Ok(false),
     }
 }

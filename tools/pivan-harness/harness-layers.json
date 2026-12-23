@@ -312,7 +312,7 @@
       "name": "task-stub-use-cases",
       "layer": "application",
       "role": "Task ID reservation, stub publication and exact-attempt reconciliation.",
-      "modules": ["task_stub_publication", "task_stub_reservation"]
+      "modules": ["task_stub_publication", "task_stub_reconcile", "task_stub_reservation"]
     },
     {
       "name": "workspace-publish-use-case",

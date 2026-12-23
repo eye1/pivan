@@ -6,6 +6,7 @@ import pytest
 
 from harness_kit import AGENT
 import task_stub_publication as publication
+import task_stub_reconcile as reconcile
 import task_stub_reservation as reservation
 from task_stub_git import CommandResult
 from task_stub_rules import StubError, pending_request
@@ -128,17 +129,21 @@ def test_existing_claim_observes_original_pending_request_without_another_effect
     effects.remote.return_value = (REMOTE, False)
     effects.run.return_value = command()
     effects.exists.side_effect = lambda candidate: candidate.name.startswith("pending-claim-")
-    monkeypatch.setattr(publication, "read_publication_json", effects.read)
-    monkeypatch.setattr(publication, "record_exists", effects.exists)
-    monkeypatch.setattr(publication, "retain_publication_json", effects.write)
+    monkeypatch.setattr(reconcile, "read_publication_json", effects.read)
+    monkeypatch.setattr(reconcile, "record_exists", effects.exists)
+    monkeypatch.setattr(reconcile, "retain_publication_json", effects.write)
     monkeypatch.setattr(publisher, "verify_local_preparation", effects.prepare)
     monkeypatch.setattr(publisher, "fresh_remote_publication", effects.remote)
     monkeypatch.setattr(publisher, "run", effects.run)
     monkeypatch.setattr(publisher, "rel", lambda path: path.relative_to(WORKSPACE).as_posix())
     outcome = publisher._reconcile_pending(path, publish=True)
     assert outcome["commit"] == COMMIT and outcome["publication"]["handoff"] == "unknown"
-    assert [entry[0] for entry in effects.mock_calls] == ["read", "prepare", "remote", "run", "exists", "exists"]
-    effects.run.assert_called_once_with(["git", "ls-tree", "-d", "--name-only", f"{REMOTE}:epics/E9999-fixture"])
+    assert [entry[0] for entry in effects.mock_calls] == ["read", "prepare", "remote", "run", "run", "exists", "exists"]
+    assert effects.run.call_args_list == [
+        call(["git", "log", "--format=%H", "--full-history", "--diff-filter=A", "--no-renames", f"{BASE}..{REMOTE}",
+              "--", "epics/E9999-fixture/T0001-task/checklist.md"]),
+        call(["git", "ls-tree", "-d", "--name-only", f"{REMOTE}:epics/E9999-fixture"]),
+    ]
     effects.write.assert_not_called()
 
 
@@ -152,11 +157,12 @@ def test_attempt_without_prepared_proof_observes_without_git_or_new_allocation(p
     effects.directory.return_value = directory, None
     effects.read.return_value = saved
     effects.exists.return_value = False
-    monkeypatch.setattr(publication, "read_publication_json", effects.read)
-    monkeypatch.setattr(publication, "canonical_path", lambda candidate: candidate)
-    monkeypatch.setattr(publication, "redirected", lambda _: False)
-    monkeypatch.setattr(publication, "record_exists", effects.exists)
-    monkeypatch.setattr(publication, "retain_publication_json", effects.write)
+    monkeypatch.setattr(reconcile, "read_publication_json", effects.read)
+    monkeypatch.setattr(reconcile, "canonical_path", lambda candidate: candidate)
+    monkeypatch.setattr(reconcile, "redirected", lambda _: False)
+    for module in (publication, reconcile):
+        monkeypatch.setattr(module, "record_exists", effects.exists)
+        monkeypatch.setattr(module, "retain_publication_json", effects.write)
     monkeypatch.setattr(publisher, "creation_attempt_directory", effects.directory)
     monkeypatch.setattr(publisher, "run", effects.run)
     result = publisher.reconcile_creation_attempt_under_lock(path)

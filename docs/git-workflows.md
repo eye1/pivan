@@ -465,7 +465,8 @@ recipe applies when **every unpublished ancestor** being introduced is explicitl
 reviewed retained content. Interleaved unrelated/authored commits, ambiguous merges,
 missing history, or unclear ownership require operator reconciliation first; never
 hide them by reviewing only the final tree diff. Operational-only ancestry follows
-its existing narrower allowlist, not a commit subject or arbitrary path prefix.
+the [unpushed-commit path policy](backend-architecture.md#git-sync-capability-contract),
+not a commit subject or arbitrary path prefix.
 
 1. In the exact selected primary on `main`, inspect HEAD/index/worktree, active
    operations and real Git locks. Leave unrelated staged/unstaged/untracked task
