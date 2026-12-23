@@ -245,6 +245,20 @@ pub(crate) async fn set_needs_you_notifications(enabled: bool) -> Result<bool, S
 }
 
 #[tauri::command]
+pub(crate) async fn get_speak_notifications() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(crate::needs_you::speech_enabled)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn set_speak_notifications(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::needs_you::set_speech_enabled(enabled))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn get_keep_awake_status<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<crate::keep_awake::Status, String> {

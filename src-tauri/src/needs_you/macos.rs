@@ -1,7 +1,8 @@
-use super::{Audience, Outcome, Target};
+use super::{Audience, Delivery, Outcome, Target};
 use std::{
     ffi::{c_char, c_int, CStr, CString},
-    sync::OnceLock,
+    sync::{mpsc::Receiver, OnceLock},
+    time::Instant,
 };
 use tauri::{Emitter, Manager};
 
@@ -55,15 +56,41 @@ fn report_click_failure(action: &str, result: tauri::Result<()>) {
     }
 }
 
-pub(super) fn deliver(audience: Audience, text: String) -> Outcome {
+pub(super) fn deliver(audience: Audience, text: String) -> Delivery {
+    deliver_with(
+        audience,
+        text,
+        |title, body, payload| {
+            let payload_ptr = payload.map_or(std::ptr::null(), CStr::as_ptr);
+            unsafe { pivan_needs_you_post(title.as_ptr(), body.as_ptr(), payload_ptr) }
+        },
+        super::speech_enabled,
+        super::speech::enqueue,
+    )
+}
+
+fn deliver_with(
+    audience: Audience,
+    text: String,
+    post: impl FnOnce(&CStr, &CStr, Option<&CStr>) -> c_int,
+    speech_enabled: impl FnOnce() -> Result<bool, String>,
+    enqueue: impl FnOnce(&str, Instant) -> Option<Receiver<()>>,
+) -> Delivery {
     let (title, body, payload) = match encode(audience, text) {
         Ok(parts) => parts,
-        Err(outcome) => return outcome,
+        Err(outcome) => return (outcome, None),
     };
-    let title_ptr = title.as_ptr();
-    let body_ptr = body.as_ptr();
-    let payload_ptr = payload.as_deref().map_or(std::ptr::null(), CStr::as_ptr);
-    native_result(unsafe { pivan_needs_you_post(title_ptr, body_ptr, payload_ptr) })
+    let outcome = native_result(post(title, &body, payload.as_deref()));
+    let accepted_at = Instant::now();
+    let speech = if matches!(outcome, Outcome::Delivered(_)) && matches!(speech_enabled(), Ok(true))
+    {
+        body.to_str()
+            .ok()
+            .and_then(|text| enqueue(text, accepted_at))
+    } else {
+        None
+    };
+    (outcome, speech)
 }
 
 fn encode(

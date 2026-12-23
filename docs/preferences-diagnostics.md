@@ -93,6 +93,13 @@ controls Pivan's notification permission and whether sounds play. See the
 [live-session command](session-event-workflows.md#needs-you-notifications) for
 delivery results and click behavior.
 
+**Speak notifications**, in the same section, is off by default. It reads the
+body of needs-you and keep-awake notifications in the Mac's system voice, after
+the usual sound has had time to play. It speaks only if macOS accepted the
+notification, but it can speak even during Focus or Do Not Disturb. This setting
+is independent of **Needs-you notifications**. Speech can be dropped if too many
+messages are queued or cut short after 30 seconds.
+
 ## Keep Mac awake while sessions run
 
 The app-wide toolbar toggle is off by default and persists in native settings.
@@ -136,8 +143,9 @@ records writes in `keep-awake-lid-fake.*` files instead, and the
 use the real switch, which it then shares with an installed app.
 
 After about 30 seconds with no working sessions, Pivan posts a completion
-notification and lets go after a short sound window. New work cancels the pending
-release. A waiting question takes precedence in the message; only normal settlement
+notification and lets go after a short sound window. If **Speak notifications** is
+on and the message is queued, Pivan also waits for speech to finish, up to 60
+seconds after posting. New work cancels the pending release. A waiting question takes precedence in the message; only normal settlement
 is called “All work done.” The notification uses the needs-you sound, but is not
 gated by that setting. Clicking it brings Pivan forward without selecting a session.
 Turning the toggle off or quitting releases without a new notification.

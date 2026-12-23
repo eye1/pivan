@@ -104,6 +104,9 @@ function configureNative(
       case "get_keep_awake_status":
         expect(args).toBeUndefined();
         return { enabled: false, holding: false };
+      case "get_speak_notifications":
+        expect(args).toBeUndefined();
+        return false;
       case "get_needs_you_notifications":
         expect(args).toBeUndefined();
         return true;
@@ -425,6 +428,52 @@ describe("actual app shell composition", () => {
       expect(screen.getByText(/Could not save needs-you notifications/)).toBeVisible(),
     );
     expect(reopened).not.toBeChecked();
+  });
+
+  it("saves spoken notifications independently and keeps the last value on failure", async () => {
+    await mountShell();
+    const invoke = native.invoke.getMockImplementation();
+    if (!invoke) throw new Error("Missing native fixture");
+    let spoken = false;
+    native.invoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "get_speak_notifications") return spoken;
+      if (command === "set_speak_notifications") {
+        if (spoken) throw new Error("Read-only settings");
+        expect(args).toEqual({ enabled: true });
+        spoken = true;
+        return spoken;
+      }
+      return invoke(command, args);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+    const settings = within(await screen.findByRole("dialog"));
+    const speech = settings.getByRole("checkbox", { name: "Speak notifications" });
+    const needsYou = settings.getByRole("checkbox", { name: "Needs-you notifications" });
+    await waitFor(() => expect(speech).toBeEnabled());
+    expect(speech).not.toBeChecked();
+    await waitFor(() => expect(needsYou).toBeChecked());
+    fireEvent.click(needsYou);
+    await waitFor(() => expect(needsYou).not.toBeChecked());
+    fireEvent.click(speech);
+    await waitFor(() => expect(speech).toBeChecked());
+    expect(needsYou).not.toBeChecked();
+    fireEvent.click(speech);
+    expect(await settings.findByText(/Could not save spoken notifications/)).toBeVisible();
+    expect(speech).toBeChecked();
+  });
+
+  it("shows a load failure instead of assuming spoken notifications are off", async () => {
+    await mountShell();
+    const invoke = native.invoke.getMockImplementation();
+    if (!invoke) throw new Error("Missing native fixture");
+    native.invoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "get_speak_notifications") throw new Error("Unreadable settings");
+      return invoke(command, args);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+    const settings = within(await screen.findByRole("dialog"));
+    expect(await settings.findByText(/Could not load spoken notifications/)).toBeVisible();
+    expect(settings.getByRole("checkbox", { name: "Speak notifications" })).toBeDisabled();
   });
 
   it("ignores a superseded workspace refresh", async () => {

@@ -111,7 +111,7 @@ fn start_workspace_runtime(
 fn register_invoke_handlers(
     builder: tauri::Builder<tauri::Wry>,
 ) -> tauri::Builder<tauri::Wry> {
-    use transport::{ci_monitor, git, pi_rpc, workspace, workspace_files};
+    use transport::{ci_monitor, git, pi_rpc, workspace, workspace_entries, workspace_files};
 
     builder.invoke_handler(tauri::generate_handler![
         transport::complete_dev_bridge_command, transport::resolve_quit_confirmation, transport::dev_request_quit,
@@ -138,8 +138,8 @@ fn register_invoke_handlers(
         workspace_files::list_epic_assistant_templates,
         workspace_files::read_workspace_asset_data_url, workspace_files::open_workspace_path_in_default_app,
         workspace_files::write_workspace_file, workspace_files::search_workspace_files,
-        transport::workspace_entries::create_workspace_directory, transport::workspace_entries::create_workspace_file,
-        transport::workspace_entries::delete_workspace_entry, transport::workspace_entries::import_dropped_entries,
+        workspace_entries::create_workspace_directory, workspace_entries::create_workspace_file,
+        workspace_entries::delete_workspace_entry, workspace_entries::import_dropped_entries,
         git::list_all_git_changes, git::observe_git_comparison, git::read_git_comparison_file, git::read_git_head_file,
         git::read_git_working_tree_file, git::read_git_image, git::resolve_git_hub_url, git::commit_and_push_all,
         git::commit_and_push_selected, git::get_workspace_git_background, git::get_workspace_source_available,
@@ -152,13 +152,13 @@ fn register_invoke_handlers(
         transport::get_claude_code_subscription, transport::save_claude_code_subscription,
         transport::recheck_claude_code_subscription, transport::get_task_cleanup_preferences,
         transport::save_task_cleanup_preferences, transport::get_needs_you_notifications,
-        transport::set_needs_you_notifications, transport::get_keep_awake_status,
-        transport::set_keep_awake_enabled, transport::start_task_retention_scheduler,
-        transport::stop_task_retention_scheduler, transport::pi_rpc::pi_rpc_start_session,
+        transport::set_needs_you_notifications, transport::get_speak_notifications, transport::set_speak_notifications,
+        transport::get_keep_awake_status, transport::set_keep_awake_enabled, transport::start_task_retention_scheduler,
+        transport::stop_task_retention_scheduler, pi_rpc::pi_rpc_start_session,
         transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
         transport::read_session_timing, transport::write_session_timing,
-        transport::pi_rpc::pi_rpc_update_session_shell_context, transport::pi_rpc::pi_rpc_task_created_snapshot,
-        transport::pi_rpc::pi_rpc_task_created_acknowledge, transport::pi_rpc::pi_rpc_task_ready,
+        pi_rpc::pi_rpc_update_session_shell_context, pi_rpc::pi_rpc_task_created_snapshot,
+        pi_rpc::pi_rpc_task_created_acknowledge, pi_rpc::pi_rpc_task_ready,
         transport::kanban_start_claim, transport::task_successor_operation, ci_monitor::remote_ci_repair_task,
         task_start_ops::task_start_pending, task_start_ops::task_create_session_pending,
         task_start_ops::task_create_session_operation, task_start_ops::task_start_operation,
@@ -227,13 +227,12 @@ pub fn run() {
     .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
+            use tauri::RunEvent::{Exit, ExitRequested};
+            if matches!(event, Exit) {
                 app.state::<keep_awake::Service>().shutdown();
+                needs_you::stop_speech();
             }
-            if matches!(
-                event,
-                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-            ) {
+            if matches!(event, ExitRequested { .. } | Exit) {
                 app.state::<storage_usage::StorageUsageState>().shutdown();
                 app.state::<git_background::GitBackgroundState>().0.clear();
             }

@@ -135,6 +135,8 @@ You do not have to watch. Three places tell you where things stand:
 
 A session stops and asks when it meets something it should not decide alone. A well-behaved stop explains what the task is, what is done, what the problem is and what it needs from you.
 
+To hear what a notification is about without looking, turn on **App Settings → AI sessions → Speak notifications**. See [notification settings](preferences-diagnostics.md#needs-you-notifications) for what gets read aloud.
+
 ![A session's closing summary in the Cockpit](images/session-handoff.webp)
 
 - **Answer** in the box at the bottom of the Session tab and press Enter. Shift+Enter adds a new line.

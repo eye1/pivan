@@ -1,21 +1,29 @@
 import { invoke, listen, type UnlistenFn } from "./nativeTransport";
 
-let pendingSave: Promise<boolean> | undefined;
-
-export async function readNeedsYouNotifications(): Promise<boolean> {
-  await pendingSave?.catch(() => undefined);
-  return invoke<boolean>("get_needs_you_notifications");
+function notificationPreference(get: string, set: string) {
+  let pendingSave: Promise<boolean> | undefined;
+  return {
+    async read(): Promise<boolean> {
+      await pendingSave?.catch(() => undefined);
+      return invoke<boolean>(get);
+    },
+    async write(enabled: boolean): Promise<boolean> {
+      const save = invoke<boolean>(set, { enabled });
+      pendingSave = save;
+      try {
+        return await save;
+      } finally {
+        if (pendingSave === save) pendingSave = undefined;
+      }
+    },
+  };
 }
 
-export async function saveNeedsYouNotifications(enabled: boolean): Promise<boolean> {
-  const save = invoke<boolean>("set_needs_you_notifications", { enabled });
-  pendingSave = save;
-  try {
-    return await save;
-  } finally {
-    if (pendingSave === save) pendingSave = undefined;
-  }
-}
+export const { read: readNeedsYouNotifications, write: saveNeedsYouNotifications } =
+  notificationPreference("get_needs_you_notifications", "set_needs_you_notifications");
+
+export const { read: readSpeakNotifications, write: saveSpeakNotifications } =
+  notificationPreference("get_speak_notifications", "set_speak_notifications");
 
 export interface NeedsYouTarget {
   workspace: string;

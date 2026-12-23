@@ -30,7 +30,12 @@ pub(crate) struct Status {
 
 enum Input {
     Activity(u64, Activity, bool),
-    Posted(u64),
+    Posted {
+        token: u64,
+        at: Duration,
+        speaking: bool,
+    },
+    Spoken(u64),
     #[cfg(target_os = "macos")]
     Lid,
     Get(Sender<Status>),
@@ -213,8 +218,17 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             Ok(Input::Activity(id, activity, interrupted)) => {
                 controller.policy.observe(id, activity, interrupted);
             }
-            Ok(Input::Posted(token)) => {
-                if !controller.policy.posted(token, start.elapsed()) {
+            Ok(Input::Posted {
+                token,
+                at,
+                speaking,
+            }) => {
+                if !controller.policy.posted(token, at, speaking) {
+                    continue;
+                }
+            }
+            Ok(Input::Spoken(token)) => {
+                if !controller.policy.spoken(token) {
                     continue;
                 }
             }
@@ -249,8 +263,12 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             if let Err(error) = std::thread::Builder::new()
                 .name("keep-awake-notify".into())
                 .spawn(move || {
-                    crate::needs_you::sessions_quiet(notice);
-                    completion.send(Input::Posted(token)).ok();
+                    report_notification(
+                        &completion,
+                        token,
+                        start,
+                        crate::needs_you::sessions_quiet(notice),
+                    );
                 })
             {
                 eprintln!(
@@ -265,6 +283,28 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
         if let Some(sender) = reply {
             sender.send(Ok(())).ok();
         }
+    }
+}
+
+fn report_notification(
+    completion: &Sender<Input>,
+    token: u64,
+    start: Instant,
+    speech: Option<Receiver<()>>,
+) {
+    if completion
+        .send(Input::Posted {
+            token,
+            at: start.elapsed(),
+            speaking: speech.is_some(),
+        })
+        .is_err()
+    {
+        return;
+    }
+    if let Some(speech) = speech {
+        speech.recv().ok();
+        completion.send(Input::Spoken(token)).ok();
     }
 }
 
