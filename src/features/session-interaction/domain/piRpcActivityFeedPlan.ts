@@ -268,6 +268,7 @@ type ActivityFeedRow = { index: number } & (
       kind: "questionnaire-protocol";
       entry: Extract<PiRpcActivityEntry, { type: "text" }>;
       protocolParts: QuestionnaireMessageParts;
+      isStreaming: boolean;
       collapsed: boolean;
       coordinatorAnswered: boolean;
     }
@@ -363,6 +364,7 @@ export function buildActivityFeedPresentationPlan(
           index,
           entry,
           protocolParts,
+          isStreaming: streamingIndexes.has(index),
           collapsed: !recent || answered,
           coordinatorAnswered: answered,
         });
