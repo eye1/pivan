@@ -451,6 +451,10 @@ else:
         while type(supervisor) is int and launcher.group_members(supervisor) and time.monotonic() < deadline:
             time.sleep(0.05)
 
+    def stop_and_settle(self, run, *extra):
+        self.assert_stop_succeeds(run, *extra)
+        self.wait_for_supervisor_settlement(run)
+
     def start(self, instance="one", mode="ready", extra=(), *, timeout=8):
         (self.repo / "mode").write_text(mode)
         ports = FIXTURE_PORTS.allocate()
@@ -631,7 +635,7 @@ else:
         saved_hash = hashlib.sha256(selection.read_bytes()).digest()
         for directory in (run / 'home', run / 'tmp', run / 'repositories', run / 'worktrees', self.fixture):
             (directory / 'saved').write_bytes(b'saved state\x00')
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         stopped_bytes = (run / 'receipt.json').read_bytes()
         original_logs = {name: (run / name).read_bytes() for name in ('launch.log', 'about.json', 'readiness.log', 'supervisor.log')}
         with socket.socket() as listener:
@@ -667,7 +671,7 @@ else:
         self.assertFalse((run / 'stop').exists())
         for name, old_bytes in original_logs.items():
             self.assertEqual((archive / name).read_bytes(), old_bytes)
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         (self.repo / 'mode').write_text('exit-after-ready')
         result = self.relaunch('one', '--present-window')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -711,7 +715,7 @@ else:
         start = self.start()
         self.assertEqual(start.returncode, 0, start.stderr)
         run = self.scratch / 'one'
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         barrier = Barrier(2, timeout=5)
 
         def restart():
@@ -828,7 +832,7 @@ else:
         run = disposable / 'one'
         self.runs.append(run)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         previous = launcher.read_receipt(run)
         evidence = Path(previous['evidenceDir'])
         old_evidence = {path.name: path.read_bytes() for path in evidence.iterdir() if path.is_file()}
@@ -895,8 +899,7 @@ if __name__ == "__main__":'''))
                 result = self.start(instance, extra=flags)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 run = self.scratch / instance
-                self.assert_stop_succeeds(run)
-                self.wait_for_supervisor_settlement(run)
+                self.stop_and_settle(run)
                 adapter = run / 'bin' / ('gh' if instance == 'comparison' else 'pivan-harness')
                 adapter.write_text('stale adapter')
                 result = self.relaunch(instance)
@@ -918,7 +921,7 @@ if __name__ == "__main__":'''))
         result = self.start(extra=('--demo', '--overlay', str(overlay)))
         self.assertEqual(result.returncode, 0, result.stderr)
         run = self.scratch / 'one'
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         demo = launcher.read_receipt(run)['demo']
         mock = Path(demo['mock'])
         before = (mock.stat().st_ino, mock.read_bytes())
@@ -933,7 +936,7 @@ if __name__ == "__main__":'''))
         start = self.start()
         self.assertEqual(start.returncode, 0, start.stderr)
         run = self.scratch / 'one'
-        self.assert_stop_succeeds(run)
+        self.stop_and_settle(run)
         before = (run / 'receipt.json').read_bytes()
         (self.repo / 'mode').write_text('prep-failure')
         failed = self.relaunch()
@@ -944,6 +947,7 @@ if __name__ == "__main__":'''))
         self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
         self.assertEqual(Path(receipt['previousReceipt']).read_bytes(), before)
         self.assertTrue((run / 'supervisor.log').is_file())
+        self.wait_for_supervisor_settlement(run)
         (self.repo / 'mode').write_text('ready')
         ready = self.relaunch()
         self.assertEqual(ready.returncode, 0, ready.stderr)
@@ -1568,7 +1572,7 @@ if __name__ == "__main__":'''))
         receipt['foreignEndpoints'] = []
         launcher.write_receipt(run, receipt)
         self.assertTrue(launcher.planned_clean_exit(receipt))
-        self.assert_stop_succeeds(run, '--expect-exit')
+        self.stop_and_settle(run, '--expect-exit')
         self.assertEqual(launcher.read_receipt(run)['status'], 'exited')
         args = launcher.argparse.Namespace(task_path=None, instance='quit')
         self.assertEqual(launcher.eligible_receipt(args, run)['cleanup'], launcher.CLEANUP_FOREIGN_ONLY)
