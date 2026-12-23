@@ -33,6 +33,8 @@ authentication or launch authorization. Explicit unavailable selections remain v
 and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation)
 owns reuse, cancellation and freshness limits. The full warning below is unchanged.
 
+When Pi restores previously discovered Claude Opus 5.6 or Sonnet 5.6 entries, Pivan uses the bundled Anthropic catalog for their limits and list prices. This does not initiate discovery or rewrite the saved model cache.
+
 The pin's fallback catalog can map an older model ID to a moving CLI alias, which
 also affects recorded price metadata and model-specific replay capabilities.
 The replay correction is not a catalog/alias routing fix, and Pi's selected label

@@ -851,14 +851,14 @@ fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/index.ts"), "fixture").unwrap();
     fs::write(root.join("LICENSE"), "MIT").unwrap();
+    let entry = dir.path().join("pivan-claude-code.ts");
+    assert!(append_claude_code_extension(&mut off, true, None).is_err());
+    fs::write(&entry, "fixture").unwrap();
     let mut enabled = original.clone();
     append_claude_code_extension(&mut enabled, true, None).unwrap();
     assert_eq!(&enabled[..original.len()], &original);
     assert_eq!(enabled[original.len()], "--extension");
-    assert_eq!(
-        enabled.last().unwrap(),
-        root.join("src/index.ts").to_str().unwrap()
-    );
+    assert_eq!(enabled.last().unwrap(), entry.to_str().unwrap());
     assert!(enabled.iter().any(|arg| arg == "--no-extensions"));
     assert_eq!(off, original);
 }

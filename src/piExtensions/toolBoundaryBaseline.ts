@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { parseShell, type ShellNode } from "./toolBoundaryParser.ts";
 import { primaryGitRefusal } from "./toolBoundaryPrimaryGit.ts";
+import { piToolPathSpellings } from "./toolBoundaryPiPaths.ts";
 import {
   literalFallback,
   observeProtectedPath,
@@ -534,14 +535,11 @@ export async function decideBaselineTool(
     return { action: "allow" };
   const raw = fields.path ?? (["ls", "grep", "find"].includes(toolName) ? "." : undefined);
   if (typeof raw !== "string" || !raw) return { action: "allow" };
-  const normalized = raw
-    .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ")
-    .replace(/^@/, "")
-    .replace(/^~(?=\/|$)/, context.home || "~");
   const { resolve } = await import("node:path");
-  return observeProtectedPath(
-    resolve(context.cwd, normalized),
-    context,
-    ["grep", "find"].includes(toolName),
-  );
+  for (const spelling of piToolPathSpellings(toolName, raw)) {
+    const path = resolve(context.cwd, spelling.replace(/^~(?=\/|$)/, context.home || "~"));
+    const decision = observeProtectedPath(path, context, ["grep", "find"].includes(toolName));
+    if (decision.action === "block") return decision;
+  }
+  return { action: "allow" };
 }

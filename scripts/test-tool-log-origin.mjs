@@ -320,10 +320,14 @@ const invalidCtx = {
   ...ctx,
   sessionManager: { ...ctx.sessionManager, getSessionId: () => "invalid\nsession" },
 };
-await gitCall("invalid\ncall", "git status --porcelain", invalidCtx);
-assert.ok(
-  operationRecords().some((record) => !record.context.sessionId && !record.context.toolCallId),
+const beforeInvalid = new Set(operationRecords().map((record) => record.operationId));
+await gitCall("invalid\ncall", "git hash-object -- tracked", invalidCtx);
+const invalidRecords = operationRecords().filter(
+  (record) => !beforeInvalid.has(record.operationId),
 );
+assert.equal(invalidRecords.length, 1, "The context check requires a recorded operation");
+assert.equal(invalidRecords[0].category, "hash-object");
+assert.ok(!invalidRecords[0].context.sessionId && !invalidRecords[0].context.toolCallId);
 const privateCapabilities = await gitCall(
   "capabilities|fc_789",
   'printf "<%s:%s:%s:%s:%s>" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}" "${PIVAN_LOG_ORIGIN_INVOCATION-unset}" "${PIVAN_LOG_OWNER_WORKSPACE-unset}" "${PIVAN_LOG_ORIGIN_SESSION-unset}" "${PIVAN_LOG_ORIGIN_CALL-unset}"',
