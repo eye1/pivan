@@ -6,11 +6,11 @@ Coordinate an operator's goal across several tasks in one epic. [Task → Operat
 
 Read the workspace `coordinator-defaults.md` if present and treat its entries as answers already given; an explicit run instruction wins. Use its escalation path and check models against `pivan-harness models`. If the file is absent, settle the run as usual.
 
-Agree on goal and exclusions, planning and implementation models, an optional escalation model, parallel limit, how to handle friction and extra stop conditions. Use live model refs (`pivan-harness models`). The [Coordinator launch prompt](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-assistant.md) owns the first-reply form. Reuse stated decisions; clarify missing ones before acting and record the answers in the epic trace. Ask the operator to enable the grant if they want delegated decisions and it is off.
+Agree on goal and exclusions, planning and implementation models, an optional escalation model, how to handle friction and extra stop conditions. Use live model refs (`pivan-harness models`). The [Coordinator launch prompt](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-assistant.md) owns the first-reply form. Reuse stated decisions; clarify missing ones before acting and record the answers in the epic trace. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ## Plan in waves
 
-Sequence dependencies; use the parallel limit for independent work. Look at overlapping files and CI load, including other active tasks targeting the same repository. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
+Run as many independent tasks at once as makes sense given dependencies, overlapping files and CI load, including other active tasks targeting the same repository. Honor any limit the operator states for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
 
 ## Create and review tasks
 
