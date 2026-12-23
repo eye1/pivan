@@ -66,7 +66,7 @@
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
-      "bytes": 23370,
+      "bytes": 23077,
       "reason": "The dialog composes mode-specific fields and keeps shared Start and Resume handling; template selection and feedback have separate owners."
     }
   ]

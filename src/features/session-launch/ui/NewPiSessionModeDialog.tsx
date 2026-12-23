@@ -43,7 +43,7 @@ import {
 import {
   EpicAssistantFields,
   GENERAL_TASK_TYPE_OPTION,
-  MODE_LABELS,
+  MODE_OPTIONS,
   NewPiSessionCreateTaskFields,
   NewPiSessionModeOptions,
   NewPiSessionResumeFields,
@@ -116,20 +116,18 @@ export function NewPiSessionModeDialog({
   const autostartImplementation = useAppSelector((state) =>
     workspace ? state.uiPrefs.guidedCreateAutostart : false,
   );
-  const [mode, setMode] = useState<NewPiSessionMode>("create-task");
+  const [mode, setMode] = useState<NewPiSessionMode>("epic-assistant");
+  const [assistantWithoutEpic, setAssistantWithoutEpic] = useState(false);
   const [sessionName, setSessionName] = useState("");
   const canNameSession = mode === "epic-assistant" || mode === "plain";
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
     useState<GuidedCreateTaskTemplateId>("general");
   const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
-  const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
   const [selectedTemplate, setSelectedTemplate] = useState<EpicTaskTemplate>();
   const templates = useEpicTaskTemplates(
     workspaceRoot,
-    targetMode === "existing" &&
-      mode === "create-task" &&
-      epics.some((epic) => epic.id === existingEpicId)
+    mode === "create-task" && epics.some((epic) => epic.id === existingEpicId)
       ? existingEpicId
       : undefined,
   );
@@ -208,14 +206,11 @@ export function NewPiSessionModeDialog({
     filterText: "unavailable",
   };
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
+  const assistantEpic = assistantWithoutEpic ? null : selectedEpic;
   const assistantTemplates = useEpicAssistantTemplate(
     workspaceRoot,
-    mode === "epic-assistant" ? selectedEpic?.id : undefined,
+    mode === "epic-assistant" ? assistantEpic?.id : undefined,
   );
-  const epicRequiredError =
-    mode === "epic-assistant" && !selectedEpic
-      ? "Choose an existing epic to start an epic assistant."
-      : null;
   const createTaskIntake: GuidedCreateTaskIntake = useMemo(
     () => ({
       idea: createTaskIdea,
@@ -227,8 +222,7 @@ export function NewPiSessionModeDialog({
         createTaskCategory === GUIDED_CREATE_TASK_FRICTION_CATEGORY
           ? frictionLookbackSessions
           : undefined,
-      target:
-        targetMode === "existing" ? { mode: "existing", epicId: existingEpicId } : { mode: "new" },
+      epicId: existingEpicId,
     }),
     [
       autostartImplementation,
@@ -238,7 +232,6 @@ export function NewPiSessionModeDialog({
       createTaskIdea,
       images.images,
       frictionLookbackSessions,
-      targetMode,
     ],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
@@ -262,7 +255,7 @@ export function NewPiSessionModeDialog({
       : null;
   const selectionReady: Record<NewPiSessionMode, boolean> = {
     "create-task": !images.pending && !images.errors && modeValidationErrors.length === 0,
-    "epic-assistant": Boolean(selectedEpic) && !assistantTemplates.stale,
+    "epic-assistant": Boolean(workspace) && !(assistantEpic && assistantTemplates.stale),
     resume: !resumeLoading && Boolean(selectedResumeSession),
     plain: true,
   };
@@ -318,7 +311,11 @@ export function NewPiSessionModeDialog({
   function chooseExistingEpic(epicId: string) {
     if (!workspace || !epics.some((epic) => epic.id === epicId)) return;
     dispatch(newSessionEpicChosen({ workspaceRoot: workspace.root, epicId }));
-    setTargetMode("existing");
+  }
+
+  function chooseAssistantEpic(epic: EpicSummary | null) {
+    setAssistantWithoutEpic(!epic);
+    if (epic) chooseExistingEpic(epic.id);
   }
 
   function chooseMode(nextMode: NewPiSessionMode) {
@@ -363,8 +360,9 @@ export function NewPiSessionModeDialog({
           mode === "create-task" && autostartImplementation
             ? implementationOverridesRef.current?.buildOverrides()
             : undefined,
-        epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
-        assistantTemplate: mode === "epic-assistant" ? assistantTemplates.selection : undefined,
+        epic: mode === "epic-assistant" ? (assistantEpic ?? undefined) : undefined,
+        assistantTemplate:
+          mode === "epic-assistant" && assistantEpic ? assistantTemplates.selection : undefined,
         guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
         resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
       });
@@ -403,15 +401,14 @@ export function NewPiSessionModeDialog({
           <>
             <EpicAssistantFields
               epics={epics}
-              selectedEpicId={existingEpicId}
+              selectedEpicId={assistantEpic?.id}
               starting={starting}
-              onSelectedEpicIdChange={chooseExistingEpic}
+              onSelectedEpicChange={chooseAssistantEpic}
               onPickerOpenChange={handleFilterablePickerOpenChange}
             />
-            <EpicAssistantTemplateField
-              {...assistantTemplates}
-              disabled={starting || !selectedEpic}
-            />
+            {assistantEpic ? (
+              <EpicAssistantTemplateField {...assistantTemplates} disabled={starting} />
+            ) : null}
           </>
         ) : null}
 
@@ -435,7 +432,6 @@ export function NewPiSessionModeDialog({
             selectedTaskTypeOption={selectedTaskTypeOption}
             createTaskCategory={createTaskCategory}
             frictionLookbackSessions={frictionLookbackSessions}
-            targetMode={targetMode}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
             roughIdeaOptional={roughIdeaOptional(createTaskIntake, workspace)}
@@ -458,7 +454,6 @@ export function NewPiSessionModeDialog({
             onFrictionLookbackSessionsChange={setFrictionLookbackSessions}
             onCreateTaskEpicIdChange={chooseExistingEpic}
             onCreateTaskIdeaChange={setCreateTaskIdea}
-            onTargetModeChange={setTargetMode}
             onPickerOpenChange={handleFilterablePickerOpenChange}
           />
         ) : null}
@@ -543,11 +538,6 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {epicRequiredError ? (
-          <p className="modal-error" role="alert">
-            {epicRequiredError}
-          </p>
-        ) : null}
         {modeValidationErrors.length > 0 ? (
           <ul className="modal-error-list" role="alert">
             {modeValidationErrors.map((validationError) => (
@@ -587,7 +577,7 @@ export function NewPiSessionModeDialog({
               ? "Starting…"
               : mode === "create-task"
                 ? "Proceed"
-                : `Start ${MODE_LABELS[mode].toLowerCase()}`}
+                : `Start ${MODE_OPTIONS[mode].label.toLowerCase()}`}
           </button>
         </div>
       </div>

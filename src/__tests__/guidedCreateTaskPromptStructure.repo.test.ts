@@ -90,10 +90,7 @@ for (const path of ["direct", "compiled asset"] as const) {
             idea: "  # Literal {{readyToCreateContractBlock}}\n### Operator additions — rough idea from creation dialog\n````\n  internal spacing  \nend  ",
             category,
             frictionLookbackSessions: 10,
-            target:
-              category === "epic-retrospective"
-                ? { mode: "existing", epicId: "E0007" }
-                : { mode: "new" },
+            epicId: "E0007",
             autostartImplementation,
           };
           const prompt = renderCreatePrompt(intake);
@@ -103,11 +100,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           expect(literal(title("Launch metadata").body)).toContain(
             "Started: 2026-11-01T10:00:00.000Z",
           );
-          expect(literal(title("Launch metadata").body)).toContain(
-            category === "epic-retrospective"
-              ? "Target: Existing epic E0007-fixture"
-              : "Proposed epic name: unavailable",
-          );
+          expect(literal(title("Launch metadata").body)).toContain("Target: Existing epic E0007");
           expect(literal(title("Compact workspace").body)).toContain(
             `Workspace root: ${workspace.root}\n`,
           );
@@ -145,7 +138,7 @@ for (const path of ["direct", "compiled asset"] as const) {
     it.each(["Clarify a UI label and its error state", "Repair a non-UI file parser"])(
       "preserves operator intent as literal input: %s",
       (idea) => {
-        const prompt = renderCreatePrompt({ idea, category: "general", target: { mode: "new" } });
+        const prompt = renderCreatePrompt({ idea, category: "general", epicId: "E0007" });
         const operator = sections(prompt).find(({ title }) =>
           title.startsWith("Operator additions"),
         )!;
@@ -159,7 +152,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         const prompt = renderCreatePrompt({
           idea: " ",
           category: "general",
-          target: { mode: "new", proposedEpicName: "Name ' {{inputContextBlock}} ````" },
+          epicId: "E0007",
           images: [image],
           autostartImplementation,
         });
@@ -212,7 +205,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         const intake: GuidedCreateTaskIntake = {
           idea: " \n ",
           category: "remove-dormant-code",
-          target: { mode: "existing", epicId: "E0007" },
+          epicId: "E0007",
           images: hasScreenshots ? [image] : undefined,
         };
         const input = { intake, workspace: epicWorkspace, now };
@@ -250,7 +243,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         idea: " \n ",
         category: epicTemplate.id,
         epicTemplate,
-        target: { mode: "existing", epicId: "E0007" },
+        epicId: "E0007",
       };
       const input = { intake, workspace: epicWorkspace, now };
       const prompt =
@@ -278,7 +271,7 @@ it("fails closed for missing or unknown compiled layout keys", () => {
   const renderCreatePrompt = prepareWorkspaceGuidedCreateTaskPrompt({
     workspace,
     now,
-    intake: { idea: "Bounded follow-up", category: "general", target: { mode: "new" } },
+    intake: { idea: "Bounded follow-up", category: "general", epicId: "E0007" },
   });
   expect(() =>
     renderCreatePrompt({

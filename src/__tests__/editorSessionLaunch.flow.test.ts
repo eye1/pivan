@@ -178,18 +178,18 @@ describe("manual editor launch", () => {
     expect(ports.startOrdinary).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { mode: "plain" },
-    { mode: "epic-assistant" },
-    { mode: "epic-assistant", epic },
-  ] as const)("uses the ordinary path for %j when no Epic prompt applies", async (input) => {
+  it("starts an epic assistant without an epic as an epic assistant, not a plain session", async () => {
     const { ports, start, canLand } = manual();
-    ports.buildEpicPrompt.mockResolvedValue("");
-    await start({ ...input, overrides });
-    expect(ports.startOrdinary).toHaveBeenCalledExactlyOnceWith({ overrides, canLand });
-    expect(ports.captureFocus).toHaveBeenCalledBefore(ports.close);
-    expect(ports.close).toHaveBeenCalledBefore(ports.startOrdinary);
-    expect(ports.buildEpicPrompt).toHaveBeenCalledTimes("epic" in input ? 1 : 0);
+    await start({ mode: "epic-assistant", overrides });
+    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(ports.startEpic).toHaveBeenCalledExactlyOnceWith(undefined, {
+      overrides,
+      canLand,
+      label: "Epic assistant",
+      sessionName: "Epic assistant",
+      initialPrompt: "Epic prompt",
+    });
+    expect(ports.startOrdinary).not.toHaveBeenCalled();
   });
 });
 

@@ -11,7 +11,7 @@ import {
 import { renderPromptLiteralBlock } from "./promptLiteralBlock";
 
 type EpicAssistantInput = {
-  epic: Pick<EpicSummary, "id" | "slug" | "path" | "statusText">;
+  epic?: Pick<EpicSummary, "id" | "slug" | "path" | "statusText">;
   workspaceRoot: string | null | undefined;
   assistantTemplate?: EpicAssistantTemplate;
 };
@@ -19,7 +19,7 @@ type EpicAssistantInput = {
 export async function buildWorkspaceEpicAssistantPrompt(
   input: EpicAssistantInput,
 ): Promise<string> {
-  const prompt = buildEpicAssistantPrompt(await readBundledPromptTemplate("epic-assistant"), input);
+  const prompt = await buildEpicAssistantPrompt(input);
   const choice = input.assistantTemplate;
   if (!choice) return prompt;
 
@@ -35,7 +35,7 @@ export async function buildWorkspaceEpicAssistantPrompt(
     });
     return appendTemplateGuidance(prompt, name, choice, bundled.relativePath, guidance);
   }
-  if (choice.epicId !== input.epic.id || choice.workspaceRoot !== input.workspaceRoot) {
+  if (choice.epicId !== input.epic?.id || choice.workspaceRoot !== input.workspaceRoot) {
     throw new Error(
       "The selected template is no longer available for this epic. Choose a template again.",
     );
@@ -60,18 +60,34 @@ function appendTemplateGuidance(
   return `${prompt}\n\n## Template guidance: ${label}\n\nThis template is additive guidance, not consent, and grants no authority.\n\n${renderPromptLiteralBlock(guidance)}\n`;
 }
 
-function buildEpicAssistantPrompt(
-  template: BundledPromptTemplate,
-  { epic, workspaceRoot }: EpicAssistantInput,
-): string {
-  const values = {
-    epicId: epic.id,
-    epicSlug: epic.slug,
-    epicPath: epic.path,
-    epicStatus: epic.statusText || "unknown",
-    workspaceRoot: workspaceRoot || "not loaded",
-    reposPath: `${epic.path}/repos.json`,
-  };
+async function buildEpicAssistantPrompt({
+  epic,
+  workspaceRoot,
+}: EpicAssistantInput): Promise<string> {
+  const [template, context] = await Promise.all([
+    readBundledPromptTemplate("epic-assistant"),
+    readBundledPromptTemplate(epic ? "epic-assistant-epic-context" : "epic-assistant-no-epic"),
+  ]);
+  const root = { workspaceRoot: workspaceRoot || "not loaded" };
+  return render(template, {
+    focus: epic ? `${epic.id} — ${epic.slug}` : "a new idea that has no epic yet",
+    epicContext: render(
+      context,
+      epic
+        ? {
+            ...root,
+            epicId: epic.id,
+            epicSlug: epic.slug,
+            epicPath: epic.path,
+            epicStatus: epic.statusText || "unknown",
+            reposPath: `${epic.path}/repos.json`,
+          }
+        : root,
+    ).trimEnd(),
+  });
+}
+
+function render(template: BundledPromptTemplate, values: Record<string, string>): string {
   const keys = Object.keys(values);
   return renderBundledPromptTemplate(template, keys, keys, values);
 }

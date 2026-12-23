@@ -27,6 +27,14 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/epic-assistant.md"),
     ),
     (
+        "harness-prompts/epic-assistant-epic-context.md",
+        include_str!("../harness-prompts/epic-assistant-epic-context.md"),
+    ),
+    (
+        "harness-prompts/epic-assistant-no-epic.md",
+        include_str!("../harness-prompts/epic-assistant-no-epic.md"),
+    ),
+    (
         "harness-prompts/coordinator-assistant.md",
         include_str!("../harness-prompts/coordinator-assistant.md"),
     ),

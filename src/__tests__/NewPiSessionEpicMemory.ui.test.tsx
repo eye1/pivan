@@ -65,17 +65,20 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
-  it("groups the mode controls and resets to guarded Create on a fresh dialog", () => {
+  it("opens on Epic assistant with no epic yet, in the agreed order, on every open", () => {
     const { dialog, onStart, rerender } = setup();
     const root = screen.getByRole("dialog", { name: "New AI Session" });
     const footer = root.lastElementChild!;
     expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual([
-      "create-task",
       "epic-assistant",
+      "create-task",
       "resume",
       "plain",
     ]);
-    expect(screen.getByLabelText(/Create task/)).toBeChecked();
+    expect(screen.getByLabelText(/Epic assistant/)).toBeChecked();
+    expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeEnabled();
+    switchMode("Create task");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(footer).toHaveClass("new-pi-session-mode-actions");
     expect(footer.querySelectorAll("input, button")).toHaveLength(3);
@@ -97,7 +100,7 @@ describe("New AI Session epic memory", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     rerender(dialog());
-    expect(screen.getByLabelText(/Create task/)).toBeChecked();
+    expect(screen.getByLabelText(/Epic assistant/)).toBeChecked();
     expect(onStart).not.toHaveBeenCalled();
   });
 
@@ -144,6 +147,7 @@ describe("New AI Session epic memory", () => {
         ],
       }),
     );
+    switchMode("Create task");
     const category = screen.getByRole("combobox", { name: "Task type" });
     const epic = screen.getByRole("combobox", { name: "Epic" });
     const idea = screen.getByRole("textbox", { name: "Rough idea" });
@@ -151,7 +155,6 @@ describe("New AI Session epic memory", () => {
     const lookback = "Recent AI session lookback";
     expect(category).toHaveValue("General task (no template)");
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.queryByLabelText("Proposed new epic name")).toBeNull();
     expect(screen.getByRole("group", { name: "Planning session overrides" })).toBeVisible();
     const help = document.querySelector(".guided-create-task-category-help")!;
     fireEvent.click(category);
@@ -176,7 +179,6 @@ describe("New AI Session epic memory", () => {
     }
     fireEvent.click(epic);
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "New epic — clarify with AI",
       "E0010 — recent-operator-flow",
       "E0007 — repohub-gui",
       "E0002 — cli-harness",
@@ -214,7 +216,7 @@ describe("New AI Session epic memory", () => {
       expect.objectContaining({
         mode: "create-task",
         guidedCreateTaskIntake: expect.objectContaining({
-          target: { mode: "existing", epicId: "E0007" },
+          epicId: "E0007",
           category: "friction-scan",
           idea: authored,
         }),
@@ -224,7 +226,7 @@ describe("New AI Session epic memory", () => {
 
   it("selects Epic retrospective by keyboard and launches a blank review only for an existing epic", () => {
     const { onStart } = setup();
-    chooseEpic("New epic — clarify with AI");
+    switchMode("Create task");
     const category = screen.getByRole("combobox", { name: "Task type" });
     fireEvent.click(category);
     fireEvent.change(category, { target: { value: "epic-retro" } });
@@ -234,7 +236,7 @@ describe("New AI Session epic memory", () => {
     expect(category).toHaveValue("Epic retrospective");
     const proceed = screen.getByRole("button", { name: "Proceed" });
     expect(proceed).toBeDisabled();
-    expect(screen.getByText("Choose an existing epic to review.")).toBeVisible();
+    expect(screen.getByText("Select an existing epic.")).toBeVisible();
     chooseEpic("E0002 — second");
     expect(screen.queryByLabelText("Recent AI session lookback")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Rough idea (optional)" })).toHaveValue("");
@@ -245,7 +247,7 @@ describe("New AI Session epic memory", () => {
         guidedCreateTaskIntake: expect.objectContaining({
           category: "epic-retrospective",
           idea: "",
-          target: { mode: "existing", epicId: "E0002" },
+          epicId: "E0002",
         }),
       }),
     );
@@ -309,12 +311,15 @@ describe("New AI Session epic memory", () => {
 
   it("disables footer autostart without a workspace", () => {
     setup(null);
+    switchMode("Create task");
     expect(screen.getByRole("button", { name: "Autostart implementation" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
   });
 
   it("disables footer controls during startup and restores them below a start error", async () => {
     const { onStart } = setup();
+    switchMode("Create task");
+    switchMode("Create task");
     let rejectStart!: (reason: Error) => void;
     onStart.mockImplementation(
       () =>
@@ -345,11 +350,13 @@ describe("New AI Session epic memory", () => {
 
   it("shares Create autostart globally, captures it, and restores it in a fresh store", async () => {
     const { rerender, dialog, onStart } = setup();
+    switchMode("Create task");
     const checkbox = () => screen.getByRole("button", { name: "Autostart implementation" });
     expect(checkbox()).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(checkbox());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     rerender(dialog());
+    switchMode("Create task");
     expect(checkbox()).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("pivan.guided-create-autostart")).toBe("true");
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
@@ -373,10 +380,12 @@ describe("New AI Session epic memory", () => {
   });
   it.each(["Cancel", "Escape"])("persists autostart immediately across %s dismissal", (close) => {
     const { rerender, dialog, onStart } = setup();
+    switchMode("Create task");
     fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
     if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     else fireEvent.keyDown(window, { key: "Escape" });
     rerender(dialog());
+    switchMode("Create task");
     expect(screen.getByRole("button", { name: "Autostart implementation" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -387,11 +396,11 @@ describe("New AI Session epic memory", () => {
 
   it("starts blank in both modes regardless of global selection and shares explicit choices", async () => {
     const { store, onStart } = setup();
+    switchMode("Create task");
     act(() => store.dispatch(selectionSlice.actions.epicSelected("E0002")));
     expect(screen.getByLabelText("Epic")).toHaveValue("None");
     switchMode("Epic assistant");
-    expect(screen.getByLabelText("Epic")).toHaveValue("None");
-    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
+    expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
     switchMode("Create task");
     chooseEpic("E0001 — first");
     switchMode("Epic assistant");
@@ -405,7 +414,7 @@ describe("New AI Session epic memory", () => {
       expect(onStart).toHaveBeenCalledWith(
         expect.objectContaining({
           guidedCreateTaskIntake: expect.objectContaining({
-            target: { mode: "existing", epicId: "E0002" },
+            epicId: "E0002",
           }),
         }),
       ),
@@ -459,14 +468,12 @@ describe("New AI Session epic memory", () => {
       expect(store.getState().uiPrefs.newSessionEpic).toBeNull();
       expect(localStorage.getItem("pivan.new-session-epic")).toBeNull();
       rerender(dialog(workspaceB));
-      expect(screen.getByLabelText("Epic")).toHaveValue("None");
-      switchMode("Epic assistant");
-      expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
+      expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
       if (chooseInB) chooseEpic("E0002 — second");
       rerender(<></>);
       act(() => store.dispatch(workspaceLoaded(workspaceA)));
       rerender(dialog(workspaceA));
-      expect(screen.getByLabelText("Epic")).toHaveValue("None");
+      expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
       expect(createTestStore().getState().uiPrefs.newSessionEpic).toBeNull();
     },
   );
@@ -493,58 +500,44 @@ describe("New AI Session epic memory", () => {
 
   it("projects missing epics to blank and blocks stale payloads as membership changes", () => {
     const { rerender, dialog, onStart } = setup();
+    switchMode("Create task");
     chooseEpic("E0002 — second");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Valid idea" } });
     rerender(dialog({ ...workspaceA, epics: [workspaceA.epics[0]] }));
     expect(screen.getByLabelText("Epic")).toHaveValue("None");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     switchMode("Epic assistant");
-    expect(screen.getByLabelText("Epic")).toHaveValue("None");
-    fireEvent.click(screen.getByRole("button", { name: "Start epic assistant" }));
-    expect(onStart).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
     rerender(dialog(null));
-    expect(screen.getByLabelText("Epic")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
+    expect(onStart).not.toHaveBeenCalled();
     rerender(dialog(workspaceA));
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
   });
 
-  it("keeps New epic local without overwriting memory and returns to existing on an explicit assistant choice", () => {
-    const { rerender, dialog, store } = setup();
+  it("starts without an epic when asked, leaving the remembered epic alone", async () => {
+    const { rerender, dialog, onStart, store } = setup();
     chooseEpic("E0001 — first");
-    chooseEpic("New epic — clarify with AI");
-    switchMode("Epic assistant");
+    chooseEpic("No epic yet");
+    switchMode("Create task");
     expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
-    switchMode("Create task");
-    expect(screen.getByLabelText("Epic")).toHaveValue("New epic — clarify with AI");
     switchMode("Epic assistant");
-    chooseEpic("E0002 — second");
-    switchMode("Create task");
-    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
-    chooseEpic("New epic — clarify with AI");
-    expect(store.getState().uiPrefs.newSessionEpic).toEqual({
-      workspaceRoot: workspaceA.root,
-      epicId: "E0002",
-    });
+    expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
+    fireEvent.click(screen.getByRole("button", { name: "Start epic assistant" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(onStart.mock.calls[0][0]).toMatchObject({ mode: "epic-assistant", epic: undefined });
+    expect(store.getState().uiPrefs.newSessionEpic?.epicId).toBe("E0001");
     rerender(<></>);
     rerender(dialog());
-    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
   });
 
-  it("still permits explicit New epic in an empty workspace", async () => {
-    const { onStart } = setup({ ...workspaceA, epics: [] });
-    expect(screen.getByLabelText("Epic")).toHaveValue("None");
-    chooseEpic("New epic — clarify with AI");
-    fireEvent.change(screen.getByLabelText("Rough idea"), {
-      target: { value: "A new initiative" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-    await waitFor(() =>
-      expect(onStart).toHaveBeenCalledWith(
-        expect.objectContaining({
-          guidedCreateTaskIntake: expect.objectContaining({ target: { mode: "new" } }),
-        }),
-      ),
-    );
+  it("offers an epic assistant in a workspace with no epics", () => {
+    setup({ ...workspaceA, epics: [] });
+    expect(screen.getByLabelText("Epic")).toHaveValue("No epic yet");
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeEnabled();
+    switchMode("Create task");
+    expect(screen.getByLabelText("Epic")).toBeDisabled();
   });
 
   it("remembers an epic chosen in Resume across reopen and a fresh store, and later modes follow it", async () => {

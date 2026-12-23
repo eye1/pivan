@@ -17,7 +17,7 @@ const now = new Date("2026-06-15T12:20:00.000Z");
 const general = {
   idea: "Scope one follow-up {{literal}}",
   category: "general",
-  target: { mode: "existing", epicId: epic.id },
+  epicId: epic.id,
 } as const;
 const categories = [
   ["friction-scan", "Friction scan"],
