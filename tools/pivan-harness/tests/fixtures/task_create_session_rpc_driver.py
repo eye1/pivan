@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import uuid
-from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, append_history, rough_idea, REPO
+from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, append_history, git, rough_idea, REPO
 
 COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
 CREATOR_ANSWER = "Questionnaire answers:\n- Delegated creator (scope): user selected: Create fixture ticket [yes]"
@@ -376,9 +376,25 @@ def seed_review_tasks(run):
     persist_fixture(workspace)
 
 
+def prepare_shaping(root):
+    prepare_ready(root)
+    workspace = root / "scenario/ws"
+    for number, name in (("E0001", "test-epic"), ("E0002", "other-epic")):
+        previous = "E9999" if name == "test-epic" else "E9998"
+        folder = workspace / "epics" / f"{number}-{name}"
+        (workspace / "epics" / f"{previous}-{name}").rename(folder)
+        for path in (workspace / "README.md", folder / "epic.md", folder / "INDEX.md"):
+            path.write_text(path.read_text().replace(previous, number))
+    git(workspace, "add", "--all", env=os.environ)
+    git(workspace, "commit", "-m", "Number the shaping fixture epics low", env=os.environ)
+    git(workspace, "push", "origin", "HEAD:main", env=os.environ)
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--prepare":
         prepare_ready(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-shaping":
+        prepare_shaping(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-catalog":
         prepare_launch_catalog(Path(sys.argv[2]).resolve(strict=True))
     elif len(sys.argv) == 3 and sys.argv[1] == "--seed-review-tasks":

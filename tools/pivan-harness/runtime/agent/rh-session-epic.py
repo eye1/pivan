@@ -24,7 +24,7 @@ def main(argv):
             raise ValueError(EPIC_ERROR)
         result = request({"action": "session-epic", "epicId": selected})
     except ValueError as error:
-        result = {"status": "rejected", "message": f"{error} The epic is unaffected."}
+        result = {"status": "rejected", "message": f"{str(error).rstrip('.')}. The epic is unaffected."}
     print(json.dumps(result))
     return 0 if result["status"] == "ok" else 1
 
