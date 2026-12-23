@@ -11,7 +11,7 @@ ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
     "task-subscriptions": ("list", "List watched tasks (including stale paths) and delegated creator request IDs."),
-    "task-message": ("message", "Message a live session. JSON route: prompt (idle) or steer (busy). Queued is not delivered. Model and thinking changes are idle-only."),
+    "task-message": ("message", "Send a decision with Coordinator mode on. Queued is not delivered: prompt (idle) or steer (busy)."),
 }
 
 
@@ -25,8 +25,8 @@ def main(command, argv):
         target.add_argument("--creator", metavar="REQUEST_ID", help="Request ID of a watched delegated creator before publication")
         parser.add_argument("--role", choices=("planning", "implementation"), help="Required if both task roles are live")
         parser.add_argument("--stdin", action="store_true", required=True, help="Read up to 8192 UTF-8 bytes from stdin")
-        parser.add_argument("--model", metavar="PROVIDER/MODEL", help="Switch a settled idle session before messaging; needs Coordinator mode")
-        parser.add_argument("--thinking-level", metavar="LEVEL", help="Set thinking before messaging: " + ", ".join(THINKING_LEVELS))
+        parser.add_argument("--model", metavar="PROVIDER/MODEL", help="Switch a settled idle session before messaging")
+        parser.add_argument("--thinking-level", metavar="LEVEL", help="Set thinking on a settled idle session: " + ", ".join(THINKING_LEVELS))
     elif action != "list":
         parser.add_argument("task", type=resolve_arg, help="Canonical task directory in this workspace")
     args = parser.parse_args(argv)

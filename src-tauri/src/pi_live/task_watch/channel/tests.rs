@@ -159,38 +159,6 @@ fn lists_only_this_conversations_task_and_creator_watches() {
 }
 
 #[test]
-fn message_checks_subscription_before_looking_for_a_live_target() {
-    let root = tempfile::tempdir().unwrap();
-    let workspace = root.path().canonicalize().unwrap();
-    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
-    world.task("E0001-demo", "T0001-one", "🟡 In progress");
-    let binding = Binding {
-        workspace: workspace.to_str().unwrap().into(),
-        transcript: "/caller.jsonl".into(),
-        store: workspace.join("store.json"),
-    };
-    let task = "epics/E0001-demo/T0001-one";
-    let mut handles = std::collections::HashMap::new();
-    let message = || {
-        Request::Message(Message {
-            task: Some(task.into()),
-            creator_request_id: None,
-            role: None,
-            text: "Direction".into(),
-            selection: None,
-            coordinator_grant_id: None,
-        })
-    };
-    assert!(apply(&mut handles, "caller", &binding, message())
-        .unwrap_err()
-        .contains("not subscribed"));
-    subscribe(&binding, task).unwrap();
-    assert!(apply(&mut handles, "caller", &binding, message())
-        .unwrap_err()
-        .contains("No live session"));
-}
-
-#[test]
 fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
     let _env = crate::test_support::env_guard();
     let root = tempfile::tempdir().unwrap();
@@ -233,6 +201,11 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
     };
     let with_binding =
         |binding: &Binding| apply(&mut state.0.lock().unwrap(), "caller", binding, message());
+    assert_eq!(
+        request_creator_close(&state, &binding, &request).0["reason"],
+        "Coordinator mode is off"
+    );
+    set_grant(&state);
     assert!(with_binding(&binding).is_err(), "launch not yet confirmed");
     origin
         .lock()
@@ -240,10 +213,6 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         .creator_operation(&workspace, &request, "started")
         .unwrap();
     assert!(with_binding(&binding).is_err(), "no creator watch");
-    assert_eq!(
-        request_creator_close(&state, &binding, &request).0["reason"],
-        "Coordinator mode is off"
-    );
     store::update(&binding.store, &binding.workspace, |w| {
         w.delegate(
             "/creator.jsonl".into(),
@@ -258,10 +227,18 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         ..binding.clone()
     })
     .is_err());
-    for (decision, busy, route) in [(false, false, "prompt"), (true, true, "steer")] {
-        if decision {
-            set_grant(&state);
-        }
+    state.0.lock().unwrap()["caller"]
+        .task_watch
+        .revoke_operator(GrantEnd::Stop);
+    assert!(with_binding(&binding)
+        .unwrap_err()
+        .starts_with("Coordinator mode is off"));
+    assert!(state.0.lock().unwrap()[&creator]
+        .task_watch
+        .queued
+        .is_empty());
+    set_grant(&state);
+    for (busy, route) in [(false, "prompt"), (true, "steer")] {
         state
             .0
             .lock()
@@ -280,7 +257,7 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         handle.notification.busy = false;
         let queued = handle.task_watch.queued.pop().unwrap();
         assert!(
-            matches!(queued, Queued::Message { sender, text, decision: actual } if sender == "caller" && text.starts_with("Questionnaire answers:") && actual == decision)
+            matches!(queued, Queued::Message { sender, text } if sender == "caller" && text.starts_with("Questionnaire answers:"))
         );
     }
     assert_creator_selection_is_bound(&state, app.handle().clone(), &binding, &request);
@@ -388,7 +365,6 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
         target.task_watch.enqueue(Queued::Message {
             sender: "caller".into(),
             text: "Already queued".into(),
-            decision: true,
         });
     }
     let mut live = target.recovery.lock().unwrap();
@@ -471,7 +447,41 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
             message.selection.as_ref().unwrap(),
         )
     };
-    assert!(reserve(&message).is_err(), "grant off");
+    let plain = |role| {
+        apply(
+            &mut state.0.lock().unwrap(),
+            "caller",
+            &binding,
+            Request::Message(Message {
+                task: Some(task.to_str().unwrap().into()),
+                creator_request_id: None,
+                role,
+                text: "Fixture decision".into(),
+                selection: None,
+                coordinator_grant_id: None,
+            }),
+        )
+    };
+    subscribe(&binding, task.to_str().unwrap()).unwrap();
+    for role in [None, Some(Role::Implementation)] {
+        assert!(plain(role)
+            .unwrap_err()
+            .starts_with("Coordinator mode is off"));
+    }
+    assert!(reserve(&message)
+        .err()
+        .unwrap()
+        .starts_with("Coordinator mode is off"));
+    {
+        let handles = state.0.lock().unwrap();
+        assert!(handles["worker"].task_watch.queued.is_empty());
+        assert!(handles["worker"].task_watch.input_hold == InputHold::None);
+    }
+    let reference = task_reference(&workspace, task.to_str().unwrap(), true).unwrap();
+    store::update(&binding.store, &binding.workspace, |w| {
+        Ok(w.unsubscribe(&reference, &binding.transcript))
+    })
+    .unwrap();
     set_grant(&state);
     message.coordinator_grant_id = state.0.lock().unwrap()["caller"]
         .task_watch
@@ -480,8 +490,13 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
         .unwrap()
         .grant()
         .map(|grant| grant.grant_id);
+    assert!(plain(None)
+        .unwrap_err()
+        .contains("outside this coordinator"));
     assert!(reserve(&message).is_err(), "out of scope");
     subscribe(&binding, task.to_str().unwrap()).unwrap();
+    assert_eq!(plain(None).unwrap().0["delivery"], "queued");
+    obstruct_fixture(&state, "none");
     fs::write(
         task.join("kanban.json"),
         br#"{"scheduler":{"pauseRequested":true}}"#,

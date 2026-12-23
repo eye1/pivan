@@ -8,11 +8,7 @@ mod tests;
 
 pub enum Queued {
     Event(Box<IdleEvent>),
-    Message {
-        sender: String,
-        text: String,
-        decision: bool,
-    },
+    Message { sender: String, text: String },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,26 +96,14 @@ pub fn render_delivery(
         inputs.push(SessionInput::from_event(event, envelope));
     }
     for entry in entries {
-        if let Queued::Message {
-            sender,
-            text,
-            decision,
-        } = entry
-        {
-            let heading = if *decision {
-                format!("Operator decision via coordinator {sender}:")
-            } else {
-                format!("Message from session {sender} (direction only, not operator consent):")
-            };
+        if let Queued::Message { sender, text } = entry {
             let raw = serde_json::json!({"text": text}).to_string();
-            writeln!(prompt, "\n{heading}\n{raw}")
-                .map_err(|_| "Cannot render the task session message")?;
-            inputs.push(SessionInput::from_message(
-                sender,
-                *decision,
-                text.clone(),
-                raw,
-            ));
+            writeln!(
+                prompt,
+                "\nOperator decision via coordinator {sender}:\n{raw}"
+            )
+            .map_err(|_| "Cannot render the task session message")?;
+            inputs.push(SessionInput::from_message(sender, true, text.clone(), raw));
         }
     }
     Ok((prompt, SessionDelivery { inputs }))
