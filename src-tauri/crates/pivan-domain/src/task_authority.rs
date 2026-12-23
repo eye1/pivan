@@ -150,6 +150,25 @@ pub struct StartRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub selection: Option<StartSelection>,
+    #[serde(
+        default,
+        deserialize_with = "present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub review_request: Option<String>,
+}
+
+impl StartRequest {
+    pub fn is_review(&self) -> bool {
+        self.action == "review"
+    }
+
+    pub fn valid_review_request(&self) -> bool {
+        match &self.review_request {
+            Some(text) => self.is_review() && !text.trim().is_empty() && text.len() <= 8192,
+            None => !self.is_review(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

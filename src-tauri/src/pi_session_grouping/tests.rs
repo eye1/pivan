@@ -34,6 +34,7 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         DisplayType::Epic,
         DisplayType::Creator,
         DisplayType::Task,
+        DisplayType::Reviewer,
         DisplayType::Other,
     ] {
         let (_dir, workspace, path, root) = fixture();
@@ -49,6 +50,10 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert_eq!(fact["displayType"], serde_json::json!(display_type));
         assert_eq!(fact["epicId"], "E0007");
+        assert_eq!(
+            saved_display_type_from(&root, &path, &workspace),
+            Some(display_type)
+        );
         let written: Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
         assert_eq!(written["schemaVersion"], 2);
         super::save(&root, &identity, 3, Some(None), None).unwrap();

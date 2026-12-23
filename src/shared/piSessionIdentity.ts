@@ -1,7 +1,13 @@
-export type PiSessionDisplayType = "epic" | "creator" | "task" | "other";
+export type PiSessionDisplayType = "epic" | "creator" | "task" | "reviewer" | "other";
 
 export function isPiSessionDisplayType(value: unknown): value is PiSessionDisplayType {
-  return value === "epic" || value === "creator" || value === "task" || value === "other";
+  return (
+    value === "epic" ||
+    value === "creator" ||
+    value === "task" ||
+    value === "reviewer" ||
+    value === "other"
+  );
 }
 
 export interface PiSessionSavedGrouping {

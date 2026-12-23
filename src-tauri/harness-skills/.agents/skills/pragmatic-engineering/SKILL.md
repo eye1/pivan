@@ -122,16 +122,16 @@ distinguish no change from partial or unknown results.
   conversation-aware model. Leave interpretation there and validate the structured
   action at execution. Regex for identifier grammars, parsers for declared syntax
   and schemas for tool arguments are legitimate.
-- **Model prose is being parsed to drive state.** Scraping variable status words,
-  “done” markers or verdict lines to drive state,
-  routing or completion fails silently as wording drifts and adds patterns with
-  every fix. Use a required schema, tool call or CLI command validated at execution,
+- **Model prose is being parsed to drive state.** Driving state, routing
+  or completion from status words, “done” markers or verdict lines fails
+  silently as wording drifts and adds patterns with every fix. Use a required schema, tool call or CLI command validated at execution,
   or leave judgment to the operator or conversation-aware model. The harness
   should not mechanically decide semantic progress (task or lane completion).
   Scrape only closed tokens with loud failure and harmless misses, or advisory
   output with bounded effect. If scraping seems the only route, warn the operator,
-  name the rejected structured alternatives and follow their decision. Parsing
-  declared tool-call syntax is not scraping.
+  name the rejected structured alternatives and follow their decision. Reading a tool
+  call's declared fields is not scraping; working out what a free-form shell
+  command is for is.
 - **A second semantic judge repeats the first decision.** A planner understands
   “adjust that,” but a context-poor permission classifier
   rejects it, adding contradiction, latency and false rejection without controlling
@@ -157,7 +157,7 @@ distinguish no change from partial or unknown results.
   holds: a test that only pins wording or structure without protecting behavior—or
   a one-time removal tombstone asserting a deleted name stays absent—is a fossil
   too ([clean-code](../clean-code/SKILL.md#tests-and-feedback)); remove obsolete
-  fossils with the owner's agreement instead of carrying retired names forward.
+  fossils with the owner's agreement.
   Never weaken assertions, quarantine tests or change expectations merely to
   manufacture green.
 - **Optimization precedes a measured problem.** Caches, parallelism and clever
@@ -185,5 +185,5 @@ are recognition aids, not permission to change another system's policy.
 test design; [delivery-engineering](../delivery-engineering/SKILL.md) owns small
 batches, flow and validation sequencing. [task](../task/SKILL.md#material-scope-changes-require-operator-approval)
 and task/repository policy own scope approval, execution and safety gates.
-Use those rules rather than create another workflow. This guide authorizes no
+This guide adds no workflow and authorizes no
 runtime veto, check removal, policy change or failed-guardrail bypass.

@@ -315,6 +315,7 @@
       "src/features/session-launch/hooks/usePiSessionShell.ts",
       "src/features/session-launch/hooks/useCreatorRequests.ts",
       "src/features/session-launch/hooks/useOpenSessionRestore.ts",
+      "src/features/session-launch/prompts/promptLiteralBlock.ts",
       "src/features/session-launch/state/openCreatorSession.ts",
       "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
       "src/surfaces/PiSessionPanel.tsx"

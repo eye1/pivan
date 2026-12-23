@@ -2,15 +2,16 @@ use super::super::{context, generation, materialize, preview_path, validate};
 use super::generation_compat::{
     COORDINATOR_HELPER, LATER_CANONICAL_HELPER, LATER_CANONICAL_SKILL, LATEST_CANONICAL_SKILL,
     NEWEST_CANONICAL_HELPER, RETIRED_HELPER, RETIRED_HELPER_ANCHOR, RETIRED_SKILL_ANCHOR,
-    RETIRED_SKILL_ASSETS,
+    RETIRED_SKILL_ASSETS, REVIEW_HELPER,
 };
 use super::*;
 use sha2::{Digest, Sha256};
 
-const CANONICAL_ONLY_HELPERS: [&str; 3] = [
+const CANONICAL_ONLY_HELPERS: [&str; 4] = [
     LATER_CANONICAL_HELPER,
     NEWEST_CANONICAL_HELPER,
     COORDINATOR_HELPER,
+    REVIEW_HELPER,
 ];
 
 fn pre_rename_path(path: &str) -> String {
@@ -381,7 +382,7 @@ fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String)
 
 fn seed_pre_coordinator_canonical(support: &Path, omitted: &[&str]) -> (PathBuf, String) {
     let mut omitted = omitted.to_vec();
-    omitted.push(COORDINATOR_HELPER);
+    omitted.extend([COORDINATOR_HELPER, REVIEW_HELPER]);
     seed_canonical_without(support, &omitted)
 }
 
@@ -399,9 +400,21 @@ fn canonical_generation_before_coordinator_helper_is_preserved() {
 }
 
 #[test]
+fn canonical_generation_before_review_helper_is_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER]);
+    owned(&old, &name).unwrap();
+    assert!(materialize(support.path())
+        .unwrap()
+        .join(REVIEW_HELPER)
+        .is_file());
+}
+
+#[test]
 fn coordinator_helper_without_creation_helper_is_not_historical() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[NEWEST_CANONICAL_HELPER]);
+    let (old, name) =
+        seed_canonical_without(support.path(), &[NEWEST_CANONICAL_HELPER, REVIEW_HELPER]);
     assert!(owned(&old, &name)
         .unwrap_err()
         .contains("unknown additive canonical coordinator helper inventory"));

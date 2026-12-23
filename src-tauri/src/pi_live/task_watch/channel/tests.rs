@@ -828,3 +828,79 @@ fn exact_target_selection_checks_role_and_rejects_ambiguity() {
     )
     .is_err());
 }
+
+#[test]
+fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    let task_path = world.task("E0001-demo", "T0001-one", "✅ Done");
+    let task_path = task_path.to_str().unwrap();
+    let task = "epics/E0001-demo/T0001-one";
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    subscribe(&binding, task).unwrap();
+    let state = RpcGlobalState::new();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let mut children =
+        ["caller", "worker", "reviewer"].map(|id| register_fixture_session(&state, id));
+    {
+        let mut handles = state.0.lock().unwrap();
+        for id in ["caller", "worker", "reviewer"] {
+            let handle = handles.get_mut(id).unwrap();
+            handle.task_watch.binding = Some(Binding {
+                transcript: format!("/{id}.jsonl"),
+                ..binding.clone()
+            });
+            handle.task_path = (id != "caller").then(|| task_path.to_owned());
+            handle.task_watch.reviewer = id == "reviewer";
+        }
+        let caller = handles.get_mut("caller").unwrap();
+        caller.task_watch.binding = Some(binding.clone());
+        caller.task_watch.coordinator = Some(super::super::coordinator::Control::new(
+            app.handle().clone(),
+            "caller".into(),
+        ));
+    }
+    set_grant(&state);
+    let handles = state.0.lock().unwrap();
+    let target = |role| task_target(&handles, &binding, task, role, None).map(str::to_owned);
+    assert_eq!(target(Some(Role::Review)).unwrap(), "reviewer");
+    assert_eq!(target(Some(Role::Implementation)).unwrap(), "worker");
+    assert!(target(None)
+        .unwrap_err()
+        .contains("implementation or review"));
+    assert_eq!(handles["reviewer"].watch_role(), Role::Review);
+    drop(handles);
+
+    let close = Request::Close {
+        task: Some(task.into()),
+        creator_request_id: None,
+        role: Some(Role::Review),
+    };
+    apply(&mut state.0.lock().unwrap(), "caller", &binding, close).unwrap();
+    assert!(state.0.lock().unwrap()["reviewer"]
+        .task_watch
+        .pending_close
+        .is_some());
+
+    use crate::pi_rpc_ops::session_launch::check_task_is_free;
+    assert!(check_task_is_free(&state.0, task_path, true)
+        .unwrap_err()
+        .contains("already open"));
+    assert!(check_task_is_free(&state.0, task_path, false).is_err());
+    state.0.lock().unwrap().remove("worker");
+    check_task_is_free(&state.0, task_path, false).unwrap();
+    state.0.lock().unwrap().clear();
+    for child in &mut children {
+        assert!(child.wait().unwrap().success());
+    }
+}

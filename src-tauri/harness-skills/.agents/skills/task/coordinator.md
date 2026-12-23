@@ -1,6 +1,8 @@
 # Coordinator work
 
-Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
+**Your job is judgment across tasks.** Keep the operator's intent, decide what is worth doing, and notice what no single session can see. You may stay with a feature from the idea through building, feedback and replanning. Leave code, debugging and tests to the sessions that own them: ask for conclusions, not material. Keep decisions and the roadmap written down, so that your context can be compacted or replaced at any time.
+
+This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
 
 ## Settle the run
 
@@ -29,6 +31,10 @@ Push for the highest-value deliverable within the goal with the [lightest mechan
 
 The settled planner can still be the published task's live owner. Read its final reply and close it with `pivan-harness task-session-close <task> --role planning` before Start. If Start already returned `live-session` naming the planner, it did not launch a worker: resolve that exact settled planner first. Start only after closure is confirmed (or no live planner remains), under the normal live grant and controls. A different live owner is not a planner to close.
 
+### Check the plan against the request
+
+Compare a published plan with what the operator asked, before Start or at once if it autostarts: a review after the merge is too late. Look for work that shrank (a class of problem turned into a fixed list, exclusions the operator never made) and for [code where AI should judge, or the reverse](review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Correct it with the planner or the young worker, and tell the operator about any reduction you accept.
+
 ## Watch, nudge and escalate
 
 Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. When a worker stalls for a trivial reason, **nudge once** with a concrete next step. If it stalls again, switch to the agreed escalation model if set; don't raise thinking first.
@@ -48,6 +54,12 @@ Once a task's worker has started, check whenever you next look at the task: afte
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
 
 When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence, recurrence and overlap with open tasks or the epic roadmap. Group findings from one cause, and follow the run's approved friction choice: delegate with the agreed autostart, propose for approval, or leave to the Friction wrench. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
+
+### Have merged work reviewed
+
+Do not read diffs yourself. Launch a [reviewer](review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request. `coordinator-defaults.md` says which tasks are reviewed and by which model; pass that model explicitly. Without a policy there, review all but trivial tasks and releases.
+
+For the findings you accept, close the original worker, reopen the task with them as its items and start a fresh worker; record why you reject a finding in the task's trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal and ask the operator if it would change. Close the reviewer after a **Keep** or after its one look at the follow-up PR; one that stalls gets one nudge, then is skipped. Before a release, list unreviewed merged work; this does not block it.
 
 ## Stop, notify and report
 

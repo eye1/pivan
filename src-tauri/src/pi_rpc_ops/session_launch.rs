@@ -13,6 +13,7 @@ use crate::harness_runtime::INSTALLED_HARNESS_RUNTIME;
 use crate::pi_runtime;
 use crate::workspace_ops::current_workspace_root;
 use pivan_application::pi_live;
+use pivan_domain::pi_history::PiSessionDisplayType;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,7 @@ fn task_path(shell_context: Option<&PiRpcShellContextInput>) -> Option<&str> {
 }
 
 pub(crate) struct PiRpcStartRequest<'a> {
-    pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    pub(crate) display_type: Option<PiSessionDisplayType>,
     pub(crate) creator_epic_id: Option<String>,
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) fresh_conversation: bool,
@@ -52,6 +53,12 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
     let workspace_root = current_workspace_root()?;
+    let reviewer = is_reviewer_launch(display_type, session_file_path, &workspace_root);
+    let display_type = if reviewer {
+        Some(PiSessionDisplayType::Reviewer)
+    } else {
+        display_type
+    };
     let ownership = ownership::Ownership::acquire(
         &require_app_support_dir()?.join("pi-worker-ownership"),
         session_id,
@@ -60,7 +67,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         ownership.transcript(Path::new(path))?;
     }
     if let Some(task) = task_path(shell_context.as_ref()) {
-        ownership.task(Path::new(task))?;
+        if !reviewer {
+            ownership.task(Path::new(task))?;
+        }
         crate::task_start::check_worker_controls(task)?;
     }
     if matches!(
@@ -68,24 +77,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_) | LaunchOrigin::Repair(_)
     ) {
         let task = task_path(shell_context.as_ref()).ok_or("Missing successor task context")?;
-        let owners: Vec<_> = state
-            .lock()
-            .map_err(|e| e.to_string())?
-            .values()
-            .filter(|handle| handle.task_path.as_deref() == Some(task))
-            .map(|handle| handle.task_created_channel.clone())
-            .collect();
-        if owners.iter().any(|channel| {
-            !channel.as_ref().is_some_and(|channel| {
-                channel
-                    .lock()
-                    .is_ok_and(|channel| channel.is_live_planner())
-            })
-        }) {
-            return Err(
-                "Successor already has a live app session; inspect it and use normal Resume".into(),
-            );
-        }
+        check_task_is_free(&state, task, reviewer)?;
     }
 
     pi_live::start(&mut NativeStartup {
@@ -96,6 +88,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_file_path,
         fresh_conversation,
         task_guidance_role,
+        reviewer,
         origin,
         shell_context,
         app_handle,
@@ -106,14 +99,55 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     })
 }
 
+fn is_reviewer_launch(
+    display_type: Option<PiSessionDisplayType>,
+    session_file: Option<&str>,
+    workspace_root: &Path,
+) -> bool {
+    display_type.is_some_and(PiSessionDisplayType::is_reviewer)
+        || session_file.is_some_and(|path| {
+            crate::pi_session_grouping::saved_display_type(Path::new(path), workspace_root)
+                .is_some_and(PiSessionDisplayType::is_reviewer)
+        })
+}
+
+pub(crate) fn check_task_is_free(
+    state: &Mutex<HashMap<String, PiRpcSessionHandle>>,
+    task: &str,
+    reviewer: bool,
+) -> Result<(), String> {
+    let sessions = state.lock().map_err(|e| e.to_string())?;
+    let mut on_task = sessions
+        .values()
+        .filter(|handle| handle.task_path.as_deref() == Some(task));
+    if reviewer {
+        if on_task.any(|handle| handle.task_watch.reviewer) {
+            return Err("A reviewer is already open on this task; contact it with task-message --role review".into());
+        }
+    } else if on_task.any(|handle| {
+        !handle.task_watch.reviewer
+            && !handle.task_created_channel.as_ref().is_some_and(|channel| {
+                channel
+                    .lock()
+                    .is_ok_and(|channel| channel.is_live_planner())
+            })
+    }) {
+        return Err(
+            "Successor already has a live app session; inspect it and use normal Resume".into(),
+        );
+    }
+    Ok(())
+}
+
 pub(super) struct NativeStartup<'a, R: Runtime> {
     pub(super) session_id: &'a str,
     pub(super) session_prompt: Option<&'a str>,
-    pub(super) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    pub(super) display_type: Option<PiSessionDisplayType>,
     pub(super) creator_epic_id: Option<String>,
     pub(super) session_file_path: Option<&'a str>,
     pub(super) fresh_conversation: bool,
     pub(super) task_guidance_role: Option<&'a str>,
+    pub(super) reviewer: bool,
     pub(super) origin: LaunchOrigin<'a>,
     pub(super) shell_context: Option<PiRpcShellContextInput>,
     pub(super) app_handle: AppHandle<R>,
@@ -282,6 +316,7 @@ fn provision_session_channels(
     session_id: &str,
     task: Option<&str>,
     session_file: Option<&str>,
+    reviewer: bool,
     harness_runtime_root: &Path,
 ) -> Result<ProvisionedChannels, String> {
     let created = if crate::task_created::should_attempt_receipt_channel(
@@ -305,7 +340,7 @@ fn provision_session_channels(
         }
         channel
     });
-    let successor = match (task, session_file) {
+    let successor = match (task.filter(|_| !reviewer), session_file) {
         (Some(task), Some(session)) => crate::task_successor::provision(
             workspace_root,
             task,
@@ -450,6 +485,7 @@ impl<R: Runtime> NativeStartup<'_, R> {
             self.session_id,
             task_path(self.shell_context.as_ref()),
             self.session_file_path,
+            self.reviewer,
             &runtime.harness_runtime_root,
         )?;
         let session_file = select_session_file(
@@ -480,7 +516,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     fn admit(&mut self) -> Result<Self::Lease, String> {
         (|| {
             let task = task_path(self.shell_context.as_ref()).map(Path::new);
-            if self.origin.starts_task_worker(self.task_guidance_role) {
+            if !self.reviewer && self.origin.starts_task_worker(self.task_guidance_role) {
                 if let Some(message) =
                     task.zip(pivan_repositories_root())
                         .and_then(|(task, root)| {
@@ -540,7 +576,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             }
             LaunchOrigin::TaskStart(claim) => {
                 let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
-                let result = channel.lock().map_err(|e| e.to_string())?.launch(
+                let mut channel = channel.lock().map_err(|e| e.to_string())?;
+                channel.check_launch_role(&claim.request_id, self.reviewer)?;
+                let result = channel.launch(
                     &claim.request_id,
                     task.ok_or("Missing task-start target")?,
                     session_id,
@@ -611,6 +649,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 .shell_context
                 .as_ref()
                 .and_then(|context| context.task_path.clone());
+            handle.task_watch.reviewer = self.reviewer;
             handle.notification.history = self.session_file_path.map(str::to_owned);
         }
         task_watch::start(self, &watch_transcript);

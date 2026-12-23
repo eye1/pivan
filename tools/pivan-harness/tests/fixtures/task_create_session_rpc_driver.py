@@ -12,6 +12,7 @@ from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, ap
 COORDINATOR_ANSWER = "Questionnaire answers:\n- Scope (scope): user selected: Fixture only [fixture]"
 CREATOR_ANSWER = "Questionnaire answers:\n- Delegated creator (scope): user selected: Create fixture ticket [yes]"
 FINALIZE = "Finalize the first disposable chain member."
+REVIEW_REQUEST = "Original fixture request: keep the change small."
 
 pending_prompt = None
 awaiting_launch_answers = False
@@ -94,13 +95,32 @@ def watch_smoke(workspace, root, message, emit, session, steer_during_hold):
                 "close-planner": ["task-session-close", target, "--role", "planning"],
                 "close-worker": ["task-session-close", target, "--role", "implementation"],
                 "approve-chain": ["task-start", target, "--approve-chain"],
-                "finalize": ["task-message", target, "--role", "implementation", "--stdin"]}[command]
-        text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE}
+                "finalize": ["task-message", target, "--role", "implementation", "--stdin"],
+                "review": ["task-start", target, "--review", "--stdin", "--model", "fixture/worker"],
+                "review-operator": ["task-start", target, "--review", "--stdin", "--operator-message", "latest"],
+                "message-reviewer": ["task-message", target, "--role", "review", "--stdin"],
+                "close-reviewer": ["task-session-close", target, "--role", "review"],
+                "reopen": ["task-reopen", target, "--reason", "Fixture finding", "--item", "Address the fixture finding.", "--json"]}[command]
+        text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE,
+                "review": REVIEW_REQUEST, "review-operator": REVIEW_REQUEST}
         result = subprocess.run(["pivan-harness", *args], cwd=workspace,
                                 input=text.get(command, "Follow the agreed fixture plan."),
                                 capture_output=True, text=True, timeout=28)
         append(root / "watch-commands.jsonl", {"session": str(session), "command": command, "result": json.loads(result.stdout), "exit": result.returncode})
         assistant(emit, session, "Task session command recorded.")
+    return True
+
+
+def review_turn(workspace, root, message, emit, session, model):
+    if not session.name.startswith("kanban__review-"):
+        return False
+    task = Path(next(line.removeprefix("Task path: ") for line in message.splitlines() if line.startswith("Task path: ")))
+    assert task.is_relative_to(workspace / "epics")
+    append(root / "reviews.jsonl", {"session": str(session), "model": model["id"], "prompt": message})
+    subprocess.run(["pivan-harness", "trace", "append", str(task / "trace.md"), "--note", "Review",
+                    "--bullet", "Verdict: Keep (fixture reviewer)."],
+                   cwd=workspace, check=True, capture_output=True, timeout=10)
+    assistant(emit, session, "Verdict: Keep (fixture reviewer).")
     return True
 
 
@@ -131,6 +151,8 @@ def record_coordinator_answer(workspace, message):
 def handle(workspace, root, message, emit, session, model, thinking, steer_during_hold):
     global pending_prompt, awaiting_launch_answers
     if watch_smoke(workspace, root, message, emit, session, steer_during_hold):
+        return
+    if review_turn(workspace, root, message, emit, session, model):
         return
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
@@ -289,11 +311,38 @@ def seed_task_models(run):
                    metadata={"plannerModel": f"fixture/{model}"})
 
 
+def seed_review_tasks(run):
+    from task_chain_fixture import cli, successor_metadata, task_packet
+    from task_ready_rpc_driver import persist_fixture
+
+    receipt = launch_fixture_receipt(run)
+    workspace = Path(receipt["workspace"]).resolve(strict=True)
+    if not (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke"):
+        raise ValueError("Review task setup requires the disposable workspace")
+    root = workspace.parent.parent
+    for name, done, paused in (("T9990-review-worker", False, False), ("T9991-review-done", True, False),
+                               ("T9992-review-paused", True, True), ("T9993-review-open", False, False)):
+        task = workspace / "epics/E9999-test-epic" / name
+        task_packet(task)
+        metadata = successor_metadata()
+        if done:
+            checklist = task / "checklist.md"
+            checklist.write_text(checklist.read_text().replace("🟡 Not started", "✅ Done").replace("- [ ]", "- [x]"))
+            metadata.update(currentLane="Done", substate="Complete")
+        if paused:
+            metadata["scheduler"] = {"runState": "succeeded", "pauseRequested": True}
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        cli(workspace, root, task, "sync-progress", task.parent.name, task.name[:5])
+    persist_fixture(workspace)
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--prepare":
         prepare_ready(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 3 and sys.argv[1] == "--prepare-catalog":
         prepare_launch_catalog(Path(sys.argv[2]).resolve(strict=True))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--seed-review-tasks":
+        seed_review_tasks(Path(sys.argv[2]).resolve(strict=True))
     elif len(sys.argv) == 3 and sys.argv[1] == "--seed-task-models":
         seed_task_models(Path(sys.argv[2]).resolve(strict=True))
     elif "--version" in sys.argv:

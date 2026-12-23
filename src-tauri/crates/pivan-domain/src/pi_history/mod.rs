@@ -20,7 +20,14 @@ pub enum PiSessionDisplayType {
     Epic,
     Creator,
     Task,
+    Reviewer,
     Other,
+}
+
+impl PiSessionDisplayType {
+    pub fn is_reviewer(self) -> bool {
+        self == Self::Reviewer
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

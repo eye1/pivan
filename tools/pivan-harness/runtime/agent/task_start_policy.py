@@ -3,6 +3,7 @@ import json
 import re
 
 THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+REVIEW_REQUEST_LIMIT = 8192
 TASK_PATH = re.compile(r"epics/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*/T(?!0000)[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -38,6 +39,22 @@ def check_selection_capability(binding, selection, *, delegated=False):
         raise SelectionCapabilityUnavailable("Task-start choices require a coordinated app/runtime upgrade")
 
 
+def read_review_request(stream):
+    raw = stream.read(REVIEW_REQUEST_LIMIT + 1)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeError:
+        raise SelectionError("The original request must be valid UTF-8; no request was published.") from None
+    if not text.strip() or len(raw) > REVIEW_REQUEST_LIMIT:
+        raise SelectionError(f"Pass the operator's original request on stdin (1 to {REVIEW_REQUEST_LIMIT} bytes); no request was published.")
+    return text
+
+
+def check_review_capability(binding):
+    if type(binding.get("review")) is not int or binding["review"] != 1:
+        raise SelectionCapabilityUnavailable("Review requires a coordinated app/runtime upgrade")
+
+
 def validate_task_reference(relative):
     if not TASK_PATH.fullmatch(relative):
         raise ValueError("Use a canonical same-workspace task path")
@@ -60,7 +77,7 @@ def validate_operator_message(message):
         raise ValueError("Cite a native-recorded operator message; generated prompts are not consent")
 
 
-def start_request(task_path, identity, message, action, snapshot, selection, no_subscribe=False, *, grant_id=None, nonce=None):
+def start_request(task_path, identity, message, action, snapshot, selection, no_subscribe=False, *, grant_id=None, nonce=None, review_request=None):
     payload = {"taskStart": 1, "target": task_path, "targetIdentity": identity,
                "action": action, "snapshot": snapshot}
     if grant_id is None:
@@ -71,6 +88,8 @@ def start_request(task_path, identity, message, action, snapshot, selection, no_
         payload["selection"] = selection
     if no_subscribe:
         payload["noSubscribe"] = True
+    if review_request is not None:
+        payload["reviewRequest"] = review_request
     identity_input = json.dumps(payload, sort_keys=True) + (nonce or "")
     payload["id"] = hashlib.sha256(identity_input.encode()).hexdigest()
     return payload

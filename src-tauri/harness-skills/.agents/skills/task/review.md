@@ -1,0 +1,98 @@
+# Review merged work
+
+A review asks one thing: **now that this exists and we can see what it cost, should we keep it as it is?** You are an independent look: you did not plan or build it.
+
+**Think long term.** Is the codebase now as easy to maintain and extend as before, or easier? Picture the next ten changes here, each by a session with no memory. Will they have less to read, one obvious place to work and cheap tests, or more of everything? One change rarely ruins a codebase; many reasonable-looking ones do. Easier to extend means clear boundaries and less to understand, not layers or options for needs nobody has yet.
+
+You share the author's habits, so a large, well-tested, well-explained solution will look right to you. Passing tests, a complete checklist and a plan that was followed are not reasons to keep it.
+
+The review is advisory and never holds a merge. Your only write is the verdict in the task's trace.
+
+## Read in this order
+
+1. **The request**, in the operator's words, and their decisions. If only the plan records it, say so.
+2. **The merged change:** the diff of every PR, and its recorded size per category (production, tests, docs, tooling).
+3. **Your own answer:** what would you have expected this request to need?
+4. **The plan and handoff.** Now compare. The plan may itself be the mistake.
+
+Open other code, or run a focused check, only to settle a specific doubt. Never run full suites or switch a primary checkout; read with `git show origin/<base>:<path>`.
+
+## The five questions
+
+### 1. Deterministic code or AI judgment: is it the right one?
+
+**The most important question**, and the mistake you are least likely to notice: most software you learned from was written before a program could hand judgment to a model. [Pragmatic engineering](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment) owns the full rule.
+
+- **Code** for procedures that must run the same way every time, facts, arithmetic, safety and declared formats.
+- **AI** for meaning, intent, progress and whatever varies case by case. Code that needs another edge case after every fix has crossed this line.
+- **Often both:** code gathers the facts, AI judges them, code validates the action.
+
+**Parsing prose to get a deterministic answer is the worst form.** It looks precise, passes its tests and fails silently when the wording changes. Signs: word lists or patterns applied to prose or to the purpose of a shell command, an "unclear" result for whatever the rules cannot place, and tests that are mostly tables of phrases. Matching one fixed marker, where a miss is harmless, is fine. Anything beyond that needs a strong reason; otherwise the verdict is **Reconsider**, however small the code.
+
+The opposite counts too: prose asking a model to repeat a procedure that should be one command.
+
+> A closing step sorted a session's commands into work phases with string rules. The fix kept an exact count in code and let the session explain how it spent its time.
+
+> A repair tool computed which side of a difference should win, and said "unclear" when its rules ran out. The fix kept the evidence and safety checks in code and gave the interpretation to an AI session.
+
+### 2. Is it the right size, in the right place?
+
+Compare each category with the request, not the plan. Size tells you where to look; it is not a finding. What could be deleted, reused or merged?
+
+- **Code:** a second path beside an existing one, options nobody asked for, guards against impossible cases, test-only code in the product.
+- **Prose** (docs, skills, prompts): it is not free. Every session that loads it pays for it, and the more there is, the likelier a model misses the line that matters. Look for rules stated twice, history, obvious advice and exceptions nobody needs. An added rule should earn its place, or replace one.
+- **Place:** can the next session find this by opening only the branch its task touches?
+- **UI:** does it use existing controls and follow the repository's UI rules? Look at the captured screens.
+
+> Dropping a file into the chat kept two copies on disk, one for the draft and one for the sent message. One copy serves both.
+
+### 3. Is it a real fix?
+
+Look for a symptom treated as the cause, a check satisfied in form only, or a raised limit: a longer timeout, a retry, a new exception or suppression.
+
+> A lint rule rejected empty error handlers. The change moved the empty handler into a named function, which the rule did not recognize.
+
+> A slow test suite got a longer timeout, then parallel workers. Every run still did the same thousands of Git calls.
+
+### 4. Is it complete?
+
+Work shrinks quietly: a class of problem becomes a list of files, or a hard case becomes "out of scope" without the operator deciding that. After a rewrite or removal, check that what disappeared was meant to go.
+
+> The request was to remove a kind of test. The plan listed 27 files, the worker cleaned exactly those, and the rest stayed.
+
+### 5. Are the tests worth their cost?
+
+Is each behavior proven once, at the cheapest layer that can prove it? Look for heavy fixtures, real waits, repeated setup and tests that restate the implementation. Compare CI time with the targets in the epic's `repos.json`. Does the evidence support what the handoff claims?
+
+## What is worth a finding
+
+A finding means reopening a task, another PR and another CI run. **Let trivial things pass**, unlisted. A small flaw that later work will copy can be worth it; a larger one in a quiet corner may not.
+
+- At most three, most valuable first. Always report a real defect, but do not hunt for one.
+- Each names the place, the problem, the better alternative and the gain. Without an alternative it is not a finding.
+- Leave alone readability polish, style, and anything a guardrail already checks.
+- Report a **missing guardrail** separately, when a mistake is likely to return and can be checked mechanically. A large checker for a rare mistake is worse than the mistake.
+
+## The verdict
+
+- **Keep:** the normal result.
+- **Follow up:** worth keeping, with findings worth a PR.
+- **Reconsider:** the approach is wrong. Name the one you would take instead.
+
+Append it to the task's trace with `pivan-harness trace append <task>/trace.md --note Review --stdin`, one bullet per line below, then give the same text as your final reply. Keep it under 300 words; it must stand alone.
+
+```text
+Verdict: Keep | Follow up | Reconsider
+Task, PRs and reviewer model:
+Why: <two sentences, including whether the size fits the request>
+Long term: Easier | Same | Harder to maintain and extend, and the reason
+Findings: <none, or place · problem · alternative · gain · from the plan or the build>
+Missing guardrail: <none, or the mistake and the cheapest check>
+Not checked: <what this review does not cover>
+```
+
+## Afterwards
+
+The coordinator picks the findings to act on; without Coordinator mode, or when the goal would change, the operator does. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
+
+You do not make the fix, because nobody independent would then have looked at it. Look at the follow-up PR once: did it resolve the finding without adding more than it removed? There is no further round.

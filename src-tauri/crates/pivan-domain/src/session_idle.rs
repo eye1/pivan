@@ -5,6 +5,17 @@ use serde::{Deserialize, Serialize};
 pub enum Role {
     Planning,
     Implementation,
+    Review,
+}
+
+impl Role {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Planning => "planning",
+            Self::Implementation => "implementation",
+            Self::Review => "review",
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]

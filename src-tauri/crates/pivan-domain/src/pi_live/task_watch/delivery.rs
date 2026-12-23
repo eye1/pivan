@@ -1,4 +1,4 @@
-use super::{turn::Input, IdleEvent, Role};
+use super::{turn::Input, IdleEvent};
 use crate::pi_history::delivery::{SessionDelivery, SessionInput, SESSION_DELIVERY_HEADER};
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -72,10 +72,7 @@ pub fn render_delivery(
         .collect();
     events.sort_by(|first, second| first.time.cmp(&second.time));
     for event in events {
-        let role = match event.source.role {
-            Role::Planning => "planning",
-            Role::Implementation => "implementation",
-        };
+        let role = event.source.role.label();
         let envelope = serde_json::to_string(event).map_err(|error| {
             format!(
                 "Cannot render the task session event: {:?}",

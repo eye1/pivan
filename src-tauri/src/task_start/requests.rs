@@ -1,10 +1,12 @@
 use super::models;
 use super::{
-    evidence::NativeStart, read, resume_binding, retention, valid_id, verify_target, write,
-    Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, LiveOwner, Request, ResolveHistory,
+    evidence::NativeStart, read, resume_binding, retention, valid_id, verify_review_target,
+    verify_target, write, Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, LiveOwner,
+    Request, ResolveHistory,
 };
 use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
+use pivan_domain::pi_live::task_watch::Role;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
@@ -14,10 +16,15 @@ enum Claim {
 }
 
 fn live_session_outcome(task: &str, owner: &LiveOwner) -> Value {
+    let held = if owner.role == Role::Review {
+        "is already reviewing this task; use task-message --role review"
+    } else {
+        "already owns this task; use task-message"
+    };
     json!({
         "status":"live-session", "taskPath":task,
         "sessionId":owner.session_id, "role":owner.role,
-        "message":format!("Session {} already owns this task; use task-message to contact it. No session was launched.", owner.session_id)
+        "message":format!("Session {} {held} to contact it. No session was launched.", owner.session_id)
     })
 }
 
@@ -133,13 +140,20 @@ impl Channel {
                     .into(),
             );
         }
-        if coordinator.is_some() && matches!(request.action.as_str(), "start" | "resume") {
-            if let Some(owner) = watch.and_then(|watch| watch.live_owner(&request.target)) {
-                return Ok(Claim::LiveSession {
-                    task: request.target,
-                    owner,
-                });
-            }
+        let owner = if request.is_review() {
+            watch
+                .ok_or("This conversation is no longer live; nothing was launched")?
+                .live_reviewer(&request.target)
+        } else if coordinator.is_some() && matches!(request.action.as_str(), "start" | "resume") {
+            watch.and_then(|watch| watch.live_owner(&request.target))
+        } else {
+            None
+        };
+        if let Some(owner) = owner {
+            return Ok(Claim::LiveSession {
+                task: request.target,
+                owner,
+            });
         }
         let mut evidence = NativeStart::new(workspace, &self.directory);
         let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
@@ -147,7 +161,7 @@ impl Channel {
             evidence.scope_check = Some(&check_scope);
         }
         let resume = start::apply_request(&evidence, &request)?;
-        let status = if request.action == "start" || resume.is_some() {
+        let status = if request.action == "start" || request.is_review() || resume.is_some() {
             "claimed"
         } else {
             "applied"
@@ -177,6 +191,13 @@ impl Channel {
                 return Ok(None);
             }
             Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
+            Err(message)
+                if self
+                    .read_request(id)
+                    .is_ok_and(|request| request.is_review()) =>
+            {
+                json!({"status":"rejected","action":"review","message":message})
+            }
             Err(message) => json!({"status":"rejected","message":message}),
         };
         write(&outcome, &result)?;
@@ -234,6 +255,8 @@ impl Channel {
                 if resume_binding(workspace, &attempt.request.target)? != *resume {
                     return Err("The retained worker changed before Resume".into());
                 }
+            } else if request.is_review() {
+                verify_review_target(workspace, &attempt.request.target)?;
             } else {
                 verify_target(workspace, &attempt.request.target)?;
             }
@@ -242,11 +265,13 @@ impl Channel {
                 .attempts
                 .get_mut(id)
                 .ok_or("Request has no native claim")?;
-            start::finish(
-                &NativeStart::new(workspace, &self.directory),
-                attempt,
-                outcome,
-            )?;
+            let mut evidence = NativeStart::new(workspace, &self.directory);
+            if attempt.request.is_review() {
+                evidence.live_reviewer = watch
+                    .and_then(|watch| watch.live_reviewer(&attempt.request.target))
+                    .map(|owner| owner.session_id);
+            }
+            start::finish(&evidence, attempt, outcome)?;
         } else {
             return Err("Unsupported task-start operation".into());
         }
@@ -258,6 +283,8 @@ impl Channel {
         }
         if attempt.resume.is_some() {
             fields.insert("action".into(), json!("resume"));
+        } else if attempt.request.is_review() {
+            fields.insert("action".into(), json!("review"));
         }
         if let Some(selection) = &attempt.request.selection {
             fields.insert(
@@ -288,6 +315,13 @@ impl Channel {
             }
         }
         write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
+        if let ("claim", Some(text), Some(fields)) = (
+            operation,
+            &attempt.request.review_request,
+            result.as_object_mut(),
+        ) {
+            fields.insert("reviewRequest".into(), json!(text));
+        }
         Ok(result)
     }
 
@@ -295,6 +329,15 @@ impl Channel {
         self.attempts.get(id).is_none_or(|attempt| {
             attempt.coordinator.is_some() && attempt.request.selection.is_some()
         })
+    }
+
+    pub(crate) fn check_launch_role(&self, id: &str, reviewer: bool) -> Result<(), String> {
+        let attempt = self.attempts.get(id).ok_or("Unknown operator intent")?;
+        if attempt.request.is_review() == reviewer {
+            Ok(())
+        } else {
+            Err("A reviewer launch needs a review request, and only a reviewer".into())
+        }
     }
 
     pub(crate) fn launch<T>(

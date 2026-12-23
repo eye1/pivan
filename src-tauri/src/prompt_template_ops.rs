@@ -62,6 +62,10 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         "harness-prompts/storage-cleanup.md",
         include_str!("../harness-prompts/storage-cleanup.md"),
     ),
+    (
+        "harness-prompts/task-reviewer.md",
+        include_str!("../harness-prompts/task-reviewer.md"),
+    ),
 ];
 const _: () = {
     let mut prompts = BUILT_IN_PROMPTS;

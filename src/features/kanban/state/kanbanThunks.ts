@@ -65,7 +65,10 @@ function formatTimestamp(date = new Date()) {
   )}:${pad(date.getMinutes())}`;
 }
 
-function kanbanPiSessionContext(task: Pick<TaskSummary, "path" | "id" | "slug">, runId: string) {
+function kanbanPiSessionContext(
+  task: Pick<TaskSummary, "path" | "id" | "slug">,
+  runId: string | null,
+) {
   const epicFolder = task.path.match(/\/epics\/([^/]+)\//)?.[1] ?? null;
   const epicId = epicFolder?.match(/^(E\d+)/)?.[1] ?? null;
   return {
@@ -143,6 +146,19 @@ function createRunCapabilities(
         dispatch(userSessionCockpitActivated());
         return true;
       },
+      registerReviewer: ({ rpcSessionId, cockpitSessionId, label, task }) => {
+        const context = kanbanPiSessionContext(task, null);
+        dispatch(sessionConnected(rpcSessionId));
+        dispatch(
+          piRpcSessionRegistered({
+            cockpitSessionId,
+            rpcSessionId,
+            label,
+            context,
+            launchIdentity: { role: "reviewer", epicId: context.epicId },
+          }),
+        );
+      },
       activateTask: (sessionId, taskPath) =>
         dispatch(processTaskActivatedForLivePiRpcSession({ sessionId, taskPath })).unwrap(),
       initialPrompt: (input) => {
@@ -214,6 +230,28 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
     }
   },
 );
+export const startKanbanReview = createAsyncThunk<
+  void,
+  { task: TaskSummary; taskStartClaim: TaskStartClaim; request: string }
+>("kanban/startReview", async (input, { dispatch, getState, requestId }) => {
+  const state = () => getState() as RootState;
+  dispatch(
+    backgroundTaskJobActions.added({
+      id: requestId,
+      workspaceRoot: state().workspace.summary?.root ?? "",
+      kind: "start",
+      label: `Starting review of ${input.task.id}`,
+      startedAt: performance.now(),
+    }),
+  );
+  try {
+    await createKanbanRunWorkflows(
+      createRunCapabilities(dispatch as AppDispatch, state, () => false),
+    ).review({ task: input.task, claim: input.taskStartClaim, request: input.request });
+  } finally {
+    dispatch(backgroundTaskJobActions.removed(requestId));
+  }
+});
 export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
   void,
   { task: TaskSummary; restore?: { sendContinue: boolean }; taskStartClaim?: TaskStartClaim },

@@ -72,6 +72,12 @@ impl StartEvidence for Evidence {
     fn verify_ready(&self, _: &str) -> Result<(), String> {
         self.observe("ready")
     }
+    fn verify_review(&self, _: &str) -> Result<(), String> {
+        self.observe("review target")
+    }
+    fn confirm_review_session(&self, _: &str, _: &str) -> Result<(), String> {
+        self.observe("review session")
+    }
     fn persist_launch(
         &self,
         _: &str,
@@ -97,6 +103,7 @@ fn request() -> StartRequest {
         selection: None,
         snapshot: vec![],
         no_subscribe: false,
+        review_request: None,
     }
 }
 fn attempt() -> StartAttempt {

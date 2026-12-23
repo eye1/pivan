@@ -15,7 +15,7 @@ def main(argv):
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
     target.add_argument("--creator", metavar="REQUEST_ID", help="Watched creator request before publication")
-    parser.add_argument("--role", choices=("planning", "implementation"), help="Select a role for a task target")
+    parser.add_argument("--role", choices=("planning", "implementation", "review"), help="Select a role for a task target")
     args = parser.parse_args(argv)
     if args.creator is not None and args.role is not None:
         parser.error("--role applies only to a task target")

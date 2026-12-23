@@ -198,6 +198,7 @@ fn real_native_admission_refuses_worker_origins_before_prepare_but_not_ordinary_
         session_file_path: None,
         fresh_conversation: false,
         task_guidance_role: role,
+        reviewer: false,
         origin,
         shell_context: Some(PiRpcShellContextInput {
             task_path: Some(f.task.to_str().unwrap().into()),

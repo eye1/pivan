@@ -303,6 +303,10 @@ const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: st
     label: "Implementation task",
     path: "M1.5 1.5h9v9h-9z M3.5 6l1.6 1.6L8.5 4",
   },
+  reviewer: {
+    label: "Reviewer",
+    path: "M5 1.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M7.5 7.5 11 11",
+  },
   other: {
     label: "AI session",
     path: "M1.5 2.5h9v6h-5l-2.5 2v-2h-1.5z",

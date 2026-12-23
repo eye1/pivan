@@ -78,6 +78,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/task/coordinator.md"),
     ),
     (
+        ".agents/skills/task/review.md",
+        include_bytes!("../harness-skills/.agents/skills/task/review.md"),
+    ),
+    (
         ".agents/skills/task/task-execution.md",
         include_bytes!("../harness-skills/.agents/skills/task/task-execution.md"),
     ),

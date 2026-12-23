@@ -9,9 +9,11 @@ import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 import { applyResumeSelection, launchKanbanResume } from "./launchKanbanResume";
+import { launchKanbanReview } from "./launchKanbanReview";
+import { applyStartSettings, StartSelectionError } from "./startSettings";
 
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
-  const { files, admission, sessions, preferences, codecs, facts, clock, formatError } = ports;
+  const { files, admission, sessions, codecs, facts, clock, formatError } = ports;
   const {
     read: readWorkspaceFile,
     write: writeWorkspaceFile,
@@ -31,12 +33,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     input: piRpcSendInput,
     start: piRpcStartSession,
   } = sessions;
-  const {
-    applyModel: applyDefaultPiModelPreference,
-    modelLabel: formatPiModelLabel,
-    applyDefaultThinking: applyDefaultPiThinkingLevelPreference,
-    applyThinking: applyPiThinkingLevelForActiveModel,
-  } = preferences;
   const {
     assertStarted: assertKanbanImplementationStartPersisted,
     assertFinalized: assertKanbanFinalizationState,
@@ -88,19 +84,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       return version && version.toLowerCase() !== "unknown" ? version : null;
     } catch {
       return null;
-    }
-  }
-
-  async function resolveCurrentPiExecutionModel(sessionId: string, fallbackReason: string) {
-    try {
-      const model = await sessions.readCurrentModel(sessionId);
-      if (model) return `${formatPiModelLabel(model)} (Pi current model)`;
-      return `Pi default/configured model — unresolved (${fallbackReason}; get_state returned no model)`;
-    } catch (error) {
-      return `Pi default/configured model — unresolved (${fallbackReason}; ${formatError(
-        error,
-        "read current Pi model",
-      )})`;
     }
   }
 
@@ -272,7 +255,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
-    let selectionFailure: string | undefined;
     try {
       claimToken = await kanbanStartClaim(task.path);
       const workspace = await scanCurrentWorkspace([task.path]);
@@ -406,81 +388,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       );
       await facts.refreshWorkspace();
       await sessions.setSessionName(rpcSessionId, sessionName);
-      async function applyStartSettings() {
-        const overrideWarnings: string[] = [];
-        let executionModel: string;
-        if (sessionOverrides?.model) {
-          const overrideLabel = formatPiModelLabel(sessionOverrides.model);
-          try {
-            if (strictSelection)
-              await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
-            else await sessions.setModel(rpcSessionId, sessionOverrides.model);
-            executionModel = `${overrideLabel} (explicit Start override)`;
-          } catch (error) {
-            if (strictSelection) {
-              selectionFailure = `Requested model ${overrideLabel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
-              throw Object.assign(new Error(selectionFailure), { cause: error });
-            }
-            const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
-              error,
-              "apply model override",
-            )}).`;
-            overrideWarnings.push(warning);
-            executionModel = await resolveCurrentPiExecutionModel(
-              rpcSessionId,
-              `${warning} using Pi default`,
-            );
-          }
-        } else {
-          const defaultModel = preferences.defaultModel();
-          const defaultModelResult = await applyDefaultPiModelPreference({
-            sessionId: rpcSessionId,
-            defaultModel,
-          });
-          if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
-          if (defaultModelResult.applied && defaultModelResult.modelLabel) {
-            executionModel = `${defaultModelResult.modelLabel} (App Settings default)`;
-          } else {
-            const fallbackReason = defaultModelResult.warning
-              ? defaultModelResult.warning
-              : "no explicit or App Settings default model was applied";
-            executionModel = await resolveCurrentPiExecutionModel(rpcSessionId, fallbackReason);
-          }
-        }
-        if (sessionOverrides?.thinkingLevel && strictSelection) {
-          try {
-            await sessions.setExplicitThinking(rpcSessionId, sessionOverrides.thinkingLevel);
-          } catch (error) {
-            selectionFailure = `Requested thinking level ${sessionOverrides.thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
-            throw Object.assign(new Error(selectionFailure), { cause: error });
-          }
-        } else if (sessionOverrides?.thinkingLevel) {
-          try {
-            const thinkingResult = await applyPiThinkingLevelForActiveModel({
-              sessionId: rpcSessionId,
-              requestedLevel: sessionOverrides.thinkingLevel,
-              requestLabel: "Pi thinking override",
-              modelLabel: sessionOverrides.model
-                ? formatPiModelLabel(sessionOverrides.model)
-                : executionModel,
-            });
-            if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
-          } catch (error) {
-            overrideWarnings.push(
-              `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
-            );
-          }
-        } else {
-          const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-            sessionId: rpcSessionId,
-            defaultLevel: preferences.defaultThinking(),
-            modelLabel: executionModel,
-          });
-          if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
-        }
-        return { executionModel, overrideWarnings };
-      }
-      const { executionModel, overrideWarnings } = await applyStartSettings();
+      const { executionModel, overrideWarnings } = await applyStartSettings(
+        ports,
+        rpcSessionId,
+        sessionOverrides,
+        strictSelection,
+      );
       const landed = facts.registerSession({
         rpcSessionId,
         cockpitSessionId,
@@ -591,6 +504,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       claimToken = undefined;
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
+      const selectionFailure = error instanceof StartSelectionError ? error.message : undefined;
       let message = selectionFailure ?? formatError(error, "start Kanban task run");
       if (selectionFailure) {
         try {
@@ -785,5 +699,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       throw message;
     }
   }
-  return { start, resume };
+  return {
+    start,
+    resume,
+    review: (input: Parameters<typeof launchKanbanReview>[1]) => launchKanbanReview(ports, input),
+  };
 }

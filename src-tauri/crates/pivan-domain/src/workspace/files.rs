@@ -196,6 +196,7 @@ pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
         "cockpit-friction-proposal" => Some("harness-prompts/cockpit-friction-proposal.md"),
         "cockpit-widget-analysis" => Some("harness-prompts/cockpit-widget-analysis.md"),
         "storage-cleanup" => Some("harness-prompts/storage-cleanup.md"),
+        "task-reviewer" => Some("harness-prompts/task-reviewer.md"),
         _ => None,
     }
 }

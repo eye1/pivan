@@ -6,6 +6,10 @@ import {
   type PiSessionTabInfo,
 } from "../features/session-launch/domain/shellModel";
 import type { PiSessionDisplayType } from "../shared/piSessionIdentity";
+import {
+  planSessionRestore,
+  reconcileRememberedSessions,
+} from "../features/session-launch/domain/sessionRestore";
 
 const empty: PiSessionPlacementState = { rows: [], pending: false };
 const facts: PiSessionIdentityFacts = {
@@ -27,7 +31,28 @@ const place = (tab = resumed("epic"), changes: Partial<PiSessionIdentityFacts> =
   reconcilePiSessionPlacement(empty, [tab], { ...facts, ...changes }, false).rows[0].identity;
 
 describe("saved display types", () => {
-  it.each(["epic", "creator", "task", "other"] as const)(
+  it("restores a reviewer as a task-linked conversation, never as a worker", () => {
+    const { entries } = reconcileRememberedSessions({
+      facts: [
+        {
+          sessionId: "reviewer",
+          label: "Review",
+          path: "/h/review.jsonl",
+          role: "reviewer",
+          status: "running",
+          taskPath: "/task",
+          runId: null,
+        },
+      ],
+      stored: [],
+      observed: new Set(),
+    });
+    expect(entries[0]).not.toHaveProperty("runId");
+    expect(planSessionRestore({ enabled: true, entries, openPaths: new Set() })[0].action).toBe(
+      "resume",
+    );
+  });
+  it.each(["epic", "creator", "task", "reviewer", "other"] as const)(
     "recovers %s without creating launch intent",
     (role) => {
       const tab = resumed(role);
