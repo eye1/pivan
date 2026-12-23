@@ -160,6 +160,7 @@ describe("tool log references", () => {
   it.each([
     ["task-ci-wait", "ci-wait-1.progress"],
     ["task-ci-wait", "ci-wait-2.progress"],
+    ["task-ci-wait", "ci-wait-1.err"],
     ["task-pr-merge", "checked-merge.stderr"],
   ])("resolves %s and its separate JSON redirect: %s", (command, name) => {
     const labels = [
@@ -214,6 +215,7 @@ describe("tool log references", () => {
       "tail run.PROGRESS /tmp/errors.StDeRr",
       ["/workspace/repo/run.PROGRESS", "/tmp/errors.StDeRr"],
     ],
+    ["tail ci-wait-1.err /tmp/errors.ERR", ["/workspace/repo/ci-wait-1.err", "/tmp/errors.ERR"]],
   ])("resolves complete log operands without changing text: %s", (text, targets) => {
     const refs = toolLogReferences(text, "input", origin);
     expect(refs.map((ref) => ref.target)).toEqual(targets);
@@ -228,6 +230,7 @@ describe("tool log references", () => {
   it.each([
     "tail /tmp/run.txt /tmp/run.py /tmp/run.jsonl /tmp/run.log.gz",
     "tail /tmp/run.progress.json /tmp/run.stderr.txt /tmp/errors.stderr:42",
+    "tail /tmp/errors.err.json /tmp/errors.err.txt",
     "command 2> run.unknownsuffix",
     "tail /tmp/folder.log/ /tmp/.log /tmp/run.log:265:8",
     'tail /tmp/run.log:26:message.log "/tmp/run.log:26:matched text.log"',

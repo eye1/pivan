@@ -8,7 +8,7 @@ pub fn is_log_path(path: &str) -> bool {
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
-            ["log", "progress", "stderr"]
+            ["log", "progress", "stderr", "err"]
                 .iter()
                 .any(|suffix| extension.eq_ignore_ascii_case(suffix))
         })
