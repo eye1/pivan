@@ -378,7 +378,6 @@ impl Attempt {
         if !handle.task_watch.enqueue(Queued::Message {
             sender: self.caller.clone(),
             text: message.text.clone(),
-            decision: true,
         }) {
             return Err("The target inbox filled before the message could be queued".into());
         }

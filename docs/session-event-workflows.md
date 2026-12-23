@@ -143,7 +143,7 @@ to the new native/frontend commands; consent is never backfilled.
 
 ## Watch a task and message its session
 
-From a live Pivan conversation, run:
+From a live Pivan conversation, use the watch commands with or without [Coordinator mode](#coordinator-mode); turn it on in the calling session before sending a message:
 
 ```bash
 pivan-harness task-subscribe epics/E0005-pivan/T0123-example
@@ -160,7 +160,7 @@ Native settlement emits `session.idle` after ordinary activity or a `task-messag
 
 The versioned JSON envelope records `id`, `time`, `source` (task path and ID, session ID and role) and `payload` (lane, `endedWith`, `lastResponse`, `truncated` and transcript path). Before a watched delegated creator publishes, its role is `planning`, the task fields are empty and `source.creatorRequestId` names the request. `endedWith` reflects Pi settlement and assistant error facts, not an interpretation of the reply. The response is unchanged up to 8192 UTF-8 bytes; the transcript has the rest. The source conversation never receives its own event. Only watch tasks whose replies belong in the receiving conversation.
 
-The Session feed shows one card per input in delivery order. Event cards summarize task, role, lane and non-normal ending. Expand for local time, reply and **Raw event**. Direction and decision cards show the sender and render Markdown, including questionnaire answers. Native supplies structured `delivery` on live `task_session_delivery` progress and on history entries decoded from saved prompts. Unrecognized or broken text remains a plain notice; cards never parse model-facing prompts.
+The Session feed shows one card per input in delivery order. Event cards summarize task, role, lane and non-normal ending. Expand for local time, reply and **Raw event**. Decision cards show the sender and render Markdown, including questionnaire answers. Saved direction-only messages still display without decision authority. Native supplies structured `delivery` on live `task_session_delivery` progress and on history entries decoded from saved prompts. Unrecognized or broken text remains a plain notice; cards never parse model-facing prompts.
 
 Idle receivers get one prompt: events by time, then pending messages. For a busy receiver, Pi steers messages in after the current turn's tool calls, before the next model call. Watch events remain time-ordered follow-ups grouped over a short merge window; they don't replace queued operator input. When both are pending for a busy receiver, messages go first. Only one delivery is in flight at a time.
 
@@ -212,7 +212,7 @@ In the Session view, the operator can turn on **Coordinator mode** for a live co
 
 The app tells the model when the mode changes without starting a run or granting authority: an idle session gets the notice with its next run input, and a reopened, restarted, forked or cloned conversation gets an off notice only if its history last showed on. Unsent changes coalesce; already queued notices cannot be withdrawn and each can add one model request and delay other queued input in a busy session.
 
-With the grant off, `task-message` sends direction only to a watched task or watched delegated creator. With it on, a created task is also in scope, and the message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
+`task-message` requires the caller's live grant for every form. With the grant off, nothing is queued or switched. With it on, target a created or watched task or a watched delegated creator. A delivered message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
 
 ## Close a helper tab
 

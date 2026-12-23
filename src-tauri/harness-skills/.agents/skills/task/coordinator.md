@@ -1,6 +1,6 @@
 # Coordinator work
 
-Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. Without **Coordinator mode**, send direction within scope and refer decisions to the operator.
+Coordinate an operator's goal across several tasks in one epic. [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. This guide grants nothing. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
 
 ## Settle the run
 
@@ -31,13 +31,13 @@ The settled planner can still be the published task's live owner. Read its final
 
 ## Watch, nudge and escalate
 
-Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. When a worker stalls for a trivial reason, **nudge once** with concrete direction. If it stalls again, switch to the agreed escalation model if set; don't raise thinking first.
+Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. When a worker stalls for a trivial reason, **nudge once** with a concrete next step. If it stalls again, switch to the agreed escalation model if set; don't raise thinking first.
 
 - **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Use `--creator <requestId>` in place of the task target before publication. If Pi does not confirm the requested settings, the text is withheld even when read-back says `switched`; interpret the receipt and do not replay automatically.
 - **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. An uncertain, unknown or claimed Start requires reconciliation, not a retry.
 - These options need matching app and runtime versions. If unavailable, the operator can switch the model in a live tab. The coordinator owns nudging and escalating watched tasks.
 
-A busy worker may receive ordinary messages as steering, but acceptance is not delivery. Prefer settling decisions in the plan or with an idle worker; confirm receipt in the Session feed or its next reply. Check task state before sending follow-up direction to a Done worker; do not casually reopen completed work.
+A busy worker may receive a decision as steering, but acceptance is not delivery. Prefer settling decisions in the plan or with an idle worker; confirm receipt in the Session feed or its next reply. Check task state before messaging a Done worker; do not casually reopen completed work.
 
 ### Close a planner after its worker starts
 

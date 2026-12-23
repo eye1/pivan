@@ -17,6 +17,8 @@ CLOSE = SHELL.with_name("rh-task-session-close.py")
     ("task-unsubscribe", ["task"], "", {"action": "unsubscribe"}, "ok"),
     ("task-message", ["task", "--role", "planning", "--stdin"], "Keep the agreed scope.\n",
      {"action": "message", "role": "planning", "text": "Keep the agreed scope.\n"}, "ok"),
+    ("task-message", ["task", "--stdin"], "Keep the agreed scope.",
+     {"action": "message", "role": None, "text": "Keep the agreed scope."}, "rejected"),
     ("task-message", ["--creator", "a" * 32, "--stdin"], "Questionnaire answers:\nFixture only",
      {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}, "ok"),
     ("task-session-close", ["task", "--role", "implementation"], "", {"action": "close", "role": "implementation"}, "closed"),
@@ -61,8 +63,10 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
             name = request.name.removeprefix("request-")
             request.rename(inbox / f"claim-{name}")
             outcome = {"status": status}
-            if command == "task-message":
+            if command == "task-message" and status == "ok":
                 outcome.update(delivery="queued", route="steer" if "--creator" in args else "prompt")
+            if status == "rejected":
+                outcome["message"] = "Coordinator mode is off; no message was sent."
             if status in {"refused", "unknown"}:
                 outcome["reason"] = "Smoke fixture reason"
             publish(inbox / f"outcome-{name}", outcome)

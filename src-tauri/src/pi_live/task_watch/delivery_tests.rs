@@ -42,7 +42,6 @@ fn coordinator_message() -> Queued {
     Queued::Message {
         sender: "caller-42".into(),
         text: "Direction to worker".into(),
-        decision: true,
     }
 }
 
