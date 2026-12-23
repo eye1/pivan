@@ -49,12 +49,16 @@ def validate_brief(brief: object) -> None:
         raise ValueError(BRIEF_ERROR)
 
 
+def epic_id(selection):
+    match = re.fullmatch(r"(E[0-9]{4})(?:-[A-Za-z0-9_.-]+)?", selection) if isinstance(selection, str) else None
+    return match[1] if match else None
+
+
 def validate(value, *, valid_slug, slug_error):
     if not isinstance(value, dict) or set(value) - FIELDS:
         raise ValueError("Expected a creation input object with only documented fields")
-    epic = value.get("epicId")
-    match = re.fullmatch(r"(E[0-9]{4})(?:-[A-Za-z0-9_.-]+)?", epic) if isinstance(epic, str) else None
-    if match is None:
+    selected = epic_id(value.get("epicId"))
+    if selected is None:
         raise ValueError(EPIC_ERROR)
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
@@ -87,7 +91,7 @@ def validate(value, *, valid_slug, slug_error):
             raise ValueError(f"Invalid {key} thinkingLevel")
     if value.get("implementationOverrides") is not None and value.get("autostartImplementation") is not True:
         raise ValueError("implementationOverrides requires explicit autostartImplementation: true")
-    return {**value, "epicId": match[1]}
+    return {**value, "epicId": selected}
 
 
 def validate_request_input(value, request_id, *, valid_slug, slug_error):

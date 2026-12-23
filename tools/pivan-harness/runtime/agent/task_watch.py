@@ -11,6 +11,14 @@ TEXT_LIMIT = 8192
 REQUEST_LIMIT = 65536
 OUTCOME_LIMIT = 1048576
 UNAVAILABLE = "Task session commands need a live Pivan conversation with a matching app/runtime. Reopen the session or upgrade app and runtime together."
+CAPABILITIES = {
+    "notify": ("notify.json", {"sessionNotify": 1},
+               "Notifications need a matching app/runtime upgrade; no notification was sent."),
+    "close": ("session-close.json", {"sessionClose": 1},
+              "Task session closing needs a matching app/runtime upgrade."),
+    "session-epic": ("session-epic.json", {"sessionEpic": 1},
+                     "Attaching a session to its epic needs a matching app/runtime upgrade."),
+}
 
 
 def inbox():
@@ -46,31 +54,25 @@ def request_selection_message(payload):
     return request({**payload, "coordinatorGrantId": grant}, wait=24, directory=directory)
 
 
+def require_capability(directory, name, record, refusal):
+    try:
+        supported = read_record(directory / name) == record
+    except RECORD_ERRORS:
+        supported = False
+    if not supported:
+        raise ValueError(refusal)
+
+
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
     closing = payload.get("action") == "close"
     notifying = payload.get("action") == "notify"
-    if notifying:
-        try:
-            supported = read_record(directory / "notify.json") == {"sessionNotify": 1}
-        except RECORD_ERRORS:
-            supported = False
-        if not supported:
-            raise ValueError("Notifications need a matching app/runtime upgrade; no notification was sent.")
-    if closing:
-        try:
-            supported = read_record(directory / "session-close.json") == {"sessionClose": 1}
-        except RECORD_ERRORS:
-            supported = False
-        if not supported:
-            raise ValueError("Task session closing needs a matching app/runtime upgrade.")
+    attaching = payload.get("action") == "session-epic"
+    if payload.get("action") in CAPABILITIES:
+        require_capability(directory, *CAPABILITIES[payload["action"]])
     if "creatorRequestId" in payload:
-        try:
-            supported = read_record(directory / "creator-message.json") == {"creatorMessage": 1}
-        except RECORD_ERRORS:
-            supported = False
-        if not supported:
-            raise ValueError("Creator messaging needs a matching app/runtime upgrade.")
+        require_capability(directory, "creator-message.json", {"creatorMessage": 1},
+                           "Creator messaging needs a matching app/runtime upgrade.")
     request_id = uuid.uuid4().hex
     path = directory / f"request-{request_id}.json"
     outcome = directory / f"outcome-{request_id}.json"
@@ -101,6 +103,9 @@ def request(payload, wait=10, *, directory=None):
         pass
     if notifying:
         return {"status": "unknown", "message": "Notification outcome could not be confirmed; do not retry automatically."}
+    if attaching:
+        return {"status": "unknown", "message": "The app did not confirm the attach. The epic is unaffected "
+                "and running the command again is safe."}
     if closing:
         return {"status": "unknown", "requestId": request_id,
                 "reason": "Close could not be confirmed. Inspect the tab and retained request before trying again."}

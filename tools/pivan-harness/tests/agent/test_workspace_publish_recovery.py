@@ -3,6 +3,7 @@ import shutil
 
 import pytest
 
+from fixture_git import policy as managed_tools
 from harness_kit import cli, git as setup_git, isolated_env, write_raw
 from workspace_publish_fixture import PACKAGE, REF, git, invoke
 from workspace_publish_fixture import publish_module as publish_module, repository as repository
@@ -97,8 +98,7 @@ def test_remote_accepted_but_client_unknown_is_observed_without_repush(repositor
     root, remote = repository
     bin_dir = root / "fixture-bin"
     bin_dir.mkdir()
-    real_git = shutil.which("git")
-    assert real_git is not None
+    real_git = managed_tools.select("git")["path"]
     wrapper = bin_dir / "git"
     marker = bin_dir / "pushed"
     git_path, marker_path = shlex.quote(real_git), shlex.quote(str(marker))
@@ -125,6 +125,7 @@ fi
     wrapper_path = isolated_env(bin_dir=bin_dir)["PATH"]
     _, data = invoke(root, "--message", "Approved", "--path", REF, package=package,
                      env={"PATH": wrapper_path})
+    assert "fixture readback transport unavailable" in (data["failure"] or ""), data
     assert data["state"] == "unknown" and data["commit"], data
     commit = data["commit"]
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit

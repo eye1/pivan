@@ -28,6 +28,8 @@ const ids = [
   "guided-create-image-retention",
   "guided-create-autostart-handoff",
   "epic-assistant",
+  "epic-assistant-epic-context",
+  "epic-assistant-no-epic",
   "coordinator-assistant",
   "improvement-coordinator-assistant",
   "coordinator-setup",
@@ -92,7 +94,7 @@ describe("app-owned prompt corpus", () => {
         intake: {
           idea,
           category: "general",
-          target: { mode: "existing", epicId: epic.id },
+          epicId: epic.id,
           autostartImplementation: false,
         },
       });
@@ -127,7 +129,7 @@ describe("app-owned prompt corpus", () => {
       intake: {
         idea,
         category: "general",
-        target: { mode: "existing", epicId: epic.id },
+        epicId: epic.id,
         autostartImplementation: false,
       },
     });
@@ -159,7 +161,7 @@ describe("app-owned prompt corpus", () => {
       intake: {
         idea: "literal {{notASecondPass}}",
         category: "general",
-        target: { mode: "existing", epicId: epic.id },
+        epicId: epic.id,
       },
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");

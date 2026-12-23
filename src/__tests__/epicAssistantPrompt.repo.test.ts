@@ -55,8 +55,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).not.toMatch(/{{|}}/);
   });
 
-  it("returns the original prompt bytes when no template is selected", async () => {
-    const raw = bundledPrompt("epic-assistant").content;
+  it("returns the composed prompt bytes when no template is selected", async () => {
     const substitutions: Record<string, string> = {
       epicId: epic.id,
       epicSlug: epic.slug,
@@ -64,8 +63,20 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       epicStatus: epic.statusText,
       workspaceRoot: "/ws",
       reposPath: `${epic.path}/repos.json`,
+      focus: `${epic.id} — ${epic.slug}`,
     };
-    expect(await prompt()).toBe(raw.replace(/{{(\w+)}}/g, (_, key: string) => substitutions[key]));
+    const fill = (id: "epic-assistant" | "epic-assistant-epic-context") =>
+      bundledPrompt(id).content.replace(/{{(\w+)}}/g, (_, key: string) => substitutions[key]);
+    substitutions.epicContext = fill("epic-assistant-epic-context").trimEnd();
+    expect(await prompt()).toBe(fill("epic-assistant"));
+  });
+
+  it("shapes an idea without an epic and names the command that attaches one", async () => {
+    const text = await buildWorkspaceEpicAssistantPrompt({ workspaceRoot: "/ws" });
+    expect(text.startsWith("You are a long-lived Pivan epic assistant focused on ")).toBe(true);
+    expect(text).toContain("pivan-harness session-epic");
+    expect(text).toContain("/ws");
+    expect(text).not.toMatch(/{{|}}|epics\/E\d{4}-repohub/);
   });
 
   it("appends local guidance literally, without changing Resume inference", async () => {

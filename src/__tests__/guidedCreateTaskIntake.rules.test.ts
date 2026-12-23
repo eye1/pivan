@@ -11,9 +11,7 @@ import { makeWorkspaceSummary } from "./factories/workspace";
 
 const epic = makeEpicSummary();
 const workspace = makeWorkspaceSummary({ epics: [epic] });
-const target = { mode: "existing", epicId: epic.id } as const;
-const newEpic = { mode: "new" } as const;
-const general = { idea: "Fix the intake flow", category: "general", target } as const;
+const general = { idea: "Fix the intake flow", category: "general", epicId: epic.id } as const;
 const ideaRequired = "Describe the task idea before starting clarification.";
 const lookbackRequired = "Choose a bounded recent-session lookback for the friction scan.";
 const imageInvalid = "Remove invalid screenshots before starting clarification.";
@@ -29,26 +27,25 @@ const image = {
   byteSize: 68,
 };
 const epicTemplate = makeReleaseTemplate(workspace.root, epic.id);
-const templateOnly = { idea: " \n\t ", category: epicTemplate.id, epicTemplate, target };
+const templateOnly = {
+  idea: " \n\t ",
+  category: epicTemplate.id,
+  epicTemplate,
+  epicId: epic.id,
+};
 
 describe("Guided Create intake", () => {
   it.each([
     { name: "valid idea and existing epic", input: {}, errors: [] },
-    { name: "valid idea and unnamed new epic", input: { target: newEpic }, errors: [] },
     {
       name: "blank general idea and an unknown epic",
-      input: { idea: "  ", target: { ...target, epicId: "E9999" } },
+      input: { idea: "  ", epicId: "E9999" },
       errors: [ideaRequired, unknownEpic],
     },
     {
       name: "empty epic selection",
-      input: { target: { ...target, epicId: "" } },
-      errors: ["Select an existing epic or choose new epic."],
-    },
-    {
-      name: "blank new-epic idea",
-      input: { idea: " \n ", target: newEpic },
-      errors: [ideaRequired],
+      input: { epicId: "" },
+      errors: ["Select an existing epic."],
     },
     {
       name: "unknown task type",
@@ -73,6 +70,13 @@ describe("Guided Create intake", () => {
     },
   );
 
+  it("names the route to a first epic when there is none to choose", () => {
+    expect(
+      validateGuidedCreateTaskIntake({ ...general, epicId: "" }, { ...workspace, epics: [] })
+        .errors,
+    ).toEqual(["There is no epic yet. To start one, use Epic assistant → No epic yet."]);
+  });
+
   it.each([
     "friction-scan",
     "improve-code-abstraction-refactoring",
@@ -91,13 +95,7 @@ describe("Guided Create intake", () => {
     expect(roughIdeaOptional(intake, workspace)).toBe(true);
     expect(validateGuidedCreateTaskIntake(intake, workspace).errors).toEqual([]);
     expect(
-      validateGuidedCreateTaskIntake({ ...intake, target: newEpic }, workspace).errors,
-    ).toEqual([ideaRequired]);
-    expect(
-      validateGuidedCreateTaskIntake(
-        { ...intake, target: { ...target, epicId: "E9999" } },
-        workspace,
-      ).errors,
+      validateGuidedCreateTaskIntake({ ...intake, epicId: "E9999" }, workspace).errors,
     ).toEqual([unknownEpic]);
   });
 
@@ -107,14 +105,7 @@ describe("Guided Create intake", () => {
       const intake = { ...general, category: "epic-retrospective", idea } as const;
       expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
       expect(
-        validateGuidedCreateTaskIntake({ ...intake, target: newEpic, images: [image] }, workspace)
-          .errors,
-      ).toEqual(["Choose an existing epic to review."]);
-      expect(
-        validateGuidedCreateTaskIntake(
-          { ...intake, target: { ...target, epicId: "E9999" } },
-          workspace,
-        ).errors,
+        validateGuidedCreateTaskIntake({ ...intake, epicId: "E9999" }, workspace).errors,
       ).toEqual([unknownEpic]);
       expect(
         validateGuidedCreateTaskIntake(
@@ -155,7 +146,6 @@ describe("Guided Create epic templates", () => {
 
   it.each([
     { name: "absent snapshot", input: { epicTemplate: undefined } },
-    { name: "new epic", input: { target: newEpic } },
     {
       name: "foreign workspace",
       input: { epicTemplate: { ...epicTemplate, workspaceRoot: "/other" } },
@@ -233,10 +223,8 @@ describe("Guided Create screenshots", () => {
 
   it("does not admit an unknown epic on the strength of a screenshot", () => {
     expect(
-      validateGuidedCreateTaskIntake(
-        { ...intake, images: [image], target: { ...target, epicId: "E9999" } },
-        workspace,
-      ).errors,
+      validateGuidedCreateTaskIntake({ ...intake, images: [image], epicId: "E9999" }, workspace)
+        .errors,
     ).toEqual([unknownEpic]);
   });
 });

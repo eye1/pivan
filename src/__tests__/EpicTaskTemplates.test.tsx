@@ -44,6 +44,7 @@ function setup() {
   const view = renderWithProviders(
     <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={() => undefined} />,
   );
+  fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
   fireEvent.change(screen.getByLabelText("Rough idea"), {
     target: { value: "Plan release, do not execute" },
   });
@@ -92,7 +93,7 @@ describe("epic-local task picker", () => {
     );
   });
 
-  it("updates the rough idea field for template, built-in and new-epic selections without losing the draft", async () => {
+  it("updates the rough idea field for template, built-in and general selections without losing the draft", async () => {
     setup();
     epic();
     await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
@@ -105,7 +106,7 @@ describe("epic-local task picker", () => {
     expect(optionalIdea).toHaveValue("Plan release, do not execute");
     expect(optionalIdea).toHaveAttribute("placeholder", "Add a focus area or constraints…");
 
-    epic("New epic — clarify with AI");
+    type("General task");
     expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
     const requiredIdea = screen.getByLabelText("Rough idea");
     fireEvent.change(requiredIdea, { target: { value: "" } });
@@ -118,6 +119,7 @@ describe("epic-local task picker", () => {
     renderWithProviders(
       <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={onCancel} />,
     );
+    fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
     epic();
     await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     type();
@@ -171,14 +173,15 @@ describe("epic-local task picker", () => {
     for (const option of screen.getAllByRole("option")) {
       expect(option).not.toHaveClass("guided-create-epic-template-option");
     }
-    fireEvent.click(screen.getByRole("option", { name: "New epic — clarify with AI" }));
+    fireEvent.click(screen.getByRole("option", { name: "E0006 — empty" }));
+    await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(input);
     for (const option of screen.getAllByRole("option")) {
       expect(option).not.toHaveClass("guided-create-epic-template-option");
     }
   });
 
-  it("invalidates custom selection on epic/new-epic changes, preserving built-ins and friction", async () => {
+  it("invalidates custom selection on epic changes, preserving built-ins and friction", async () => {
     setup();
     epic();
     await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
@@ -193,7 +196,6 @@ describe("epic-local task picker", () => {
     expect(screen.getAllByRole("option")).toHaveLength(builtInCount);
     fireEvent.click(screen.getByRole("option", { name: /Friction scan/ }));
     expect(screen.getByLabelText("Recent AI session lookback")).toHaveValue("10");
-    epic("New epic — clarify with AI");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
     expect(listEpicTaskTemplates).toHaveBeenCalledTimes(2);
   });
@@ -242,6 +244,7 @@ describe("epic-local task picker", () => {
     view.rerender(
       <NewPiSessionModeDialog workspace={workspace} onStart={vi.fn()} onCancel={() => undefined} />,
     );
+    fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
     await waitFor(() => expect(listEpicTaskTemplates).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("Task type"));

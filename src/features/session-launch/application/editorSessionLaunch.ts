@@ -36,7 +36,7 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
   ): Promise<unknown>;
   isResumeOpen(path: string): boolean;
   captureFocus(): () => boolean;
-  buildEpicPrompt(epic: Epic, template?: EpicAssistantTemplate): Promise<string>;
+  buildEpicPrompt(epic?: Epic, template?: EpicAssistantTemplate): Promise<string>;
   close(): void;
   startOrdinary(
     options: LaunchChoices<Overrides> & {
@@ -44,7 +44,7 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
       resumeSession?: PiResumeSessionSummary;
     },
   ): void;
-  startEpic(epic: Epic, options: PromptLaunch<Overrides>): void;
+  startEpic(epic: Epic | undefined, options: PromptLaunch<Overrides>): void;
 }
 
 export async function launchManualSession<Intake, Overrides, Epic>(
@@ -78,28 +78,25 @@ export async function launchManualSession<Intake, Overrides, Epic>(
   }
 
   const canLand = ports.captureFocus();
-  const initialPrompt =
-    mode === "epic-assistant" && epic
-      ? await (assistantTemplate
-          ? ports.buildEpicPrompt(epic, assistantTemplate)
-          : ports.buildEpicPrompt(epic))
-      : undefined;
-  if (mode === "epic-assistant" && assistantTemplate && !initialPrompt) {
-    throw new Error("Could not prepare the selected assistant template.");
-  }
   const name = sessionName?.trim() || undefined;
-  ports.close();
-  if (mode === "epic-assistant" && epic && initialPrompt) {
-    ports.startEpic(epic, {
-      overrides,
-      canLand,
-      label: name ?? buildEpicAssistantPiSessionLabel(),
-      sessionName: name ?? buildEpicAssistantPiSessionName(),
-      initialPrompt,
-    });
-  } else {
-    ports.startOrdinary({ overrides, canLand, sessionName: mode === "plain" ? name : undefined });
+  if (mode === "plain") {
+    ports.close();
+    ports.startOrdinary({ overrides, canLand, sessionName: name });
+    return;
   }
+
+  const initialPrompt = await (assistantTemplate
+    ? ports.buildEpicPrompt(epic, assistantTemplate)
+    : ports.buildEpicPrompt(epic));
+  if (!initialPrompt) throw new Error("Could not prepare the epic assistant prompt.");
+  ports.close();
+  ports.startEpic(epic, {
+    overrides,
+    canLand,
+    label: name ?? buildEpicAssistantPiSessionLabel(),
+    sessionName: name ?? buildEpicAssistantPiSessionName(),
+    initialPrompt,
+  });
 }
 
 export interface RepairDialogSnapshot {

@@ -28,11 +28,10 @@ const workspace = makeWorkspaceSummary({
   ],
 });
 const now = new Date("2026-06-15T12:20:00.000Z");
-const target = { mode: "existing", epicId: epic.id } as const;
 const general = {
   idea: "Audit the intake and analyse what should be fixed next.",
   category: "general",
-  target,
+  epicId: epic.id,
 } as const;
 const release = makeReleaseTemplate(workspace.root, epic.id);
 const preset = {

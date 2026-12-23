@@ -84,7 +84,7 @@ const workspace: WorkspaceSummary = {
 const intake: GuidedCreateTaskIntake = {
   idea: "Find rules that only live in prose.",
   category: "improve-architectural-guardrails",
-  target: { mode: "existing", epicId: "E0007" },
+  epicId: "E0007",
 };
 
 beforeEach(() => {
@@ -239,43 +239,6 @@ describe("startGuidedCreateTaskSession", () => {
     expect(creatorOperationMock).toHaveBeenLastCalledWith(
       { sessionId: "caller", requestId: delegatedRequest.id },
       "rejected",
-    );
-  });
-  it.each([
-    { mode: "new" as const, proposedEpicName: "New 🧭 workspace" },
-    { mode: "new" as const },
-  ])("keeps new-epic targets in the prompt, not the default name: %j", async (target) => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    const payload = await store
-      .dispatch(
-        startGuidedCreateTaskSession({
-          intake: { ...intake, category: "general", target },
-        }),
-      )
-      .unwrap();
-    expect(store.getState().harness.piRpcSessionLabelByCockpitId[42]).toBe(
-      "Create task · general task",
-    );
-    expect(store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
-      role: "creator",
-      epicId: null,
-      createIntake: {
-        taskTypeLabel: "general task",
-        idea: intake.idea,
-        activityIdentityGeneration: 1,
-      },
-    });
-    expect(piRpcStartSessionMock).toHaveBeenCalledWith(payload.rpcSessionId, undefined, {
-      displayType: "creator",
-      freshConversation: true,
-      taskGuidanceRole: "guided-create",
-    });
-    expect(payload.prompt).toContain("Target: New epic intent");
-    if (target.proposedEpicName) expect(payload.prompt).toContain(target.proposedEpicName);
-    expect(piRpcSendRawMock).toHaveBeenCalledWith(
-      payload.rpcSessionId,
-      JSON.stringify({ type: "set_session_name", name: "Create task · general task" }),
     );
   });
   it.each([

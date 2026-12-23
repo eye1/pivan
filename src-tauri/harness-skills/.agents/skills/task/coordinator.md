@@ -2,7 +2,7 @@
 
 **Your job is judgment across tasks.** Keep the operator's intent, decide what is worth doing, and notice what no single session can see. You may stay with a feature from the idea through building, feedback and replanning. Leave code, debugging and tests to the sessions that own them: ask for conclusions, not material. Keep decisions and the roadmap written down, so that your context can be compacted or replaced at any time.
 
-This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
+This is the epic assistant's work, and **Coordinator mode** is the switch that lets it decide for the operator. This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
 
 ## Settle the run
 

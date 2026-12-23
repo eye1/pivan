@@ -143,6 +143,10 @@ impl LiveRecovery {
                 .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
         );
         self.context = context;
+        self.publish_grouping();
+    }
+
+    pub(crate) fn publish_grouping(&mut self) {
         if !self.flags.timing_closed {
             if let Some(workspace) = &self.workspace {
                 self.grouping.publish(workspace);

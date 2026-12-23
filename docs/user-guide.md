@@ -65,14 +65,14 @@ In the picture, the sidebar shows three open sessions grouped by epic: an epic a
 
 A task needs an epic to live in, and an epic needs to know which repository it works on.
 
-1. Press ⌘⇧N and choose **Create task**.
-2. In **Epic**, pick **New epic — clarify with AI**.
-3. In the text box, say what the project is. Two or three sentences are enough. If the code already exists, say where its repository is.
-4. Choose **Proceed**.
+1. Press ⌘⇧N. **Epic assistant** is already selected.
+2. In **Epic**, keep or pick **No epic yet**.
+3. Choose **Start epic assistant**.
+4. Say what the project is. Two or three sentences are enough. If the code already exists, say where its repository is.
 
-A session opens and asks you about the project: its goal, what is in and out of scope, which repositories it uses and how work should be validated. Answer in plain words. When you agree, it creates the epic. The epic then appears in the **Epics** tab.
+The assistant discusses the idea with you: its goal, what is in and out of scope, which repositories it uses and how work should be validated. Answer in plain words. When you agree, it creates the epic. The epic then appears in the **Epics** tab, and the same session moves under it and stays its assistant, so you can keep planning there.
 
-**About the repository.** You do not have to set anything up beforehand. If the session needs a repository it will ask for it, here or when you create the first task, and set it up with you. Two things are worth knowing:
+**About the repository.** You do not have to set anything up beforehand. If a session needs a repository it will ask for it, here or when you create the first task, and set it up with you. Two things are worth knowing:
 
 - **Git is required.** Each task works in its own Git worktree, which is what lets several tasks run at once.
 - **GitHub is preferred for your code, not enforced.** Pull requests and hosted CI are the default way to deliver. A project, new or existing, can also live in a local Git repository only; the session then delivers by merging locally.
@@ -181,7 +181,7 @@ Once the first task has merged, the routine is short.
 
 - **Queue ideas as they come.** Create tasks whenever you think of something and leave them in Intake. Start them when you are ready.
 - **Run several at once.** Each task has its own worktree, so tasks in the same repository do not collide while they work. Two tasks that edit the same lines will still conflict when the second one merges.
-- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session that knows one epic. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. Choose [Coordinator or Improvement coordinator](epic-task-templates.md#epic-assistant-templates) to run a goal or improve the epic, or leave **Template** on **None** for the usual assistant.
+- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session for one epic, or with **No epic yet** to shape a new idea. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. Choose [Coordinator or Improvement coordinator](epic-task-templates.md#epic-assistant-templates) to run a goal or improve the epic, or leave **Template** on **None** for the usual assistant.
 - **Come back to old conversations.** ⌘⇧N → **Resume existing session** lists past sessions and searches them.
 - **Use a plain session for anything else.** ⌘⇧N → **Plain session** is an agent with no task attached.
 

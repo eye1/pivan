@@ -7,6 +7,8 @@ export type PromptTemplateId =
   | "guided-create-image-retention"
   | "guided-create-autostart-handoff"
   | "epic-assistant"
+  | "epic-assistant-epic-context"
+  | "epic-assistant-no-epic"
   | "coordinator-assistant"
   | "improvement-coordinator-assistant"
   | "coordinator-setup"

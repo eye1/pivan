@@ -35,6 +35,7 @@ import {
   type RequestedPiClose,
 } from "../features/session-launch/hooks/useRequestedPiClose";
 import { usePiSessionShellBridge } from "../features/session-launch/hooks/usePiSessionShellBridge";
+import { useSessionEpicAttach } from "../features/session-launch/hooks/useSessionEpicAttach";
 import { isGuidedCreateTaskSessionReference } from "../features/session-launch/model/piSessionTaskAssociation";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import {
@@ -447,6 +448,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   });
 
   useSessionShellLifetime(workspaceSummary, renamePiSession, openPiSession);
+  useSessionEpicAttach(setPiTabs);
   useSyncPinnedSessionDetails(workspaceRoot, tabs, rpcSessionPaths);
 
   const selectPiSession = useCallback<PiSessionShellContextValue["selectPiSession"]>(

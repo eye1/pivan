@@ -23,17 +23,11 @@ export type GuidedCreateTaskPromptAssets = {
   autostartHandoff: BundledPromptTemplate;
 };
 
-function compact(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
 function selectedEpicForIntake(
   intake: GuidedCreateTaskIntake,
   workspace: WorkspaceSummary | null,
 ): EpicSummary | null {
-  const { target } = intake;
-  if (target.mode !== "existing") return null;
-  return workspace?.epics.find((epic) => epic.id === target.epicId) ?? null;
+  return workspace?.epics.find((epic) => epic.id === intake.epicId) ?? null;
 }
 
 function totalTaskCount(workspace: WorkspaceSummary): number {
@@ -50,14 +44,6 @@ function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): st
     `Epic status: ${epic.statusText ?? "unknown"}`,
     `Current task count: ${epic.tasks.length}`,
   ].join("\n");
-}
-
-function newEpicTargetSummary(proposedEpicName?: string): string {
-  const compactName = compact(proposedEpicName ?? "");
-  const nameLine = compactName
-    ? `Proposed epic name: ${compactName}`
-    : "Proposed epic name: unavailable — to be clarified during this session";
-  return ["New epic intent", nameLine].join("\n");
 }
 
 const GUIDED_CREATE_TEMPLATE_KEYS = [
@@ -85,17 +71,13 @@ function buildGuidedCreateTaskPromptValues({
   if (!validation.valid) throw new Error(validation.errors.join(" "));
 
   const selectedEpic = selectedEpicForIntake(intake, workspace);
-  const target = intake.target;
   const category = guidedCreateTaskCategorySpec(intake.category);
   const templateSummary =
     intake.category === "general" ? "none (general task)" : guidedCreateTaskCategoryLabel(intake);
   const frictionLookbackLine = category?.requiresFrictionLookback
     ? `\n- Friction lookback: ${intake.frictionLookbackSessions} recent Pi sessions maximum`
     : "";
-  const targetSummary =
-    target.mode === "existing"
-      ? existingEpicTargetSummary(selectedEpic, target.epicId)
-      : newEpicTargetSummary(target.proposedEpicName);
+  const targetSummary = existingEpicTargetSummary(selectedEpic, intake.epicId);
 
   const workspaceContext = [
     `Workspace root: ${workspace.root}`,

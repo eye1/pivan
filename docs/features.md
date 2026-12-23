@@ -8,18 +8,24 @@ Opened with ⌘⇧N or from the toolbar. It starts one of four kinds of session.
 
 | Mode                    | What it starts                                                         |
 | ----------------------- | ---------------------------------------------------------------------- |
-| Create task             | An agent that clarifies your idea and writes a task, or a new epic     |
-| Epic assistant          | A long-lived assistant that knows one existing epic                    |
+| Epic assistant          | A long-lived assistant that shapes ideas and runs one epic             |
+| Create task             | An agent that clarifies one idea and writes a task                     |
 | Resume existing session | A past session, with its history and its last model and thinking level |
 | Plain session           | An agent with nothing attached                                         |
 
-New sessions can take a model and a thinking-level override. Left unset, they use the defaults in App Settings.
+The dialog opens on **Epic assistant** every time. New sessions can take a model and a thinking-level override. Left unset, they use the defaults in App Settings.
+
+### Epic assistant
+
+- **Epic.** The one you used last, otherwise **No epic yet**.
+- **No epic yet** starts a session that discusses your idea. It can end with tasks in an existing epic, a new epic (created only when you agree) or nothing. The same session then becomes that epic's assistant: it moves under the epic in the sidebar, shows the epic's trace in the Cockpit and can delegate and watch tasks.
+- **Template.** Offered for an existing epic: see [epic assistant templates](epic-task-templates.md#epic-assistant-templates).
 
 ### Create task
 
 ![The New AI Session dialog in Create task mode](images/create-task-dialog.webp)
 
-- **Epic.** An existing epic, or **New epic — clarify with AI**.
+- **Epic.** An existing epic. To start a new one, use [Epic assistant](#epic-assistant).
 - **Task type.** **General task (no template)**, or one of the built-in types that start from a prepared brief:
 
   | Type                                 | What it looks for                                         |
@@ -35,7 +41,7 @@ New sessions can take a model and a thinking-level override. Left unset, they us
 
   An epic can add its own types as Markdown files in its `task-templates` folder. See [epic task templates](epic-task-templates.md).
 
-- **Rough idea.** Optional for built-in types and epic templates on an existing epic. For General task or a new epic, enter an idea or paste a screenshot.
+- **Rough idea.** Optional for built-in types and epic templates. For General task, enter an idea or paste a screenshot.
 - **Screenshots.** Paste up to eight images (PNG, JPEG, GIF or WebP, 50 MiB each) into the same box. They are kept locally with the task's temporary files and are not uploaded to GitHub.
 - **Planning session overrides.** Model and thinking level for the session that plans the task.
 - **Implementation autostart overrides.** Model and thinking level for the session that builds it, used when autostart is on.
