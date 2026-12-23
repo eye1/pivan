@@ -161,7 +161,7 @@ def site(root, inventory, span):
         path = source_path(root, inventory, span.get("file_name"))
         start, end = span.get("byte_start"), span.get("byte_end")
         if path and type(start) is int and type(end) is int and 0 <= start <= end:
-            return path, start, end
+            return path, start, end, span["line_start"]
         expansion = span.get("expansion")
         span = expansion.get("span") if isinstance(expansion, dict) else None
     raise CheckError("unexpected diagnostic: no primary Rust source span in the workspace")
@@ -179,7 +179,7 @@ def workspace_members(workspace):
 
 
 def collect_findings(root, inventory, members, ratcheted, output):
-    findings = defaultdict(set)
+    findings = defaultdict(dict)
     failures = []
     finished = []
     for line in output.splitlines():
@@ -207,11 +207,11 @@ def collect_findings(root, inventory, members, ratcheted, output):
             if not spans:
                 raise CheckError("unexpected diagnostic: missing primary span")
             for span in spans:
-                path, start, end = site(root, inventory, span)
-                findings[path, lint].add((start, end))
+                path, start, end, line = site(root, inventory, span)
+                findings[path, lint][start, end] = (line, diagnostic["message"])
         except CheckError as error:
             failures.append(f"{error}\n{rendered.rstrip()}")
-    return {pair: len(spans) for pair, spans in findings.items()}, failures, finished
+    return findings, failures, finished
 
 
 def scan(root, inventory, ratcheted):
@@ -236,7 +236,7 @@ def scan(root, inventory, ratcheted):
 def compare(findings, accepted):
     failed = False
     for pair in sorted(accepted.keys() | findings.keys()):
-        record, actual = accepted.get(pair, 0), findings.get(pair, 0)
+        record, actual = accepted.get(pair, 0), len(findings.get(pair, {}))
         if record == actual:
             continue
         failed = True
@@ -247,6 +247,9 @@ def compare(findings, accepted):
             print(f"grew: {label} ({record} -> {actual})")
         else:
             print(f"stale: {label} ({record} -> {actual}); shrink the baseline")
+            continue
+        for line, message in (findings[pair][span] for span in sorted(findings[pair])):
+            print(f"  {pair[0]}:{line}: {message}")
     return not failed
 
 
@@ -257,14 +260,14 @@ def run(root, candidates):
     accepted = {} if candidates else baseline(root, inventory, version, ratcheted)
     findings = scan(root, inventory, ratcheted)
     if candidates:
-        entries = [{"path": path, "lint": lint, "count": findings[path, lint], "reason": ""}
+        entries = [{"path": path, "lint": lint, "count": len(findings[path, lint]), "reason": ""}
                    for path, lint in sorted(findings)]
         print(json.dumps({"schemaVersion": 1, "clippy": version, "entries": entries}, indent=2))
     elif not compare(findings, accepted):
         print(f"Fix new findings or shrink stale rows in {MANIFEST}.")
         return 3
     else:
-        print(f"Clippy {version}: {len(findings)} rows, {sum(findings.values())} findings")
+        print(f"Clippy {version}: {len(findings)} rows, {sum(map(len, findings.values()))} findings")
     return 0
 
 
