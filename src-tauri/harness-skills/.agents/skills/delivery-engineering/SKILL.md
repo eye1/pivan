@@ -9,7 +9,7 @@ description: >
 
 # delivery-engineering — safe flow from change to learning
 
-Optimize the whole path from an idea to safe, observable, reversible value—not one team's utilization or one pipeline stage. Safety, correctness, compatibility, explicit task/repository policy, and meaningful failed guardrails outrank delivery speed.
+Safety, correctness, compatibility, explicit task/repository policy, and meaningful failed guardrails outrank delivery speed.
 
 ## Improve flow and finish work
 
@@ -73,54 +73,35 @@ Choose evidence for the whole branch and incoming base, not just the latest comm
 
 [task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns failure handling, repair limits and changes to saved validation obligations; its [unified run contract](../task/SKILL.md#unified-run-contract) owns publication and merge gates.
 
-## Integrate continuously and grow pipeline confidence
-
-- Keep integration feedback understandable and diagnosable; CI layer selection and artifact-promotion design belong to [ci-design](../ci-design/SKILL.md).
-
 ## Automate repeatably and make systems reproducible
 
-- Automate repeatable build, test, configuration, migration, monitoring and runbook work in inspectable, version-controlled forms.
-- Make inputs, outputs, ownership, failure behavior and audit evidence explicit. Pin or lock inputs where justified, control environment differences and make artifacts and environments reconstructable for the repository's risk.
-- Remove undocumented manual state. For unavoidable manual steps, document authority, preconditions, evidence, rollback and what can be automated later.
+For unavoidable manual steps, document authority, preconditions, evidence, rollback and what can be automated later.
 
 ## Design safe and reversible change
 
-- Define compatibility, activation, rollback, and roll-forward before risky changes. Separate deployment from activation when that lowers risk.
-- Stage producer, consumer, schema, data, and configuration transitions when they cannot move atomically. Prefer incremental or expand-contract migrations where applicable.
+- Define compatibility, activation, rollback, and roll-forward before risky changes.
 - Limit blast radius with the repository-supported release mechanism; do not prescribe one branching, flagging, canary, or rollout technique universally.
-- Know when rollback is safe and when a forward fix is safer because state or compatibility has advanced.
 
 ## Handle failure deliberately
 
-At remote, concurrent, resource-sensitive, or long-running boundaries, decide explicitly whether the context needs:
-
-- timeouts and cancellation;
-- bounded retries with backoff and jitter;
-- idempotency and duplicate protection;
-- concurrency, memory, queue, and other resource limits;
-- isolation, circuit breaking, load shedding, or graceful degradation.
-
-Unbounded retries and hidden queues can amplify failures. Add resilience mechanics only for a concrete failure mode and verify their behavior.
+Add resilience mechanics only for a concrete failure mode and verify their behavior.
 
 ## Integrate security and supply-chain safety
 
-- Validate untrusted inputs early, apply least privilege, protect secrets, and keep security feedback in normal engineering flow.
-- Track, lock, scan, update, and remove dependencies deliberately. Pin CI actions, tools, or images when the repository's threat model justifies it.
-- Protect build infrastructure and provenance. Verify or sign artifacts when policy requires it, and preserve traceability from reviewed source to delivered artifact.
+- Verify or sign artifacts when policy requires it, and preserve traceability from reviewed source to delivered artifact.
 - Defer exact controls and risk acceptance to repository security policy; delivery speed never authorizes a bypass.
 
 ## Version what operates the system
 
-When applicable, controlled sources should reconstruct the assets needed to build, release, observe, and recover the system: source, infrastructure and configuration, migrations, pipelines, dashboards and alerts, runbooks, scripts, dependency metadata, and relevant policies. Keep environment-specific secrets outside source while versioning their schemas and required references.
+Keep environment-specific secrets outside source while versioning their schemas and required references.
 
 ## Learn from production and improve daily
 
-- Make safe logs, metrics, traces, errors, support signals, and relevant business/user feedback available to the people changing the system.
-- Use delivery measures to improve the system and test hypotheses, not to rank or punish individuals. Pair speed signals with quality, reliability, and outcome evidence.
+Use delivery measures to improve the system and test hypotheses, not to rank or punish individuals.
 
 ## Forming a new epic
 
-Before choosing workstreams, map the path to value (queues, handoffs, owners), validation, pipelines and integration points. Assign artifact, configuration, operational, security and versioned-asset ownership. Identify migration, rollback, blast-radius and recovery risks and route production and user feedback. Split by ownership, independent validation, deployability, risk or sequencing. Mark inapplicable non-software concerns N/A. [epic](../epic/SKILL.md) owns creation.
+Before choosing workstreams, map the path to value (queues, handoffs, owners), validation, pipelines and integration points. Name who owns the shipped artifacts and their recovery. Mark inapplicable non-software concerns N/A. [epic](../epic/SKILL.md) owns creation.
 
 ## Boundaries with other guidance
 
