@@ -267,6 +267,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src/quit_confirmation.m");
     println!("cargo:rerun-if-changed=src/needs_you/notification.m");
     println!("cargo:rerun-if-changed=src/keep_awake/power.c");
+    println!("cargo:rerun-if-changed=src/keep_awake/lid.c");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         let mut build = cc::Build::new();
         build.file("src/dock_icon.m");
@@ -279,6 +280,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         build.compile("dock_icon");
         cc::Build::new()
             .file("src/keep_awake/power.c")
+            .file("src/keep_awake/lid.c")
             .compile("keep_awake");
         println!("cargo:rustc-link-lib=framework=IOKit");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
