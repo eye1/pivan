@@ -75,7 +75,7 @@ HELP_GROUPS = (
         ("task-subscribe", "Watch a task for session idle events."),
         ("task-unsubscribe", "Stop watching a task from this conversation."),
         ("task-subscriptions", "List the calling conversation’s watched tasks."),
-        ("task-message", "Send direction or a scoped coordinator decision to one live task session."),
+        ("task-message", "Send a scoped coordinator decision to one live task session."),
         ("notify", "Ask for the operator’s attention with a macOS notification."),
         ("task-session-close", "Close one created or watched helper tab as coordinator."),
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),

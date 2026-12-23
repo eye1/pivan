@@ -165,6 +165,21 @@ it("strict retains Pi lexical normalization and finite tool schemas", async () =
     block: true,
   });
 });
+it("checks literal and Pi fallback spellings without rewriting write paths", async () => {
+  const f = fixture();
+  const privacy = join(f.home, "Documents");
+  mkdirSync(privacy, { recursive: true });
+  symlinkSync(privacy, join(f.workspace, "@private"));
+  symlinkSync(privacy, join(f.workspace, "space\u202fPM.txt"));
+  for (const mode of ["baseline", "shadow", "strict"]) {
+    f.publish(mode);
+    expect(await f.evaluate("write", { path: "@private/x", content: "x" })).toMatchObject({
+      block: true,
+    });
+    expect(await f.evaluate("read", { path: "space PM.txt" })).toMatchObject({ block: true });
+    expect(await f.evaluate("write", { path: "space PM.txt", content: "x" })).toBeUndefined();
+  }
+});
 it("canonical symlink denial wins in all modes, including bundled paths", async () => {
   const f = fixture();
   const bundled = join(

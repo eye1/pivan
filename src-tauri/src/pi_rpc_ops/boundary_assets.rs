@@ -35,6 +35,10 @@ pub(super) const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         include_str!("../../../src/piExtensions/toolBoundaryPaths.ts"),
     ),
     (
+        "toolBoundaryPiPaths.ts",
+        include_str!("../../../src/piExtensions/toolBoundaryPiPaths.ts"),
+    ),
+    (
         "toolBoundaryPolicy.ts",
         include_str!("../../../src/piExtensions/toolBoundaryPolicy.ts"),
     ),

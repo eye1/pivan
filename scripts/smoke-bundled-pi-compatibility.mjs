@@ -111,6 +111,27 @@ assert.equal(
   undefined,
 );
 
+const { createReadTool } = await import(pathToFileURL(join(piRoot, "dist/core/tools/read.js")));
+const { createWriteTool } = await import(pathToFileURL(join(piRoot, "dist/core/tools/write.js")));
+writeFileSync(
+  env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG,
+  '{"schemaVersion":1,"enabled":true,"mode":"strict"}',
+);
+async function allowedFileTool(tool, input) {
+  const toolCallId = `allowed-${tool.name}`;
+  assert.equal(
+    await runner.emitToolCall({ type: "tool_call", toolName: tool.name, toolCallId, input }),
+    undefined,
+  );
+  return tool.execute(toolCallId, input);
+}
+const literalPath = "@snapshot\u202fPM.txt";
+await allowedFileTool(createWriteTool(cwd), { path: literalPath, content: "literal payload" });
+assert.equal(readFileSync(join(cwd, literalPath), "utf8"), "literal payload");
+assert(!existsSync(join(cwd, "snapshot PM.txt")));
+const fallback = await allowedFileTool(createReadTool(cwd), { path: "@snapshot PM.txt" });
+assert.equal(fallback.content[0].text, "literal payload");
+
 const settings = join(agentDir, "settings.json");
 const model = {
   id: "offline-fixture",
@@ -453,7 +474,7 @@ console.log(
       result: "passed",
       piVersion: expected,
       fixture,
-      guard: "actual loader/runner; inert denial and exact-root allow",
+      guard: "actual loader/runner; inert denial, literal write and fallback read through Pi tools",
       toolWording:
         "actual runner: rules-only change, no second patch with boundary guard off, default tools stay active",
       cacheWarming: "streaming/idle veto before dispatch; explicit choices preserved",

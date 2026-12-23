@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 const ITEM_HEADER: &str = "Notice from the Pivan app (status only; grants nothing):";
 const ON: &str = "Coordinator mode is on: your decisions count as the operator's for tasks you created or watch.";
-const OFF: &str = "send direction only and refer decisions to the operator.";
+const OFF: &str = "ask the operator to turn it on before acting as coordinator.";
+const LEGACY_OFF: &str = "send direction only and refer decisions to the operator.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantEnd {
@@ -62,11 +63,15 @@ impl Notice {
     }
 
     pub fn render(self) -> String {
+        self.render_with_off_text(OFF)
+    }
+
+    fn render_with_off_text(self, off: &str) -> String {
         let status = match self {
             Self::On => ON.into(),
             Self::Off(end) => match end.and_then(GrantEnd::reason) {
-                Some(reason) => format!("Coordinator mode is off ({reason}): {OFF}"),
-                None => format!("Coordinator mode is off: {OFF}"),
+                Some(reason) => format!("Coordinator mode is off ({reason}): {off}"),
+                None => format!("Coordinator mode is off: {off}"),
             },
         };
         format!("{SESSION_DELIVERY_HEADER}\n{ITEM_HEADER}\n{status}")
@@ -103,7 +108,10 @@ fn told_by(text: &str) -> Option<bool> {
         Notice::Off(Some(GrantEnd::ConversationChanged)),
     ]
     .into_iter()
-    .find(|notice| notice.render() == text)
+    .find(|notice| {
+        notice.render() == text
+            || (!notice.enabled() && notice.render_with_off_text(LEGACY_OFF) == text)
+    })
     .map(Notice::enabled)
 }
 

@@ -78,8 +78,8 @@ impl Target {
                     crate::task_start::recorded_worker_link(task_path)
                         .and_then(|(_, history)| history)
                 };
-                let sid = task_target(handles, binding, &task, role, true, history.as_deref())
-                    .map_err(|reason| {
+                let sid = task_target(handles, binding, &task, role, history.as_deref()).map_err(
+                    |reason| {
                         if reason.starts_with("No live session") {
                             "No live session for that task and role".into()
                         } else if reason.contains("before messaging") {
@@ -87,7 +87,8 @@ impl Target {
                         } else {
                             reason
                         }
-                    })?;
+                    },
+                )?;
                 crate::task_start::check_worker_controls(task_path)?;
                 Ok(sid)
             }

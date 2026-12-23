@@ -42,6 +42,18 @@ for await (const line of frames) {
                 displayName: "Sonnet fixture",
                 description: "Synthetic model",
               },
+              {
+                value: "opus-5-6",
+                resolvedModel: "claude-opus-5-6",
+                displayName: "Opus 5.6 fixture",
+                description: "Synthetic model",
+              },
+              {
+                value: "sonnet-5-6",
+                resolvedModel: "claude-sonnet-5-6",
+                displayName: "Sonnet 5.6 fixture",
+                description: "Synthetic model",
+              },
             ],
           },
         },
