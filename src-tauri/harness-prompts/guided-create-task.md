@@ -28,7 +28,7 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 
 - Do bounded audit, research or review here, then create the actionable follow-up rather than a ticket to repeat the analysis.
 - Create an audit/report/research task only when that artifact is explicitly the durable deliverable, when no safe actionable scope remains after clarification, or when a policy gate requires a non-execution task.
-- For unresolved material choices, follow `task/task-create.md` → Intent-first engineering formation.
+- Reuse settled decisions. Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
 - For handoffs referenced in `idea`, follow `task/task-create.md` → Prepared change, bookkeeping delivery.
 - **Phases.** Plan here; the board has no planning stage. Do requested pre-decision work here, show the results and record the choice before creating the ticket. If you can't, say so and ask. The ticket starts at implementation. Tell the operator in one line what happens here and what the worker will do.
   - "Try a few mockups before we settle" → build and show them here; the ticket implements the chosen one.
@@ -45,7 +45,7 @@ Think long term: after this change, will the codebase be as easy to maintain and
 - **Whole request?** Quote the operator's own words, and mark each exclusion as theirs or yours.
 - **Cheapest proof?** Say what must be proven and at which layer, not how many tests to write.
 
-A trivial fix answers in a line or two. No separate form, report, checklist section or approval step.
+Record the operator's quote, exclusions and choices in the existing sections of `plan.md`, with no new section. A trivial fix answers in a line or two. No separate form, report, checklist section or approval step.
 
 ## Ready to create
 

@@ -373,6 +373,22 @@ const scopeQuestion = {
 function protocol(overrides = {}) {
   return `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", title: "Hidden protocol title", questions: [scopeQuestion], ...overrides })}\n~~~`;
 }
+it("copies the original mixed reply and only its prose code, not the questionnaire widget", async () => {
+  const { writeText } = installClipboardMock();
+  const code = "  echo ready";
+  const reply = `Try this first.\n\n\`\`\`sh\n${code}\n\`\`\`\n\n${protocol()}\n`;
+  const log = [text(reply)];
+  const view = show(log, { copyAssistantReply: true, isRunning: true });
+  expect(screen.queryByRole("button", { name: /^Copy (message|code)$/ })).toBeNull();
+  view.rerender(feed(log, { copyAssistantReply: true }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+  });
+  expect(writeText.mock.calls).toEqual([[reply], [code]]);
+  expect(screen.getByRole("radio", { name: "Answer A" })).toBeVisible();
+});
+
 function questions(source: "native" | "protocol" | "legacy") {
   if (source === "native")
     return [

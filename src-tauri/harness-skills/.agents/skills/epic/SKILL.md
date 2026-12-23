@@ -39,7 +39,7 @@ A new epic, or a feature larger than one task, is shaped with the operator befor
 1. Question the idea and look for evidence: what happens today, who needs the change and what would show it works.
 2. Ask the planner's challenge questions about the whole feature: code or AI, smallest version, cause or symptom, whole request, cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
 3. Agree what is left out.
-4. Once the epic is settled, write a one-page brief in its `content/`: goal, decisions, left out, stages and open questions. Workspace sync does not commit `content/`, and an uncommitted file there stops other tasks' source setup, so publish it under `task` → [Explicit workspace maintenance](../task/task-execution.md#explicit-workspace-maintenance).
+4. Once the epic is settled, write a one-page brief in its `content/`: goal, decisions, left out, stages and open questions. Workspace sync does not commit `content/`, so publish it under `task` → [Explicit workspace maintenance](../task/task-execution.md#explicit-workspace-maintenance).
 5. Turn only the first stage into tasks.
 6. Keep the brief current, so the session can be compacted or replaced at any time.
 
@@ -81,7 +81,7 @@ Never append analysis, opinions, answers, read-only status checks, task shaping 
 
 ## Reviews on request
 
-When the operator asks for a review of named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from the workspace `coordinator-defaults.md` when it names one. This needs no Coordinator mode, and no coverage policy applies: a trivial task is reviewed if asked. Report the verdicts and ask before reopening anything.
+When the operator asks for a review of named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from the workspace `coordinator-defaults.md` when it names one. This needs no Coordinator mode, and no coverage policy applies: a trivial task is reviewed if asked. Report the verdicts, close each reviewer once its verdict is reported (without Coordinator mode, tell the operator its tab can be closed), and ask before reopening anything.
 
 ## Repository catalog CI targets
 

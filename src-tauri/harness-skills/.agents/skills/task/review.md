@@ -12,7 +12,7 @@ The review is advisory and never holds a merge. Your only write is the verdict i
 
 1. **The request**, in the operator's words, and their decisions. If only the plan records it, say so.
 2. **The merged change:** the diff of every PR, and its recorded size per category (production, tests, docs, tooling).
-3. **Your own answer:** what would you have expected this request to need?
+3. **Your own answer**, before you open the plan: what would you have expected this request to need?
 4. **The plan and handoff.** Now compare. The plan may itself be the mistake.
 
 Open other code, or run a focused check, only to settle a specific doubt. Never run full suites or switch a primary checkout; read with `git show origin/<base>:<path>`.
@@ -42,7 +42,7 @@ Compare each category with the request, not the plan. Size tells you where to lo
 - **Code:** a second path beside an existing one, options nobody asked for, guards against impossible cases, test-only code in the product.
 - **Prose** (docs, skills, prompts): it is not free. Every session that loads it pays for it, and the more there is, the likelier a model misses the line that matters. Look for rules stated twice, history, obvious advice and exceptions nobody needs. An added rule should earn its place, or replace one.
 - **Place:** can the next session find this by opening only the branch its task touches?
-- **UI:** does it use existing controls and follow the repository's UI rules? Look at the captured screens.
+- **UI:** open the captures in `scratch.noindex/<epic>/<task>/evidence/screenshots/` before judging from code; without one, say the UI was not judged. Does the new element fit beside its neighbours, or does it shout? Does it use existing controls and follow the repository's UI rules?
 
 > Dropping a file into the chat kept two copies on disk, one for the draft and one for the sent message. One copy serves both.
 
@@ -66,10 +66,11 @@ Is each behavior proven once, at the cheapest layer that can prove it? Look for 
 
 ## What is worth a finding
 
-A finding means reopening a task, another PR and another CI run. **Let trivial things pass**, unlisted. A small flaw that later work will copy can be worth it; a larger one in a quiet corner may not.
+A finding means reopening a task, another PR and another CI run. A small flaw that later work will copy can be worth it; a larger one in a quiet corner may not.
 
-- At most three, most valuable first. Always report a real defect, but do not hunt for one.
-- Each names the place, the problem, the better alternative and the gain. Without an alternative it is not a finding.
+- **Ask of each finding: would the operator thank you for reopening the task for this alone?** Correct is not enough. If the best one is a few lines saved or a tidier check, the verdict is **Keep**; mention it in one line at most.
+- **A defect a user would meet always counts**, such as lost data, a stuck run or output that breaks. Confirm it with a focused check when you can, and say so when you could not. This is not a general bug hunt.
+- At most three, most valuable first. Each names the place, the problem, the better alternative and the gain.
 - Leave alone readability polish, style, and anything a guardrail already checks.
 - Report a **missing guardrail** separately, when a mistake is likely to return and can be checked mechanically. A large checker for a rare mistake is worse than the mistake.
 
@@ -95,4 +96,4 @@ Not checked: <what this review does not cover>
 
 The coordinator picks the findings to act on; without Coordinator mode, or when the goal would change, the operator does. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
 
-You do not make the fix, because nobody independent would then have looked at it. Look at the follow-up PR once: did it resolve the finding without adding more than it removed? There is no further round.
+You do not make the fix, because nobody independent would then have looked at it. Your session is closed once the verdict is processed. Only a large or risky fix gets a new review: did it resolve the finding without adding more than it removed?

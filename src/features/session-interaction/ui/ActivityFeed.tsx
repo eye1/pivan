@@ -102,6 +102,7 @@ function ActivityFeedView({
                 entry={row.entry}
                 index={row.index}
                 protocolParts={row.protocolParts}
+                copyAssistantReply={copyAssistantReply && !row.isStreaming}
                 collapseQuestionnaire={row.collapsed}
                 coordinatorAnswered={row.coordinatorAnswered}
                 onInspectMessage={onInspectMessage}

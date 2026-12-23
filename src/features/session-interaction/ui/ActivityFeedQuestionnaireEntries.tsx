@@ -19,6 +19,7 @@ import {
 } from "../domain/questionnaire";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
+import { AssistantReplySummary } from "./PiMessageActivityEntries";
 import { QuestionnaireToolWidget, type QuestionnaireLinkProps } from "./QuestionnaireToolWidget";
 
 export interface ActivityQuestionnaireProps {
@@ -203,6 +204,7 @@ export function QuestionnaireProtocolEntry({
   entry,
   index: i,
   protocolParts,
+  copyAssistantReply = false,
   collapseQuestionnaire,
   isRunning,
   coordinatorAnswered,
@@ -217,6 +219,7 @@ export function QuestionnaireProtocolEntry({
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
   index: number;
   protocolParts: QuestionnaireMessageParts;
+  copyAssistantReply?: boolean;
   collapseQuestionnaire: boolean;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
@@ -251,6 +254,8 @@ export function QuestionnaireProtocolEntry({
     );
   }
 
+  const canCopy =
+    hasNonProtocolText && copyAssistantReply && entry.assistantMessage?.finalized !== false;
   return (
     <LazyActivityDetails
       className="pi-entry-collapsible pi-entry-assistant"
@@ -263,10 +268,11 @@ export function QuestionnaireProtocolEntry({
         }
       }}
       summary={
-        <>
-          💬 Assistant
-          <MessageTraceControl entry={entry} onInspect={onInspectMessage} />
-        </>
+        <AssistantReplySummary
+          entry={entry}
+          onInspectMessage={onInspectMessage}
+          canCopy={canCopy}
+        />
       }
     >
       {protocolParts.map((part, partIndex) => {
@@ -275,9 +281,10 @@ export function QuestionnaireProtocolEntry({
           return visibleText ? (
             <PiTextBody
               key={`text-${partIndex}`}
-              text={visibleText}
+              text={canCopy ? part.text : visibleText}
               taskHandoff
-              renderMarkdown={!collapseQuestionnaire}
+              renderMarkdown={canCopy || !collapseQuestionnaire}
+              copyCode={canCopy}
               onOpenMarkdownLink={onOpenMarkdownLink}
               resolveFileReference={resolveFileReference}
             />
