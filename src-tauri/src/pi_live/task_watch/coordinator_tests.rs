@@ -399,6 +399,7 @@ fn a_review_needs_a_done_task_authority_and_no_live_reviewer() -> Result<(), Str
         .is_some_and(|m| m.contains("outside")));
     let (_, not_done) = world.claim(&open, true)?;
     assert_eq!(not_done["status"], "rejected");
+    assert_eq!(not_done["action"], "review");
     assert!(not_done["message"]
         .as_str()
         .is_some_and(|m| m.contains("Done")));

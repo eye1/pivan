@@ -191,6 +191,13 @@ impl Channel {
                 return Ok(None);
             }
             Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
+            Err(message)
+                if self
+                    .read_request(id)
+                    .is_ok_and(|request| request.is_review()) =>
+            {
+                json!({"status":"rejected","action":"review","message":message})
+            }
             Err(message) => json!({"status":"rejected","message":message}),
         };
         write(&outcome, &result)?;
