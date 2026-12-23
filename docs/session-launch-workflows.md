@@ -164,6 +164,11 @@ before closing, Resume rejects a missing or already-open selection, and ordinary
 epic launch captures focus before prompt preparation. The New AI Session dialog
 owns local submit feedback and rechecks the exact Resume file before handing off.
 
+The dialog opens on Epic assistant every time; the last mode is not remembered. Its
+picker starts on the remembered New AI Session epic, otherwise **No epic yet**, which
+is local to the open dialog and never changes the remembered epic. Without an epic the
+prompt is the same epic-assistant layout with its no-epic context.
+
 `launchRepairSession` is the shared prelaunch sequence for harness sync and local
 Check. It reads the dialog lifetime before building the role-specific prompt;
 cancellation, a newer request or unmount suppresses late completion, and a changed

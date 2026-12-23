@@ -160,7 +160,7 @@ are never touched.
 
 ## Operational file manifest
 
-`cli.py::COMMANDS` is the dispatch truth; this table maps commands to runtime paths and former workspace scripts.
+`cli.py::COMMANDS` is the dispatch truth.
 
 | Previous workspace path                        | Pivan runtime path                                 | Named command                  |
 | ---------------------------------------------- | -------------------------------------------------- | ------------------------------ |

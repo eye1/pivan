@@ -2,9 +2,9 @@
 name: epic
 description: >
   Pivan epic and cross-epic status operating guide. TRIGGER when: the user
-  asks to list/switch/create epics, resolve an epic selector, show cross-epic
-  in-flight status, inspect locks across tasks, or use task-selection shorthand
-  that names an epic.
+  asks to list/switch/create epics, shape a new idea or large feature, resolve
+  an epic selector, show cross-epic in-flight status, inspect locks across
+  tasks, or use task-selection shorthand that names an epic.
 ---
 
 # epic — epic and status workflow
@@ -32,6 +32,17 @@ Workflow:
 5. Print a brief summary.
 6. Scope subsequent task work to that epic.
 
+## Shape before building
+
+A new epic, or a feature larger than one task, is shaped with the operator before tickets exist. "Do not build it" is a valid result.
+
+1. Question the idea and look for evidence: what happens today, who needs the change and what would show it works.
+2. Ask the planner's challenge questions about the whole feature: code or AI, smallest version, cause or symptom, whole request, cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
+3. Agree what is left out.
+4. Once the epic is settled, write a one-page brief in its `content/`: goal, decisions, left out, stages and open questions. Workspace sync does not commit `content/`, and an uncommitted file there stops other tasks' source setup, so publish it under `task` → [Explicit workspace maintenance](../task/task-execution.md#explicit-workspace-maintenance).
+5. Turn only the first stage into tasks.
+6. Keep the brief current, so the session can be compacted or replaced at any time.
+
 ## Create a new epic
 
 Selecting an epic or creating an ordinary task in an existing epic does not need this flow.
@@ -47,7 +58,8 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
    It writes `epic.md`, `INDEX.md` and the README row, validates them, then commits and pushes to `origin/main`. Record the returned epic ID, path and commit in task state.
 
-4. **Create the first task** with `pivan-harness create-task-stub` (see `task` → Create a new task).
+4. **Attach the session.** An epic assistant started without an epic runs `pivan-harness session-epic <epic-id>` right after creating the epic, or after choosing an existing one as its home. It is then that epic's assistant and records the creation in the [epic trace](#epic-trace). A failed attach leaves the epic as it is; run the command again.
+5. **Create the first tasks.** An epic assistant delegates the first stage's tasks to guided Create. Elsewhere, use `pivan-harness create-task-stub` (see `task` → Create a new task).
 
 ## Epic trace
 
