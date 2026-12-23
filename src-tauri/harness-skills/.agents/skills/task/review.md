@@ -96,4 +96,4 @@ Not checked: <what this review does not cover>
 
 The coordinator picks the findings to act on; without Coordinator mode, or when the goal would change, the operator does. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
 
-You do not make the fix, because nobody independent would then have looked at it. Look at the follow-up PR once: did it resolve the finding without adding more than it removed? There is no further round.
+You do not make the fix, because nobody independent would then have looked at it. Your session is closed once the verdict is processed. Only a large or risky fix gets a new review: did it resolve the finding without adding more than it removed?

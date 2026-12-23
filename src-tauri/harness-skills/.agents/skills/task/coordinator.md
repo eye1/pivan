@@ -59,7 +59,7 @@ When a task reports Done, read the handoff and any reported `friction.md` entrie
 
 Do not read diffs yourself. Launch a [reviewer](review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request. `coordinator-defaults.md` says which tasks are reviewed and by which model; pass that model explicitly. Without a policy there, review all but trivial tasks and releases.
 
-For the findings you accept, close the original worker, reopen the task with them as its items and start a fresh worker; record why you reject a finding in the task's trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal and ask the operator if it would change. Close the reviewer after a **Keep** or after its one look at the follow-up PR; one that stalls gets one nudge, then is skipped. Before a release, list unreviewed merged work; this does not block it.
+For the findings you accept, close the original worker, reopen the task with them as its items and start a fresh worker; record why you reject a finding in the task's trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal and ask the operator if it would change. Close the reviewer (`task-session-close <task> --role review`) as soon as you have processed its verdict, which stays in the task's trace. One that stalls gets one nudge, then is skipped. Judge the follow-up PR from its handoff and size; launch a new review only when the fix is itself large or risky. Before a release, list unreviewed merged work; this does not block it.
 
 ## Stop, notify and report
 
