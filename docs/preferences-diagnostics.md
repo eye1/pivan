@@ -145,10 +145,16 @@ use the real switch, which it then shares with an installed app.
 After about 30 seconds with no working sessions, Pivan posts a completion
 notification and lets go after a short sound window. If **Speak notifications** is
 on and the message is queued, Pivan also waits for speech to finish, up to 60
-seconds after posting. New work cancels the pending release. A waiting question takes precedence in the message; only normal settlement
-is called “All work done.” The notification uses the needs-you sound, but is not
-gated by that setting. Clicking it brings Pivan forward without selecting a session.
-Turning the toggle off or quitting releases without a new notification.
+seconds after posting. If Pivan already posted the same message in the last 10
+minutes, it lets go at the end of the grace period without a banner, sound or
+speech. Time asleep counts, and skipping a repeat does not restart the window.
+A waiting question takes precedence in the message; a different waiting count
+is a different message, and only normal settlement is called “All work done.”
+
+New work cancels the pending release. The notification uses the needs-you sound,
+but is not gated by that setting. Clicking it brings Pivan forward without
+selecting a session. Turning the toggle off or quitting releases without a new
+notification.
 
 `get_keep_awake_status` returns `enabled`, `holding`, an optional `lid`
 (`covered`, `onBattery` or `failed`, only while holding) and an optional `error`.

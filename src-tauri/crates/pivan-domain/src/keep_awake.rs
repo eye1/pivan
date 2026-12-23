@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 const GRACE: Duration = Duration::from_secs(30);
+const NOTICE_WINDOW: Duration = Duration::from_secs(10 * 60);
 const POST_LIMIT: Duration = Duration::from_secs(7);
 const SOUND: Duration = Duration::from_secs(5);
 const SPEECH_HOLD_LIMIT: Duration = Duration::from_secs(60);
@@ -24,7 +25,7 @@ impl Activity {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Notice {
     Waiting(usize),
     Finished,
@@ -60,6 +61,7 @@ pub struct Policy {
     hold: Option<Hold>,
     interrupted: bool,
     next_token: u64,
+    last_notice: HashMap<Notice, Duration>,
 }
 
 impl Policy {
@@ -134,7 +136,11 @@ impl Policy {
         }
     }
 
-    pub fn advance(&mut self, enabled: bool, now: Duration) -> Option<Action> {
+    pub fn notification_dispatched(&mut self, notice: Notice, elapsed: Duration) {
+        self.last_notice.insert(notice, elapsed);
+    }
+
+    pub fn advance(&mut self, enabled: bool, now: Duration, elapsed: Duration) -> Option<Action> {
         if !enabled {
             return self.hold.take().map(|_| Action::Release);
         }
@@ -156,6 +162,12 @@ impl Policy {
                 } else {
                     Notice::Finished
                 };
+                self.last_notice
+                    .retain(|_, posted| elapsed.saturating_sub(*posted) < NOTICE_WINDOW);
+                if self.last_notice.contains_key(&notice) {
+                    self.hold = None;
+                    return Some(Action::Release);
+                }
                 self.next_token = self.next_token.wrapping_add(1);
                 let token = self.next_token;
                 self.hold = Some(Hold::Posting {

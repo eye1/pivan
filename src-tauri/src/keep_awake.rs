@@ -7,6 +7,8 @@ mod macos;
 #[cfg(target_os = "macos")]
 mod switch;
 
+#[cfg(target_os = "macos")]
+use macos::elapsed_including_sleep;
 use pivan_domain::keep_awake::{lid::LidStatus, Action, Activity, Notice, Policy};
 use serde::Serialize;
 use std::{
@@ -144,8 +146,8 @@ impl<P: Power, L: Lid> Controller<P, L> {
         status
     }
 
-    fn step(&mut self, now: Duration) -> Option<(Notice, u64)> {
-        match self.policy.advance(self.status.enabled, now) {
+    fn step(&mut self, now: Duration, elapsed: Duration) -> Option<(Notice, u64)> {
+        match self.policy.advance(self.status.enabled, now, elapsed) {
             Some(Action::Acquire) => match self.power.acquire() {
                 Ok(()) => {
                     self.policy.acquired();
@@ -246,9 +248,11 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        if let Some((notice, token)) = controller.step(start.elapsed()) {
+        let now = start.elapsed();
+        let elapsed = elapsed_including_sleep(now);
+        if let Some((notice, token)) = controller.step(now, elapsed) {
             let completion = completion.clone();
-            if let Err(error) = std::thread::Builder::new()
+            match std::thread::Builder::new()
                 .name("keep-awake-notify".into())
                 .spawn(move || {
                     report_notification(
@@ -257,12 +261,14 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
                         start,
                         crate::needs_you::sessions_quiet(notice),
                     );
-                })
-            {
-                eprintln!(
+                }) {
+                Ok(_) => controller
+                    .policy
+                    .notification_dispatched(notice, elapsed_including_sleep(start.elapsed())),
+                Err(error) => eprintln!(
                     "[keep awake] Could not start completion notification: {}",
                     error.kind()
-                );
+                ),
             }
         }
         if controller.snapshot() != before {
@@ -272,6 +278,11 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             sender.send(Ok(())).ok();
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn elapsed_including_sleep(awake: Duration) -> Duration {
+    awake
 }
 
 fn report_notification(
