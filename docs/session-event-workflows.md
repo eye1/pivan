@@ -154,7 +154,7 @@ pivan-harness task-unsubscribe epics/E0005-pivan/T0123-example
 
 A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. Older apps need a matching app/runtime upgrade for these commands.
 
-Pivan makes room only when a write would exceed a limit. It drops links to missing conversations or task folders first, then the oldest closed tasks without undelivered events, then the oldest closed tasks with them. Open tasks and tasks whose status cannot be confirmed aren’t removed to make room unless their conversation or task folder is gone. At the 128-watch conversation limit, only that conversation’s watch links are removed; creator ownership stays. If a watch was dropped and you reopen the task, subscribe again to receive its events. A write still fails if there is not enough room to reclaim.
+See [watch retention](#watch-retention).
 
 The [Sidebar Open view](session-launch-workflows.md#open-ai-sessions) uses the creator and watch links for display only.
 
@@ -175,6 +175,10 @@ An enabled coordinator can add `--model provider/model` and/or `--thinking-level
 If a settings acknowledgement is missing, Pivan checks the actual settings once. The rejected receipt says `delivery: "withheld"` and reports `selectionStatus` as `switched` when the requested settings are observed, `unchanged` when the original settings are observed instead, or `unknown` when the read-back fails or establishes neither. The `observed` fields give the model and thinking level when available, including a partial change. Read-back is a snapshot, not a guarantee against a late change. Even `switched` does not mean the message was sent. Check the result before choosing a next action; Pivan never retries the switch or sends the text in this case. Attempted switches are attributed in the target Session feed and, for published tasks, in the task trace. Option-bearing messages need matching app and runtime versions.
 
 Neither watch events nor messages become native chat references.
+
+## Watch retention
+
+Pivan makes room only when a write would exceed a limit. It drops links to missing conversations or task folders first, then the oldest closed tasks without undelivered events, then the oldest closed tasks with them. Open tasks and tasks whose status cannot be confirmed aren’t removed to make room unless their conversation or task folder is gone. At the 128-watch conversation limit, only that conversation’s watch links are removed; creator ownership stays. If a watch was dropped and you reopen the task, subscribe again to receive its events. A write still fails if there is not enough room to reclaim.
 
 ## Needs-you notifications
 
