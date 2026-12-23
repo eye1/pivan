@@ -44,6 +44,10 @@ enum Request {
         role: Option<Role>,
     },
     Message(Message),
+    SessionEpic {
+        #[serde(rename = "epicId")]
+        epic_id: String,
+    },
     Notify {
         task: Option<String>,
         session: Option<String>,
@@ -223,6 +227,10 @@ pub(in super::super) fn attach<R: Runtime>(
         &directory.join("session-close.json"),
         &json!({"sessionClose":1}),
     )?;
+    write_json(
+        &directory.join("session-epic.json"),
+        &json!({"sessionEpic":1}),
+    )?;
     write_json(&directory.join("notify.json"), &json!({"sessionNotify":1}))
 }
 
@@ -316,6 +324,11 @@ fn process<R: Runtime>(
     {
         return Err("The calling conversation's workspace is no longer active".into());
     }
+    if let Request::SessionEpic { epic_id } = &request {
+        drop(handles);
+        let receipt = super::session_epic::attach(state, emitter, &binding, epic_id)?;
+        return Ok((receipt, None));
+    }
     if let Request::Message(message) = &request {
         if let Some(selection) = &message.selection {
             let attempt = super::selection::Attempt::reserve(
@@ -408,6 +421,9 @@ fn apply(
                 notification_target(handles, sid, binding, task.as_deref(), session.as_deref())?;
             let notice = crate::needs_you::Notification::new(target, &text)?;
             return Ok((Value::Null, Some(FollowUp::Notify(notice))));
+        }
+        Request::SessionEpic { .. } => {
+            return Err("A session attaches its epic outside the session registry".into());
         }
         Request::Message(message) => {
             if message.selection.is_some() || message.coordinator_grant_id.is_some() {

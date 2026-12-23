@@ -50,7 +50,7 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
           idea: input.idea,
           proposedSlug: input.slug ?? undefined,
           category: category as GuidedCreateTaskIntake["category"],
-          target: { mode: "existing", epicId: input.epicId },
+          epicId: input.epicId,
           frictionLookbackSessions: input.frictionLookbackSessions ?? undefined,
           autostartImplementation: input.autostartImplementation === true,
           ...(catalog

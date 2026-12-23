@@ -53,6 +53,8 @@ def create_tickets(workspace, root, message):
     idea = rough_idea(message)
     env = {**os.environ, "PIVAN_HARNESS_RUNTIME_ROOT": str(REPO / "tools/pivan-harness/runtime")}
     epic = "E9998-other-epic" if "changed-epic" in idea else "E9999-test-epic"
+    if "Delegated creator smoke attached" in idea:
+        epic = next((workspace / "epics").glob("E*-shaped-*")).name
     created = []
     for _ in range(2 if "multi" in idea else 1):
         persist_fixture(workspace)

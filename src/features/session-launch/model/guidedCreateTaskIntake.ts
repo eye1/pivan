@@ -2,9 +2,6 @@ import { validCreatorSlug } from "../../../lib/piSessionName";
 import type { WorkspaceSummary } from "../../../types";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 
-type GuidedCreateTaskTarget =
-  { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };
-
 export const GUIDED_CREATE_TASK_FRICTION_CATEGORY = "friction-scan";
 export const GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY = "epic-retrospective";
 export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
@@ -41,7 +38,7 @@ export type GuidedCreateTaskInput = {
   category: GuidedCreateTaskTemplateId;
   epicTemplate?: EpicTaskTemplate;
   frictionLookbackSessions?: number;
-  target: GuidedCreateTaskTarget;
+  epicId: string;
 };
 
 type GuidedCreateTaskValidation = {
@@ -60,16 +57,15 @@ export function isGuidedCreateTaskCategoryId(
 }
 
 export function roughIdeaOptional(
-  { category, target, epicTemplate }: GuidedCreateTaskInput,
+  { category, epicId, epicTemplate }: GuidedCreateTaskInput,
   workspace: WorkspaceSummary | null,
 ): boolean {
-  if (target.mode !== "existing") return false;
   if (isGuidedCreateTaskCategoryId(category)) return true;
   return (
     isEpicTaskTemplateId(category) &&
     epicTemplate?.id === category &&
     epicTemplate.workspaceRoot === workspace?.root &&
-    epicTemplate.epicId === target.epicId &&
+    epicTemplate.epicId === epicId &&
     epicTemplate.id.startsWith(`epic:${epicTemplate.epicId}:`) &&
     Boolean(
       epicTemplate.name.trim() && epicTemplate.description.trim() && epicTemplate.guidance.trim(),
@@ -87,12 +83,7 @@ export function validateGuidedCreateTaskIntake(
       "slug must be 1–64 lowercase letters or digits separated by optional single hyphens",
     );
   const ideaOptional = roughIdeaOptional(intake, workspace);
-  if (
-    intake.category === GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY &&
-    intake.target.mode === "new"
-  ) {
-    errors.push("Choose an existing epic to review.");
-  } else if (!intake.idea.trim() && !intake.images?.length && !ideaOptional) {
+  if (!intake.idea.trim() && !intake.images?.length && !ideaOptional) {
     errors.push("Describe the task idea before starting clarification.");
   }
   if (
@@ -110,7 +101,7 @@ export function validateGuidedCreateTaskIntake(
   )
     errors.push("Remove invalid screenshots before starting clarification.");
 
-  const { category, target } = intake;
+  const { category, epicId } = intake;
   if (isEpicTaskTemplateId(category)) {
     if (!ideaOptional) {
       errors.push(
@@ -131,13 +122,14 @@ export function validateGuidedCreateTaskIntake(
     errors.push("Choose a bounded recent-session lookback for the friction scan.");
   }
 
-  if (target.mode === "existing") {
-    const { epicId } = target;
-    if (!epicId) {
-      errors.push("Select an existing epic or choose new epic.");
-    } else if (!workspace?.epics.some((epic) => epic.id === epicId)) {
-      errors.push(`Selected epic ${epicId} is not in the current workspace summary.`);
-    }
+  if (!epicId) {
+    errors.push(
+      workspace?.epics.length === 0
+        ? "There is no epic yet. To start one, use Epic assistant → No epic yet."
+        : "Select an existing epic.",
+    );
+  } else if (!workspace?.epics.some((epic) => epic.id === epicId)) {
+    errors.push(`Selected epic ${epicId} is not in the current workspace summary.`);
   }
 
   return { valid: errors.length === 0, errors };

@@ -295,7 +295,10 @@
     "src/__tests__/DiffRepoGroup.test.tsx": 20921,
     "src/__tests__/EntryModals.test.tsx": 5351,
     "src/__tests__/EpicTaskGroup.test.tsx": 7423,
-    "src/__tests__/EpicTaskTemplates.test.tsx": 11799,
+    "src/__tests__/EpicTaskTemplates.test.tsx": {
+      "bytes": 12017,
+      "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
+    },
     "src/__tests__/ErrorMessagePreview.test.tsx": 3029,
     "src/__tests__/FileContextMenu.test.tsx": 1572,
     "src/__tests__/FileSearchResults.test.tsx": 3877,
@@ -308,8 +311,8 @@
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
     "src/__tests__/GuidedImplementationOverrides.test.tsx": {
-      "bytes": 9462,
-      "reason": "Verify that neither role's defaults are changed by one-off guided overrides."
+      "bytes": 9606,
+      "reason": "Verify that neither role's defaults are changed by one-off guided overrides, after selecting Create task explicitly."
     },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6447,
@@ -450,7 +453,10 @@
       "bytes": 22046,
       "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
     },
-    "src/__tests__/guidedTaskImages.test.tsx": 10319,
+    "src/__tests__/guidedTaskImages.test.tsx": {
+      "bytes": 10419,
+      "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
+    },
     "src/__tests__/historicalKanban.test.tsx": 3925,
     "src/__tests__/kanbanCardReuse.test.tsx": 16009,
     "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,

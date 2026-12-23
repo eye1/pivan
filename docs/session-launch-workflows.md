@@ -115,6 +115,11 @@ over this legacy cosmetic-name recognition, so renaming an ordinary session to a
 canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
 group-only.
 
+An epic assistant can start without an epic. It is saved as an epic assistant with no
+epic, shows under **Other** and has no epic shell context. It gets its epic once, through
+[`session-epic`](session-event-workflows.md#attach-an-epic-assistant-to-its-epic), in the
+same conversation; Resume then restores epic and role like any other epic assistant.
+
 The reviewer type is also the session's [reviewer role](task-successors.md#reviewer-launch):
 native reads it from the companion on Resume, before the session can receive task
 messages or emit events, and the task link comes from the transcript path. It grants
@@ -158,6 +163,11 @@ consumer class; no facade or new provider lifetime is introduced.
 before closing, Resume rejects a missing or already-open selection, and ordinary or
 epic launch captures focus before prompt preparation. The New AI Session dialog
 owns local submit feedback and rechecks the exact Resume file before handing off.
+
+The dialog opens on Epic assistant every time; the last mode is not remembered. Its
+picker starts on the remembered New AI Session epic, otherwise **No epic yet**, which
+is local to the open dialog and never changes the remembered epic. Without an epic the
+prompt is the same epic-assistant layout with its no-epic context.
 
 `launchRepairSession` is the shared prelaunch sequence for harness sync and local
 Check. It reads the dialog lifetime before building the role-specific prompt;

@@ -32,6 +32,8 @@ mod notice;
 pub(crate) mod relations;
 #[path = "task_watch/selection.rs"]
 mod selection;
+#[path = "task_watch/session_epic.rs"]
+mod session_epic;
 #[path = "task_watch/store.rs"]
 mod store;
 

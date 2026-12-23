@@ -11,7 +11,7 @@ not replace the common guided-creation contract, add form fields, or grant
 execution/release consent. On an existing epic, **Rough idea is optional** for
 any built-in type or valid epic-local preset. With no additions, Proceed starts
 clarification from the selected guidance and asks for material missing details.
-General task and new-epic requests still need text or a supported screenshot.
+General task still needs text or a supported screenshot.
 [Epic retrospective](#epic-retrospective) is only for an existing epic.
 Pending or invalid attachments block Proceed for every type.
 
@@ -59,7 +59,7 @@ enter normal Guided Create. Launch and autostart choices do not approve follow-u
 
 ## Epic assistant templates
 
-In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template**:
+In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template** (**No epic yet** offers none):
 
 - **None** starts the ordinary epic assistant.
 - **Coordinator** coordinates a goal you supply.
@@ -102,8 +102,7 @@ identities are `epic:<epic-id>:<stem>` for task presets and `assistant:<epic-id>
 ## Loading, diagnostics and recovery
 
 Choose an existing epic in the applicable session mode. Definitions reload on dialog open
-or epic/workspace change, not continuously while open. A new epic has no local
-presets. Reopen the dialog after editing or removing a file; no app restart is required.
+or epic/workspace change, not continuously while open. Reopen the dialog after editing or removing a file; no app restart is required.
 
 Missing folders preserve the normal picker. Invalid files produce source-relative
 diagnostics while valid presets and built-ins remain usable. Unreadable folders,

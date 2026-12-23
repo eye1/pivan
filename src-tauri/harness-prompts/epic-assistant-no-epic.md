@@ -1,0 +1,4 @@
+- Workspace root: {{workspaceRoot}}
+- There is no epic yet. If the operator has not described the idea, ask for it.
+- Shape it with the operator as the `epic` skill → Shape before building says. The result can be tasks in an existing epic, a new epic or nothing.
+- Once the epic is created, or an existing one is chosen as this session's home, run `pivan-harness session-epic <epic>`. Then read `epic.md` and `repos.json` (if present) under the returned `epicPath`, and act as that epic's assistant from then on, with `trace.md` there as its operational log (`epic` skill → Epic trace).

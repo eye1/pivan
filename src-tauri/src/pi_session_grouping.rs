@@ -165,19 +165,29 @@ struct Envelope {
 }
 
 pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
-    epic.len() == 5
+    epic_folder(workspace, epic).is_some()
+}
+
+pub(crate) fn epic_folder(workspace: &Path, epic: &str) -> Option<PathBuf> {
+    let valid = epic.len() == 5
         && epic
             .strip_prefix('E')
-            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
-        && fs::read_dir(workspace.join("epics")).is_ok_and(|entries| {
-            entries.flatten().any(|entry| {
-                entry.file_type().is_ok_and(|kind| kind.is_dir())
-                    && entry
-                        .file_name()
-                        .to_str()
-                        .is_some_and(|name| name.starts_with(&format!("{epic}-")))
-            })
+            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()));
+    if !valid {
+        return None;
+    }
+    let prefix = format!("{epic}-");
+    fs::read_dir(workspace.join("epics"))
+        .ok()?
+        .flatten()
+        .find(|entry| {
+            entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with(&prefix))
         })
+        .map(|entry| entry.path())
 }
 fn root() -> PathBuf {
     crate::pi_history::pi_agent_dir().join("pivan-session-groups")
@@ -442,6 +452,26 @@ pub(crate) fn picker_epics(
 
 pub(crate) fn read(path: &Path, workspace: &Path) -> Result<Option<Value>, String> {
     read_from(&root(), path, workspace)
+}
+
+pub(crate) struct SavedGrouping {
+    pub(crate) display_type: Option<DisplayType>,
+    pub(crate) epic_id: Option<String>,
+}
+
+pub(crate) fn saved_grouping(
+    path: &Path,
+    workspace: &Path,
+) -> Result<Option<SavedGrouping>, String> {
+    let identity = Identity::read(path, workspace)?;
+    let saved = load(&root(), &identity)?;
+    identity.revalidate()?;
+    Ok(saved.map(|saved| SavedGrouping {
+        display_type: saved.display_type,
+        epic_id: saved
+            .epic_id
+            .filter(|epic| valid_epic(&identity.workspace, epic)),
+    }))
 }
 
 pub(crate) fn saved_display_type(path: &Path, workspace: &Path) -> Option<DisplayType> {

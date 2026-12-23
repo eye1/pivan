@@ -152,8 +152,8 @@ export function useEditorPiSessionLaunchActions({
         startEpic: (epic, options) =>
           startOrdinaryPiSession({
             ...options,
-            shellContext: buildEpicPiRpcShellContext(epic),
-            launchIdentity: { role: "epic", epicId: epic.id },
+            shellContext: epic ? buildEpicPiRpcShellContext(epic) : undefined,
+            launchIdentity: { role: "epic", ...(epic ? { epicId: epic.id } : {}) },
           }),
       }),
     [dispatch, startOrdinaryPiSession, store, workspaceRoot],

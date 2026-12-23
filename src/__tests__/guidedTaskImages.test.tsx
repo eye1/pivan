@@ -63,7 +63,9 @@ function setup(onStart = vi.fn(), onCancel = vi.fn()) {
       <NewPiSessionModeDialog workspace={value} onStart={onStart} onCancel={onCancel} />
     </Provider>
   );
-  return { ...render(view(workspace)), view, onStart, onCancel };
+  const rendered = render(view(workspace));
+  fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
+  return { ...rendered, view, onStart, onCancel };
 }
 beforeEach(() => {
   vi.clearAllMocks();

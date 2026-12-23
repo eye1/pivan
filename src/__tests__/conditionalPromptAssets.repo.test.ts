@@ -7,15 +7,18 @@ import {
 } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import type { GuidedCreateTaskIntake } from "../features/session-launch/prompts/guidedTaskCreation";
-import type { WorkspaceSummary } from "../types";
+import { makeEpicSummary, makeWorkspaceSummary } from "./factories/index";
 
 vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
-const workspace: WorkspaceSummary = { root: "/fixture", epics: [], repos: [] };
+const workspace = makeWorkspaceSummary({
+  root: "/fixture",
+  epics: [makeEpicSummary({ id: "E0007" })],
+});
 const now = new Date("2026-11-13T08:00:00Z");
 const intake: GuidedCreateTaskIntake = {
   idea: "Literal operator {{imageManifestBlock}}",
   category: "general",
-  target: { mode: "new" },
+  epicId: "E0007",
 };
 const images = [
   {

@@ -37,6 +37,7 @@ function setup() {
     <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={onCancel} />
   );
   const view = renderWithProviders(dialog(), { store });
+  fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
   fireEvent.click(screen.getByLabelText("Epic"));
   fireEvent.click(screen.getByRole("option", { name: "E0005 — test" }));
   fireEvent.change(screen.getByLabelText("Rough idea"), {
@@ -94,6 +95,7 @@ describe("guided implementation selections", () => {
     expect(JSON.stringify(localStorage)).not.toMatch(/worker|planner|adaptive/);
     rerender(<></>);
     rerender(dialog());
+    fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
     await waitFor(() =>
       expect(
         group("Implementation autostart overrides").getByRole("button", {

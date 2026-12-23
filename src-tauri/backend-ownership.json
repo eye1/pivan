@@ -589,6 +589,9 @@
     "src/pi_protocol.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
+    "src/pi_live/task_watch/session_epic.rs": {
+      "pi_rpc_ops": "Save the calling session's attached epic through the existing native context update."
+    },
     "src/pi_live/task_watch/selection.rs": {
       "workspace_ops": "Recheck the active workspace and append only the bound task's coordinator outcome with expected trace bytes; no lifecycle mutation."
     },
