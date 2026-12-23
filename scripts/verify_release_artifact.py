@@ -119,6 +119,7 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
 
 
 def verify_claude_code_resource(pi: Path) -> None:
+    resource(pi, "pivan-claude-code.ts")
     manifest = json.loads(resource(pi, "claude-code-resource.json").read_text())
     require(manifest["package"] == "@earendil-works/pi-claude-code" and
             manifest["version"] == "0.1.0" and manifest["license"] == "MIT" and

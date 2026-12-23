@@ -2,7 +2,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, sep } from "node:path";
 import type { AllowedRoots } from "./toolBoundaryRoots.ts";
 
-type AccessRole = "read" | "traverse" | "cwd" | "write";
+type AccessRole = "read" | "read-candidate" | "traverse" | "cwd" | "write";
 export type PathOutcome = "permitted" | "forbidden" | "unknown";
 export type PathObserver = (path: string, cwd: string, role: AccessRole) => PathOutcome;
 const inside = (target: string, root: string) => {
@@ -129,7 +129,10 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
     });
     if (!selected.length) return rootUnavailable ? "unknown" : "forbidden";
     try {
-      const observation = observePhysicalPath(target, role === "write");
+      const observation = observePhysicalPath(
+        target,
+        role === "write" || role === "read-candidate",
+      );
       if (!observation) return "unknown";
       const { canonical } = observation;
       const authorized =

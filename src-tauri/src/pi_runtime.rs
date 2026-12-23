@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::exec_env::{self, ExecResolution};
 
 const BUNDLED_PI_PACKAGE: &str = "@earendil-works/pi-coding-agent";
-const BUNDLED_PI_VERSION: &str = "1.10.0";
+const BUNDLED_PI_VERSION: &str = "1.11.0";
 const BUNDLED_PI_RESOURCE_DIR: &str = "bundled-pi-cli";
 const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
     "node_modules",
@@ -295,9 +295,10 @@ fn bundled_node_root(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn claude_code_extension(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
-    let root = bundled_pi_root(resource_dir)?.join("node_modules/@earendil-works/pi-claude-code");
-    let entry = root.join("src/index.ts");
-    if !entry.is_file() || !root.join("LICENSE").is_file() {
+    let bundle = bundled_pi_root(resource_dir)?;
+    let root = bundle.join("node_modules/@earendil-works/pi-claude-code");
+    let entry = bundle.join("pivan-claude-code.ts");
+    if !entry.is_file() || !root.join("src/index.ts").is_file() || !root.join("LICENSE").is_file() {
         return Err("Bundled Claude Code extension missing; rebuild or reinstall Pivan. Runtime package installation is not supported.".into());
     }
     Ok(entry)

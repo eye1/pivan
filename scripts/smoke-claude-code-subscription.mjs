@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import "./test-claude-code-interrupted-replay.mjs";
@@ -29,7 +29,7 @@ writeFileSync(
 );
 const bundle = join(repo, "src-tauri/bundled-pi-cli");
 const cli = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
-const extension = join(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
+const extension = join(bundle, "pivan-claude-code.ts");
 const { createJiti } = await import(
   pathToFileURL(
     join(
@@ -254,8 +254,9 @@ try {
 } finally {
   await disabled.stop();
 }
+const operatorModels = join(home, ".pi/agent/models.json");
 writeFileSync(
-  join(home, ".pi/agent/models.json"),
+  operatorModels,
   JSON.stringify({
     providers: {
       "picker-fixture": {
@@ -279,12 +280,46 @@ assert(
   !existsSync(join(root, "children.jsonl")),
   "General choices must not run Claude CLI or discover enabled providers",
 );
+unlinkSync(operatorModels);
 for (const mode of ["signed-out", "error"]) {
   const result = catalog(mode);
   assert.deepEqual(result.models, []);
   assert(result.error, "Unavailable auth must not fabricate model availability");
 }
+const staleModels = ["claude-opus-5-6", "claude-sonnet-5-6"].map((id) => ({
+  id,
+  name: id,
+  provider: "claude-code",
+  api: "claude-code-stream-json",
+  baseUrl: "process://claude-code",
+  reasoning: true,
+  input: ["text", "image"],
+  contextWindow: 200000,
+  maxTokens: 64000,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+}));
+const store = join(home, ".pi/agent/models-store.json");
+const seedStale = () =>
+  writeFileSync(
+    store,
+    JSON.stringify({ "claude-code": { models: staleModels, checkedAt: Date.now() } }),
+  );
+const assert56 = (models) => {
+  for (const [id, input, output] of [
+    ["claude-opus-5-6", 4, 20],
+    ["claude-sonnet-5-6", 2, 10],
+  ]) {
+    const model = models.find((item) => item.provider === "claude-code" && item.id === id);
+    assert(model, `Missing ${id}`);
+    assert.equal(model.contextWindow, 1000000);
+    assert.equal(model.maxTokens, 128000);
+    assert.equal(model.cost.input, input);
+    assert.equal(model.cost.output, output);
+  }
+};
+seedStale();
 const positive = catalog("ready");
+assert56(JSON.parse(readFileSync(store, "utf8"))["claude-code"].models);
 assert(
   positive.models.some(
     (model) => model.provider === "claude-code" && model.id === "claude-sonnet-5",
@@ -398,12 +433,39 @@ for (const mode of ["ready", "signed-out"]) {
 }
 writeFileSync(join(root, "mode"), "ready");
 const session = join(root, "session.jsonl");
+seedStale();
+const beforeSession = discoveryCount();
 let active = launch(true, session);
 try {
   const commands = await active.request("get_commands");
   assert(commands.data.commands.some((item) => item.name === "claude-code-status"));
   const models = await active.request("get_available_models");
   assert(models.data.models.some((model) => model.provider === "claude-code"));
+  assert56(models.data.models);
+  const selected = [];
+  for (const { id } of staleModels) {
+    assert.equal(
+      (await active.request("set_model", { provider: "claude-code", modelId: id })).success,
+      true,
+    );
+    selected.push((await active.request("get_state")).data.model);
+  }
+  assert56(selected);
+  assert.equal(
+    (await active.request("set_model", { provider: "claude-code", modelId: "claude-sonnet-5" }))
+      .success,
+    true,
+  );
+  assert.equal(
+    discoveryCount(),
+    beforeSession,
+    "Starting offline from cache must not trigger discovery",
+  );
+  assert.deepEqual(JSON.parse(readFileSync(store, "utf8"))["claude-code"].models, staleModels);
+  assert(!existsSync(operatorModels));
+  console.log(
+    "PASS: corrected Claude 5.6 catalog and selected session models without user configuration or new discovery",
+  );
   let start = active.records.length;
   assert.notEqual((await active.request("prompt", { message: "tool-fixture" })).success, false);
   await active.wait((record) => record.type === "agent_settled", start);

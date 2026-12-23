@@ -7,6 +7,7 @@ import {
   type SpawnContext,
 } from "./toolBoundaryContext.ts";
 import { canonicalObserver } from "./toolBoundaryPaths.ts";
+import { piToolPathSpellings } from "./toolBoundaryPiPaths.ts";
 import {
   classifyBash,
   decision as parserDecision,
@@ -73,21 +74,21 @@ function structuredDecision(event: ToolCallEvent, cwd: string): GuardDecision {
   const raw = input?.path ?? (event.toolName === "ls" ? "." : undefined);
   if (typeof raw !== "string" || !raw) return parserDecision("unknown", "path-field-missing");
   const roots = resolveAllowedRoots({ cwd });
-  const spaces = (value: string) => value.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
-  const normalized = spaces(raw).replace(/^@/, "");
-  if (normalized.startsWith("file:") || (normalized.startsWith("~") && !roots.home))
+  if (raw.startsWith("file:") || (raw.startsWith("~") && !roots.home))
     return parserDecision("unknown", "path-syntax-unsupported");
-  const path = resolve(spaces(cwd), normalized.replace(/^~(?=\/|$)/, roots.home || "~"));
-  const role = ["write", "edit"].includes(event.toolName) ? "write" : "read";
+  const { toolName } = event;
+  const role = toolName === "write" || toolName === "edit" ? "write" : "read-candidate";
   const observe = canonicalObserver(roots);
-  let outcome = observe(path, cwd, role);
-  if (
-    outcome === "permitted" &&
-    event.toolName === "edit" &&
-    observe(path, cwd, "read") !== "permitted"
-  )
-    outcome = "unknown";
-  return parserDecision(outcome, "structured-path", [event.toolName]);
+  let hasRequiredEntry = toolName === "write";
+  for (const spelling of piToolPathSpellings(toolName, raw)) {
+    const path = resolve(cwd, spelling.replace(/^~(?=\/|$)/, roots.home || "~"));
+    const outcome = observe(path, cwd, role);
+    if (outcome !== "permitted") return parserDecision(outcome, "structured-path", [toolName]);
+    if (toolName === "edit" && observe(path, cwd, "read-candidate") !== "permitted")
+      return parserDecision("unknown", "structured-path", [toolName]);
+    hasRequiredEntry ||= observe(path, cwd, "read") === "permitted";
+  }
+  return parserDecision(hasRequiredEntry ? "permitted" : "unknown", "structured-path", [toolName]);
 }
 
 export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = false) {

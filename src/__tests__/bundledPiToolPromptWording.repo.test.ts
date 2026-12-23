@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { overrideToolPromptWording } from "../piExtensions/pivanToolPromptWording";
 
-const reviewedVersion = "1.10.0";
+const reviewedVersion = "1.11.0";
 const review =
   "Review and adjust the Pivan tool-wording override (T1910), then update the pinned originals and reviewed version.";
 const bundle = new URL("../../src-tauri/bundled-pi-cli/", import.meta.url);
