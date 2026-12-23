@@ -210,8 +210,8 @@ marker and keeps the old timeout behavior.
 
 The caller watches its creator from launch unless it passes `--no-subscribe`.
 Keep that choice when reconciling the request. The caller can receive planning questions
-and [message the live creator by request ID](session-event-workflows.md#watch-a-task-and-message-its-session)
-before a task exists. Confirmed publication and task assignment replace the temporary
+before a task exists. With [Coordinator mode](session-event-workflows.md#coordinator-mode) on,
+it can [message the live creator by request ID](session-event-workflows.md#watch-a-task-and-message-its-session). Confirmed publication and task assignment replace the temporary
 link with the task watch; the same settlement is not sent through both routes.
 
 App-owned common GUI context applies to ordinary/epic, task worker, harness/CI
@@ -255,7 +255,7 @@ both rows with no recent matches. Run the fixture script with
 request `launch questionnaire` again. Both rows should now offer `worker`, but not
 the old, unused or removed models. Select worker, App default and No,
 then confirm the fixture creator received provider `fixture`, model `worker` and no
-autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>`, `watch unsubscribe <task>` and `watch message <task>`; the creator can send `watch settle <fixture reply>`. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl` for the acceptance route. Before releasing a busy receiver, verify its message appears in `watch-steers.jsonl`, `watch-deliveries.jsonl` and the receiver's Session feed. An event to a held subscriber appears in `watch-followups.jsonl` but is delivered only after release. An idle message uses neither queue capture. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
+autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>` and `watch unsubscribe <task>`; the creator can send `watch settle <fixture reply>`. Against a watched live task, send `watch message <task>` with Coordinator mode off and confirm `watch-commands.jsonl` records a refusal and the receiver gets no input. Turn Coordinator mode on in the caller and send it again; confirm a queued receipt and the decision label in the receiver. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl` for the acceptance route. Before releasing a busy receiver, verify its message appears in `watch-steers.jsonl`, `watch-deliveries.jsonl` and the receiver's Session feed. An event to a held subscriber appears in `watch-followups.jsonl` but is delivered only after release. An idle message uses neither queue capture. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
 
 For the coordinator loop, also add `coordinator-smoke` and `coordinator-loop-smoke`.
 Enable **Coordinator mode** in the fixture caller and use `delegate loop-questionnaire`.
