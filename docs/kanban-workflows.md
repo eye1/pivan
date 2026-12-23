@@ -149,7 +149,7 @@ Native exact task/transcript leases and uncertain startup claims apply; reread S
 
 ## Plain-language stop explanations
 
-[Shared stop messages](../src-tauri/harness-prompts/operator-stop-messages.md) and [dispatcher reporting](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting) own model output (including clarification, exact Done/Cancelled heading, PR grid, friction and turn-count lines). Only actual Done/Cancelled judgments get a handoff; unfinished delivery stays visible in one reply without a handoff/disclosure. The token expresses presentation, not lifecycle or permission. Technical evidence stays in Cockpit Git, Checklist, Trace and Smoke; nonblocking warnings stay in trace.
+[Shared stop messages](../src-tauri/harness-prompts/operator-stop-messages.md) and [dispatcher reporting](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting) own model output (including clarification, the exact Done/Cancelled heading, PR grid, friction link and Done-only LLM turns table with separate commentary). Only actual Done/Cancelled judgments get a handoff; unfinished delivery stays visible in one reply without a handoff/disclosure. The token expresses presentation, not lifecycle or permission. Technical evidence stays in Cockpit Git, Checklist, Trace and Smoke; nonblocking warnings stay in trace.
 
 Session Markdown recognizes the heading, default-expanded for known Done/Cancelled and collapsed for bare/unknown, ending at the next H1/H2. It leaves quoted/fenced examples, raw/streaming output, initial prompts and Debug access alone. Manual toggles survive ordinary rerenders; no retroactive task-status lookup for old replies. No handoff body means no disclosure.
 
