@@ -137,10 +137,11 @@ def main():
         wait_selector('[role="listbox"] [role="option"]')
         click('[role="listbox"] [role="option"]')
         set_value("#guided-task-idea", OPERATOR)
-        checkbox = '.new-pi-session-mode-dialog .kanban-start-stay-choice input'
-        wait_selector(checkbox + ":not(:checked)")
+        autostart = '.new-pi-session-mode-dialog button.session-state-control'
+        wait_selector(autostart + '[aria-pressed="false"]')
         if attachment:
-            click(checkbox)
+            click(autostart + '[aria-pressed="false"]')
+            wait_selector(autostart + '[aria-pressed="true"]')
             result = bridge("paste-test-image", selector="#guided-task-idea", name="synthetic.png", mimeType="image/png", dataBase64=PNG)
             assert result["defaultPrevented"] is True
             wait_selector('.guided-task-images img')
