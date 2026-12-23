@@ -27,7 +27,8 @@ Documents are read far more often than they are written, mostly by sessions that
 | ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------- |
 | `AGENTS.md`         | Rules every session needs, each stated once                          | Procedures, examples, epic-specific rules              | 12 KB                              |
 | `epic.md`           | Goal, reason, scope and constraints of one epic                      | Task status, procedures                                | 6 KB                               |
-| Epic `content/`     | Epic-specific rules; the current brief of a feature being shaped     | Copies of skills or repository docs                    | 12 KB per file                     |
+| Epic `content/`     | Epic-specific rules                                                  | Copies of skills or repository docs                    | 12 KB per file                     |
+| Epic `briefs/`      | The current brief of a feature being shaped                          | Copies of task packets                                 | 12 KB per file                     |
 | `repos.json`        | Repository facts, entry links and CI setup                           | Prose and commands                                     | Schema only                        |
 | Skill `SKILL.md`    | The frequent procedure for one job                                   | Rare detail, history                                   | 12 KB                              |
 | Skill helper        | Rare detail, read on demand by section                               | The skill entry restated                               | 16 KB                              |

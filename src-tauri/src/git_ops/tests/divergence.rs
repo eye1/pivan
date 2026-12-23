@@ -206,6 +206,18 @@ fn background_cleanup_combines_a_diverged_main_with_unrelated_dirt() {
 }
 
 #[test]
+fn sync_commits_and_pushes_a_new_feature_brief() {
+    let fixture = Diverged::new();
+    let brief = "epics/E0001-demo/briefs/feature.md";
+    write(fixture.root(), brief, "# Feature brief\n");
+
+    commit_and_push_harness_changes(fixture.root()).unwrap();
+
+    fixture.assert_combined();
+    assert_eq!(fixture.remote_file(brief), "# Feature brief\n");
+}
+
+#[test]
 fn ahead_only_epic_trace_commit_is_pushed() {
     let fixture = Diverged::new();
     fixture.commit_local(EPIC_TRACE, "# Epic trace\n- entry\n");

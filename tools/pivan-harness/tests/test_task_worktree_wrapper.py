@@ -559,6 +559,29 @@ def test_exact_operational_state_additions_and_edits(fixture, name):
     assert primary_snapshot(repo, git) == before
 
 
+def test_feature_brief_dirt_is_preserved_without_dirty_override(fixture):
+    repo, root, git, run, _ = fixture
+    operational_workspace(repo, git)
+    brief = Path("epics/E0010-fixture/briefs/feature.md")
+    new_brief = brief.with_name("new-feature.md")
+    write_raw(repo / brief, "committed brief\n")
+    git("add", brief)
+    git("commit", "-qm", "seed brief")
+    write_raw(repo / brief, "updated brief\n")
+    write_raw(repo / new_brief, "new brief\n")
+    git("add", new_brief)
+    before = primary_snapshot(repo, git)
+
+    result = run("--branch", "feature-brief-dirt")
+
+    assert result.returncode == 0, result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert (repo / brief).read_text() == "updated brief\n"
+    worktree = root / "pivan/feature-brief-dirt"
+    assert (worktree / brief).read_text() == "committed brief\n"
+    assert not (worktree / new_brief).exists()
+
+
 def test_tracked_symlink_cannot_be_accepted_as_task_state(fixture):
     repo, root, git, run, _ = fixture
     operational_workspace(repo, git)

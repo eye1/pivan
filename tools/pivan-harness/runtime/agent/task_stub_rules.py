@@ -355,6 +355,8 @@ def publication_path_kind(path: str) -> str:
         return "unsafe"
     if len(parts) == 3:
         return {"INDEX.md": "operational", "trace.md": "operational", "epic.md": "status-diff"}.get(parts[2], "unsafe")
+    if len(parts) == 4 and parts[2] == "briefs" and len(parts[1]) > 1 and len(parts[3]) > 3 and parts[3].endswith(".md"):
+        return "operational"
     if len(parts) == 4 and parts[2].startswith("T") and parts[3] in {
         "checklist.md", "plan.md", "trace.md", "kanban.json", "friction.md", "tech-spec.md", ".lock"
     }:

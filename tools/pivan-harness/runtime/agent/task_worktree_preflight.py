@@ -17,6 +17,7 @@ TASK_STATE = re.compile(
     r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/T(?!0000)[0-9]{4}-[a-z0-9-]+/"
     r"(?:checklist\.md|plan\.md|trace\.md|tech-spec\.md|friction\.md|kanban\.json|\.lock)"
 )
+EPIC_BRIEF = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/briefs/[^/]+\.md")
 EPIC_SUMMARY = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/(?:INDEX|epic)\.md")
 OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer")
 
@@ -124,6 +125,8 @@ def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git):
             category = "tracked-unclassified"
         elif workspace and TASK_STATE.fullmatch(name) and existing_packet(repo, name.rsplit("/", 1)[0], git_probe):
             category = "task-state"
+        elif workspace and EPIC_BRIEF.fullmatch(name) and regular_path(repo, name):
+            category = "epic-brief"
         elif workspace and (name == "README.md" or EPIC_SUMMARY.fullmatch(name)) and generated_only(repo, name, git_probe):
             category = "generated-summary"
         else:
