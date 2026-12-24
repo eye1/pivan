@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { EpicBriefArtifact } from "../../shared/taskArtifacts";
 
 export interface SessionState {
   taskPath: string | null;
@@ -6,6 +7,7 @@ export interface SessionState {
   cockpitChecklistContent: string;
   cockpitTracePath: string | null;
   cockpitTraceContent: string | null;
+  cockpitBrief?: EpicBriefArtifact;
   cockpitFrictionPath: string | null;
   cockpitFrictionContent: string | null;
   cockpitPlanPath: string | null;
@@ -75,6 +77,7 @@ export const sessionsSlice = createSlice({
     taskRemembered(state, action: PayloadAction<{ sessionId: number; taskPath: string | null }>) {
       const session = ensureSession(state, action.payload.sessionId);
       session.taskPath = action.payload.taskPath;
+      if (session.taskPath) delete session.cockpitBrief;
     },
 
     sessionCleared(state, action: PayloadAction<number>) {
@@ -88,11 +91,19 @@ export const sessionsSlice = createSlice({
       }
     },
 
-    epicTraceSelected(state, action: PayloadAction<{ sessionId: number; path: string | null }>) {
-      const session = ensureSession(state, action.payload.sessionId);
-      if (session.cockpitTracePath === action.payload.path) return;
-      session.cockpitTracePath = action.payload.path;
-      session.cockpitTraceContent = null;
+    epicArtifactSelected(
+      state,
+      action: PayloadAction<{ sessionId: number; kind: "brief" | "trace"; path: string | null }>,
+    ) {
+      const { sessionId, kind, path } = action.payload;
+      const session = ensureSession(state, sessionId);
+      if (kind === "brief") {
+        if (path) session.cockpitBrief = { path };
+        else delete session.cockpitBrief;
+      } else if (session.cockpitTracePath !== path) {
+        session.cockpitTracePath = path;
+        session.cockpitTraceContent = null;
+      }
     },
 
     cockpitContentLoaded(
@@ -109,6 +120,7 @@ export const sessionsSlice = createSlice({
         planContent: string | null;
         techSpecPath?: string | null;
         techSpecContent?: string | null;
+        brief?: EpicBriefArtifact;
       }>,
     ) {
       const session = ensureSession(state, action.payload.sessionId);
@@ -122,6 +134,7 @@ export const sessionsSlice = createSlice({
       session.cockpitPlanContent = action.payload.planContent;
       session.cockpitTechSpecPath = action.payload.techSpecPath ?? null;
       session.cockpitTechSpecContent = action.payload.techSpecContent ?? null;
+      if (action.payload.brief) session.cockpitBrief = action.payload.brief;
     },
   },
 });
@@ -132,7 +145,7 @@ export const {
   sessionCleared,
   sessionRemoved,
   cockpitContentLoaded,
-  epicTraceSelected,
+  epicArtifactSelected,
 } = sessionsSlice.actions;
 
 const sessionsLogDigest = (state: SessionsState): Record<string, unknown> => ({

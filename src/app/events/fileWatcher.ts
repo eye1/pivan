@@ -236,9 +236,12 @@ function sessionOwnsCockpitArtifactPath(
   path: string,
   state: RootState,
   sessionId: number,
+  saveEcho: boolean,
 ): boolean {
   const session = state.sessions.byId[sessionId];
   if (!session) return false;
+  if (path === session.cockpitBrief?.path) return true;
+  if (saveEcho) return false;
   return (
     path === session.cockpitChecklistPath ||
     path === session.cockpitTracePath ||
@@ -248,20 +251,11 @@ function sessionOwnsCockpitArtifactPath(
   );
 }
 
-function cockpitArtifactSessionIdsForPath(path: string, state: RootState): number[] {
-  const sessionIds = new Set<number>();
-  const liveSessionId = state.harness.liveCockpitSessionId;
-  if (liveSessionId !== null && sessionOwnsCockpitArtifactPath(path, state, liveSessionId)) {
-    sessionIds.add(liveSessionId);
-  }
-
-  for (const sessionId of state.harness.piRpcSessionIds) {
-    if (sessionOwnsCockpitArtifactPath(path, state, sessionId)) {
-      sessionIds.add(sessionId);
-    }
-  }
-
-  return [...sessionIds];
+function cockpitArtifactSessionIdsForPath(path: string, state: RootState, saveEcho: boolean) {
+  const ids = new Set([state.harness.liveCockpitSessionId, ...state.harness.piRpcSessionIds]);
+  return [...ids].filter(
+    (id): id is number => id !== null && sessionOwnsCockpitArtifactPath(path, state, id, saveEcho),
+  );
 }
 
 const GIT_DEBOUNCE_MS = 200;
@@ -427,12 +421,9 @@ export function startFileWatcherListener(
       const state = getState();
       const root = state.workspace.summary?.root;
       const routes = computeFileWatchRoutes(event, state);
-      if (wasRecentlySaved(payload.path)) {
-        if (root && routes.refreshWorkspaceSummary)
-          scheduleSummary(root, state.workspace.directoryGeneration, payload.path, false);
-        return;
-      }
+      const saveEcho = wasRecentlySaved(payload.path);
       if (
+        !saveEcho &&
         root &&
         eventKind === "directory-changed" &&
         payload.kind === "deleted" &&
@@ -455,7 +446,8 @@ export function startFileWatcherListener(
       if (eventKind === "file-changed") {
         const cockpitArtifactSessionIds = cockpitArtifactSessionIdsForPath(
           payload.path,
-          getState(),
+          state,
+          saveEcho,
         );
         cockpitArtifactRefreshQueued = cockpitArtifactSessionIds.length > 0;
         for (const sessionId of cockpitArtifactSessionIds) {
@@ -485,11 +477,16 @@ export function startFileWatcherListener(
         }
 
         const taskPath = deriveTaskPathFromLockPath(payload.path, getState());
-        if (taskPath) {
+        if (taskPath && !saveEcho) {
           void dispatch(
             processTaskActivatedForLivePiRpcSession({ taskPath, filePaths: [payload.path] }),
           );
         }
+      }
+      if (saveEcho) {
+        if (root && routes.refreshWorkspaceSummary)
+          scheduleSummary(root, state.workspace.directoryGeneration, payload.path, false);
+        return;
       }
 
       if (routes.refreshTabs) {
