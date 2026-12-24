@@ -30,4 +30,3 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 - `tools/pivan-harness/runtime/agent/required_hosted_checks.py`
 - `tools/pivan-harness/runtime/agent/task_retention_policy.py` — `terminal_generation`, `current_closure`
 - `tools/pivan-harness/runtime/agent/kanban_schema.py` — `validate`
-- `tools/pivan-harness/runtime/agent/terminal_gate_facts.py` — `owner`

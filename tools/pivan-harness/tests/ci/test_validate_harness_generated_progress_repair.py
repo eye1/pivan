@@ -25,13 +25,8 @@ def bar(percent: int) -> str:
     return f"{FULL * filled}{EMPTY * (10 - filled)} {percent:3d}%"
 
 
-def run(args, cwd: Path, env=None):
-    if env is None:
-        env = os.environ.copy()
-        env.pop("GITHUB_ACTIONS", None)
-        env.pop("RH_GENERATED_PROGRESS_WRITEBACK", None)
-    else:
-        env = dict(env)
+def run(args, cwd: Path):
+    env = os.environ.copy()
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
     env["PIVAN_WORKSPACE_ROOT"] = str(cwd)
@@ -315,8 +310,7 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
         spy.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$CALLS"\nexit 91\n')
         spy.chmod(0o755)
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", CALLS=str(calls),
-               PIVAN_WORKSPACE_ROOT=str(ws / "missing root"),
-               GITHUB_ACTIONS="true", GITHUB_REF="refs/heads/feature")
+               PIVAN_WORKSPACE_ROOT=str(ws / "missing root"))
     env.pop("BASH_ENV", None)
     env.pop("ENV", None)
     before = {p.name: p.read_bytes() for p in ws.iterdir()}
@@ -587,23 +581,19 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     assert "Not started" in other_index
 
 
-def test_operator_wording(tmp_path):
+def test_repair_refuses_a_non_generated_change(tmp_path):
     ws = prepare_workspace(tmp_path)
-    index = ws / "epics/E9999-test-epic/INDEX.md"
-    checklist = index.parent / "T0001-one/checklist.md"
-    change_completed_work(checklist, 40)
-    before = run(["git", "rev-parse", "HEAD"], cwd=ws).stdout
-    env = {"GITHUB_ACTIONS": "true", "PATH": "/usr/bin:/bin:/usr/local/bin"}
+    audit = ws / "scripts/agent/rh-index-audit.py"
+    audit.write_text(
+        'import sys\nfrom pathlib import Path\n'
+        'if "--repair" not in sys.argv:\n    raise SystemExit(1)\n'
+        'Path("AGENTS.md").write_text("unexpected repair target\\n")\n'
+    )
 
-    result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws, env=env)
+    result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress"], cwd=ws)
 
-    assert result.returncode == 1
-    assert bar(40) in index.read_text()
-    assert run(["git", "rev-parse", "HEAD"], cwd=ws).stdout == before
-    for action in ("CI write-back is not enabled",
-                   "pivan-harness validate-harness --repair-generated-progress --scope E9999-test-epic",
-                   "epics/E9999-test-epic/INDEX.md"):
-        assert action in result.stderr
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Generated progress repair touched a non-generated file: AGENTS.md" in result.stderr
 
 
 def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):

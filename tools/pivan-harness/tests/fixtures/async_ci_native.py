@@ -116,7 +116,6 @@ def main():
         import cli
         import managed_tools
         cli.COMMANDS.setdefault("kanban-remote-ci", "agent/rh-kanban-remote-ci.py")
-        cli.COMMANDS.setdefault("kanban-terminal-state", "agent/rh-kanban-terminal-state.py")
         if mode == "--provider-cli":
             from fixtures.pinned_fake_gh import pinned_fake_gh
             with pinned_fake_gh(Path.cwd() / ".test-bin/gh"):
@@ -133,7 +132,7 @@ def main():
         setup(root)
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
-    elif mode in {"finalize", "verify", "verify-no-provider", "register-base", "register-feature"}:
+    elif mode in {"finalize", "register-base", "register-feature"}:
         root = Path(args[0]).resolve(strict=True)
         task = root / "epics/E9999-fixture/T0999-fixture"
         if mode == "register-base":
@@ -148,11 +147,8 @@ def main():
             for name in feature["requiredChecks"]:
                 command.extend(["--required-check", name])
         else:
-            command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
-        if mode not in {"verify-no-provider", "register-base", "register-feature"}:
-            command.extend(["--pr-json", str(root / "pr.json")])
-        if mode not in {"register-base", "register-feature"}:
-            command.append("--close-authorized" if mode == "finalize" else "--soft-exit")
+            command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize", str(task),
+                       "--pr-json", str(root / "pr.json"), "--close-authorized"]
         process = subprocess.run(command, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     else:
         raise ValueError("unknown fixture operation")

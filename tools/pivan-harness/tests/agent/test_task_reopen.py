@@ -10,14 +10,14 @@ import trace_append
 
 from checklist_progress import derived_progress_percent
 from fixtures.task_completion_workspace import HARNESS_ROOT, make_workspace
-from harness_kit import git
+from harness_kit import git, load_module
 from kanban_schema_runtime import validate
 from task_closure import fact, record
 from task_retention_policy import current_closure, instant
 from task_scratch import ACTIVE_DISPATCHER_STATES
-from terminal_gate_facts import owner
+from checklist_rules import verify_content
 
-reopen = owner("rh-task-reopen")
+reopen = load_module(HARNESS_ROOT / "runtime/agent/rh-task-reopen.py", "reopen_cli")
 AT = "2026-01-10T12:00:00Z"
 CLOSURE = (AT, "a" * 32)
 CLOSE = {"at": AT, "fromLane": "Review/PR", "toLane": "Done", "reason": "finalize helper — task closed"}
@@ -254,7 +254,7 @@ def test_reopen_preserves_history_and_reclose_creates_new_fact(task, capsys):
     assert "### Phase 11 — Follow-up (reopened " in updated
     assert f"- [ ] {ITEMS[0]}\n- [ ] {ITEMS[1]}\n\n## Outputs" in updated
     assert updated.split("## Outputs", 1)[1] == checklist.split("## Outputs", 1)[1]
-    assert owner("rh-checklist").verify(path) == []
+    assert verify_content(updated, path) == []
     assert derived_progress_percent(updated) == 50
     assert "50%" in (task.parent / "INDEX.md").read_text()
     assert current_closure(updated, instant(AT), 0)["state"] == "nonterminal"
