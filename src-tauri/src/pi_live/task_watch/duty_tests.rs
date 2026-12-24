@@ -519,20 +519,18 @@ fn a_run_is_told_once_holds_the_session_open_and_its_repair_task_may_start() {
     leave(&["100", "101"]).unwrap();
 }
 
-#[test]
-fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
-    let _env = env_guard();
-    let world = World::new();
-    world.status("🟡 Not started");
+fn install_run_facts_fixture(world: &World) {
     let helper = world.workspace.join(".test-bin/pivan-harness");
     fs::create_dir_all(helper.parent().unwrap()).unwrap();
     fs::write(
         &helper,
         r#"#!/usr/bin/env python3
 import json, sys
+from pathlib import Path
 request = json.load(sys.stdin)
 query = json.loads(request["payload"]["query"])
-result = {"epics": {epic: {"repositories": ["example/source"]} for epic in query["epics"]},
+catalog = {"error": "broken catalog fixture"} if Path(__file__).with_name("broken-catalog").exists() else {"repositories": ["example/source"]}
+result = {"epics": {epic: catalog for epic in query["epics"]},
           "runs": [{**run, "repair": None, "declined": None} for run in query["runs"]]}
 print(json.dumps({"version": 1, "id": request["id"], "operation": request["operation"],
                   "ok": True, "result": result, "effects": [], "error": None}))
@@ -540,6 +538,72 @@ print(json.dumps({"version": 1, "id": request["id"], "operation": request["opera
     )
     .unwrap();
     fs::set_permissions(&helper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn unreadable_run_facts_surface_on_start_now_and_retry_at_the_next_check() {
+    let _env = env_guard();
+    let world = World::new();
+    world.status("🟡 Not started");
+    install_run_facts_fixture(&world);
+    let broken = world.workspace.join(".test-bin/broken-catalog");
+    fs::write(&broken, "").unwrap();
+    let failed = failed_run(100);
+    let scope = "workflow:42";
+    let outcome = json!({"scope": scope, "name": failed.workflow, "path": failed.workflow_path,
+        "state": "failed", "revision": failed.revision, "runId": failed.run_id, "attempt": failed.attempt,
+        "updatedAt": failed.failed_at, "url": failed.url});
+    let branch = json!({"repository": failed.repository, "branch": "main", "current": false,
+        "revision": null, "state": "unavailable", "outcomes": {}, "failures": {}, "history": [], "error": null});
+    let mut row = branch.clone();
+    row.as_object_mut().unwrap().extend(
+        json!({"current": true, "state": "failed", "revision": failed.revision,
+        "context": {"workflowId": 42, "event": "push", "ref": "main", "pr": null},
+        "outcomes": {scope: outcome}, "failures": {scope: outcome}})
+        .as_object()
+        .unwrap()
+        .clone(),
+    );
+    let context = json!([42, "push", "main", null]).to_string();
+    let raw = json!({"schemaVersion": 2, "workspace": world.name, "checkedAt": failed.failed_at,
+        "error": null, "tasks": [], "selectionIncomplete": false,
+        "summary": {"enrolledRepositories": 1, "activeRepositories": 1, "retained": 0, "notConfigured": 0,
+            "branches": 1, "attention": 1, "pending": 0, "unavailable": 0},
+        "repositories": [{"repository": failed.repository, "providerId": 9, "error": null,
+            "contexts": {context: row}, "branches": {"main": branch},
+            "eligibility": {"state": "active", "checkedAt": failed.failed_at, "references": []}}]});
+    let observe = || runs::observation_trigger(&world.name, &raw);
+    let handle = |trigger| super::handle_trigger(world.app.handle(), &world.state.0, trigger);
+    handle(observe().expect("new failed run"));
+    assert!(duty::slots().requested(&world.name).is_empty());
+    let start_now = reconsider(world.app.handle(), &world.state.0, &world.name, EPIC, true);
+
+    fs::remove_file(broken).unwrap();
+    if let Some(retry) = observe() {
+        handle(retry);
+    }
+    let requested = duty::slots().requested(&world.name);
+    let repeated = observe().is_some();
+    duty::set_switch(&world.name, EPIC, false).unwrap();
+    assert_eq!(
+        (
+            start_now
+                .as_ref()
+                .is_err_and(|error| error.contains("broken catalog fixture")),
+            requested,
+            repeated
+        ),
+        (true, vec![(EPIC.to_owned(), false)], false),
+        "Start now returned {start_now:?}"
+    );
+}
+
+#[test]
+fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
+    let _env = env_guard();
+    let world = World::new();
+    world.status("🟡 Not started");
+    install_run_facts_fixture(&world);
     crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100)]);
     let left = || Trigger::SessionLeft {
         workspace: world.name.clone(),

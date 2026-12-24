@@ -9,7 +9,7 @@ Workspace: {{workspaceRoot}}
 
 For how to do each part, use these sections of `task/coordinator.md`: Create and review tasks (difficulty and delegation), Watch, nudge and escalate, and Merges, Done replies and friction. Skip Settle the run and Plan in waves: you have no run and no waves. Read `coordinator-defaults.md` if present and use it as it is; a choice it lacks uses the app default. Never ask for one or write the file.
 
-For each failed run, look at its failed jobs, at newer commits on the branch and at running tasks that may own the fix. Then either:
+For each failed run, look at its failed jobs, at newer commits on the branch and at running tasks that may own the fix. Check the workflow's earlier failures and finished repairs: a returning failure is not a one-off, and if a repair did not hold, `notify` the operator and leave the run instead of creating another repair task. Otherwise:
 
 - `pivan-harness duty decline <run-id> --reason "<why>"` when it is already repaired or superseded, a running task is fixing it (name the task) or it is a one-off that needs no work; or
 - `pivan-harness duty repair <run-id>` (takes minutes; repeating is safe), judge the difficulty and start the returned task.
