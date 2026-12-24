@@ -13,7 +13,7 @@ use tauri::Listener;
 use tauri::Manager;
 
 #[test]
-fn read_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
+fn read_and_brief_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let mut emitter = EventLoopEmitter::new(app.handle().clone(), "read-origin".into(), 42);
     emitter.read_cwd = Some(std::path::PathBuf::from("/origin workspace"));
@@ -25,13 +25,15 @@ fn read_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
             .unwrap()
             .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
     });
-    for (id, path) in [
-        ("relative", "docs/file.md"),
-        ("absolute", "/other/docs/file.md"),
+    for (id, tool, path) in [
+        ("relative", "read", "docs/file.md"),
+        ("absolute", "read", "/other/docs/file.md"),
+        ("edit", "edit", "./epics/E0001-demo/briefs/current.md"),
+        ("write", "write", "epics/E0001-demo/folder/../briefs/new.md"),
     ] {
         emitter.handle_tool_use(
             id.into(),
-            "read".into(),
+            tool.into(),
             serde_json::json!({"path":path}),
             &mut HashMap::new(),
         );
@@ -40,6 +42,14 @@ fn read_tool_paths_use_the_worker_origin_without_rewriting_arguments() {
     assert_eq!(facts[0]["filePath"], "/origin workspace/docs/file.md");
     assert_eq!(facts[0]["input"]["path"], "docs/file.md");
     assert_eq!(facts[1]["filePath"], "/other/docs/file.md");
+    assert_eq!(
+        facts[2]["filePath"],
+        "/origin workspace/epics/E0001-demo/briefs/current.md"
+    );
+    assert_eq!(
+        facts[3]["filePath"],
+        "/origin workspace/epics/E0001-demo/briefs/new.md"
+    );
 }
 
 #[test]
