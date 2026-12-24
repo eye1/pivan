@@ -124,6 +124,9 @@ export function PiAuthDialog(props: PiAuthDialogProps) {
                     value={promptValue}
                     onChange={(event) => actions.changePromptValue(event.target.value)}
                     autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     placeholder={currentPrompt.placeholder ?? "Enter response"}
                   />
                 </label>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
 import {
   AriaComponent,
   DataZoomComponent,
@@ -42,6 +42,7 @@ registerEchartsModules([
   AriaComponent,
   BarChart,
   LineChart,
+  PieChart,
   SVGRenderer,
   DataZoomComponent,
   GridComponent,
@@ -345,40 +346,43 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               })}
             </div>
           </section>
-          <KanbanCompletionChart
-            title="Completed by type"
-            headingId="kanban-type-heading"
-            model={byType}
-            mode={mode}
-            emptyMessage="No completed tasks in this period."
-          />
-          <KanbanCompletionChart
-            title="Completed by area"
-            headingId="kanban-area-heading"
-            model={byArea}
-            mode={mode}
-            emptyMessage={
-              epic
-                ? "No completed tasks for this epic in this period."
-                : "No epics in this workspace."
-            }
-          >
-            {epic && (
-              <label className="kanban-analytics-epic">
-                Epic
-                <select value={epic.id} onChange={(event) => setSelectedEpicId(event.target.value)}>
-                  {epics?.map(({ id, slug }) => {
-                    const name = slug.trim();
-                    return (
-                      <option key={id} value={id}>
-                        {name && name !== id ? `${id} — ${name}` : id}
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-            )}
-          </KanbanCompletionChart>
+          <div className="kanban-completion-sections">
+            <KanbanCompletionChart
+              title="Completed by type"
+              headingId="kanban-type-heading"
+              model={byType}
+              emptyMessage="No completed tasks in this period."
+            />
+            <KanbanCompletionChart
+              title="Completed by area"
+              headingId="kanban-area-heading"
+              model={byArea}
+              emptyMessage={
+                epic
+                  ? "No completed tasks for this epic in this period."
+                  : "No epics in this workspace."
+              }
+            >
+              {epic && (
+                <label className="kanban-analytics-epic">
+                  Epic
+                  <select
+                    value={epic.id}
+                    onChange={(event) => setSelectedEpicId(event.target.value)}
+                  >
+                    {epics?.map(({ id, slug }) => {
+                      const name = slug.trim();
+                      return (
+                        <option key={id} value={id}>
+                          {name && name !== id ? `${id} — ${name}` : id}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              )}
+            </KanbanCompletionChart>
+          </div>
         </div>
       </section>
     </div>

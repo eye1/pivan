@@ -56,8 +56,8 @@
     },
     {
       "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
-      "bytes": 16310,
-      "reason": "Holds velocity controls, chart integration and per-epic legend presentation."
+      "bytes": 16479,
+      "reason": "Registers the pie renderer and groups the existing breakdowns for responsive placement without changing Velocity."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
@@ -66,8 +66,8 @@
     },
     {
       "path": "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
-      "bytes": 22618,
-      "reason": "The dialog composes mode-specific fields and keeps shared Start and Resume handling; template selection and feedback have separate owners."
+      "bytes": 22718,
+      "reason": "The dialog composes mode-specific fields, including native text-input settings, and keeps shared Start and Resume handling; template selection and feedback have separate owners."
     }
   ]
 }

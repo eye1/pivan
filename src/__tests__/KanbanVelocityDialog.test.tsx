@@ -96,9 +96,6 @@ describe("KanbanVelocityDialog", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 
     expect(screen.getByRole("dialog", { name: "Kanban analytics" })).toBeVisible();
-    expect(
-      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-    ).toEqual(["Velocity + Median Execution time", "Completed by type", "Completed by area"]);
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expectSummaryMetric("Completed", "3 tasks");
     expectSummaryMetric("Period", "Last 30 days", /June 22, 2026.*July 21, 2026/);
@@ -106,7 +103,6 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
     expect(screen.getByLabelText("E0001 — harness-improvements: 1 completed task")).toBeVisible();
     const charts = screen.getByRole("region", { name: "Analytics charts" });
-    expect(charts).toHaveClass("kanban-velocity-body");
     expect(charts).toHaveAttribute("tabindex", "0");
     expect(charts).toContainElement(velocityChart());
     expect(velocityChart()).toHaveAttribute("data-latest-bucket-key", "2026-07-21");
@@ -184,7 +180,9 @@ describe("KanbanVelocityDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
     expect(picker).toHaveValue("E0003");
     expect(byType.getByRole("img")).toBeVisible();
-    expect(byArea.getByRole("list", { name: "Completed by area legend" })).toHaveTextContent("2");
+    const areaLegend = within(byArea.getByRole("list", { name: "Completed by area legend" }));
+    expect(areaLegend.getByText("2")).toBeVisible();
+    expect(areaLegend.getByText("100%")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
     expect(picker).toHaveValue("E0003");
     expect(

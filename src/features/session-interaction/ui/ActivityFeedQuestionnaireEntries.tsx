@@ -309,7 +309,6 @@ export function InteractionProtocolEntry({
                 <button
                   key={labelIndex}
                   type="button"
-                  className="secondary-button compact-button"
                   disabled={!repliesActive || !onQuickReply}
                   onClick={() => onQuickReply?.(label, key)}
                 >

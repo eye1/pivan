@@ -30,6 +30,7 @@ export interface EntryProps {
   collapsed?: boolean;
   defaultExpandedToolContent?: boolean;
   sessionOutputPreview?: boolean;
+  eventTurnTask?: string | null;
   copyAssistantReply?: boolean;
   onInspectTool?: (toolId: string) => void;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
@@ -50,6 +51,7 @@ const ActivityEntryView = function ActivityEntry({
   collapsed,
   defaultExpandedToolContent = false,
   sessionOutputPreview = false,
+  eventTurnTask,
   copyAssistantReply,
   onInspectTool,
   onInspectMessage,
@@ -146,6 +148,7 @@ const ActivityEntryView = function ActivityEntry({
       return (
         <StatusEntry
           entry={entry}
+          eventTurnTask={eventTurnTask}
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
         />
@@ -155,6 +158,7 @@ const ActivityEntryView = function ActivityEntry({
         return (
           <StatusEntry
             entry={{ status: entry.detail ?? entry.title, delivery: entry.delivery }}
+            eventTurnTask={eventTurnTask}
             onOpenMarkdownLink={onOpenMarkdownLink}
             resolveFileReference={resolveFileReference}
           />

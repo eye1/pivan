@@ -14,17 +14,31 @@ interface DeliveryLinks {
   resolveFileReference?: PiMarkdownFileReferenceResolver;
 }
 
-function SessionEventCard({ event, ...links }: { event: PiSessionDeliveryEvent } & DeliveryLinks) {
+function SessionEventCard({
+  event,
+  eventTurnTask,
+  ...links
+}: { event: PiSessionDeliveryEvent; eventTurnTask?: string | null } & DeliveryLinks) {
   const view = presentSessionDeliveryEvent(event);
+  const insideTurn = eventTurnTask !== undefined;
+  const taskAndLane = [event.task === eventTurnTask ? null : view.taskLabel, view.lane]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <LazyActivityDetails
-      className="pi-delivery-card"
-      summaryClassName="pi-delivery-summary"
+      className={insideTurn ? "pi-delivery-card is-nested-event" : "pi-delivery-card"}
+      summaryClassName="pi-delivery-summary pi-delivery-event-summary"
       summary={
         <>
-          <strong>{view.taskLabel}</strong>
-          <span className="pi-delivery-meta">
-            {view.role} · {view.lane}
+          <span className="pi-event-disclosure-arrow" aria-hidden="true" />
+          <span>
+            <strong>Message from {view.role}</strong>
+            {taskAndLane && (
+              <>
+                {" · "}
+                <span className="pi-delivery-meta">{taskAndLane}</span>
+              </>
+            )}
           </span>
           {view.badge ? (
             <span
@@ -109,13 +123,19 @@ function SessionNoticeCard({ notice }: { notice: PiSessionDeliveryNotice }) {
 
 export function SessionDeliveryCards({
   delivery,
+  eventTurnTask,
   ...links
-}: { delivery: PiSessionDelivery } & DeliveryLinks) {
+}: { delivery: PiSessionDelivery; eventTurnTask?: string | null } & DeliveryLinks) {
   return (
     <div className="pi-session-delivery">
       {delivery.inputs.map((input, index) =>
         input.kind === "event" ? (
-          <SessionEventCard key={`${input.id}:${index}`} event={input} {...links} />
+          <SessionEventCard
+            key={`${input.id}:${index}`}
+            event={input}
+            eventTurnTask={eventTurnTask}
+            {...links}
+          />
         ) : input.kind === "notice" ? (
           <SessionNoticeCard key={index} notice={input} />
         ) : (

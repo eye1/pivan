@@ -392,6 +392,10 @@
   margin: 4px 0;
 }
 
+.pi-event-turn-detail {
+  margin-inline-start: 16px;
+}
+
 .pi-event-turn-header {
   border-left: 2px solid var(--accent-strong);
   border-radius: 4px;
@@ -450,6 +454,19 @@
   overflow-wrap: anywhere;
 }
 
+.pi-delivery-card.is-nested-event {
+  border-left: 0;
+  background: transparent;
+}
+
+.is-nested-event > .pi-delivery-summary {
+  color: var(--text-muted);
+}
+
+.is-nested-event > .pi-delivery-summary strong {
+  font-weight: inherit;
+}
+
 .pi-delivery-summary,
 .pi-delivery-facts,
 .pi-delivery-header {
@@ -477,7 +494,16 @@
   display: none;
 }
 
-.pi-delivery-summary::before,
+.pi-event-disclosure-arrow::before {
+  content: "▸";
+}
+
+.pi-event-turn-toggle[aria-expanded="true"] > .pi-event-disclosure-arrow::before,
+.pi-delivery-card[open] > .pi-delivery-event-summary > .pi-event-disclosure-arrow::before {
+  content: "▾";
+}
+
+.pi-delivery-summary:not(.pi-delivery-event-summary)::before,
 .pi-delivery-raw-summary::before {
   content: "";
   display: inline-block;
@@ -494,7 +520,7 @@
   margin-right: 0.65em;
 }
 
-.pi-delivery-card[open] > .pi-delivery-summary::before,
+.pi-delivery-card[open] > .pi-delivery-summary:not(.pi-delivery-event-summary)::before,
 .pi-delivery-raw[open] > .pi-delivery-raw-summary::before {
   transform: rotate(45deg);
 }
@@ -898,20 +924,31 @@
 
 .pi-quick-replies button {
   max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-strong);
+  border-radius: 8px;
+  color: var(--text-heading);
+  background: var(--accent-muted);
+  font-size: 14px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
-  border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-surface));
+  cursor: pointer;
+}
+
+.pi-quick-replies button:enabled:hover {
+  background: var(--accent-deep);
 }
 
 .pi-quick-replies button:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 1px;
+  outline: 2px solid var(--text-heading);
+  outline-offset: 2px;
 }
 
 .pi-quick-replies button:disabled {
-  opacity: 1;
   color: var(--text-muted);
   background: var(--bg-surface-soft);
   border-color: var(--border-strong);
+  cursor: default;
 }
 
 .pi-questionnaire-widget {

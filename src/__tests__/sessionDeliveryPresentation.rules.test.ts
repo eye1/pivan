@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { presentSessionDeliveryEvent } from "../features/session-interaction/model/sessionDeliveryPresentation";
+import {
+  presentEventTurn,
+  presentSessionDeliveryEvent,
+} from "../features/session-interaction/model/sessionDeliveryPresentation";
+import type { PiSessionDeliveryEvent } from "../shared/piSessionDelivery";
 
 const event = {
   task: "epics/E0001-demo/T0001-sample-worker",
@@ -40,8 +44,31 @@ describe("session delivery presentation", () => {
     expect(presentSessionDeliveryEvent({ ...event, time: "not a date" }).localTime).toBeNull();
   });
 
-  it("labels a reviewer apart from the implementation worker", () => {
-    expect(presentSessionDeliveryEvent({ ...event, role: "review" }).role).toBe("Reviewer");
+  it.each([
+    ["implementation", "worker"],
+    ["planning", "planner"],
+    ["review", "reviewer"],
+  ] as const)("names the %s sender as %s", (role, label) => {
+    expect(presentSessionDeliveryEvent({ ...event, role }).role).toBe(label);
+  });
+
+  it("identifies a turn with one task even if it delivered several messages", () => {
+    const source: PiSessionDeliveryEvent = {
+      ...event,
+      kind: "event",
+      id: "one",
+      sessionId: "1",
+      raw: "{}",
+      transcript: "",
+      truncated: false,
+    };
+    expect(presentEventTurn([source, { ...source, id: "two" }]).singleTask).toBe(event.task);
+    expect(
+      presentEventTurn([
+        source,
+        { ...source, id: "two", task: "epics/E0001-demo/T0002-other", taskId: "T0002" },
+      ]).singleTask,
+    ).toBeNull();
   });
 
   it("identifies an unpublished creator", () => {
@@ -49,8 +76,8 @@ describe("session delivery presentation", () => {
       presentSessionDeliveryEvent({ ...event, task: "", taskId: "", role: "planning", lane: null }),
     ).toMatchObject({
       taskLabel: "Delegated creator",
-      role: "Planning",
-      lane: "No lane",
+      role: "planner",
+      lane: null,
     });
   });
 });
