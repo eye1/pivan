@@ -138,6 +138,16 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     },
   );
 
+  it("lets the operator choose a Coordinator run mode or supply their own", () => {
+    const [opening] = setupQuestionnaire(bundledPrompt("coordinator-assistant").content);
+    expect(opening?.options.map(({ value }) => value)).toEqual([
+      "fixed-idea",
+      "develop-together",
+      "day-to-day",
+    ]);
+    expect(opening?.allowOther).toBe(true);
+  });
+
   it("offers exactly the built-in Guided Create types plus coordinator picks", () => {
     const questions = setupQuestionnaire(
       bundledPrompt("improvement-coordinator-assistant").content,

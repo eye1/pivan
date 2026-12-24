@@ -6,13 +6,13 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-Agree on goal and exclusions, reuse stated decisions, and record the settled run in the epic trace. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and record the settled run in the epic trace. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ### Workspace defaults
 
 Read `coordinator-defaults.md` at the workspace root. Its entries are answers already given, wherever they appear in the file. Treat explicit run instructions as overrides for this run only unless the operator asks to save them. Before acting, use the [shared setup questions](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-setup.md) for a missing file or only its missing parts, even without a launch template. If the operator declines, leave the file alone and settle the run with them as usual.
 
-Keep the file short. It holds planning and implementation models by difficulty, the model escalation path (or none), review coverage and models, friction handling including whether follow-up tickets autostart, and whether publishing this file is preapproved. Honor other existing workspace choices. Check model refs against `pivan-harness models`; if one is unavailable, say so and use the next available model on its path if set. Without a review coverage choice, review all but trivial tasks and releases.
+Keep the file short. It holds planning and implementation models by difficulty, the model escalation path (or none), review coverage and models, and whether publishing this file is preapproved. Honor existing workspace overrides, but don't treat their absence as missing setup. Check model refs against `pivan-harness models`; if one is unavailable, say so and use the next available model on its path if set. Without a review coverage choice, review all but trivial tasks and releases.
 
 Write only the agreed defaults and preserve settled entries. Record negative answers too, including “ask before publishing,” so they aren't asked again as setup choices. With explicit approval for this file, use [`pivan-harness workspace-publish`](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) for this file only and report what changed. Without approval, keep it local and say so; an uncommitted edit to the tracked file can stop source setup for tasks that change the workspace.
 
@@ -65,7 +65,7 @@ Once a task's worker has started, check whenever you next look at the task: afte
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
 
-When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence and recurrence, and route a finding first to a running task changing the same code. Group remaining findings into one ticket per cause when the run's approved friction choice calls for intake. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
+When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. With **Coordinator mode** on, triage the findings yourself by default: verify evidence and recurrence, then route each finding first to a running task changing the same code. Group the remaining warranted findings by cause and delegate one ticket per cause with autostart. A workspace choice or explicit run instruction can override this default. Name a real owner once known and record triage in the epic trace. Workers' own sweeps stay record-only and never authorize intake.
 
 ### Have merged work reviewed
 
