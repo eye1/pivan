@@ -62,15 +62,15 @@ Artifact capabilities expose only session snapshots, task-path resolution, file 
 and fact publication. Load reads checklist/trace/friction/plan/tech-spec concurrently.
 A missing checklist becomes empty text; other missing artifacts become null while
 retaining their paths. Refresh reads touched paths only, preserving old content on
-failure except Tech Spec, whose failed read clears its content. Empty content is
-readable, distinct from missing content. No read operation has a file-write or
-navigation capability.
+failure except Tech Spec, epic Trace and Brief, whose failed reads clear the preview.
+Empty content is readable, distinct from missing content. No read operation has a
+file-write or navigation capability.
 
 Load and refresh share per-session, per-artifact publication tokens. A newer read
 supersedes older results only for its touched artifacts; unrelated notifications and
 disjoint reads do not discard useful work. Accepted results merge into the latest
 cache, never a captured pre-read snapshot. Late completions reject changed task,
-RPC mapping or registration, and refreshes also reject changed artifact paths.
+RPC mapping or registration, and refreshes reject a result for a changed path.
 Absent sessions cannot receive publication. These are frontend publication checks,
 not native IO cancellation or an ABA-proof session identity. Watcher notifications
 refresh loaded path-matched artifacts in all registered sessions, plus the existing
@@ -281,13 +281,13 @@ place, and shows "No epic trace entries yet" when the file is missing or deleted
 
 **Brief**, immediately after Indicators, is available only to a live, unassigned epic
 assistant when at least one of its epic's `briefs/*.md` files was read, written or edited
-successfully with a file tool and still exists. The most recent write/edit wins over
-reads; the picker can override that default for the open session. Saved history reports
-these accesses before bounding the display tail, so Resume needs no persisted selection
-or new command. Workspace file-watcher events refresh the read-only preview in place.
-It opens relative links from the brief's folder and can open the brief in the editor.
-A removed brief stays visible with a missing notice while it is being viewed; after
-leaving the tab, missing files are no longer choices.
+successfully with a file tool. The most recent write/edit wins over reads; the picker
+can override that default for the open session. Saved history reports these accesses
+before bounding the display tail, so Resume needs no persisted selection or new
+command. The chosen path uses the same Cockpit artifact reader and Workspace
+file-watcher refresh as Trace. It opens relative links from the brief's folder and
+can open the brief in the editor. A deleted or renamed brief stays in the picker
+and shows a missing notice at its old path.
 
 Guided Create, reviewer and plain sessions keep the three-tab set. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog

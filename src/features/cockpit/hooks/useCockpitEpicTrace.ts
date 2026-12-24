@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { selectLiveCockpitSessionId } from "../../../store/selectors/harnessSelectors";
-import { syncEpicAssistantTrace } from "../../../store/thunks/harnessThunks";
+import { syncEpicAssistantArtifact } from "../../../store/thunks/harnessThunks";
 import { epicTracePathForSession } from "../domain/epicTrace";
 
 type TraceInputs = Pick<
@@ -24,7 +24,9 @@ export function useCockpitEpicTrace({
   );
   useEffect(() => {
     if (liveCockpitSessionId === null) return;
-    void dispatch(syncEpicAssistantTrace({ sessionId: liveCockpitSessionId, path }));
+    void dispatch(
+      syncEpicAssistantArtifact({ sessionId: liveCockpitSessionId, kind: "trace", path }),
+    );
   }, [dispatch, liveCockpitSessionId, path]);
   return path;
 }

@@ -1,4 +1,7 @@
+import type { EpicBriefArtifact } from "../../../shared/taskArtifacts";
+
 interface CockpitArtifacts {
+  brief?: EpicBriefArtifact;
   checklistPath: string | null;
   checklistContent: string;
   tracePath: string | null;
@@ -19,12 +22,17 @@ export interface ArtifactReadCapabilities {
     artifacts: CockpitArtifacts;
   } | null;
   resolveTaskPath: (taskPath: string) => string | null;
-  readFile: (path: string) => Promise<string>;
+  readFile: (path: string, name: ArtifactName) => Promise<string | null>;
   publish: (sessionId: number, artifacts: CockpitArtifacts) => void;
 }
 
-const artifactNames = ["checklist", "trace", "friction", "plan", "techSpec"] as const;
+const taskArtifactNames = ["checklist", "trace", "friction", "plan", "techSpec"] as const;
+const artifactNames = [...taskArtifactNames, "brief"] as const;
 type ArtifactName = (typeof artifactNames)[number];
+
+function artifactPath(artifacts: CockpitArtifacts, name: ArtifactName) {
+  return name === "brief" ? artifacts.brief?.path : artifacts[`${name}Path`];
+}
 
 export function createCockpitArtifactReads() {
   const pending = new Map<number, Partial<Record<ArtifactName, symbol>>>();
@@ -42,13 +50,13 @@ export function createCockpitArtifactReads() {
       const taskPath = session.taskPath && ports.resolveTaskPath(session.taskPath);
       if (!taskPath) return;
       const root = taskPath.endsWith("/") ? taskPath : `${taskPath}/`;
-      for (const name of artifactNames) {
+      for (const name of taskArtifactNames) {
         paths[`${name}Path`] = `${root}${name === "techSpec" ? "tech-spec" : name}.md`;
       }
     }
     const touched = new Set(filePaths);
-    const names = artifactNames.filter((name) => {
-      const path = paths[`${name}Path`];
+    const names = (loading ? taskArtifactNames : artifactNames).filter((name) => {
+      const path = artifactPath(paths, name);
       return path && (loading || touched.has(path));
     });
     if (!names.length) return;
@@ -58,10 +66,11 @@ export function createCockpitArtifactReads() {
     for (const name of names) tokens[name] = token;
     const results = await Promise.all(
       names.map(async (name) => {
+        const path = artifactPath(paths, name)!;
         try {
-          return { name, content: await ports.readFile(paths[`${name}Path`]!) };
-        } catch {
-          return { name, content: null };
+          return { name, path, content: await ports.readFile(path, name), error: null };
+        } catch (error) {
+          return { name, path, content: null, error: name === "brief" ? String(error) : null };
         }
       }),
     );
@@ -70,20 +79,21 @@ export function createCockpitArtifactReads() {
       !current ||
       current.taskPath !== session.taskPath ||
       current.rpcSessionId !== session.rpcSessionId ||
-      current.registered !== session.registered ||
-      (!loading &&
-        artifactNames.some(
-          (name) => current.artifacts[`${name}Path`] !== session.artifacts[`${name}Path`],
-        ))
+      current.registered !== session.registered
     )
       return;
 
     const next = { ...current.artifacts };
     let accepted = false;
-    for (const { name, content } of results) {
-      if (tokens[name] !== token) continue;
+    for (const { name, path, content, error } of results) {
+      if (tokens[name] !== token || (!loading && artifactPath(current.artifacts, name) !== path))
+        continue;
       accepted = true;
-      next[`${name}Path`] = paths[`${name}Path`];
+      if (name === "brief") {
+        next.brief = { path, read: { content, error } };
+        continue;
+      }
+      next[`${name}Path`] = path;
       const epicTraceCleared = name === "trace" && !session.taskPath;
       if (content !== null || loading || name === "techSpec" || epicTraceCleared) {
         Object.assign(next, { [`${name}Content`]: content ?? (name === "checklist" ? "" : null) });

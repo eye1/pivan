@@ -1,3 +1,8 @@
+export type EpicBriefArtifact = {
+  path: string;
+  read?: { content: string | null; error: string | null };
+};
+
 export type ParsedChecklistItem = {
   text: string;
   checked: boolean | null;
