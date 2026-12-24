@@ -332,6 +332,38 @@ def test_mixed_operational_fixture_smoke(fixture):
     assert not (worktree / untracked.relative_to(repo)).exists()
 
 
+@pytest.mark.parametrize("change", ["staged-add", "staged-edit", "unstaged-edit", "uncommitted-epic"])
+def test_epic_trace_setup_preserves_primary(fixture, change):
+    repo, root, git, run, _ = fixture
+    operational_workspace(repo, git)
+    epic = "epics/E0011-new" if change == "uncommitted-epic" else "epics/E0010-fixture"
+    trace = f"{epic}/trace.md"
+    original = "# Epic trace\n"
+    if change.endswith("-edit"):
+        write_raw(repo / trace, original)
+        git("add", trace)
+        git("commit", "-qm", "committed epic trace")
+    if change == "uncommitted-epic":
+        write_raw(repo / epic / "epic.md", "# New epic\n")
+    write_raw(repo / trace, original + "Run decision\n")
+    if change != "unstaged-edit":
+        git("add", trace)
+
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "epic-trace")
+    assert primary_snapshot(repo, git) == before
+    if change == "uncommitted-epic":
+        assert result.returncode != 0
+        assert not root.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    feature_trace = root / "pivan/epic-trace" / trace
+    if change == "staged-add":
+        assert not feature_trace.exists()
+    else:
+        assert feature_trace.read_text() == original
+
+
 @pytest.mark.parametrize("updated, staged", [
     pytest.param(task_index(75, "🟡 In progress"), True, id="staged-progress"),
     pytest.param(task_index(25, "🔴 Blocked — ⛔ E0001/T0001"), False, id="unstaged-status"),
