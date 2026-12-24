@@ -338,7 +338,7 @@
     "src/__tests__/PiHarnessInputBar.test.tsx": 11104,
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": {
-      "bytes": 24194,
+      "bytes": 24229,
       "reason": "Checks that the connected form follows queue cancellation, disconnect, rejection and transcript delivery instead of retaining a sent flag."
     },
     "src/__tests__/PiMarkdown.test.tsx": {

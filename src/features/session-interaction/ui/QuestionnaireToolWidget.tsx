@@ -227,7 +227,11 @@ export function QuestionnaireToolWidget({
         </>
       )}
       <div className="pi-questionnaire-actions">
-        {isConfirmation ? null : (
+        {isConfirmation ? null : submission === "queued" ? (
+          <span className="compact-button" role="status">
+            Answers queued
+          </span>
+        ) : (
           <button
             type="button"
             className="secondary-button compact-button active-toggle"
@@ -236,11 +240,9 @@ export function QuestionnaireToolWidget({
           >
             {submission === "sent"
               ? "Answers sent"
-              : submission === "queued"
-                ? "Answers queued"
-                : isRunning
-                  ? "Queue answers to Pi"
-                  : "Send answers to Pi"}
+              : isRunning
+                ? "Queue answers to Pi"
+                : "Send answers to Pi"}
           </button>
         )}
         {!isConfirmation && !locked && !allAnswered ? (

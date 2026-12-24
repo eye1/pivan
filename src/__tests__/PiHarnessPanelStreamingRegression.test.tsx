@@ -541,7 +541,8 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
         "followUp",
       );
       expect(textarea()).toHaveValue("Unrelated draft");
-      expect(screen.getByRole("button", { name: "Answers queued" })).toBeDisabled();
+      expect(screen.getByText("Answers queued")).toHaveAttribute("role", "status");
+      expect(answer).toBeDisabled();
       act(() =>
         handlers.response?.({
           sessionId: "s1",
@@ -573,7 +574,8 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
             data: { disposition: "queued" },
           });
         });
-        expect(screen.getByRole("button", { name: "Answers queued" })).toBeDisabled();
+        expect(screen.getByText("Answers queued")).toBeVisible();
+        expect(comment).toBeDisabled();
         const sentText = `${answersText}\n\nAdditional comments:\nKeep the draft`;
         if (outcome === "cancel") {
           fireEvent.keyDown(textarea(), { key: "Escape" });
@@ -599,7 +601,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
             handlers.queueUpdate?.({ sessionId: "s1", steeringCount: 0, followUpCount: 0 }),
           );
         }
-        expect(screen.queryByRole("button", { name: "Answers queued" })).toBeNull();
+        expect(screen.queryByText("Answers queued")).toBeNull();
         if (outcome === "delivered") {
           expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
           expect(screen.getByText(/Questionnaire answers:/)).toBeVisible();
