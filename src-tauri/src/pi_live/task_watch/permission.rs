@@ -1,0 +1,317 @@
+use super::{
+    channel::on_task,
+    close::Target,
+    coordinator::{Control, StartWatch},
+    duty::{self, DutySession},
+    store, task_reference, Binding, PiRpcSessionHandle, Role, WatchSession,
+};
+use crate::duty::work;
+use pivan_domain::duty::{check_start, may_close, ItemState, StartTarget};
+use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::{Path, PathBuf},
+};
+
+type Handles = HashMap<String, PiRpcSessionHandle>;
+
+impl WatchSession {
+    pub(super) fn authority(&self) -> Option<Grant> {
+        match &self.duty {
+            Some(duty) => duty.grant(),
+            None => self.coordinator.as_ref().and_then(Control::grant),
+        }
+    }
+}
+
+pub(super) struct Caller<'a> {
+    pub(super) grant: Grant,
+    handle: &'a PiRpcSessionHandle,
+    pub(super) duty: Option<&'a DutySession>,
+}
+
+impl<'a> Caller<'a> {
+    pub(super) fn of(handle: &'a PiRpcSessionHandle) -> Option<Self> {
+        Some(Self {
+            grant: handle.task_watch.authority()?,
+            handle,
+            duty: handle.task_watch.duty.as_deref(),
+        })
+    }
+
+    pub(super) fn sending(handle: Option<&'a PiRpcSessionHandle>) -> Result<Self, &'static str> {
+        handle.and_then(Self::of).ok_or_else(|| {
+            if handle.is_some_and(|handle| handle.task_watch.duty.is_some()) {
+                "Duty is off for this epic or this session was stopped. No message was sent."
+            } else {
+                "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent."
+            }
+        })
+    }
+
+    fn reaches(&self, sid: &str) -> bool {
+        self.duty.is_none_or(|duty| duty.started(sid))
+    }
+
+    fn check_task(&self, binding: &Binding, task: &str) -> Result<(), String> {
+        if self.duty.is_none() && !in_scope(binding, task)? {
+            return Err("Task is outside this coordinator's created or subscribed tasks".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn message_target<'h>(
+        &self,
+        handles: &'h Handles,
+        binding: &Binding,
+        task: Option<&str>,
+        creator_request_id: Option<&str>,
+        role: Option<Role>,
+    ) -> Result<(&'h str, &'static str, String), String> {
+        let found = match (task, creator_request_id) {
+            (Some(task), None) => {
+                let task = task_reference(Path::new(&binding.workspace), task, true)?;
+                self.check_task(binding, &task)?;
+                let sid = on_task(handles, binding, &task, role, None, |id| self.reaches(id))?;
+
+                (sid, "task", task)
+            }
+            (None, Some(request)) => (
+                creator_target(handles, self.handle, binding, request, role)?,
+                "creatorRequestId",
+                request.to_owned(),
+            ),
+            _ => return Err("Supply exactly one task path or creator request ID".into()),
+        };
+        if !self.reaches(found.0) {
+            return Err(
+                "A duty session only messages sessions it started. No message was sent.".into(),
+            );
+        }
+        Ok(found)
+    }
+
+    pub(super) fn close_target<'h>(
+        &self,
+        handles: &'h Handles,
+        binding: &Binding,
+        target: &Target,
+    ) -> Result<&'h str, String> {
+        let (sid, task) = match (&target.task, &target.creator_request_id, target.role) {
+            (Some(task), None, role) => {
+                let workspace = Path::new(&binding.workspace);
+                let task = task_reference(workspace, task, true)?;
+                let task_path = workspace.join(&task);
+                let task_path = task_path.to_str().ok_or("Invalid target task path")?;
+                let history = if role == Some(Role::Planning) {
+                    None
+                } else {
+                    crate::task_start::recorded_worker_link(task_path)
+                        .and_then(|(_, history)| history)
+                };
+                self.check_task(binding, &task)?;
+                let sid = on_task(handles, binding, &task, role, history.as_deref(), |_| true)
+                    .map_err(|reason| match self.duty {
+                        None if reason.starts_with("No live session") => {
+                            "No live session for that task and role".into()
+                        }
+                        None if reason.contains("before messaging") => {
+                            "More than one live session has that role".into()
+                        }
+                        _ => reason,
+                    })?;
+                crate::task_start::check_worker_controls(task_path)?;
+                (sid, Some(task))
+            }
+            (None, Some(request), None) => (
+                creator_target(handles, self.handle, binding, request, None)?,
+                None,
+            ),
+            _ => return Err("Supply a task and optional role, or a creator request ID".into()),
+        };
+        if let Some(duty) = self.duty {
+            let role = handles
+                .get(sid)
+                .ok_or("Target session no longer live")?
+                .watch_role();
+            let current_item = task.and_then(|task| {
+                let workspace = Path::new(&binding.workspace);
+                let item = work::item(workspace, &task, duty.since()?)?;
+                duty::unwatched(handles, &binding.store, &binding.workspace, vec![item]).pop()
+            });
+            if !may_close(role, duty.started(sid), current_item.is_some()) {
+                return Err(
+                    "A duty session closes only its reviewers and creators, and the original worker of an open item"
+                        .into(),
+                );
+            }
+        }
+        Ok(sid)
+    }
+}
+
+fn creator_target<'a>(
+    handles: &'a Handles,
+    caller: &PiRpcSessionHandle,
+    binding: &Binding,
+    request: &str,
+    role: Option<Role>,
+) -> Result<&'a str, String> {
+    if !pivan_domain::task_authority::creation::valid_id(request) {
+        return Err("Invalid creator request ID".into());
+    }
+    let unavailable = || {
+        "No live session for that watched creator request; use the task path after publication"
+            .to_owned()
+    };
+    if matches!(role, Some(Role::Implementation | Role::Review))
+        || !caller.start_channel.as_ref().is_some_and(|channel| {
+            channel
+                .lock()
+                .is_ok_and(|origin| origin.creator_message_allowed(request))
+        })
+    {
+        return Err(unavailable());
+    }
+    let id = format!("guided-create-task-request-{request}");
+    let (id, creator) = handles.get_key_value(&id).ok_or_else(unavailable)?;
+    let target = creator
+        .task_watch
+        .binding()
+        .filter(|target| target.workspace == binding.workspace)
+        .filter(|_| creator.task_path.is_none() && creator.watch_role() == Role::Planning)
+        .filter(|_| creator.task_watch.creator_request_id.as_deref() == Some(request))
+        .ok_or_else(unavailable)?;
+    let watched = store::read(&binding.store, &binding.workspace, |w| {
+        w.creator_watch(&target.transcript) == Some((request, binding.transcript.as_str()))
+    })?;
+    if !watched {
+        return Err(unavailable());
+    }
+    Ok(id)
+}
+
+pub(super) fn in_scope(binding: &Binding, task: &str) -> Result<bool, String> {
+    let identity =
+        crate::task_successor::directory_identity(&Path::new(&binding.workspace).join(task))?;
+    store::read(&binding.store, &binding.workspace, |w| {
+        w.contains(task, &binding.transcript) || w.created(task, &binding.transcript, &identity)
+    })
+}
+
+pub(super) fn check_member_scope(binding: &Binding, task: &str) -> Result<(), String> {
+    let relative = task_reference(Path::new(&binding.workspace), task, true)?;
+    if in_scope(binding, &relative)? {
+        Ok(())
+    } else {
+        Err(format!(
+            "Task {relative} is outside this coordinator's created or subscribed tasks"
+        ))
+    }
+}
+
+impl StartWatch {
+    pub(super) fn permit(&self, request: &StartRequest) -> Result<Grant, String> {
+        if let Some(duty) = &self.duty {
+            if request.coordinator_grant_id.as_ref() != Some(&duty.grant.grant_id) {
+                return Err("This duty grant is no longer current".into());
+            }
+            duty.check_start(&request.action, &request.target)?;
+            return Ok(duty.grant.clone());
+        }
+        let require_grant = || {
+            self.control
+                .as_ref()
+                .and_then(Control::grant)
+                .filter(|grant| Some(&grant.grant_id) == request.coordinator_grant_id.as_ref())
+                .ok_or_else(|| {
+                    "Coordinator mode is off or this grant is no longer current".to_owned()
+                })
+        };
+        require_grant()?;
+        if let Some(task) = &self.origin_task {
+            crate::task_start::check_worker_controls(task)?;
+        }
+        check_member_scope(&self.binding, &request.target)?;
+        for member in &request.snapshot {
+            check_member_scope(&self.binding, &member.task_path)?;
+        }
+        require_grant()
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Snapshot {
+    grant: Grant,
+    active: bool,
+    workspace: String,
+    epic: String,
+    seen: BTreeSet<String>,
+    repairs: BTreeSet<String>,
+    coordinators: BTreeSet<String>,
+    store: PathBuf,
+}
+
+pub(super) fn snapshot(handles: &Handles, session_id: &str) -> Option<Snapshot> {
+    let handle = handles.get(session_id)?;
+    let duty = handle.task_watch.duty.as_deref()?;
+    Some(Snapshot {
+        grant: duty.grant.clone(),
+        active: duty.grant().is_some(),
+        workspace: duty.workspace().into(),
+        epic: duty.epic().into(),
+        seen: duty.seen.clone(),
+        repairs: duty.repairs.clone(),
+        coordinators: duty::coordinators(handles, duty.workspace()),
+        store: handle.task_watch.binding()?.store.clone(),
+    })
+}
+
+impl Snapshot {
+    pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
+        if !self.active {
+            return Err("Duty is off or this session was stopped".into());
+        }
+        let workspace = Path::new(&self.workspace);
+        let task = task_reference(workspace, task, true)?;
+        if work::epic_of(&task) != Some(self.epic.as_str()) {
+            return Err(format!("Task {task} is outside this duty session's epic"));
+        }
+        let since = crate::duty::on_since(&self.workspace).ok_or("Duty is off")?;
+        let item = if work::item(workspace, &task, since).is_some() {
+            ItemState::Current
+        } else if self.seen.contains(&task) {
+            ItemState::Earlier
+        } else {
+            ItemState::Never
+        };
+        let coordinator_watched = !self.coordinators.is_empty()
+            && store::read(&self.store, &self.workspace, |watches| {
+                watches
+                    .subscribers(&task)
+                    .any(|subscriber| self.coordinators.contains(subscriber))
+            })?;
+        check_start(
+            action,
+            StartTarget {
+                item,
+                done: work::is_done(workspace, &task),
+                coordinator_watched,
+                unstarted_repair: self.repairs.contains(&task)
+                    && work::is_not_started(workspace, &task),
+            },
+        )
+        .map_err(str::to_owned)
+    }
+}
+
+pub(crate) fn check_spawn(
+    handles: &Handles,
+    caller: &str,
+    task: &str,
+    reviewer: bool,
+) -> Result<(), String> {
+    snapshot(handles, caller).map_or(Ok(()), |duty| {
+        duty.check_start(if reviewer { "review" } else { "start" }, task)
+    })
+}

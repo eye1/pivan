@@ -1,8 +1,10 @@
+use super::super::permission::{check_spawn, snapshot};
 use super::*;
 use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
 use pivan_domain::duty::runs::FailedRun;
 use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
+use std::path::PathBuf;
 use std::{
     fs,
     process::{Child, Command, Stdio},

@@ -350,11 +350,7 @@ fn closes_after_a_questionnaire_reply_and_confirms_only_after_registry_removal()
         super::super::channel::read_json(&outcome, 4096).unwrap(),
         closed("worker")
     );
-    assert!(
-        super::super::coordinator::scope(&world.binding, TASK)
-            .unwrap()
-            .0
-    );
+    assert!(super::super::permission::in_scope(&world.binding, TASK).unwrap());
 }
 
 #[test]
