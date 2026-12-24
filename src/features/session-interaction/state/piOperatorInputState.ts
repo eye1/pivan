@@ -127,7 +127,9 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       type: "user-input",
       text: entry.text || attachmentOnlyLabel(imageCount, entry.fileCount),
       ...(entry.text && imageCount > 0 ? { imageCount } : {}),
-      questionnaireAnswerKey: entry.questionnaireAnswerKey,
+      ...(entry.questionnaireAnswerKey
+        ? { questionnaireAnswerKey: entry.questionnaireAnswerKey }
+        : {}),
       ts: Date.now(),
     });
   };

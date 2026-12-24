@@ -253,20 +253,22 @@ function compactActivityEntry(
         originalType: entry.type,
         ts: entry.ts,
       };
-    case "user-input":
+    case "user-input": {
+      const answerKey = entry.questionnaireAnswerKey ?? questionnaireAnswerKey;
       return {
         type: "compact",
         id: `user:${entry.traceId ?? entry.ts}`,
         traceId: entry.traceId,
         title: "User",
         operatorKey: operatorKey(entry),
-        questionnaireAnswerKey: entry.questionnaireAnswerKey ?? questionnaireAnswerKey,
+        ...(answerKey ? { questionnaireAnswerKey: answerKey } : {}),
         ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
         originalType: entry.type,
         ts: entry.ts,
       };
+    }
     case "initial-prompt":
       return {
         type: "compact",
