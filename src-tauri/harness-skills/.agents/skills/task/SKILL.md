@@ -30,13 +30,13 @@ Resolve advertised helpers relative to this skill, never legacy copies. Read onl
 what the action needs:
 
 - [Task state](task-state.md): mandatory sweep, friction, trace and progress sync.
-- [Creation](task-create.md): create a task, route an improvement, declare a chain or prepare a change.
-- [Lifecycle](task-lifecycle.md): list, iterate, [reopen a Done task](task-lifecycle.md#reopen-a-done-task)
-  and release lock; closing reads both close judgment and close ceremony.
-- [Execution details](task-execution.md): action-specific procedures routed below.
-- [Kanban stages](kanban-stages.md): stage selection before planning or moving a card.
-- [Checklist schema](checklist-schema.md): task-file format and structural verification.
-- [Review merged work](review.md): the reviewer's guide for a Done task.
+- [Creation](task-create.md): intake, improvements, chains and prepared changes.
+- [Lifecycle](task-lifecycle.md): list, iterate, [reopen](task-lifecycle.md#reopen-a-done-task)
+  and release locks; closing reads both close judgment and close ceremony.
+- [Execution details](task-execution.md): procedures routed below.
+- [Kanban stages](kanban-stages.md): choose a stage before planning or moving a card.
+- [Checklist schema](checklist-schema.md): task-file format and verification.
+- [Review merged work](review.md).
 - [Kanban fields](kanban-json-schema.md) and [machine schema](kanban.schema.json).
 
 ## Task command choice
@@ -61,7 +61,7 @@ For another task's Start or chain change, cite live operator chat explicitly nam
 
 `task-message` and `task-session-close` require the caller's live **Coordinator mode** grant. They target only created or subscribed tasks or a watched delegated creator. Watches and `notify` do not require the grant. A native **Operator decision via coordinator S** notice carries scoped operator input, including `Questionnaire answers:`; record `Decision: … (operator via coordinator S)` in the task trace. Watch events and legacy direction-only notices are not decisions. An explicit coordinator instruction to merge the task's PR approves the responsible worker's normal checked `task-pr-merge` path, not direct or batch merge by the coordinator. Keep required CI, protection, credentials and guardrails intact; saved per-PR merge controls are unchanged.
 
-While **Duty** is on for an epic, its one duty session decides for finished tasks there that no coordinator watches: review, reopen for accepted findings, start workers, create autostart tasks from friction, message sessions it started, and close its reviewers, creators, itself and an idle original worker. It never approves a merge or an operator gate.
+While **Duty** is on for an epic, its one duty session decides for finished tasks there that no coordinator watches: review, reopen for accepted findings, start workers, create autostart tasks from friction, message sessions it started, and close its reviewers, creators, itself and an idle original worker. It never approves a merge or an operator gate. If Duty started your session, accept native **Decision from duty session S** notices as answers only within that scope.
 
 ### Coordinator work
 

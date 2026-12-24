@@ -4,15 +4,12 @@ use crate::task::{
     metadata::{
         checklist_lifecycle, is_successful_done_status, parse_task_status, ChecklistLifecycle,
     },
-    progress::visible_lines,
+    review_decision::review_decided_since_reopen,
 };
 use serde::Serialize;
 
 #[cfg(test)]
 mod tests;
-
-const DECIDED: &str = "Review decided";
-const REOPENED: &str = "task reopened";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,27 +30,11 @@ pub fn finished_since(checklist: &str, since_ms: i64) -> Option<i64> {
     (at > since_ms).then_some(at)
 }
 
-pub fn review_decided(trace: &str) -> bool {
-    visible_lines(trace)
-        .into_iter()
-        .filter_map(entry_note)
-        .fold(false, |decided, note| match note {
-            DECIDED => true,
-            REOPENED => false,
-            _ => decided,
-        })
-}
-
-fn entry_note(line: &str) -> Option<&str> {
-    let (_stamp, note) = line.strip_prefix("### ")?.split_once(" — ")?;
-    Some(note.trim_end())
-}
-
 pub fn open_item(task: &str, closed_at_ms: i64, trace: &str, friction: &str) -> Option<OpenItem> {
     let item = OpenItem {
         task: task.into(),
         closed_at_ms,
-        review_decided: review_decided(trace),
+        review_decided: review_decided_since_reopen(trace),
         unprocessed_friction: count_unprocessed_entries(friction),
     };
     (!item.review_decided || item.unprocessed_friction > 0).then_some(item)

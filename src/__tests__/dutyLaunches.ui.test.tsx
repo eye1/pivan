@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { expect, it, vi } from "vitest";
 import { useDutyLaunches } from "../features/session-launch/hooks/useDutyLaunches";
@@ -21,7 +21,7 @@ function Launcher() {
   return null;
 }
 
-it("opens one background duty session per native request and reports a refused one", async () => {
+it("coalesces repeated requests until the duty launch settles and reports real refusals", async () => {
   let requested: () => void = () => undefined;
   vi.mocked(duty.listenDutyLaunchRequested).mockImplementation(async (drain) => {
     requested = drain;
@@ -65,6 +65,15 @@ it("opens one background duty session per native request and reports a refused o
   });
   expect(options.showCockpit).toBeUndefined();
 
-  options.onInitialPromptResult!(false);
-  expect(duty.reportDutyLaunchFailed).toHaveBeenCalledWith("/ws", "E0007");
+  await act(async () => requested());
+  expect(openPiSession).toHaveBeenCalledOnce();
+  expect(duty.reportDutyLaunchFailed).not.toHaveBeenCalled();
+
+  await act(async () => options.onInitialPromptResult!(true));
+  expect(duty.reportDutyLaunchFailed).not.toHaveBeenCalled();
+
+  await act(async () => requested());
+  expect(openPiSession).toHaveBeenCalledTimes(2);
+  await act(async () => openPiSession.mock.calls[1]![0]!.onInitialPromptResult!(false));
+  expect(duty.reportDutyLaunchFailed).toHaveBeenCalledExactlyOnceWith("/ws", "E0007");
 });
