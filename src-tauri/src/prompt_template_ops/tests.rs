@@ -78,7 +78,7 @@ fn complete_fixed_corpus_has_truthful_identity_and_exact_compiled_bytes() {
         .collect();
     actual.sort();
     assert_eq!(actual, expected);
-    assert_eq!(expected.len(), 18);
+    assert_eq!(expected.len(), 19);
     assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
     assert!(read_bundled_prompt_template("artifact-backup-setup".into()).is_err());
     assert!(NativePromptRead
