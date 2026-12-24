@@ -275,15 +275,7 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
     let repos = root.join("configured repos");
     let trees = root.join("configured worktrees");
     let primary = repos.join("primary-only");
-    let init = |path: &Path| {
-        fs::create_dir_all(path).unwrap();
-        assert!(Command::new("git")
-            .args(["init", "--quiet"])
-            .arg(path)
-            .status()
-            .unwrap()
-            .success());
-    };
+    let init = |path: &Path| fs::create_dir_all(path.join(".git")).unwrap();
     init(&primary);
     fs::write(primary.join("note.txt"), "primary contents").unwrap();
     fs::create_dir(primary.join("child")).unwrap();

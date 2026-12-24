@@ -64,6 +64,32 @@ pub(crate) fn env_guard() -> TestEnvironmentGuard {
     }
 }
 
+pub(crate) fn relaunch_for_env_isolation() -> bool {
+    const CHILD_TEST: &str = "PIVAN_TEST_ISOLATED_ENV";
+    const ENTERED: &str = "Pivan test entered its isolated environment";
+    let thread = std::thread::current();
+    let name = thread.name().expect("libtest must supply the test name");
+    if std::env::var_os(CHILD_TEST).as_deref() == Some(std::ffi::OsStr::new(name)) {
+        println!("{ENTERED}");
+        return false;
+    }
+
+    let _env = env_guard();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD_TEST, name)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains(ENTERED),
+        "{name}: isolated test did not pass ({})\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
 pub(crate) struct EnvVarGuard {
     key: &'static str,
     previous: Option<OsString>,

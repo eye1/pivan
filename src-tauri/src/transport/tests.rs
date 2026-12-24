@@ -772,6 +772,9 @@ fn pi_rpc_send_raw_errors_when_session_missing_for_forwarded_command() {
 
 #[test]
 fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let _runtime = EnvVarGuard::set(
         "PIVAN_HARNESS_RUNTIME_ROOT",
@@ -874,6 +877,9 @@ fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
 
 #[test]
 fn pi_rpc_start_session_surfaces_initial_prompt_send_failure() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let _runtime = EnvVarGuard::set(
         "PIVAN_HARNESS_RUNTIME_ROOT",

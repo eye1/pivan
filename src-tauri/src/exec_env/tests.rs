@@ -45,6 +45,9 @@ fn merge_paths_dedupes_and_preserves_order() {
 
 #[test]
 fn startup_safe_augmented_path_does_not_query_login_shell() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
@@ -81,6 +84,9 @@ fn startup_safe_augmented_path_does_not_query_login_shell() {
 
 #[test]
 fn resolve_prefers_inherited_path() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let dir = tempdir().unwrap();
     touch_exec(&dir.path().join("gadget"));
@@ -98,6 +104,9 @@ fn resolve_prefers_inherited_path() {
 
 #[test]
 fn resolve_falls_back_to_known_nvm_location() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
@@ -122,6 +131,9 @@ fn resolve_falls_back_to_known_nvm_location() {
 
 #[test]
 fn resolve_reports_not_found_for_unknown_binary() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());

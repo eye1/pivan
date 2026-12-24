@@ -529,6 +529,9 @@ fn test_pi_model_remediations_copy_terminal_safe_commands() {
 
 #[test]
 fn test_check_gh_auth_reports_known_location_with_limited_path() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     if env::var("GITHUB_ACTIONS").is_ok() {
         return;
     }

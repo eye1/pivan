@@ -470,6 +470,9 @@ fn setup_rpc_story_listeners(
 
 #[test]
 fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
     use std::os::fd::AsRawFd;
     let _env = env_guard();
@@ -939,6 +942,9 @@ fn raw_lifecycle_keeps_acceptance_retry_and_compaction_nonterminal() {
 
 #[test]
 fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead_owner() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();

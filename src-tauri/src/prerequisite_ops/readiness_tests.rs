@@ -37,6 +37,9 @@ fn executable(path: &Path, text: &str) {
 
 #[test]
 fn readiness_story_preserves_inputs_and_distinguishes_catalog_from_auth() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = HomeGuard::set(home.path());

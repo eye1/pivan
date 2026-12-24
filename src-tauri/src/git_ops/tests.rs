@@ -3128,6 +3128,9 @@ fn merged_status_scan_matches_separate_queries_for_branch_states() {
 
 #[test]
 fn git_entry_discovery_matches_toplevel_without_spawning_git() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env_guard = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = crate::test_support::HomeGuard::set(home.path());
@@ -3199,6 +3202,9 @@ fn git_entry_discovery_matches_toplevel_without_spawning_git() {
 
 #[test]
 fn status_scan_runs_git_directly_without_python_or_records() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env_guard = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
     let workspace = init_workspace(true);
