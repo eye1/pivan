@@ -471,6 +471,8 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
             value={workspace.cloneRemote}
             onChange={(event) => actions.handleCloneRemoteChange(event.currentTarget.value)}
             placeholder="git@code.example:team/pivan-workspace.git"
+            autoCorrect="off"
+            autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}
             disabled={workspace.busy || workspace.workspaceActionGate.blocked}
@@ -484,6 +486,8 @@ function CloneWorkspacePanel({ flow }: { flow: WorkspaceSetupFlow }) {
             value={workspace.cloneTarget}
             onChange={(event) => actions.handleCloneTargetChange(event.currentTarget.value)}
             placeholder="/Users/you/IdeaProjects/pivan-workspace"
+            autoCorrect="off"
+            autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}
             disabled={workspace.busy || workspace.workspaceActionGate.blocked}
