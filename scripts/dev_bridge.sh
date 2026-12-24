@@ -107,7 +107,7 @@ Ask the native bridge listener whether it is up (GET /health).
 Mode: any enabled bridge mode.
 Result: {"ok":true,"name":"pivan-dev-bridge","mode":"full"|"capture-only","endpoints":[...],
   "resultCommands":true|false,"captureSelf":true}.
-Failure: curl's exit status when nothing answers on the port.
+Failure: curl's exit status when nothing answers on the port (7) or within 2 seconds (28).
 Limit: proves only that the native listener answers. It does not show that the frontend is
   ready, which app owns the port or that anything is visible. After launch use wait-health.
 Example:
@@ -791,7 +791,11 @@ print(json.dumps(payload))' "$1" "$2" "${3:-}"
 
 case "${1:-}" in
   health)
-    curl -fsS "$URL/health"
+    curl -fsS --max-time 2 "$URL/health" || {
+      code=$?
+      echo "Dev bridge health check failed (2s limit): $URL/health" >&2
+      exit "$code"
+    }
     printf '\n'
     ;;
   wait-health)
