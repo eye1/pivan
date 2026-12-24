@@ -1,33 +1,7 @@
 #![cfg(unix)]
 use super::*;
-use crate::test_support::{env_guard, HomeGuard};
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use std::fs;
-
-struct Environment(Vec<(&'static str, Option<std::ffi::OsString>)>);
-impl Environment {
-    fn set(values: &[(&'static str, &std::ffi::OsStr)]) -> Self {
-        Self(
-            values
-                .iter()
-                .map(|(key, value)| {
-                    let old = env::var_os(key);
-                    env::set_var(key, value);
-                    (*key, old)
-                })
-                .collect(),
-        )
-    }
-}
-impl Drop for Environment {
-    fn drop(&mut self) {
-        for (key, value) in &self.0 {
-            match value {
-                Some(value) => env::set_var(key, value),
-                None => env::remove_var(key),
-            }
-        }
-    }
-}
 fn executable(path: &Path, text: &str) {
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -54,11 +28,9 @@ fn readiness_story_preserves_inputs_and_distinguishes_catalog_from_auth() {
     .unwrap();
     let bin = home.path().join("bin");
     let pi = bin.join("pi");
-    let _selected = Environment::set(&[
-        ("PATH", bin.as_os_str()),
-        ("PI_CODING_AGENT_DIR", agent.as_os_str()),
-        ("PIVAN_PI_RPC_SOURCE", std::ffi::OsStr::new("system")),
-    ]);
+    let _path = EnvVarGuard::set("PATH", &bin);
+    let _agent = EnvVarGuard::set("PI_CODING_AGENT_DIR", &agent);
+    let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
     let fixture = |auth: &str| {
         format!(
             r#"#!/bin/sh

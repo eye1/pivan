@@ -322,7 +322,6 @@ function taskSummary(
     completedAt: done,
     terminalAt: done,
     goalText: task.goal,
-    whatsLeftText: null,
     notesText: null,
     planGoalText: task.goal,
     planSummaryText: null,

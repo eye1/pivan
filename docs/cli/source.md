@@ -38,7 +38,7 @@ pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo
 
 `--repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`; the name stays the alias/metadata identity and the path, passed as one argument to the canonical worktree helper, overrides the default application clone. Identity is never inferred from the path or a catalog declaration, so it works for a selected-workspace primary with no application clone or a same-named decoy clone. The worktree helper validates the primary and keeps all safety refusals, never falling back to another clone. Existing ownership, aliases and repository metadata behavior are kept; a conflicting named alias is never repointed. Missing names, empty/relative paths and missing/non-Git/unsafe primaries fail. Calls without the flag keep catalog/name-only behavior.
 
-New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
+New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. An explicit `--branch` selects its literal branch; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
 
 ## Recovering and selecting allocations
 
@@ -105,13 +105,13 @@ evidence. Live recovery remains separately authorized.
 Read with the [setup core](#source-setup-and-worktree-contracts); recovery and
 multiplicity also require [recovery/selection](#recovering-and-selecting-allocations).
 
-Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
+Worktree names alone cannot claim task ownership. Existing branches, worktree paths and receipts are never migrated automatically.
 
-The internal worktree helper behind `task-source-setup` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, writes no Spotlight marker (older roots may hold a `.metadata_never_index` file, which readers skip and Spotlight ignores), supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. Legacy-root scans are bounded migration/cleanup only.
+The internal worktree helper behind `task-source-setup` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, writes no Spotlight marker (older roots may hold a `.metadata_never_index` file, which readers skip and Spotlight ignores), honors `PIVAN_WORKTREE_ROOT`, and prints branch/base/path.
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets, regular added or modified traces of committed epics (`epics/E…/trace.md`) and files at `epics/E…/briefs/<feature>.md`, and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
-`--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. [Installed-helper compatibility](runtime.md#installed-helper-compatibility) applies.
+`--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse. [Installed-helper compatibility](runtime.md#installed-helper-compatibility) applies.
 
 See [checkout preparation](../contributor-setup.md#prepare-a-checkout) for the separate
 repository development step, [starts/chains](../task-successors.md) and
@@ -154,8 +154,8 @@ patch against the fetched base. A changed patch (even overlapping work already
 on the base) needs review. A failed verification leaves the result in place:
 inspect the reported heads, history and base-relative diff before proceeding.
 Do not push feature-authored task state. This check is not a push hook or a
-substitute for reviewing later changes. For an older helper's attempt, see
-[recovery inspection](#recover-a-workspace-task-state-refusal).
+substitute for reviewing later changes. See
+[task-state refusals](#recover-a-workspace-task-state-refusal).
 
 | Status           | Exit | Meaning                                                                                                                                                                      |
 | ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -180,33 +180,10 @@ the incoming paths and decide which validation to repeat before publishing.
 
 ## Recover a workspace task-state refusal
 
-`task-base-recover` is read-only. For a refusal about **incoming** task state
-from an older helper, use [base sync](#pre-pr-task-base-sync) on the original
-allocation with a compatible runtime. For a refusal about **feature** state,
-review the listed paths and reconcile the offending commits before delivery;
-recovery does not transfer them.
-
-Inspect an existing schema-v1 attempt using its exact task and replacement:
-
-```bash
-pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
-  --inspect --replacement workspace-feature-fresh --json
-```
-
-`inspected` (exit 0) means the record was read, not that recovery succeeded.
-`recordedStatus` (`allocating`, `transferring`, `conflicted` or `recovered`),
-source and pinned heads, `replacementHead`, `requestedCommits`, `applied`,
-`pendingCommit` and path lists describe the saved attempt. `observed` reports
-current replacement HEAD, operations and staged or conflicted paths when the
-checkout can be verified. Missing or changed targets can leave facts unknown.
-An unresolved index need not have an active cherry-pick. Leave the allocation
-and its [receipt](storage.md#categorized-task-scratch) in place for reconciliation.
-
-Legacy `--branch` requests (including repeated `--commit` options) return
-`refused` (exit 1): `attempt-exists` with the retained facts, or `recovery-retired`
-for a new request. An absent inspection record returns `no-attempt`; invalid
-or mismatched records refuse. No invocation fetches, allocates, changes the
-selection, resolves or replays. `--json` emits one result; syntax errors exit 2.
+If an older helper refused **incoming** task state, run [base sync](#pre-pr-task-base-sync)
+on the original allocation with a compatible runtime. If the current helper
+refuses **feature-authored** task state, review the listed paths and reconcile the
+feature commits before delivery. Do not copy task state onto another feature branch.
 
 ## Task PR selection and remote-CI outcomes
 

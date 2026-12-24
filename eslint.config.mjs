@@ -79,6 +79,12 @@ function restrictedTestMember(names) {
   };
 }
 
+const monacoDynamicImportRestriction = {
+  selector: "ImportExpression[source.value=/^(?:@monaco-editor\\/react|monaco-editor)(?:\\/|$)/]",
+  message:
+    "Import Monaco at runtime only through src/features/editor/ui/monacoEditorRuntime.ts to prevent the loader from falling back to the CDN.",
+};
+
 const a12Restrictions = [
   restrictedTestMember("^(skip|runIf|todo|only|fails)$"),
   {
@@ -114,7 +120,12 @@ export default tseslint.config(
     files: ["src/__tests__/**/*.{ts,tsx,js,mjs,cjs}"],
     linterOptions: { noInlineConfig: true },
     rules: {
-      "no-restricted-syntax": ["error", ...a12Restrictions, restrictedTestMember("^skipIf$")],
+      "no-restricted-syntax": [
+        "error",
+        monacoDynamicImportRestriction,
+        ...a12Restrictions,
+        restrictedTestMember("^skipIf$"),
+      ],
     },
   },
   frontendTestTypeLint,
@@ -145,7 +156,7 @@ export default tseslint.config(
     name: "frontend-tests/a12-skip-if-exception",
     files: ["src/__tests__/bundledPiToolPromptWording.repo.test.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...a12Restrictions],
+      "no-restricted-syntax": ["error", monacoDynamicImportRestriction, ...a12Restrictions],
     },
   },
   {
@@ -314,6 +325,37 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.{ts,tsx,js,mjs,cjs}"],
+    ignores: ["src/__tests__/**", "src/features/editor/ui/monacoEditorRuntime.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", monacoDynamicImportRestriction],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,js,mjs,cjs}"],
+    ignores: ["src/features/editor/ui/monacoEditorRuntime.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@monaco-editor/react",
+                "@monaco-editor/react/*",
+                "monaco-editor",
+                "monaco-editor/*",
+              ],
+              allowTypeImports: true,
+              message:
+                "Import Monaco at runtime only through src/features/editor/ui/monacoEditorRuntime.ts to prevent the loader from falling back to the CDN.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/App.tsx"],
     plugins: {
       "no-app-tsx-prop-relay": {
@@ -367,6 +409,7 @@ export default tseslint.config(
       ],
       "no-restricted-syntax": [
         "error",
+        monacoDynamicImportRestriction,
         {
           selector: "JSXElement",
           message:

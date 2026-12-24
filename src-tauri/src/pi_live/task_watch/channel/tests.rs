@@ -901,7 +901,7 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     }
     set_grant(&state);
     let handles = state.0.lock().unwrap();
-    let target = |role| task_target(&handles, &binding, task, role, None).map(str::to_owned);
+    let target = |role| on_task(&handles, &binding, task, role, None, |_| true).map(str::to_owned);
     assert_eq!(target(Some(Role::Review)).unwrap(), "reviewer");
     assert_eq!(target(Some(Role::Implementation)).unwrap(), "worker");
     assert!(target(None)
@@ -930,6 +930,118 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     check_task_is_free(&state.0, task_path, false).unwrap();
     state.0.lock().unwrap().clear();
     for child in &mut children {
+        assert!(child.wait().unwrap().success());
+    }
+}
+
+fn put_caller_on_duty(state: &RpcGlobalState, workspace: &str) {
+    crate::duty::open_workspace(workspace).unwrap();
+    let slots = Arc::<crate::duty::Slots>::default();
+    assert!(slots.request(workspace, "E0001"));
+    let lease = slots.admit(workspace, "E0001").unwrap();
+    super::super::duty::attach(
+        &mut state.0.lock().unwrap(),
+        "caller",
+        lease,
+        Vec::new(),
+        Vec::new(),
+    );
+}
+
+#[test]
+fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    crate::test_support::task_world::TaskWorld::new(&workspace).epic("E0001-demo");
+    let state = RpcGlobalState::new();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let binding = Binding {
+        workspace: workspace.to_str().unwrap().into(),
+        transcript: "/caller.jsonl".into(),
+        store: workspace.join("store.json"),
+    };
+    let request = "a".repeat(32);
+    let creator = format!("guided-create-task-request-{request}");
+    let origin = Arc::new(Mutex::new(launching_creator(
+        &workspace, &request, &creator,
+    )));
+    let children = ["caller", &creator].map(|id| register_fixture_session(&state, id));
+    bind_fixture_sessions(
+        &state,
+        app.handle().clone(),
+        &binding,
+        origin.clone(),
+        &creator,
+        &request,
+    );
+    origin
+        .lock()
+        .unwrap()
+        .creator_operation(&workspace, &request, "started")
+        .unwrap();
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.delegate(
+            "/creator.jsonl".into(),
+            binding.transcript.clone(),
+            request.clone(),
+            true,
+        )
+    })
+    .unwrap();
+    put_caller_on_duty(&state, &binding.workspace);
+    let send = || {
+        apply(
+            &mut state.0.lock().unwrap(),
+            "caller",
+            &binding,
+            Request::Message(Message {
+                task: None,
+                creator_request_id: Some(request.clone()),
+                role: None,
+                text: "Fixture decision".into(),
+                selection: None,
+                coordinator_grant_id: None,
+            }),
+        )
+    };
+    let close = || request_creator_close(&state, &binding, &request);
+    assert_eq!(
+        send().unwrap_err(),
+        "A duty session only messages sessions it started. No message was sent."
+    );
+    assert_eq!(
+        close().0["reason"],
+        "A duty session closes only its reviewers and creators, and the original worker of an open item"
+    );
+    super::super::duty::record_started(&mut state.0.lock().unwrap(), "caller", &creator);
+    assert_eq!(send().unwrap().0["delivery"], "queued");
+    let queued = state
+        .0
+        .lock()
+        .unwrap()
+        .get_mut(&creator)
+        .unwrap()
+        .task_watch
+        .queued
+        .pop();
+    assert!(matches!(
+        queued,
+        Some(Queued::Message { sender, duty: true, .. }) if sender == "caller"
+    ));
+    assert!(matches!(close().1, Some(FollowUp::Close(_))));
+    crate::duty::set_enabled(Some(&binding.workspace), false).unwrap();
+    assert_eq!(
+        send().unwrap_err(),
+        "Duty is off for this epic or this session was stopped. No message was sent."
+    );
+    assert_eq!(close().0["reason"], "Coordinator mode is off");
+    state.0.lock().unwrap().clear();
+    for mut child in children {
         assert!(child.wait().unwrap().success());
     }
 }

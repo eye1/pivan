@@ -30,6 +30,8 @@ mod delivery;
 pub(crate) mod duty;
 #[path = "task_watch/notice.rs"]
 mod notice;
+#[path = "task_watch/permission.rs"]
+pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
 pub(crate) mod relations;
 #[path = "task_watch/selection.rs"]
@@ -152,7 +154,7 @@ impl Drop for WatchSession {
 }
 
 impl PiRpcSessionHandle {
-    fn watch_role(&self) -> Role {
+    pub(crate) fn watch_role(&self) -> Role {
         if self.task_watch.reviewer {
             Role::Review
         } else if self.task_created_channel.as_ref().is_some_and(|channel| {

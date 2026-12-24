@@ -3,12 +3,12 @@
   "entries": [
     {
       "path": "demo/mocks/base.ts",
-      "bytes": 37149,
+      "bytes": 37124,
       "reason": "Existing shared mock dataset for the demo workspace."
     },
     {
       "path": "scripts/check-rust-backend-guardrails.py",
-      "bytes": 62451,
+      "bytes": 62390,
       "reason": "The existing backend entrypoint dispatches layer reports, shares test placement and ownership, and enforces the outer file ratchet without moving existing checks."
     },
     {
@@ -53,8 +53,8 @@
     },
     {
       "path": "tools/pivan-harness/managed_tools.py",
-      "bytes": 69771,
-      "reason": "Existing managed tool adapter resolves tools and coordinates invocation and results."
+      "bytes": 71028,
+      "reason": "The managed tool adapter checks the last recording failure against newer readable snapshots within the existing store bounds."
     },
     {
       "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",

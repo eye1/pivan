@@ -220,14 +220,16 @@ submission rely on this, and holding both would deadlock against the child.
   The caller selects the policy, not the environment. Directories must be
   canonical, opened with `O_DIRECTORY | O_NOFOLLOW` and still match the held
   device and inode after waiting. File snapshots and pre-write checks still apply.
-- **Git waits:** native interactive work
-  waits 3 seconds and background work refuses; helpers wait 10 seconds for
-  creation and publication and refuse for workspace publish, worktree removal and
-  index-lock recovery. The index lock never waits.
+- **Git waits:** native interactive work waits 3 seconds and native background
+  work refuses immediately. Foreground task creation, task base sync and workspace
+  publish share a 10-second wait for the Git mutation lock. Worktree removal and
+  index-lock recovery still refuse immediately. The index lock never waits.
 - **Busy:** `Admission::Busy` / `WriterBusy` distinguish contention from errors.
-  Task refusals identify the resource and wait policy, and tell the caller that
-  the refused write made no change and what to do next. This never undoes earlier
-  effects. Git keeps its own diagnostics (`GitMutationBusy` in helpers).
+  Task refusals identify the resource, wait policy and next action. When task base
+  sync or workspace publish still cannot acquire the Git mutation lock, it says
+  that another Pivan Git operation is running, nothing changed in this attempt
+  and the same command can be run again shortly. This is not advice for index
+  contention or for a refusal after a possible effect.
 - **Git identity:** after acquisition the lock must be a regular, single-link file
   owned by the effective user, not group- or other-writable, with the held inode
   still at the named path; the workspace and common directory must keep their

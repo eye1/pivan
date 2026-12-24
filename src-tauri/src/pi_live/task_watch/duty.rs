@@ -6,13 +6,13 @@ use crate::duty::{self, runs, work, Lease, Trigger};
 use crate::pi_rpc_ops::RpcGlobalState;
 use pivan_application::workspace::task_path_for_hint;
 use pivan_domain::duty::runs::{RunItem, RunKey};
-use pivan_domain::duty::{check_start, ItemState, OpenItem, StartTarget};
+use pivan_domain::duty::OpenItem;
 use pivan_domain::pi_live::task_watch::delivery::Queued;
 use pivan_domain::task_authority::CoordinatorGrant;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
-    path::{Path, PathBuf},
+    path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -21,13 +21,13 @@ type Handles = HashMap<String, PiRpcSessionHandle>;
 
 pub(crate) struct DutySession {
     lease: Lease,
-    grant: CoordinatorGrant,
+    pub(super) grant: CoordinatorGrant,
     stopped: AtomicBool,
     started: BTreeSet<String>,
-    seen: BTreeSet<String>,
+    pub(super) seen: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
     seen_runs: BTreeSet<RunKey>,
-    repairs: BTreeSet<String>,
+    pub(super) repairs: BTreeSet<String>,
 }
 
 impl DutySession {
@@ -130,7 +130,7 @@ impl DutySession {
     }
 }
 
-fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<String> {
+pub(super) fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<String> {
     handles
         .values()
         .filter(|handle| {
@@ -170,82 +170,6 @@ pub(super) fn unwatched(
             Vec::new()
         }
     }
-}
-
-#[derive(Clone)]
-pub(super) struct Snapshot {
-    pub(super) grant: CoordinatorGrant,
-    active: bool,
-    workspace: String,
-    epic: String,
-    seen: BTreeSet<String>,
-    repairs: BTreeSet<String>,
-    coordinators: BTreeSet<String>,
-    store: PathBuf,
-}
-
-pub(super) fn snapshot(handles: &Handles, session_id: &str) -> Option<Snapshot> {
-    let handle = handles.get(session_id)?;
-    let duty = handle.task_watch.duty.as_deref()?;
-    Some(Snapshot {
-        grant: duty.grant.clone(),
-        active: duty.grant().is_some(),
-        workspace: duty.workspace().into(),
-        epic: duty.epic().into(),
-        seen: duty.seen.clone(),
-        repairs: duty.repairs.clone(),
-        coordinators: coordinators(handles, duty.workspace()),
-        store: handle.task_watch.binding()?.store.clone(),
-    })
-}
-
-impl Snapshot {
-    pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
-        if !self.active {
-            return Err("Duty is off or this session was stopped".into());
-        }
-        let workspace = Path::new(&self.workspace);
-        let task = task_reference(workspace, task, true)?;
-        if work::epic_of(&task) != Some(self.epic.as_str()) {
-            return Err(format!("Task {task} is outside this duty session's epic"));
-        }
-        let since = duty::on_since(&self.workspace).ok_or("Duty is off")?;
-        let item = if work::item(workspace, &task, since).is_some() {
-            ItemState::Current
-        } else if self.seen.contains(&task) {
-            ItemState::Earlier
-        } else {
-            ItemState::Never
-        };
-        let coordinator_watched = !self.coordinators.is_empty()
-            && store::read(&self.store, &self.workspace, |watches| {
-                watches
-                    .subscribers(&task)
-                    .any(|subscriber| self.coordinators.contains(subscriber))
-            })?;
-        check_start(
-            action,
-            StartTarget {
-                item,
-                done: work::is_done(workspace, &task),
-                coordinator_watched,
-                unstarted_repair: self.repairs.contains(&task)
-                    && work::is_not_started(workspace, &task),
-            },
-        )
-        .map_err(str::to_owned)
-    }
-}
-
-pub(crate) fn check_spawn(
-    handles: &Handles,
-    caller: &str,
-    task: &str,
-    reviewer: bool,
-) -> Result<(), String> {
-    snapshot(handles, caller).map_or(Ok(()), |duty| {
-        duty.check_start(if reviewer { "review" } else { "start" }, task)
-    })
 }
 
 pub(super) enum Reconsidered {

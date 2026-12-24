@@ -6,7 +6,6 @@ from pathlib import Path
 
 from checklist_progress import visible_lines
 from checklist_rules import verify as verify_checklist
-from kanban_schema import PrState
 from kanban_schema_runtime import validate
 
 
@@ -20,8 +19,6 @@ class Finding:
 class Result:
     outcome: str
     findings: list[Finding] = field(default_factory=list)
-    mode: str = "attributed"
-    version: int = 1
 
 
 def parse_checklist_status(path: Path) -> str | None:
@@ -34,8 +31,7 @@ def parse_checklist_status(path: Path) -> str | None:
     return None
 
 
-def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
-    findings = []
+def verify(kanban_path: Path, checklist_path: Path) -> Result:
     try:
         if kanban_path.parent != checklist_path.parent or kanban_path.name != "kanban.json" or checklist_path.name != "checklist.md":
             raise ValueError("Lifecycle files must identify the same canonical task")
@@ -50,13 +46,6 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             raise ValueError("; ".join(errors))
     except (OSError, ValueError, TypeError, KeyError) as error:
         return Result("failed", [Finding("failed", str(error))])
-    status = parse_checklist_status(checklist_path)
-    completed = status == "✅ Done"
-    if (raw["currentLane"] == "Done") != completed:
-        findings.append(Finding("warn", "Checklist and Kanban lifecycle differ; reconcile the partial lifecycle write. This is not a test/provider result."))
-    scheduler = raw.get("scheduler") or {}
-    findings.append(Finding("warn", f"Worker observation: {scheduler.get('runState') or 'unknown'}; unchanged by lifecycle inspection."))
-    for pr in pr_states or []:
-        findings.append(Finding("warn", f"PR #{pr.number}: state={pr.state or 'unknown'}, merged={pr.merged}, failed={pr.checks_failed}, pending={pr.checks_pending}; independent observations, not lifecycle permission."))
+    completed = parse_checklist_status(checklist_path) == "✅ Done"
     pending = str(raw.get("substate") or "").lower() == "done evidence pending"
-    return Result("close-eligible" if completed or pending else "safe-to-continue", findings)
+    return Result("close-eligible" if completed or pending else "safe-to-continue")

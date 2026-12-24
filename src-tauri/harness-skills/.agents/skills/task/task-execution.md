@@ -1,6 +1,6 @@
 # Task execution details — read the applicable section
 
-[Task entry](SKILL.md) owns the frequent workflow, unified run contract and delivery-before-completion policy. Read the section here when the entry routes your action to it; do not load unrelated procedures. These details preserve the entry's controls and grant no additional authority.
+Read only the section the [task entry](SKILL.md) routes you to. Its run and completion rules still apply; this helper grants no authority.
 
 ## Task command choice
 
@@ -45,35 +45,15 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 
 ## Explicit workspace maintenance
 
-Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
+Apply the selected workspace's `AGENTS.md` ticket and Git boundaries. Judge eligibility from the conversation and exact diff, not file extensions, keywords, flags or a classifier. Examples: a reference edit, removal of a tracked `.gitkeep`, or installation of an unchanged skill with its scripts. Edit or install approval does not grant publication.
 
-Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication)
-and `pivan-harness workspace-publish --help`. That contract owns exact-file selection,
-Git admission, result states and original-commit observation/resume. Review and
-report the exact files and diff, then use only the managed command. Preserve partial
-effects and reconcile them under that contract; a refusal grants no fallback.
-
-This exception is managed operational persistence, not source delivery or a bypass
-of protections, failed guardrails, credentials, controls or target/writer/resource
-gates. It requires no task, worker or lock identity; do not create a ticket solely
-to invoke it. Older runtimes need separately authorized compatible adoption, never
-installed patching or a direct-main fallback. Preserve legacy copies/history and
-retired task-content/artifact behavior.
+Before publishing or recovering, read the [workspace-publish contract](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) and `pivan-harness workspace-publish --help`. Review and report the exact files and diff. Use only the managed command, without a ticket just to invoke it. Reconcile partial effects under that contract; a refusal grants no fallback. Protections, credentials, guardrails and target, writer and resource controls still apply. Preserve legacy copies and history.
 
 ## Ticket boundary for operational actions
 
-A task is for development and risky delivery, not for operating the workspace. When the operator asks for it and it stays bounded, do it without a task:
+Use the selected workspace's `AGENTS.md` ticket boundary. Ignored build output, rerunning validation and mirroring unchanged material with approval do not in themselves need a task. For a repair discovered during diagnosis, stop at that boundary and use or ask for its owning task, or, in eligible sessions, offer a [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery) for operator confirmation. Route harness improvements through [intake](task-create.md#where-improvements-belong), not inline. A task does not authorize bypassing a gate.
 
-- **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
-- **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Eligible sessions can also offer the [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery) for operator confirmation.
-- Read-only inspection, rerunning validation and unchanged authorized mirroring.
-
-Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements are never implemented inline; follow [Where improvements belong](task-create.md#where-improvements-belong) for their intake.
-
-For what an epic assistant records about task-free operations and operator decisions, see `epic` skill → Epic trace.
-
-Task-free is not consent-free. A request authorizes that bounded action only: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs its own approval ([explicit workspace maintenance](#explicit-workspace-maintenance)).
+A task-free request authorizes only the bounded action: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs [separate approval](#explicit-workspace-maintenance). See [Epic trace](../epic/SKILL.md#epic-trace) for what epic assistants record.
 
 ## Material scope changes require operator approval
 
@@ -160,7 +140,7 @@ You may deviate from proposed files, functions or local design when the repo sho
 
 ## Worktree topology
 
-Keep the primary workspace checkout on `main` for task-state sync and the narrow [explicit maintenance exception](#explicit-workspace-maintenance), and never create or switch feature branches there, including for `pivan-workspace` itself. Use the paths from [source setup](#repo-changing-execution); for `pivan-workspace`, add `--repo pivan-workspace --repo-path <absolute-primary>`. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
+Follow the selected workspace's `AGENTS.md` Git rules: primary on `main`, feature work in the [allocated worktree](#repo-changing-execution). Stop before implementation if the primary is off `main` or has unexplained changes.
 
 ## Pre-PR feature-branch sync
 
@@ -180,16 +160,8 @@ Refresh with `pivan-harness lock <task>/.lock` on activation. Same-owner locks m
 
 ## Checklist shape
 
-The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fine. Tick the item or items you just finished with `checklist check`:
-
-```bash
-pivan-harness checklist list <file>
-pivan-harness checklist check <file> <phase>/<item> ...
-```
-
-Use the phase and 1-based checkbox position from a fresh `list` (e.g. `2/3`).
-Checking a parent never completes its children. Verify every edit per [task state](task-state.md#2-sync-checklistmd-to-reality).
+Use the [checklist schema and commands](checklist-schema.md#notes-optional--free-form). Use `pivan-harness checklist check <file> <phase>/<item>` with 1-based addresses (e.g. `2/3`) from a fresh `checklist list`; ticking a parent does not tick its children. [Verify every edit](task-state.md#2-sync-checklistmd-to-reality).
 
 ## Compatibility
 
-Older installed apps and runtimes may still behave differently (for example enforcing retired certificates or legacy merge controls, or lacking newer flags). Report such refusals as limitations; never patch installed files, bypass them, rewrite historical records or claim success. Source changes are not installed until a separately authorized install.
+Follow [installed-helper compatibility](https://github.com/eye1/pivan/blob/main/docs/cli/runtime.md#installed-helper-compatibility). Report older-runtime refusals; do not patch installed files, bypass controls, rewrite history or claim success. Installation needs separate authority.

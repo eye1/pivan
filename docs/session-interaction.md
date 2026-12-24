@@ -401,10 +401,13 @@ visible errors, never permission to erase the file or report success.
 - `state/`: session slice and selectors.
 - `adapters/piAuth.ts`: native command names and payloads; inward types live in
   `domain/authTypes`. `adapters/piImageAttachments.ts` owns clipboard/native preparation.
-- `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
-  `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
-  shared contracts. Pure type-only consumers do not import the Redux slice.
-  Launch preference decisions remain in launch; only model labels/filter values are shared.
+- `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts` and
+  `piSessionStatus.ts`: event/launch/cockpit/interaction shared contracts. Pure
+  type-only consumers do not import the Redux slice. Launch preference decisions
+  remain in launch; only model labels/filter values are shared.
+- `src/features/session-interaction/state/piToolExecutionState.ts` records active
+  tool executions; `src/features/session-interaction/ui/ResponseMeasurementIndicators.tsx`
+  displays elapsed execution in the shared status UI.
 - `session-launch/ui/PiSessionShellPresentation.tsx`: provider presentation stays with
   launch, retaining the single draft owner and using interaction public UI contracts.
 

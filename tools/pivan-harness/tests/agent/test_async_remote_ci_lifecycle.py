@@ -7,7 +7,6 @@ from fixtures.async_ci_workspace import fixture
 from harness_kit import run
 import test_rh_task_finalize as lifecycle
 from kanban_schema_runtime import validate
-from kanban_schema import parse_pr_item
 from kanban_terminal_verification import verify
 
 
@@ -22,7 +21,7 @@ def test_native_fixture_cli_needs_no_site_packages(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("worker", ["running", "failed", "succeeded", "cancelled"])
 def test_explicit_completion_preserves_worker_observation_and_remote_obligation(tmp_path, worker):
-    task, before, pr = fixture(tmp_path, failed_scheduler=True)
+    task, before, _ = fixture(tmp_path, failed_scheduler=True)
     before["scheduler"]["runState"] = worker
     (task / "kanban.json").write_text(json.dumps(before))
     result = lifecycle.mod.finalize(lifecycle.mod.resolve_context(task), close_authorized=True, current_owner="tester")
@@ -38,24 +37,23 @@ def test_explicit_completion_preserves_worker_observation_and_remote_obligation(
         assert after["scheduler"] == before["scheduler"]
         assert after["historicalExecutionEvidence"] == before["historicalExecutionEvidence"]
     assert after["remoteCi"]["activeRequests"][0]["state"] == "failed"
-    assert verify(task / "kanban.json", task / "checklist.md", [parse_pr_item(pr)]).outcome == "close-eligible"
+    assert verify(task / "kanban.json", task / "checklist.md").outcome == "close-eligible"
     validate(after, profile="terminal")
 
 
-@pytest.mark.parametrize("observation", ["hosted", "review", "pause", "stop", "local", "unregistered", "open", "draft", "guardrail"])
+@pytest.mark.parametrize("observation", ["hosted", "review", "pause", "stop", "local", "unregistered", "open", "guardrail"])
 def test_lifecycle_inspection_cannot_clear_or_certify_saved_action_facts(tmp_path, observation):
-    task, raw, pr = fixture(tmp_path)
+    task, raw, _ = fixture(tmp_path)
     if observation == "hosted": raw["stopConditions"] = ["hosted-ci"]
     elif observation == "review": raw["hitlGates"]["reviewPr"] = True
     elif observation in {"pause", "stop"}: raw["scheduler"][observation + "Requested"] = True
     elif observation == "local": raw["handoffEvidence"] = "Local validation failed."
     elif observation == "unregistered": raw.pop("remoteCi")
-    elif observation == "open": pr.update(state="OPEN", mergeCommit=None)
-    elif observation == "draft": pr["isDraft"] = True
+    elif observation == "open": raw["repositories"][0]["pullRequests"][0].update(state="open", ci="pending")
     elif observation == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "Independent failure", "reason": None, "command": None}]
     (task / "kanban.json").write_text(json.dumps(raw))
     before = (task / "kanban.json").read_bytes()
-    result = verify(task / "kanban.json", task / "checklist.md", [parse_pr_item(pr)])
+    result = verify(task / "kanban.json", task / "checklist.md")
     assert result.outcome == "close-eligible"
     assert (task / "kanban.json").read_bytes() == before
 

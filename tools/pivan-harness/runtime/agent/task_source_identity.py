@@ -139,21 +139,20 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
     return established_verdict(matching, branches, targets, default_branch, explicit)
 
 
-def resolve(workspace, selector, context, repo, primary, explicit, prefix):
+def resolve(workspace, selector, context, repo, primary, explicit):
     workspace = Path(workspace).resolve()
     task = canonical_task(workspace, selector, context)
     previous = established_branch(task, workspace, repo, Path(primary), explicit) if task else None
     name = ""
-    if needs_branch_name(explicit, previous, prefix):
+    if needs_branch_name(explicit, previous):
         name = normalize_segment(task.name if task else Path(selector).name)
-    return task, choose_branch(explicit, previous, prefix, name, task.parent.name if task else None)
+    return task, choose_branch(explicit, previous, name, task.parent.name if task else None)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("workspace", "selector", "context", "repo", "primary", "explicit"):
         parser.add_argument("--" + field, default="")
-    parser.add_argument("--prefix")
     args = parser.parse_args()
     try:
         task, branch = resolve(**vars(args))

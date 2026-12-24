@@ -21,7 +21,7 @@ use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_atta
 use crate::pi_history::load_session_activity;
 use crate::pi_protocol::input_path;
 use crate::pi_runtime;
-use crate::test_support::{env_guard, HomeGuard};
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use base64::Engine;
 use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
 use pivan_domain::pi_history::protocol::assistant_failure;
@@ -30,31 +30,8 @@ use pivan_domain::pi_live::{
     final_tool_call_args_and_name, streaming_tool_call_update_id, PiRpcSkippedReason,
     ToolCallAccumulatorEntry, TOOL_CALL_STREAM_EMIT_MIN_BYTES,
 };
-use std::ffi::OsString;
 use std::process::{Command, Stdio};
 use tempfile::tempdir;
-
-struct EnvVarGuard {
-    key: &'static str,
-    previous: Option<OsString>,
-}
-
-impl EnvVarGuard {
-    fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-        let previous = std::env::var_os(key);
-        std::env::set_var(key, value);
-        Self { key, previous }
-    }
-}
-
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        match &self.previous {
-            Some(previous) => std::env::set_var(self.key, previous),
-            None => std::env::remove_var(self.key),
-        }
-    }
-}
 
 fn capture_handle_output(
     f: impl FnOnce(&mut PiRpcSessionHandle) -> Result<(), String>,
@@ -840,7 +817,7 @@ fn check_session_command_env_and_process(
 fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
     let _environment = crate::test_support::env_guard();
     let dir = tempfile::tempdir().unwrap();
-    let _bundle = crate::test_support::EnvVarGuard::set("PIVAN_BUNDLED_PI_CLI_DIR", dir.path());
+    let _bundle = EnvVarGuard::set("PIVAN_BUNDLED_PI_CLI_DIR", dir.path());
     let original = pi_rpc_command_args(Path::new("/guard.ts"), Path::new("/skills"));
     let mut off = original.clone();
     append_claude_code_extension(&mut off, false, None).unwrap();

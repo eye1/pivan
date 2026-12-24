@@ -81,17 +81,11 @@ export type KanbanCard = {
   task: TaskSummary;
   laneId: KanbanLaneId;
   status: KanbanCardStatus;
-  laneReason: string;
-  laneSource: "explicit" | "derived";
   nextAction: string;
   epicTag: string;
   summary: string;
-  summarySource: string;
   tooltip: string;
-  showNextAction: boolean;
   metadata: KanbanMetadata | null;
-  guardrailsPassed: number | null;
-  guardrailsTotal: number | null;
   overlays: {
     locked: boolean;
     blocked: boolean;
@@ -117,24 +111,6 @@ function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null 
 
 export function getKanbanGuardrailStatus(guardrail: KanbanGuardrail): KanbanGuardrailStatus {
   return guardrail.status ?? (guardrail.checked ? "passed" : "not-started");
-}
-
-function requiredGuardrails(metadata: KanbanMetadata | null) {
-  return (metadata?.guardrails ?? []).filter(
-    (guardrail) => getKanbanGuardrailStatus(guardrail) !== "not-required",
-  );
-}
-
-function guardrailSummary(metadata: KanbanMetadata | null) {
-  const guardrails = requiredGuardrails(metadata);
-  if (guardrails.length === 0) {
-    return { passed: null, total: null };
-  }
-  return {
-    passed: guardrails.filter((guardrail) => getKanbanGuardrailStatus(guardrail) === "passed")
-      .length,
-    total: guardrails.length,
-  };
 }
 
 function normalizedStatus(task: TaskSummary) {
@@ -165,20 +141,14 @@ function progressForLane(task: TaskSummary) {
   return 0;
 }
 
-function deriveKanbanLane(task: TaskSummary): { laneId: KanbanLaneId; reason: string } {
-  if (isDoneTask(task)) {
-    return { laneId: "done", reason: "terminal task status" };
-  }
-  if (isTodoLikeTask(task)) {
-    return { laneId: "intake", reason: "todo/not-started task status" };
-  }
-
+function deriveKanbanLane(task: TaskSummary): KanbanLaneId {
+  if (isDoneTask(task)) return "done";
+  if (isTodoLikeTask(task)) return "intake";
   const progress = progressForLane(task);
-  if (progress >= 100) return { laneId: "done", reason: "100% progress" };
-  if (progress >= 95) return { laneId: "review-pr", reason: "95–99% progress" };
-  if (progress >= 85) return { laneId: "review-pr", reason: "85–94% progress" };
-  if (progress >= 70) return { laneId: "qa", reason: "70–84% progress" };
-  return { laneId: "coding", reason: "active task under 70% progress" };
+  if (progress >= 100) return "done";
+  if (progress >= 85) return "review-pr";
+  if (progress >= 70) return "qa";
+  return "coding";
 }
 
 function nextActionForLane(laneId: KanbanLaneId) {
@@ -437,7 +407,6 @@ function deriveOverlays(task: TaskSummary, metadata: KanbanMetadata | null) {
 export function deriveKanbanCard(epic: EpicSummary, task: TaskSummary): KanbanCard | null {
   if (!isTaskVisibleInKanbanCards(task)) return null;
   const metadata = task.kanban ?? null;
-  const derived = deriveKanbanLane(task);
   const proposal = isProposedTask(task);
   const explicitLane = proposal ? null : laneFromMetadata(metadata);
   const staleTerminalLane = isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
@@ -445,21 +414,12 @@ export function deriveKanbanCard(epic: EpicSummary, task: TaskSummary): KanbanCa
     ? "intake"
     : staleTerminalLane
       ? "done"
-      : (explicitLane ?? derived.laneId);
-  const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
-  const laneReason = proposal
-    ? "proposed task awaiting explicit approval/finalization"
-    : staleTerminalLane
-      ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-      : explicitLane
-        ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-        : derived.reason;
+      : (explicitLane ?? deriveKanbanLane(task));
   const nextAction = proposal
     ? proposedTaskReviewNextAction()
     : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
   const epicTag = epic.id;
   const summary = deriveCardSummary(task, metadata);
-  const { passed, total } = guardrailSummary(metadata);
   return {
     epicId: epic.id,
     epicSlug: epic.slug,
@@ -467,19 +427,11 @@ export function deriveKanbanCard(epic: EpicSummary, task: TaskSummary): KanbanCa
     task,
     laneId,
     status: taskStatusCategory(task),
-    laneReason,
-    laneSource,
     nextAction,
     epicTag,
     summary: summary.text,
-    summarySource: summary.source,
     tooltip: "Open task details.",
-    showNextAction:
-      !isLowSignalCardText(nextAction) &&
-      normalizeCardText(nextAction) !== normalizeCardText(summary.text),
     metadata,
-    guardrailsPassed: passed,
-    guardrailsTotal: total,
     overlays: deriveOverlays(task, metadata),
   } satisfies KanbanCard;
 }

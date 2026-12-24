@@ -38,12 +38,6 @@
       "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."
     },
     {
-      "path": "docs/cli/runtime.md",
-      "section": "## Operational file manifest",
-      "bytes": 6171,
-      "reason": "One row per dispatched command, checked against the CLI; splitting the manifest would break that single inventory."
-    },
-    {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8424,
@@ -84,12 +78,6 @@
       "section": "## Category policy",
       "bytes": 6215,
       "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
-    },
-    {
-      "path": "docs/pivan-harness-cli.md",
-      "section": "## Commands",
-      "bytes": 6214,
-      "reason": "One row per command in a single catalog, checked against the CLI; each row only names the command and links its owner."
     },
     {
       "path": "docs/release-notes.md",
@@ -143,11 +131,6 @@
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
       "bytes": 18795,
       "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
-    },
-    {
-      "path": "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
-      "bytes": 18608,
-      "reason": "Keeps saved CI, foreground waiting, checked merge and stop details out of the preloaded task entry. Move diagnosis and repair to a focused helper to fit."
     }
   ]
 }

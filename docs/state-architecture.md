@@ -385,7 +385,7 @@ Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invarian
 ## Side effects and event backpressure
 
 - Tauri `invoke` calls belong in thunks or typed service wrappers called by thunks/hooks.
-- Tauri event subscriptions belong in listener/hook modules (`fileWatcherListener.ts`, `usePiRpcEvents.ts`, service event wrappers), not in render components.
+- Tauri event subscriptions belong in listener/hook modules (`src/app/events/fileWatcher.ts`, `src/hooks/usePiRpcEvents.ts`, service event wrappers), not in render components.
 - Reducers, selectors, and synchronous event handlers should stay within one UI frame (~16ms).
 - Backend commands expected to exceed ~50ms, traverse large trees, spawn processes, parse large files, or hit the network must be async and run blocking work via `tauri::async_runtime::spawn_blocking`.
 - Backend/file-watcher bursts require named backpressure: coalesce, debounce, throttle, latest-only result publication, cancellation where supported, or a bounded queue.

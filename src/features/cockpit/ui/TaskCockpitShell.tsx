@@ -118,7 +118,7 @@ export function TaskCockpitTabs({
   hasAssignedTask,
   tabAvailability,
   gitBadgeCount,
-  frictionBadgeCount,
+  frictionBadge,
   smokeBadgeCount,
   checklistProgress,
   onSelectTab,
@@ -127,7 +127,7 @@ export function TaskCockpitTabs({
   hasAssignedTask: boolean;
   tabAvailability: CockpitTabAvailability;
   gitBadgeCount: number | string | null;
-  frictionBadgeCount: number;
+  frictionBadge: { label: string; description: string } | null;
   smokeBadgeCount: number;
   checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
@@ -145,8 +145,8 @@ export function TaskCockpitTabs({
           const badge =
             tab.id === "git"
               ? compactGitCount(gitBadgeCount)
-              : tab.id === "friction" && frictionBadgeCount > 0
-                ? String(frictionBadgeCount)
+              : tab.id === "friction" && frictionBadge
+                ? frictionBadge.label
                 : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
                   ? String(smokeBadgeCount)
                   : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
@@ -161,7 +161,13 @@ export function TaskCockpitTabs({
               data-secondary={tab.id === "trace" ? "true" : undefined}
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={activeTab === tab.id}
-              aria-label={tab.id === "git" ? `Git${badge ? ` ${badge}` : ""}` : undefined}
+              aria-label={
+                tab.id === "git"
+                  ? `Git${badge ? ` ${badge}` : ""}`
+                  : tab.id === "friction" && frictionBadge
+                    ? `Friction, ${frictionBadge.description}`
+                    : undefined
+              }
               title={tooltip}
               aria-description={tooltip}
             >

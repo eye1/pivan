@@ -13,38 +13,15 @@ use crate::main_window_state_flags;
 use crate::pi_attachments;
 use crate::pi_rpc_ops::PiRpcSessionHandle;
 use crate::session_id_ops::SessionIdState;
-use crate::test_support::{env_guard, HomeGuard, IsolatedWorkspaceRootGuard};
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard, IsolatedWorkspaceRootGuard};
 use base64::Engine;
 use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 use tauri::Listener;
 use tauri_plugin_window_state::StateFlags;
-
-struct EnvVarGuard {
-    key: &'static str,
-    previous: Option<OsString>,
-}
-
-impl EnvVarGuard {
-    fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-        let previous = std::env::var_os(key);
-        std::env::set_var(key, value);
-        Self { key, previous }
-    }
-}
-
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        match &self.previous {
-            Some(previous) => std::env::set_var(self.key, previous),
-            None => std::env::remove_var(self.key),
-        }
-    }
-}
 
 struct CaptureSession {
     _dir: tempfile::TempDir,

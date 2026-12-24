@@ -43,78 +43,40 @@ describe("kanban branch/PR snapshots", () => {
     const snapshot = buildKanbanBranchPrSnapshot(metadata, [
       gitStatus({ files: [], upstream: null }),
     ]);
-    expect(snapshot.dirtyStateLabel).toBe("Working tree clean");
-    expect(snapshot.dirtyFileCount).toBe(0);
-    expect(snapshot.aheadBehindLabel).toBe("No upstream configured");
+    expect(snapshot.repositoryRecords[0].observation).toMatchObject({
+      stateLabel: "Working tree clean",
+      tone: "clean",
+      syncLabel: "No upstream configured",
+    });
   });
 
   it.each(["main", "E0007-T0145", null])(
     "never substitutes contradictory actual branch %s",
     (branch) => {
-      const snapshot = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ branch, files: [] })]);
-      expect(snapshot.dirtyStateLabel).toBe("Task worktree unavailable");
-      expect(snapshot.matchedRootLabel).toBeNull();
-      expect(snapshot.featureBranch).toBe(repository.featureBranch);
-      expect(snapshot.prHref).toBe(repository.pullRequests[0].url);
-    },
-  );
-
-  it("rejects ambiguous roots and similarly named repositories", () => {
-    expect(
-      buildKanbanBranchPrSnapshot(metadata, [gitStatus(), gitStatus({ repoRoot: "/other" })])
-        .dirtyStateLabel,
-    ).toContain("Ambiguous");
-    expect(
-      buildKanbanBranchPrSnapshot(metadata, [gitStatus({ repoName: "not-repohub-gui" })])
-        .matchedRootLabel,
-    ).toBeNull();
-  });
-
-  it("does not strip owner identity or aggregate multi-repo cleanliness", () => {
-    const qualified = makeKanbanMetadata({
-      repositories: [{ ...repository, name: "owner/repohub-gui" }],
-    });
-    expect(buildKanbanBranchPrSnapshot(qualified, [gitStatus()]).dirtyStateLabel).toBe(
-      "Repository identity unconfirmed",
-    );
-    const multi = makeKanbanMetadata({
-      repositories: [repository, { ...repository, name: "other" }],
-    });
-    expect(buildKanbanBranchPrSnapshot(multi, [gitStatus({ files: [] })]).dirtyTone).toBe(
-      "unknown",
-    );
-    expect(buildKanbanBranchPrSnapshot(multi, [gitStatus()]).repositoryRecords).toHaveLength(2);
-  });
-
-  it("labels unambiguous no-feature matches as repository context only", () => {
-    const noFeature = makeKanbanMetadata({
-      repositories: [{ ...repository, featureBranch: null }],
-    });
-    expect(buildKanbanBranchPrSnapshot(noFeature, [gitStatus()]).targetConfidenceLabel).toContain(
-      "Repository context only",
-    );
-    expect(
-      buildKanbanBranchPrSnapshot(noFeature, [gitStatus(), gitStatus({ branch: "main" })])
-        .dirtyTone,
-    ).toBe("unknown");
-    expect(buildKanbanBranchPrSnapshot(null, []).dirtyStateLabel).toBe(
-      "Repository metadata unavailable",
-    );
-  });
-
-  it.each(["unknown", "loading", "failed"] as const)(
-    "does not infer clean or absent roots from %s scans",
-    (phase) => {
-      const snapshot = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ files: [] })], {
-        phase,
-        error: "Permission denied",
+      const {
+        repositoryRecords: [record],
+      } = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ branch, files: [] })]);
+      expect(record.observation).toMatchObject({
+        stateLabel: "Task worktree unavailable",
+        rootLabel: null,
+        tone: "unknown",
       });
-      expect(snapshot.dirtyTone).toBe("unknown");
-      expect(snapshot.matchedRootLabel).toBeNull();
-      expect(snapshot.dirtyStateLabel).not.toBe("Task worktree unavailable");
-      if (phase === "failed") expect(snapshot.targetConfidenceLabel).toContain("Permission denied");
+      expect(record.featureBranch).toBe(repository.featureBranch);
+      expect(record.pullRequests[0].href).toBe(repository.pullRequests[0].url);
     },
   );
+
+  it.each(["not-repohub-gui", "owner/repohub-gui"])(
+    "does not substitute an unconfirmed repository identity %s",
+    (name) => {
+      const configured = makeKanbanMetadata({ repositories: [{ ...repository, name }] });
+      const {
+        repositoryRecords: [record],
+      } = buildKanbanBranchPrSnapshot(configured, [gitStatus()]);
+      expect(record.observation).toMatchObject({ tone: "unknown", rootLabel: null });
+    },
+  );
+
   it("prefers the matching feature worktree over the canonical clone", () => {
     const canonical = gitStatus({
       repoRoot: "/ws/repos/repohub-gui",
@@ -132,38 +94,27 @@ describe("kanban branch/PR snapshots", () => {
       [canonical, worktree],
     );
 
-    expect(snapshot.matchedRootLabel).toBe(worktree.displayName);
-    expect(snapshot.branchLabel).toBe(worktree.branch);
+    expect(snapshot.repositoryRecords[0].observation.rootLabel).toBe(
+      `${worktree.displayName} · ${worktree.rootKindLabel}`,
+    );
   });
 
-  it("summarizes typed PR metadata and keeps a single PR link clickable", () => {
-    const snapshot = buildKanbanBranchPrSnapshot(
-      makeKanbanMetadata({ repositories: [repository] }),
-      [
-        gitStatus({
-          aheadBy: 2,
-          behindBy: 1,
-          files: [
-            { path: "/ws/a.ts", repoRelativePath: "a.ts", status: "M" },
-            { path: "/ws/b.ts", repoRelativePath: "b.ts", status: "??" },
-          ],
-        }),
-      ],
-    );
-
-    expect(snapshot.repoLabel).toBe("repohub-gui");
-    expect(snapshot.prHref).toBe("https://github.com/example-org/repohub-gui/pull/5");
-    expect(snapshot.prNumberLabel).toBe("#5");
-    expect(snapshot.prStateLabel).toBe("clean");
-    expect(snapshot.prCiLabel).toBe("green");
-    expect(snapshot.repositoryRecords[0].pullRequests[0]).toMatchObject({
+  it("presents a clickable PR and the observed upstream comparison", () => {
+    const {
+      repositoryRecords: [record],
+    } = buildKanbanBranchPrSnapshot(metadata, [gitStatus({ aheadBy: 2, behindBy: 1 })]);
+    expect(record.pullRequests[0]).toMatchObject({
+      href: repository.pullRequests[0].url,
+      numberLabel: "#5",
       correlationLabel: "#5",
       stateLabel: "clean",
       ciLabel: "green",
     });
-    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T0145-branch-pr/checklist.md");
-    expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
-    expect(snapshot.targetConfidenceLabel).toContain("Matched recorded feature branch");
+    expect(record.observation).toMatchObject({
+      stateLabel: "1 dirty file",
+      tone: "dirty",
+      syncLabel: "ahead 2 · behind 1",
+    });
   });
 
   it("preserves repository-to-branch-to-PR relationships for multiple records", () => {
@@ -204,8 +155,6 @@ describe("kanban branch/PR snapshots", () => {
       "#120",
       "#121",
     ]);
-    expect(snapshot.prLabel).toBe("3 PRs across 2 repos");
-    expect(snapshot.prHref).toBeNull();
     expect(
       snapshot.repositoryRecords.flatMap((repo) =>
         repo.pullRequests.map((pr) => `${repo.repoLabel}:${pr.correlationLabel}`),
@@ -239,23 +188,7 @@ describe("kanban branch/PR snapshots", () => {
       correlationLabel: "PR 1",
       stateLabel: "Not recorded",
       ciLabel: "Not recorded",
-      taskLinkLabel: "—",
     });
-    expect(snapshot.prStateLabel).toBe("—");
-    expect(snapshot.prCiLabel).toBe("—");
-  });
-
-  it("degrades to manual metadata when no git root or PR matches", () => {
-    const snapshot = buildKanbanBranchPrSnapshot(
-      makeKanbanMetadata({ repositories: [{ ...repository, pullRequests: [] }] }),
-      [],
-    );
-
-    expect(snapshot.dirtyTone).toBe("unknown");
-    expect(snapshot.dirtyStateLabel).toBe("Task worktree unavailable");
-    expect(snapshot.prStateLabel).toBe("No PR recorded");
-    expect(snapshot.prNumberLabel).toBe("—");
-    expect(snapshot.targetConfidenceLabel).toContain("Live branch state unconfirmed");
   });
 });
 
@@ -277,23 +210,9 @@ describe("same-repository allocations (T1793)", () => {
   });
   const a = allocation("task/allocation-a", "main", 11);
   const b = allocation("task/allocation-b", "release", null);
-  const root = (branch: string, files: number) =>
-    gitStatus({
-      repoRoot: `/wt/pivan/${branch.split("/").pop()}`,
-      displayName: `pivan / ${branch}`,
-      repoName: "pivan",
-      worktreeName: branch.split("/").pop()!,
-      branch,
-      files: Array.from({ length: files }, (_, index) => ({
-        path: `/f${index}`,
-        repoRelativePath: `f${index}`,
-        status: "M",
-      })),
-    });
-
   it("gives each allocation a stable distinct identity and attributes its PRs", () => {
     const snapshot = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [a, b] }), []);
-    const keys = snapshot.repositoryRecords.map((record) => record.allocationKey);
+    const keys = snapshot.repositoryRecords.map((record) => record.key);
     expect(new Set(keys).size).toBe(2);
     expect(
       snapshot.repositoryRecords.map((record) => [
@@ -306,66 +225,9 @@ describe("same-repository allocations (T1793)", () => {
       ["pivan · task/allocation-b", "release", ["PR 1"]],
     ]);
     const reordered = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [b, a] }), []);
-    expect(reordered.repositoryRecords.map((record) => record.allocationKey)).toEqual(
-      [...keys].reverse(),
-    );
-    expect(snapshot.baseBranch).toBe(
-      "pivan · task/allocation-a: main; pivan · task/allocation-b: release",
-    );
+    expect(reordered.repositoryRecords.map((record) => record.key)).toEqual([...keys].reverse());
     const single = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [a] }), []);
     expect(single.repositoryRecords[0].allocationLabel).toBe("pivan");
-  });
-
-  it("summarizes allocations versus repositories without a first-root or all-clean claim", () => {
-    const metadata = makeKanbanMetadata({ repositories: [a, b] });
-    const complete = buildKanbanBranchPrSnapshot(metadata, [
-      root("task/allocation-a", 0),
-      root("task/allocation-b", 2),
-    ]);
-    expect(complete.allocationSummaryLabel).toBe("1 repository · 2 allocations · 2 of 2 observed");
-    expect(complete.dirtyTone).toBe("dirty");
-    expect(complete.dirtyStateLabel).toBe("2 dirty files in 1 of 2 worktrees");
-    expect(complete.matchedRootLabel).toBeNull();
-    expect(complete.allocationObservations.map((item) => item.stateLabel)).toEqual([
-      "Working tree clean",
-      "2 dirty files",
-    ]);
-
-    const clean = buildKanbanBranchPrSnapshot(metadata, [
-      root("task/allocation-a", 0),
-      root("task/allocation-b", 0),
-    ]);
-    expect(clean.dirtyTone).toBe("clean");
-    expect(clean.dirtyStateLabel).toBe("All 2 worktrees clean");
-
-    const partial = buildKanbanBranchPrSnapshot(metadata, [root("task/allocation-a", 0)]);
-    expect(partial.allocationSummaryLabel).toBe("1 repository · 2 allocations · 1 of 2 observed");
-    expect(partial.dirtyTone).toBe("unknown");
-    expect(partial.dirtyStateLabel).not.toMatch(/clean|^0/i);
-    expect(partial.allocationObservations[1].stateLabel).toBe("Task worktree unavailable");
-
-    const failed = buildKanbanBranchPrSnapshot(
-      metadata,
-      [root("task/allocation-a", 0), root("task/allocation-b", 0)],
-      { phase: "failed", error: "denied", retainObserved: true },
-    );
-    expect(failed.dirtyTone).toBe("unknown");
-    expect(
-      failed.allocationObservations.every((item) => item.stateLabel.startsWith("Last known")),
-    ).toBe(true);
-  });
-
-  it("keeps the multiple-logical-repository summary distinct from allocations", () => {
-    const multi = buildKanbanBranchPrSnapshot(
-      makeKanbanMetadata({ repositories: [a, { ...b, name: "other" }] }),
-      [root("task/allocation-a", 0)],
-    );
-    expect(multi.allocationSummaryLabel).toBe("2 repositories · 1 of 2 observed");
-    expect(multi.dirtyTone).toBe("unknown");
-    expect(multi.repositoryRecords.map((record) => record.allocationLabel)).toEqual([
-      "pivan",
-      "other",
-    ]);
   });
 });
 
@@ -473,7 +335,7 @@ describe("per-allocation observation records (T1822)", () => {
       const snapshot = buildKanbanBranchPrSnapshot(
         makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
         phase === "unknown" ? null : [],
-        { phase, error: "denied" },
+        { phase },
       );
       const { observation } = snapshot.repositoryRecords[0];
       expect(observation.tone).toBe("unknown");
@@ -485,7 +347,7 @@ describe("per-allocation observation records (T1822)", () => {
     const snapshot = buildKanbanBranchPrSnapshot(
       makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
       [root("pivan", "task/a", 0)],
-      { phase: "failed", error: "denied", retainObserved: true },
+      { phase: "failed", retainObserved: true },
     );
     expect(snapshot.repositoryRecords[0].observation).toMatchObject({
       stateLabel: "Last known: working tree clean",
@@ -501,6 +363,14 @@ describe("per-allocation observation records (T1822)", () => {
     expect(noFeature.repositoryRecords[0].observation.noteLabel).toContain(
       "Repository context only",
     );
+    const ambiguous = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", null)] }),
+      [root("pivan", "main", 0), root("pivan", "task/a", 0)],
+    );
+    expect(ambiguous.repositoryRecords[0].observation).toMatchObject({
+      tone: "unknown",
+      rootLabel: null,
+    });
     expect(
       buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [] }), []).repositoryRecords,
     ).toEqual([]);

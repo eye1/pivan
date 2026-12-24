@@ -6,7 +6,7 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep each coordinated run's current state and next steps in one `briefs/<feature>.md`, including day-to-day work; use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ### Workspace defaults
 
@@ -53,7 +53,7 @@ Compare a published plan with what the operator asked, before Start or at once i
 
 ## Watch, nudge and escalate
 
-Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. **Nudge a stalled or off-track planner or worker once** with a concrete next step. The session has failed if that nudge doesn't move it on: it repeats the same error, stalls or produces wrong work. Switch to the next model on its agreed path if set; don't raise thinking first.
+Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. A hung tool call can leave a session busy without an idle event. When you next review the run, check any watched session that has been unusually quiet. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. **Nudge a stalled or off-track planner or worker once** with a concrete next step. The session has failed if that nudge doesn't move it on: it repeats the same error, stalls or produces wrong work. Switch to the next model on its agreed path if set; don't raise thinking first.
 
 When replying only to watch events, give routine updates in one line, without line breaks. Report a finished task, a problem or risk, or a decision you made for the operator in a short message with a paragraph break. It stays visible below the folded row even if a one-line reply follows. Put details in the task or epic trace under the [epic trace rule](../epic/SKILL.md#epic-trace). When you send a new questionnaire, include questions that are still open.
 
@@ -93,4 +93,4 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 
 The reason may be read aloud. Follow the wording guidance in `pivan-harness notify --help` and keep secrets out. The caller session and task are the defaults; pass an explicit target only when the operator should land elsewhere. Read the receipt; only `delivered` means macOS accepted it, not that anyone saw it. Do not retry automatically, including on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
 
-Keep the run's current state and next steps in the feature's brief; [Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.
+[Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.

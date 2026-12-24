@@ -381,7 +381,10 @@
     "src/__tests__/ReadOnlyDiffViewer.test.tsx": 8853,
     "src/__tests__/ReadOnlyDiffViewerReuse.test.tsx": 4006,
     "src/__tests__/RecentsPickerModal.test.tsx": 4087,
-    "src/__tests__/RecentsPickerViewState.test.tsx": 7356,
+    "src/__tests__/RecentsPickerViewState.test.tsx": {
+      "bytes": 7375,
+      "reason": "Mock the new lazy Monaco seam without changing restoration assertions."
+    },
     "src/__tests__/RecordedSessionResume.test.tsx": 10783,
     "src/__tests__/RemoteCiIndicator.component.test.tsx": 10765,
     "src/__tests__/ResponseMeasurementPlacement.test.tsx": 11409,
@@ -399,7 +402,10 @@
     "src/__tests__/Sidebar.test.tsx": 23330,
     "src/__tests__/SidebarDiffOpen.test.tsx": 3761,
     "src/__tests__/SmokeGallery.test.tsx": 9941,
-    "src/__tests__/SmokeScreenshotList.test.tsx": 11295,
+    "src/__tests__/SmokeScreenshotList.test.tsx": {
+      "bytes": 11387,
+      "reason": "Update the Friction badge fixture and accessible name alongside Smoke regression coverage."
+    },
     "src/__tests__/SmokeScreenshots.test.tsx": 13867,
     "src/__tests__/SmokeSessionRecall.test.tsx": 7761,
     "src/__tests__/SourcesInitialVisit.test.tsx": 5885,
@@ -407,16 +413,25 @@
     "src/__tests__/SourcesTreeStability.test.tsx": 14085,
     "src/__tests__/StructuredChecklistPane.test.tsx": 9736,
     "src/__tests__/StructuredTracePane.test.tsx": 4819,
-    "src/__tests__/TabEditorPane.test.tsx": 18501,
+    "src/__tests__/TabEditorPane.test.tsx": {
+      "bytes": 18520,
+      "reason": "Mock the new lazy Monaco seam without changing editor lifetime assertions."
+    },
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6018,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
-    "src/__tests__/TaskCockpitFriction.test.tsx": 11651,
+    "src/__tests__/TaskCockpitFriction.test.tsx": {
+      "bytes": 11956,
+      "reason": "Exercise processed badge updates through the connected artifact refresh path."
+    },
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2107,
     "src/__tests__/TaskCockpitGitEligibility.test.tsx": 8226,
     "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": 6783,
     "src/__tests__/TaskCockpitHeader.test.tsx": 9488,
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
-    "src/__tests__/TaskCockpitTabs.test.tsx": 20205,
+    "src/__tests__/TaskCockpitTabs.test.tsx": {
+      "bytes": 20724,
+      "reason": "Exercise the processed Friction badge and its accessible name in the existing tab suite."
+    },
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": 5035,
     "src/__tests__/TaskResources.component.test.tsx": 20043,
     "src/__tests__/ThinkingFallbackLaunch.test.tsx": 6197,
@@ -425,8 +440,8 @@
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15247,
     "src/__tests__/authAwareModelPickers.test.tsx": 12693,
     "src/__tests__/builtInsBrowser.test.tsx": {
-      "bytes": 10484,
-      "reason": "Literal raw imports identify the three actual CI inputs instead of routing the whole native tree."
+      "bytes": 10503,
+      "reason": "Mock the new lazy Monaco seam without changing built-in document assertions."
     },
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
       "bytes": 5243,
@@ -453,7 +468,10 @@
     },
     "src/__tests__/editorAreaInvariants.test.ts": 2597,
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
-    "src/__tests__/editorDocumentStory.test.tsx": 13288,
+    "src/__tests__/editorDocumentStory.test.tsx": {
+      "bytes": 13307,
+      "reason": "Mock the new lazy Monaco seam without changing the existing document story."
+    },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
       "bytes": 22046,
       "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
@@ -463,7 +481,7 @@
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
     },
     "src/__tests__/historicalKanban.test.tsx": 3925,
-    "src/__tests__/kanbanCardReuse.test.tsx": 16009,
+    "src/__tests__/kanbanCardReuse.test.tsx": 15965,
     "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,
     "src/__tests__/kanbanDetailNavigation.test.tsx": 6997,
     "src/__tests__/manualDiagnosticBackground.test.tsx": 4805,
@@ -525,7 +543,7 @@
       "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."
     },
     "src/__tests__/taskChainStart.test.tsx": 3837,
-    "src/__tests__/taskGitComparisons.test.tsx": 51363,
+    "src/__tests__/taskGitComparisons.test.tsx": 51361,
     "src/__tests__/taskGitInventory.test.tsx": 17005,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
     "src/__tests__/taskHandoff.test.tsx": {
@@ -593,7 +611,7 @@
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
     "src/__tests__/kanbanScheduler.test.ts": 46936,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
-    "src/__tests__/kanbanStages.test.ts": 6350,
+    "src/__tests__/kanbanStages.test.ts": 6272,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
     "src/__tests__/mermaidRenderer.loadFailure.test.ts": 503,
     "src/__tests__/mermaidRenderer.test.ts": 3571,
@@ -661,7 +679,7 @@
       "reason": "Share typed selected-root and generation facts across native Git projection, watcher and Pi lifecycle tests."
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
-    "src/__tests__/factories/mocks.ts": 2018,
+    "src/__tests__/factories/mocks.ts": 1989,
     "src/__tests__/factories/modelChoices.ts": 1504,
     "src/__tests__/factories/piEventBridge.ts": 2654,
     "src/__tests__/factories/piResponseMeasurement.ts": 1641,
@@ -680,7 +698,7 @@
     "src/__tests__/factories/store.ts": 2311,
     "src/__tests__/factories/tab.ts": 1774,
     "src/__tests__/factories/task.ts": {
-      "bytes": 709,
+      "bytes": 684,
       "reason": "Name the shared fixture count for the unprocessed entries it represents."
     },
     "src/__tests__/factories/taskCockpit.tsx": 1863,

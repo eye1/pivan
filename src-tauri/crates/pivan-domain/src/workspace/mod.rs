@@ -83,7 +83,6 @@ pub struct TaskSummary {
     pub completed_at: Option<String>,
     pub terminal_at: Option<String>,
     pub goal_text: Option<String>,
-    pub whats_left_text: Option<String>,
     pub notes_text: Option<String>,
     pub plan_goal_text: Option<String>,
     pub plan_summary_text: Option<String>,

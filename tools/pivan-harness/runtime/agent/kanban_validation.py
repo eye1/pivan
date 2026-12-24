@@ -29,7 +29,7 @@ def terminal_state_module() -> Any:
     module_path = runtime_root / "agent" / "kanban_terminal_verification.py"
     if module_path.resolve() == Path(kanban_terminal_verification.__file__).resolve():
         return kanban_terminal_verification
-    spec = importlib.util.spec_from_file_location("rh_kanban_terminal_state_for_lock_validation", module_path)
+    spec = importlib.util.spec_from_file_location("kanban_terminal_verifier_for_lock_validation", module_path)
     if spec is None or spec.loader is None:
         raise ValidationError(f"could not load terminal verifier at {module_path}")
     module = importlib.util.module_from_spec(spec)

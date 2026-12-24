@@ -19,9 +19,9 @@ apply [task's delivery-before-completion policy](../src-tauri/harness-skills/.ag
 It is not a runtime PR-state admission check, rationale parser, required report or
 automatic post-merge closer.
 
-The internal terminal-state inspection is read-only structural inspection, not admission. Its
-legacy `RESULT: close-eligible` spelling means supported saved representation only.
-The finalizer does not call it. Frontend handoff records do not classify prose or
+Kanban validation's `close-eligible task lock` diagnostic means the saved
+lifecycle representation is supported, not that closing is authorized. The
+finalizer does not use this diagnostic. Frontend handoff records do not classify prose or
 require PR sentences or selectors. Bounded foreground CI observation and checked
 merge do not assess terminal reports; head, check and protection gates still apply.
 

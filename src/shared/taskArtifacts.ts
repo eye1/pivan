@@ -22,7 +22,6 @@ export type ParsedChecklistDocument = {
   sections: ParsedChecklistSection[];
   phases: ParsedChecklistItem[];
   outputs: ParsedChecklistItem[];
-  narrativeSections: ParsedChecklistSection[];
   hasStructuredSurface: boolean;
 };
 

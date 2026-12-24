@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from git_mutation_lock import BACKGROUND, COMMAND, GitMutationBusy, git_mutation, task_folder
+from git_mutation_lock import BACKGROUND, COMMAND, GIT_MUTATION_WAIT, GitMutationBusy, git_mutation, task_folder
 import source_setup_io as source
 import source_setup_rules as rules
 import task_base_sync_git as git
@@ -220,7 +220,7 @@ def verify_workspace_merge(root, result, expected):
 
 def integrate(selection, task, workspace, admin, common, result, *, repo, branch, task_id):
     root = selection.root
-    with git_mutation(common, anchor=root), task_folder(task, workspace, wait=BACKGROUND) as current_id:
+    with git_mutation(common, anchor=root, wait=GIT_MUTATION_WAIT), task_folder(task, workspace, wait=BACKGROUND) as current_id:
         if (current_id != task_id or select(task, workspace, repo, branch) != selection
                 or identity(selection, task, workspace) != (admin, common)):
             raise Refusal("selection", "Source allocation changed; inspect it before syncing.")

@@ -157,7 +157,7 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
         hasAssignedTask
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         gitBadgeCount={taskComparisonBadge(badgeMetadata, roots, comparison.context, false)}
-        frictionBadgeCount={0}
+        frictionBadge={null}
         smokeBadgeCount={0}
         checklistProgress={null}
         onSelectTab={() => {}}

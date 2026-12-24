@@ -17,6 +17,10 @@ Use [`TaskWorld`](../src-tauri/src/test_support/task_world.rs) for new outer tes
 that need an epic/task folder tree. Migrate hand-written task-folder fixtures when
 you touch their tests, keeping deliberately raw or malformed inputs literal.
 
+Validation that exercises persisted workspace selection must use an isolated
+`HOME` and, when needed, a fixture for the resolved account home. Never write the
+developer's real saved selection.
+
 When an outer module mixes pure logic and effects, test the pure functions directly in process in the outer crate, as [`pi_live/measurement/tests.rs`](../src-tauri/src/pi_live/measurement/tests.rs) does. Use real files only to test the mechanism.
 
 In review, check that an outer test using the real filesystem exercises an outer function that performs a filesystem effect. Writing a temporary transcript just to supply facts to a projection does not count: fixture setup is not the mechanism under test. Put that case in process instead.

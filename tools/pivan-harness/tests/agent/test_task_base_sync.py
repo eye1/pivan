@@ -9,8 +9,9 @@ import git_mutation_lock as locks
 import task_base_sync as base_sync
 from git_mutation_lock import git_mutation
 from harness_kit import (
-    HARNESS_ROOT, FakeClock, build_task, build_workspace, cli, git, head, held_writer, init_repository, isolated_env, repo_catalog_data,
-    repository_record, seeded_remote_checkout, task_metadata, write_kanban, write_raw,
+    HARNESS_ROOT, FakeClock, build_task, build_workspace, cli, git, git_mutation_holder, head, held_writer, init_repository,
+    isolated_env, lock_clock_env, lock_clock_waits, repo_catalog_data, repository_record, seeded_remote_checkout, task_metadata,
+    write_kanban, write_raw,
 )
 from task_index_rules import format_task_index_row, make_progress_bar
 from task_scratch import task_scratch_path
@@ -52,8 +53,8 @@ class World:
     alias: Path
     repo: str
 
-    def sync(self, *args, explicit=False, relative=False, as_json=True):
-        env = isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees)}, workspace=self.workspace,
+    def sync(self, *args, explicit=False, relative=False, as_json=True, extra_env=None):
+        env = isolated_env({"PIVAN_WORKTREE_ROOT": str(self.worktrees), **(extra_env or {})}, workspace=self.workspace,
                            drop_prefixes=("GIT_",))
         select = ("--repo", self.repo) if explicit else ()
         output = ("--json",) if as_json else ()
@@ -310,10 +311,10 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(world.worktrees))
 
     @contextmanager
-    def competing_writer(common, *, anchor):
+    def competing_writer(common, *, anchor, wait):
         with held_writer(world.task):
             if race == "busy":
-                with git_mutation(common, anchor=anchor):
+                with git_mutation(common, anchor=anchor, wait=wait):
                     yield
                 return
             if race == "selection":
@@ -323,7 +324,7 @@ def test_revalidate_after_releasing_preflight_before_fetch(world, monkeypatch, r
             else:
                 receipt = registration_paths(world.feature)[0] / NAME
                 receipt.write_text(json.dumps({**json.loads(receipt.read_text()), "exclusive": False}))
-        with git_mutation(common, anchor=anchor):
+        with git_mutation(common, anchor=anchor, wait=wait):
             yield
 
     monkeypatch.setattr(base_sync, "git_mutation", competing_writer)
@@ -365,11 +366,36 @@ def test_checkout_changed_during_history_scan_is_not_merged(world, monkeypatch):
     assert head(world.feature, TRACKING) == tip and head(world.feature) == head(world.feature, BRANCH) == start
 
 
-def test_busy_mutation_lock_refuses_fetch(world):
+def test_base_sync_integrates_after_waiting_for_other_process(world, monkeypatch):
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(world.workspace))
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(world.worktrees))
     tip = world.publish()
+    common = registration_paths(world.feature)[1]
+    clock = FakeClock()
+    with git_mutation_holder(common, world.feature) as child:
+        def release(delay):
+            FakeClock.sleep(clock, delay)
+            with held_writer(world.task):
+                child.communicate(timeout=60)
+                assert child.returncode == 0
+
+        monkeypatch.setattr(clock, "sleep", release)
+        monkeypatch.setattr(locks, "time", clock)
+        result = base_sync.sync(world.task)
+    assert clock.delays and result["status"] == "fast-forwarded", result
+    assert result["fetched"] and head(world.feature, TRACKING) == head(world.feature) == tip
+
+
+def test_busy_mutation_lock_times_out_without_fetch_or_merge(world, tmp_path):
+    before = head(world.feature)
+    tip = world.publish()
+    clock = tmp_path / "clock"
     with git_mutation(registration_paths(world.feature)[1], anchor=world.feature):
-        result = assert_status(world.sync(), "refused", 1)
-    assert result["reason"] == "git-busy" and result["fetched"] is False
+        result = assert_status(world.sync(extra_env=lock_clock_env(clock)), "refused", 1)
+    assert lock_clock_waits(clock) == [10.0]
+    assert result["reason"] == "git-busy" and not (result["fetched"] or result["mergeAttempted"])
+    assert "Nothing was changed" in result["message"] and "same command again" in result["message"]
+    assert head(world.feature) == head(world.feature, TRACKING) == before
     assert git(world.feature, "cat-file", "-e", tip, check=False).returncode != 0
 
 

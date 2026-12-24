@@ -59,6 +59,13 @@
   background: #090a0c;
 }
 
+.monaco-editor-status {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
 .editor-pane .monaco-editor,
 .editor-pane .monaco-editor-background,
 .editor-pane .monaco-editor .margin {

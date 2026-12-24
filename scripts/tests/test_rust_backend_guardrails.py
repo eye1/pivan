@@ -23,6 +23,11 @@ def rust_paths():
     return list(guard.TAURI_SRC.rglob("*.rs")) + list(guard.CORE.rglob("*.rs")) + [guard.BUILD_RS]
 
 
+def nested_test_modules():
+    placement = guard.test_placement(rust_paths())
+    return placement.tests - placement.production
+
+
 class RustTokenTests(unittest.TestCase):
     def test_tokens_and_offsets_after_comments_and_literals(self):
         for source, spellings, expected in (
@@ -62,7 +67,9 @@ class WorkspaceCoverageTests(unittest.TestCase):
         root = SCRIPT.parents[1]
         inventory = json.loads((root / "src-tauri/backend-ownership.json").read_text())
         self.assertEqual(guard.check_ownership(inventory, rust_paths()), [])
-        self.assertEqual(guard.check_ops_boundaries(inventory), [])
+        tests = nested_test_modules()
+        paths = sorted(p for p in guard.TAURI_SRC.rglob('*.rs') if p not in tests)
+        self.assertEqual(guard.check_ops_boundaries(paths, inventory), [])
         self.assertEqual(guard.CapabilityGraph(root / 'src-tauri', inventory).check(), [])
         self.assertEqual(guard.check_composition(), [])
 
@@ -316,7 +323,8 @@ class CapabilityReferenceTests(unittest.TestCase):
         self.file('live.rs', '#[cfg(test)]\nmod tests;')
         self.file('live/tests.rs', 'const ROOT: &str = "com.pivan.app";')
         with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', self.src):
-            errors = guard.check_app_support_literal(list(self.src.rglob('*.rs')))
+            tests = nested_test_modules()
+            errors = guard.check_app_support_literal(sorted(p for p in self.src.rglob('*.rs') if p not in tests))
         self.assertEqual(len(errors), 1, errors)
         self.assertIn('src-tauri/src/authority.rs:1: app-support path literal', errors[0])
 
@@ -345,7 +353,7 @@ class CapabilityReferenceTests(unittest.TestCase):
         with patch.multiple(guard, ROOT=self.root, TAURI_SRC=self.src,
                             CORE=self.root / 'src-tauri/crates'):
             paths = [*self.src.rglob('*.rs'), *guard.CORE.rglob('*.rs')]
-            errors = guard.check_task_file_literals(paths, guard.nested_test_modules())
+            errors = guard.check_task_file_literals(paths, nested_test_modules())
         self.assertEqual(len(errors), 1, errors)
         self.assertIn('src-tauri/src/live/shared.rs:1:', errors[0])
 
@@ -875,12 +883,12 @@ class CoreBoundaryTests(unittest.TestCase):
                          'use crate::{workspace_ops as workspace};',
                          'fn run() { crate::workspace_ops::current_workspace_root(); }'):
                 path.write_text(text)
-                self.assertTrue(guard.check_ops_boundaries(), text)
-                self.assertEqual(guard.check_ops_boundaries(inventory), [], text)
+                self.assertTrue(guard.check_ops_boundaries([path]), text)
+                self.assertEqual(guard.check_ops_boundaries([path], inventory), [], text)
             path.write_text('use crate::{git_ops as git, workspace_ops};')
-            self.assertTrue(guard.check_ops_boundaries(inventory))
+            self.assertTrue(guard.check_ops_boundaries([path], inventory))
             path.write_text('fn pure() {}')
-            self.assertTrue(guard.check_ops_boundaries(inventory), 'stale edge')
+            self.assertTrue(guard.check_ops_boundaries([path], inventory), 'stale edge')
 
     def test_pi_start_cannot_regain_command_transport_edge(self):
         inventory = json.loads(guard.OWNERSHIP.read_text())
@@ -894,12 +902,12 @@ class CoreBoundaryTests(unittest.TestCase):
                          'fn launch() { crate::task_start_ops::channel(); }'):
                 path.write_text(text)
                 self.assertIn('src/pi_rpc_ops.rs: undeclared native ops edge task_start_ops',
-                              guard.check_ops_boundaries(inventory), text)
+                              guard.check_ops_boundaries([path], inventory), text)
                 self.assertTrue(guard.check_pi_live_boundaries([path]), text)
             path.write_text('use crate::{transport as commands};')
             self.assertTrue(guard.check_pi_live_boundaries([path]))
             path.write_text('use crate::task_start::StartClaim;')
-            self.assertEqual(guard.check_ops_boundaries(), [])
+            self.assertEqual(guard.check_ops_boundaries([path]), [])
             self.assertEqual(guard.check_pi_live_boundaries([path]), [])
             authority = src / 'task_start.rs'
             for owner in ('pi_rpc_ops', 'task_start_ops', 'transport'):
@@ -927,9 +935,9 @@ class CoreBoundaryTests(unittest.TestCase):
         lib = src / 'lib.rs'
         lib.write_text('#[cfg(test)]\npub(crate) mod test_support;')
         with patch.object(guard, 'TAURI_SRC', src), patch.object(guard, 'CORE', self.core):
-            self.assertEqual(guard.nested_test_modules(), {support})
+            self.assertEqual(nested_test_modules(), {support})
             lib.write_text('pub(crate) mod test_support;')
-            self.assertEqual(guard.nested_test_modules(), set())
+            self.assertEqual(nested_test_modules(), set())
 
     def test_nested_production_checks_and_explicit_test_module_context(self):
         src = self.root / "src-tauri/src"
@@ -941,12 +949,40 @@ class CoreBoundaryTests(unittest.TestCase):
         production = nested / "production.rs"
         production.write_text('use crate::git_ops;\nfn bad() { Some(1).unwrap(); }')
         with patch.object(guard, "ROOT", self.root), patch.object(guard, "TAURI_SRC", src), patch.object(guard, "CORE", self.core):
-            self.assertEqual(guard.nested_test_modules(), {tests})
-            paths = [p for p in src.rglob("*.rs") if p not in guard.nested_test_modules()]
+            test_modules = nested_test_modules()
+            self.assertEqual(test_modules, {tests})
+            paths = [p for p in src.rglob("*.rs") if p not in test_modules]
             self.assertEqual(len(guard.check_forbidden_production_patterns(paths)), 1)
-            self.assertEqual(len(guard.check_ops_boundaries()), 1)
+            self.assertEqual(len(guard.check_ops_boundaries(paths)), 1)
             (src / "example_ops.rs").write_text('mod tests;\nmod production;\n')
-            self.assertEqual(guard.nested_test_modules(), set())
+            self.assertEqual(nested_test_modules(), set())
+
+
+class TestPathGuardrailTests(unittest.TestCase):
+    def test_literal_path_writes_are_refused_in_test_modules(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            lib = root / 'lib.rs'
+            tests = root / 'tests.rs'
+            lib.write_text('#[cfg(test)]\nmod tests;\n')
+            tests.write_text('''fn fixture() {
+    std::env::set_var(
+        "PATH", fixture_path);
+    env::remove_var(r#"PATH"#);
+    set_var::<_, _>("PATH", fixture_path);
+    std::env::set_var("OTHER", fixture_path);
+    std::env::var_os("PATH");
+    command.env("PATH", fixture_path);
+    EnvVarGuard::set("PATH", fixture_path);
+    let source_example = r#"std::env::remove_var("PATH")"#;
+}''')
+            with patch.object(guard, 'ROOT', root):
+                placement = guard.TestPlacement([lib, tests], [lib])
+                errors = guard.check_literal_path_writes(placement)
+        self.assertEqual(len(errors), 3, errors)
+        for line, call, error in zip((2, 4, 5), ('set_var', 'remove_var', 'set_var'), errors, strict=True):
+            self.assertIn(f'tests.rs:{line}: {call} must not change process PATH directly', error)
+            self.assertIn('relaunch_for_env_isolation() and EnvVarGuard::set', error)
 
 
 class ProcessAndSecretGuardrailTests(unittest.TestCase):

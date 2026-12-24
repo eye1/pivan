@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from git_mutation_lock import git_mutation, index_writer
+from git_mutation_lock import GIT_MUTATION_RETRY, GIT_MUTATION_WAIT, MUTATION, GitMutationBusy, git_mutation, index_writer
 import workspace_publish_files as files
 import workspace_publish_git as git
 import workspace_publish_rules as rules
@@ -21,19 +21,10 @@ class Publisher:
         self.remote = None
         self.identity = None
 
-    def validate_environment(self):
+    def lock_target(self):
         git.require_live_git_environment()
         files.validate_root(self.root)
-        if git.text(self.session, "rev-parse", "--show-toplevel") != str(self.root):
-            raise Refusal("Selected workspace must be the exact Git root.")
-        directory = Path(git.text(self.session, "rev-parse", "--absolute-git-dir"))
-        if directory != self.root / ".git":
-            raise Refusal("Redirected Git metadata is unsafe.")
-        files.validate_metadata(directory)
-        if files.has_shallow_history(directory) or git.text(self.session, "for-each-ref", "refs/replace"):
-            raise Refusal("Shallow/replaced ancestry cannot prove publication isolation.")
-        if files.has_grafts(directory):
-            raise Refusal("Grafted ancestry is unsafe.")
+        directory = self.root / ".git"
         identity = files.workspace_identity(self.root, directory)
         if self.identity is not None and identity != self.identity:
             raise Refusal("Workspace/Git identity changed.")
@@ -41,7 +32,16 @@ class Publisher:
         return directory
 
     def state(self):
-        directory = self.validate_environment()
+        directory = self.lock_target()
+        if git.text(self.session, "rev-parse", "--show-toplevel") != str(self.root):
+            raise Refusal("Selected workspace must be the exact Git root.")
+        if Path(git.text(self.session, "rev-parse", "--absolute-git-dir")) != directory:
+            raise Refusal("Redirected Git metadata is unsafe.")
+        files.validate_metadata(directory)
+        if files.has_shallow_history(directory) or git.text(self.session, "for-each-ref", "refs/replace"):
+            raise Refusal("Shallow/replaced ancestry cannot prove publication isolation.")
+        if files.has_grafts(directory):
+            raise Refusal("Grafted ancestry is unsafe.")
         rules.require_main(git.text(self.session, "symbolic-ref", "--quiet", "HEAD"))
         head = git.text(self.session, "rev-parse", "--verify", "HEAD^{commit}")
         operation = files.active_git_operation(directory)
@@ -97,8 +97,8 @@ class Publisher:
         return parent
 
     def publish(self, selected, message, resume=None, observe=None):
-        directory, _ = self.state()
-        with git_mutation(directory, anchor=self.root):
+        directory = self.lock_target()
+        with git_mutation(directory, anchor=self.root, wait=GIT_MUTATION_WAIT):
             directory, _ = self.state()
             if observe:
                 self.commit = observe
@@ -211,6 +211,8 @@ class Publisher:
 
     def failed_result(self, error):
         state = rules.exception_state(self.push_attempted, self.session.uncertain, self.commit)
-        result = self.result(state, "Inspect HEAD, original operation records and selected index/files before any retry; never blindly recommit.")
+        next_action = (GIT_MUTATION_RETRY if isinstance(error, GitMutationBusy) and error.resource == MUTATION
+                       else "Inspect HEAD, original operation records and selected index/files before any retry; never blindly recommit.")
+        result = self.result(state, next_action)
         result["failure"] = rules.exception_detail(self.failure, error)
         return result

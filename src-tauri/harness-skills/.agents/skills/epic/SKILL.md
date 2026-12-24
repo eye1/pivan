@@ -37,7 +37,7 @@ Workflow:
 A new epic, or a feature larger than one task, is shaped with the operator before tickets exist. "Do not build it" is a valid result.
 
 1. Question the idea and look for evidence: what happens today, who needs the change and what would show it works.
-2. Ask the planner's challenge questions about the whole feature: code or AI, smallest version, cause or symptom, whole request, cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
+2. Ask the planner's challenge questions about the whole feature: will it stay easy to maintain and extend over time? Also ask about code or AI, smallest version, cause or symptom, whole request and cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
 3. Agree what is left out.
 4. Once the epic is settled, write a one-page brief at `briefs/<feature>.md` in the epic: goal, decisions, left out, stages and open questions.
 5. Turn only the first stage into tasks.
@@ -78,7 +78,7 @@ Append only:
 
 Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
-A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. Other work gets a short brief only when there is state worth keeping; routine work its tasks record needs none.
+A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
 
 ## Reviews on request
 

@@ -164,19 +164,19 @@ describe("Cockpit Friction counter integration", () => {
     act(() => {
       load(1, taskPath, finding);
     });
-    expect(badge()?.textContent).toBe("1");
+    expect(badge()?.textContent).toBe("0/1");
     expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
     readWorkspaceFileMock.mockResolvedValueOnce(`${finding}\n\n${finding}`);
     await act(async () => {
       await refresh();
     });
-    expect(badge()?.textContent).toBe("2");
+    expect(badge()?.textContent).toBe("0/2");
     expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
     readWorkspaceFileMock.mockRejectedValueOnce(new Error("Temporary read failure"));
     await act(async () => {
       await refresh();
     });
-    expect(badge()?.textContent).toBe("2");
+    expect(badge()?.textContent).toBe("0/2");
     fireEvent.click(screen.getByRole("button", { name: /Friction/ }));
     expect(screen.getAllByText("Routed finding", { selector: ".trace-entry-title" })).toHaveLength(
       2,
@@ -186,7 +186,13 @@ describe("Cockpit Friction counter integration", () => {
     await act(async () => {
       await refresh();
     });
-    expect(badge()?.textContent).toBe("1");
+    expect(badge()?.textContent).toBe("0/1");
+    readWorkspaceFileMock.mockResolvedValueOnce(`${finding}\n- Processed: decided`);
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("1/1");
+    expect(frictionTab()).toHaveAccessibleName("Friction, 1 of 1 friction entries processed");
     readWorkspaceFileMock.mockResolvedValueOnce("# Friction\n");
     await act(async () => {
       await refresh();
@@ -200,7 +206,7 @@ describe("Cockpit Friction counter integration", () => {
     await act(async () => {
       await refresh();
     });
-    expect(badge()?.textContent).toBe("1");
+    expect(badge()?.textContent).toBe("0/1");
     expect(frictionTab()?.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -209,7 +215,7 @@ describe("Cockpit Friction counter integration", () => {
     act(() => load(1, taskPath, "# Friction\n"));
     expect(frictionTab()).toBeNull();
     act(() => load(1, taskPath, finding));
-    expect(badge()?.textContent).toBe("1");
+    expect(badge()?.textContent).toBe("0/1");
     expect(frictionTab()?.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
   });
@@ -251,15 +257,15 @@ describe("Cockpit Friction counter integration", () => {
       load(1, taskPath, finding);
       load(2, "/ws/T0002", `${finding}\n${finding}`);
     });
-    expect(badge()?.textContent).toBe("1");
+    expect(badge()?.textContent).toBe("0/1");
     act(() => {
       store.dispatch(userLiveSessionChanged(2));
     });
-    expect(badge()?.textContent).toBe("2");
+    expect(badge()?.textContent).toBe("0/2");
     act(() => {
       load(1, taskPath, `${finding}\n${finding}\n${finding}`);
     });
-    expect(badge()?.textContent).toBe("2");
+    expect(badge()?.textContent).toBe("0/2");
     act(() => {
       store.dispatch(sessionCleared(2));
       load(2, "/ws/T0003", null);
@@ -268,7 +274,7 @@ describe("Cockpit Friction counter integration", () => {
     act(() => {
       store.dispatch(userLiveSessionChanged(1));
     });
-    expect(badge()?.textContent).toBe("3");
+    expect(badge()?.textContent).toBe("0/3");
     act(() => {
       store.dispatch(userLiveSessionChanged(null));
     });

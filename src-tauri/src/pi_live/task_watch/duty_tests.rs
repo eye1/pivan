@@ -1,8 +1,10 @@
+use super::super::permission::{check_spawn, snapshot};
 use super::*;
 use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
 use pivan_domain::duty::runs::FailedRun;
 use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
+use std::path::PathBuf;
 use std::{
     fs,
     process::{Child, Command, Stdio},
@@ -618,4 +620,369 @@ fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
     super::handle_trigger(world.app.handle(), &world.state.0, new);
     assert_eq!(duty::slots().requested(&world.name), [EPIC]);
     world.switch(false);
+}
+
+const WATCHED: &str = "epics/E0001-demo/T0002-watched";
+const CREATED: &str = "epics/E0001-demo/T0003-created";
+const UNRELATED: &str = "epics/E0001-demo/T0004-unrelated";
+const UNCONFIRMED: &str = "epics/E0001-demo/T0005-unconfirmed";
+const TASKS: [&str; 4] = [TASK, WATCHED, CREATED, UNRELATED];
+const WORKERS: [&str; 4] = ["current", "watched", "created", "unrelated"];
+const ACTIONS: [&str; 4] = ["start", "review", "resume", "approve-chain"];
+const NOT_LIVE: &str =
+    "No live session for that task and role; task-message never starts or reopens a session";
+const COORDINATOR_OFF: &str =
+    "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent.";
+const DUTY_OFF: &str =
+    "Duty is off for this epic or this session was stopped. No message was sent.";
+const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
+const STALE_CHOICES: &str = "Model and thinking choices require the current Coordinator mode grant";
+const DUTY_CLOSES: &str = "A duty session closes only its reviewers and creators, and the original worker of an open item";
+
+fn case_world() -> World {
+    let mut world = World::new();
+    for task in [WATCHED, CREATED, UNRELATED, UNCONFIRMED] {
+        TaskWorld::new(&world.workspace).task(
+            "E0001-demo",
+            task.rsplit('/').next().unwrap(),
+            "🟡 In progress",
+        );
+    }
+    world.duty();
+    world.coordinator();
+    for (sid, task) in WORKERS.into_iter().zip(TASKS) {
+        world.worker(sid, task);
+    }
+    world.worker("unconfirmed", UNCONFIRMED);
+    world.on("unconfirmed", |handle| handle.task_watch.binding = None);
+    store::update(&world.store(), &world.name, |watches| {
+        watches.subscribe(WATCHED, "/coordinator.jsonl")?;
+        watches.subscribe(UNCONFIRMED, "/coordinator.jsonl")?;
+        let identity = crate::task_successor::directory_identity(&world.workspace.join(CREATED))?;
+        watches.bind_creator("/coordinator.jsonl", CREATED, &identity)
+    })
+    .unwrap();
+    for sid in ["coordinator", "duty"] {
+        world.originate(sid);
+    }
+    world
+}
+
+impl World {
+    fn worker(&mut self, sid: &str, task: &str) {
+        self.session(sid, false);
+        let path = self.workspace.join(task);
+        self.on(sid, |handle| {
+            handle.task_path = Some(path.to_str().unwrap().into())
+        });
+    }
+
+    fn originate(&self, sid: &str) {
+        let runtime = self.workspace.join("runtime");
+        fs::create_dir_all(&runtime).unwrap();
+        fs::write(
+            runtime.join("task-start-protocol.json"),
+            br#"{"taskStart":1}"#,
+        )
+        .unwrap();
+        let channel = crate::task_start::Channel::provision(
+            &self.workspace.join(format!("start-{sid}")),
+            &self.workspace,
+            sid,
+            None,
+            None,
+            &runtime,
+        )
+        .unwrap()
+        .unwrap();
+        self.on(sid, |handle| {
+            handle.start_channel = Some(Arc::new(std::sync::Mutex::new(channel)));
+        });
+    }
+
+    fn grant_id(&self, sid: &str) -> String {
+        self.on(sid, |handle| {
+            match (&handle.task_watch.duty, handle.task_watch.authority()) {
+                (Some(duty), _) => duty.grant.grant_id.clone(),
+                (None, Some(grant)) => grant.grant_id,
+                (None, None) => "no-grant".into(),
+            }
+        })
+    }
+
+    fn binding_of(&self, sid: &str) -> Binding {
+        self.on(sid, |handle| handle.task_watch.binding().unwrap().clone())
+    }
+
+    fn message(&self, sid: &str, value: serde_json::Value) -> Result<String, String> {
+        let message: super::super::channel::Message = serde_json::from_value(value).unwrap();
+        let binding = self.binding_of(sid);
+        message
+            .route(&self.handles(), sid, &binding)
+            .map(|route| route.target)
+    }
+
+    fn plain(&self, sid: &str, task: &str, role: Option<&str>) -> Result<String, String> {
+        self.message(sid, json!({"task":task,"role":role,"text":"Direction"}))
+    }
+
+    fn switch_to(&self, sid: &str, task: &str, grant: &str) -> Result<(), String> {
+        let message: super::super::channel::Message = serde_json::from_value(json!({
+            "task":task, "text":"Direction", "coordinatorGrantId":grant,
+            "selection":{"thinkingLevel":"high"}
+        }))
+        .unwrap();
+        let binding = self.binding_of(sid);
+        let selection = message.selection.as_ref().unwrap();
+        super::super::selection::Attempt::reserve(
+            &mut self.handles(),
+            sid,
+            binding,
+            &message,
+            selection,
+        )
+        .map(drop)?;
+        for handle in self.handles().values_mut() {
+            handle.task_watch.input_hold = super::super::InputHold::None;
+        }
+        Ok(())
+    }
+
+    fn close_on(&self, sid: &str, task: &str, role: Option<&str>) -> Result<(), String> {
+        let binding = self.binding_of(sid);
+        let role = serde_json::from_value(json!(role)).unwrap();
+        super::super::close::prepare(
+            &mut self.handles(),
+            sid,
+            &binding,
+            super::super::close::Target {
+                task: Some(task.into()),
+                creator_request_id: None,
+                role,
+            },
+        )
+        .map(drop)?;
+        for handle in self.handles().values_mut() {
+            handle.task_watch.pending_close = None;
+        }
+        Ok(())
+    }
+
+    fn watch_of(&self, sid: &str) -> super::super::coordinator::StartWatch {
+        let origin = self.on(sid, |handle| handle.start_channel.clone().unwrap());
+        super::super::coordinator::StartWatch::for_channel(&self.state, sid, &origin).unwrap()
+    }
+
+    fn authorize(&self, sid: &str, action: &str, task: &str) -> Result<(), String> {
+        let request = serde_json::from_value(json!({
+            "taskStart":1, "id":"a".repeat(64), "coordinatorGrantId":self.grant_id(sid),
+            "target":self.workspace.join(task), "targetIdentity":"unused",
+            "action":action, "snapshot":[]
+        }))
+        .unwrap();
+        crate::task_start::CoordinatorAuthority::authorize(&self.watch_of(sid), &request).map(drop)
+    }
+
+    fn assert_every_action_refuses(&self, sid: &str, message: &str, close: &str, start: &str) {
+        for (worker, task) in WORKERS.into_iter().zip(TASKS) {
+            assert_eq!(
+                self.plain(sid, task, None).unwrap_err(),
+                message,
+                "{worker}"
+            );
+            let grant = self.grant_id(sid);
+            assert_eq!(
+                self.switch_to(sid, task, &grant).unwrap_err(),
+                message,
+                "{worker}"
+            );
+            assert_eq!(
+                self.close_on(sid, task, None).unwrap_err(),
+                close,
+                "{worker}"
+            );
+            for action in ACTIONS {
+                assert_eq!(
+                    self.authorize(sid, action, task).unwrap_err(),
+                    start,
+                    "{action} {worker}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn case_table_coordinator() {
+    let _env = env_guard();
+    let world = case_world();
+    let sid = "coordinator";
+    world.assert_every_action_refuses(
+        sid,
+        COORDINATOR_OFF,
+        "Coordinator mode is off",
+        "Coordinator mode is off or this grant is no longer current",
+    );
+    assert_eq!(
+        world
+            .message(sid, json!({"task":TASK,"text":" "}))
+            .unwrap_err(),
+        COORDINATOR_OFF
+    );
+    world.enable_coordinator();
+    let grant = world.grant_id(sid);
+    for (worker, task) in WORKERS.into_iter().zip(TASKS) {
+        let in_scope = [WATCHED, CREATED].contains(&task);
+        let expected = if in_scope {
+            Ok(())
+        } else {
+            Err(OUTSIDE.to_owned())
+        };
+        assert_eq!(
+            world.plain(sid, task, None),
+            expected.clone().map(|()| worker.to_owned()),
+            "{worker}"
+        );
+        assert_eq!(world.switch_to(sid, task, &grant), expected, "{worker}");
+        assert_eq!(
+            world.switch_to(sid, task, "stale").unwrap_err(),
+            STALE_CHOICES
+        );
+        assert_eq!(world.close_on(sid, task, None), expected, "{worker}");
+        let started = if in_scope {
+            Ok(())
+        } else {
+            Err(format!(
+                "Task {task} is outside this coordinator's created or subscribed tasks"
+            ))
+        };
+        for action in ACTIONS {
+            assert_eq!(
+                world.authorize(sid, action, task),
+                started,
+                "{action} {worker}"
+            );
+        }
+    }
+    assert_eq!(world.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
+    assert_eq!(
+        world.close_on(sid, UNCONFIRMED, None).unwrap_err(),
+        "No live session for that task and role"
+    );
+    let watch = world.watch_of(sid);
+    let path = world.workspace.join(UNCONFIRMED);
+    let owner = crate::task_start::CoordinatorAuthority::live_owner(&watch, path.to_str().unwrap());
+    assert_eq!(
+        owner.map(|owner| owner.session_id).as_deref(),
+        Some("unconfirmed")
+    );
+}
+
+#[test]
+fn case_table_duty() {
+    let _env = env_guard();
+    let world = case_world();
+    let sid = "duty";
+    record_started(&mut world.handles(), sid, "watched");
+    let grant = world.grant_id(sid);
+    for (worker, task) in WORKERS.into_iter().zip(TASKS) {
+        let started = if worker == "watched" {
+            Ok(worker.to_owned())
+        } else {
+            Err(NOT_LIVE.to_owned())
+        };
+        assert_eq!(world.plain(sid, task, None), started, "{worker}");
+        assert_eq!(
+            world.switch_to(sid, task, &grant),
+            started.map(drop),
+            "{worker}"
+        );
+        let closed = if task == TASK {
+            Ok(())
+        } else {
+            Err(DUTY_CLOSES.to_owned())
+        };
+        assert_eq!(world.close_on(sid, task, None), closed, "{worker}");
+        let refused = "A duty session may only review an open item or start a task it reopened";
+        for action in ["resume", "approve-chain"] {
+            assert_eq!(world.authorize(sid, action, task).unwrap_err(), refused);
+        }
+        let review = if task == TASK {
+            Ok(())
+        } else {
+            Err("Only a current duty item can be reviewed".to_owned())
+        };
+        assert_eq!(world.authorize(sid, "review", task), review, "{worker}");
+        assert_eq!(
+            world.authorize(sid, "start", task).unwrap_err(),
+            "Only a task this duty session reopened can be started"
+        );
+    }
+    assert_eq!(
+        world.switch_to(sid, WATCHED, "stale").unwrap_err(),
+        STALE_CHOICES
+    );
+    assert_eq!(world.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
+    world.enable_coordinator();
+    store::update(&world.store(), &world.name, |watches| {
+        watches.subscribe(TASK, "/coordinator.jsonl")
+    })
+    .unwrap();
+    assert_eq!(world.close_on(sid, TASK, None).unwrap_err(), DUTY_CLOSES);
+}
+
+#[test]
+fn case_table_duty_off_and_stopped() {
+    let _env = env_guard();
+    let world = case_world();
+    let sid = "duty";
+    record_started(&mut world.handles(), sid, "watched");
+    let refuses = || {
+        world.assert_every_action_refuses(
+            sid,
+            DUTY_OFF,
+            "Coordinator mode is off",
+            "Duty is off or this session was stopped",
+        );
+    };
+    world.switch(false);
+    refuses();
+    world.switch(true);
+    world.on(sid, |handle| {
+        handle.task_watch.revoke_operator(GrantEnd::Stop)
+    });
+    refuses();
+}
+
+#[test]
+fn case_table_two_live_sessions_on_one_task() {
+    let _env = env_guard();
+    let mut world = case_world();
+    world.worker("second", WATCHED);
+    world.enable_coordinator();
+    let (coordinator, duty) = ("coordinator", "duty");
+    let unnamed = "More than one live session; specify --role planning, implementation or review";
+    let named = "More than one live session has that role; close the duplicate before messaging";
+    let role = Some("implementation");
+    assert_eq!(
+        world.plain(coordinator, WATCHED, None).unwrap_err(),
+        unnamed
+    );
+    assert_eq!(world.plain(coordinator, WATCHED, role).unwrap_err(), named);
+    assert_eq!(
+        world.close_on(coordinator, WATCHED, None).unwrap_err(),
+        unnamed
+    );
+    assert_eq!(
+        world.close_on(coordinator, WATCHED, role).unwrap_err(),
+        "More than one live session has that role"
+    );
+    assert_eq!(world.close_on(duty, WATCHED, None).unwrap_err(), unnamed);
+    assert_eq!(world.close_on(duty, WATCHED, role).unwrap_err(), named);
+    assert_eq!(
+        world.close_on(duty, UNCONFIRMED, None).unwrap_err(),
+        NOT_LIVE
+    );
+    record_started(&mut world.handles(), duty, "second");
+    assert_eq!(world.plain(duty, WATCHED, None).unwrap(), "second");
 }
