@@ -68,19 +68,6 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   const { visible: presentationSections, hasRetiredSummary } = readChecklistSections(sections);
   const phasesSection = presentationSections.find((s) => s.heading === "Phases");
   const outputsSection = presentationSections.find((s) => s.heading === "Outputs");
-  const dependenciesSection = presentationSections.find((s) => s.heading === "Dependencies");
-  const notesSection = presentationSections.find((s) => s.heading === "Notes");
-  const goalSection = presentationSections.find((s) => s.heading === "Goal");
-
-  const structuredSections = new Set([
-    phasesSection,
-    outputsSection,
-    dependenciesSection,
-    notesSection,
-    goalSection,
-  ]);
-
-  const narrativeSections = presentationSections.filter((s) => !structuredSections.has(s));
   const phases = parseChecklistSectionItems(phasesSection?.body ?? "");
   const outputs = parseChecklistSectionItems(outputsSection?.body ?? "");
 
@@ -89,7 +76,6 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     sections: presentationSections,
     phases,
     outputs,
-    narrativeSections,
     hasStructuredSurface: hasRetiredSummary || phasesSection != null || outputsSection != null,
   };
 }

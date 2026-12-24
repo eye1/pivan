@@ -74,7 +74,6 @@ export function KanbanTaskDetailContent({
   const autonomy = buildKanbanAutonomyPolicy({
     metadata,
     laneId: card.laneId,
-    branchPr,
   });
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);

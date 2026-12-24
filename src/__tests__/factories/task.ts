@@ -17,7 +17,6 @@ export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSumma
     completedAt: null,
     terminalAt: null,
     goalText: null,
-    whatsLeftText: null,
     notesText: null,
     planGoalText: null,
     planSummaryText: null,

@@ -1,23 +1,10 @@
 import type { KanbanMetadata } from "../../../shared/kanban";
 import type { KanbanLaneId } from "./kanbanBoard";
-import type { KanbanBranchPrSnapshot } from "./kanbanBranchPr";
-
-type KanbanAutonomyControlState = "placeholder" | "gated" | "needs-operator";
 
 export type KanbanPolicyExceptions = {
   allowedActions: string[];
   forbiddenActions: string[];
   stopConditions: string[];
-};
-
-export type KanbanAutonomyPolicy = {
-  levelLabel: string;
-  taskSpecificPolicy: KanbanPolicyExceptions;
-  compactSafetySummary: string;
-  gates: string[];
-  canDispatchWhenSchedulerExists: boolean;
-  controlState: KanbanAutonomyControlState;
-  controlReason: string;
 };
 
 type KnownAutonomyLevel = "A0" | "A1" | "A2" | "A3";
@@ -142,10 +129,8 @@ export function buildKanbanAutonomyPolicy({
 }: {
   metadata: KanbanMetadata | null;
   laneId: KanbanLaneId;
-  branchPr?: KanbanBranchPrSnapshot | null;
-}): KanbanAutonomyPolicy {
+}): { gates: string[] } {
   const level = normalizedLevel(metadata?.autonomyLevel);
-  const taskSpecificPolicy = buildTaskSpecificKanbanPolicy(metadata);
   const gates = [
     !metadata ? "No kanban.json autonomy policy recorded." : null,
     level === "A0" ? "A0/manual tasks cannot be dispatched autonomously." : null,
@@ -154,22 +139,5 @@ export function buildKanbanAutonomyPolicy({
       ? "Saved Stop/Pause blocks worker execution; inspection and reports remain available."
       : null,
   ].filter((gate): gate is string => Boolean(gate));
-  const canDispatchWhenSchedulerExists = gates.length === 0;
-  const needsOperator = gates.some((gate) => /operator|approval|guardrail/i.test(gate));
-
-  return {
-    levelLabel: level,
-    taskSpecificPolicy,
-    compactSafetySummary: KANBAN_COMPACT_SAFETY_GATES,
-    gates,
-    canDispatchWhenSchedulerExists,
-    controlState: canDispatchWhenSchedulerExists
-      ? "placeholder"
-      : needsOperator
-        ? "needs-operator"
-        : "gated",
-    controlReason: canDispatchWhenSchedulerExists
-      ? "Eligible by policy for a bounded dispatcher workflow run."
-      : gates.join(" "),
-  };
+  return { gates };
 }

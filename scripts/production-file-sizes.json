@@ -3,7 +3,7 @@
   "entries": [
     {
       "path": "demo/mocks/base.ts",
-      "bytes": 37149,
+      "bytes": 37124,
       "reason": "Existing shared mock dataset for the demo workspace."
     },
     {
