@@ -6,7 +6,7 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and record the settled run in the epic trace. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ### Workspace defaults
 
@@ -39,7 +39,7 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` and its li
 - task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
 - how to report a blocker without stopping unrelated tasks.
 
-Read creator `session.idle` replies. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. A submitted, claimed or unknown request is not publication; reconcile before acting. Record scoped decisions in the epic trace.
+Read creator `session.idle` replies. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. A submitted, claimed or unknown request is not publication; reconcile before acting.
 
 Push for the highest-value deliverable within the goal with the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none): try no change, deletion or reuse first. Use deterministic code for a real procedure that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations, and recommendations that contradict settled decisions. Separate an in-scope fallback from follow-up work when one item could stall the whole task.
 
@@ -53,7 +53,7 @@ Compare a published plan with what the operator asked, before Start or at once i
 
 ## Watch, nudge and escalate
 
-Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. **Nudge a stalled or off-track planner or worker once** with a concrete next step. The session has failed if that nudge doesn't move it on: it repeats the same error, stalls or produces wrong work. Switch to the next model on its agreed path if set and record the switch in the epic trace; don't raise thinking first.
+Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. **Nudge a stalled or off-track planner or worker once** with a concrete next step. The session has failed if that nudge doesn't move it on: it repeats the same error, stalls or produces wrong work. Switch to the next model on its agreed path if set; don't raise thinking first.
 
 - **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Use `--creator <requestId>` in place of the task target before publication. If Pi does not confirm the requested settings, the text is withheld even when read-back says `switched`; interpret the receipt and do not replay automatically.
 - **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. An uncertain, unknown or claimed Start requires reconciliation, not a retry.
@@ -69,7 +69,7 @@ Once a task's worker has started, check whenever you next look at the task: afte
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
 
-When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. With **Coordinator mode** on, triage the findings yourself by default: verify evidence and recurrence, then route each finding first to a running task changing the same code. Group the remaining warranted findings by cause and delegate one ticket per cause with autostart. A workspace choice or explicit run instruction can override this default. Name a real owner once known and record triage in the epic trace. Workers' own sweeps stay record-only and never authorize intake.
+When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. With **Coordinator mode** on, triage the findings yourself by default: verify evidence and recurrence, then route each finding first to a running task changing the same code. Group the remaining warranted findings by cause and delegate one ticket per cause with autostart. A workspace choice or explicit run instruction can override this default. Name a real owner once known. Workers' own sweeps stay record-only and never authorize intake.
 
 ### Have merged work reviewed
 
@@ -89,4 +89,4 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 
 Send a short nonblank reason (up to 256 UTF-8 bytes), with no secrets. The caller session and task are the defaults; pass an explicit target only when the operator should land elsewhere. Read the receipt; only `delivered` means macOS accepted it, not that anyone saw it. Do not retry automatically, including on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
 
-Record decisions, routed friction, blockers and provider-confirmed delivery in the epic trace. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.
+Keep the run's current state and next steps in the feature's brief; [Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.

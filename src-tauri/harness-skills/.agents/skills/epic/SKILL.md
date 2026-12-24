@@ -63,21 +63,22 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
 ## Epic trace
 
-`epics/<epic>/trace.md` is the epic's operational log, written only by the epic assistant, only outside a task. The cockpit shows it in the epic assistant's Trace tab. Read it only when asked about the epic's state or history, before writing a checkpoint, or when resuming earlier operational work. Append right after the action, not as an end-of-session summary; the first append creates the file:
+`epics/<epic>/trace.md` holds only what no task or brief records. Only the epic assistant writes it, only outside a task; the cockpit shows it in that session's Trace tab. Read it only when asked about the epic's state or history, or when resuming earlier operational work. Append right after the action; the first append creates the file:
 
 ```bash
 pivan-harness trace append "<epic-path>/trace.md" --stdin <<'TRACE_BODY'
-- Outcome or decision, resulting state, artifact location, next step or what we are waiting on.
+- Outcome or decision, artifact location, next step.
 TRACE_BODY
 ```
 
-Append only when the session:
+Append only:
 
-- **changed something real:** an external-system effect (PR reviewed or merged, repository or collaborator change, a package handed to someone), epic configuration (`repos.json`, `epic.md`), workspace administration, or a produced artifact someone will use;
-- **recorded an operator decision** about the epic's direction, ownership or working model that no task records;
-- **took a status checkpoint**, on operator request or when what we are waiting on changes, with `--note Checkpoint`. The latest checkpoint is current; never rewrite older entries.
+- an **operator decision** that no task or brief records. Every operator decision is recorded somewhere: its task, its feature's brief or here;
+- **real work done outside a task:** a change in an external system, epic configuration, workspace administration or an artifact someone will use.
 
-Never append analysis, opinions, answers, read-only status checks, task shaping or creation, or anything a task already traces (link the task instead). Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
+Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
+
+A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. Other work gets a short brief only when there is state worth keeping; routine work its tasks record needs none.
 
 ## Reviews on request
 
