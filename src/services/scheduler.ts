@@ -13,10 +13,25 @@ function refreshDetail(value: unknown): boolean {
     record(value) &&
     value.version === 1 &&
     ["bootstrap", "maintenance"].includes(String(value.mode)) &&
-    ["discovered", "refreshed", "reused", "removed", "pending", "deferred"].every(
+    [
+      "discovered",
+      "refreshed",
+      "reused",
+      "removed",
+      "pending",
+      "failed",
+      "warned",
+      "deferred",
+    ].every(
       (key) =>
         Number.isSafeInteger(value[key]) && Number(value[key]) >= 0 && Number(value[key]) <= 4096,
     ) &&
+    Number(value.warned) <= Number(value.failed) &&
+    Number(value.pending) + Number(value.failed) <= Number(value.discovered) &&
+    (value.warningCause === undefined ||
+      (Number(value.warned) > 0 &&
+        typeof value.warningCause === "string" &&
+        /^[a-z-]{1,48}$/.test(value.warningCause))) &&
     Array.isArray(value.diagnostics) &&
     value.diagnostics.length <= 8 &&
     value.diagnostics.every(
@@ -74,6 +89,8 @@ function storageDetail(value: unknown): boolean {
       "overlapping-root",
       "device-changed",
       "catalog-error",
+      "folder-count-bound",
+      "task-index-bound",
       "cache-invalid",
     ].includes(String(value.cause)) &&
     ["steps", "coveredSteps", "sharedInodes", "unresolvedShared"].every(

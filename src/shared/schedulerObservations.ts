@@ -33,6 +33,9 @@ export interface StorageRefreshFacts {
   reused: number;
   removed: number;
   pending: number;
+  failed: number;
+  warned: number;
+  warningCause?: string;
   deferred: number;
   diagnostics: {
     rootId: string;
@@ -68,6 +71,8 @@ interface StorageAttempt {
     | "overlapping-root"
     | "device-changed"
     | "catalog-error"
+    | "folder-count-bound"
+    | "task-index-bound"
     | "cache-invalid";
   steps: number;
   coveredSteps: number;
@@ -96,16 +101,15 @@ export function storageExecutionLabel(attempt: JobAttempt): string | null {
     !["collecting", "complete"].includes(detail.stage)
   )
     return null;
-  const warnings =
-    attempt.outcome === "incomplete" ||
-    refresh.pending > 0 ||
-    refresh.diagnostics.length > 0 ||
-    detail.unresolvedShared > 0 ||
+  return refresh.warned > 0 || storageCacheWarning(refresh) ? "Completed with warnings" : "Success";
+}
+
+export function storageCacheWarning(refresh: StorageRefreshFacts): boolean {
+  return (
     refresh.cacheWriteError ||
     refresh.cacheError !== undefined ||
-    !["persisted", "loaded", "cold"].includes(refresh.cacheState);
-  if (attempt.outcome === "incomplete") return "Completed with warnings";
-  return warnings ? "Success with warnings" : "Success";
+    !["persisted", "loaded", "cold"].includes(refresh.cacheState)
+  );
 }
 
 export interface JobObservation {
@@ -267,7 +271,7 @@ export const SCHEDULER_JOBS = [
     owner: "native",
     schedule: "Initial; 5 min after completion",
     description:
-      "Allocated-space estimates, not atomic totals or reclaimable space. Reused roots keep their original measurement times. Opening Files or Scheduler never requests a scan.",
+      "Estimates disk space used, not space you can reclaim. Opening Files or Scheduler never requests a scan.",
   },
   {
     id: "heartbeat",

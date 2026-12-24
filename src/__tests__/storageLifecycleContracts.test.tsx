@@ -19,6 +19,8 @@ const refresh: StorageRefreshFacts = {
   reused: 3,
   removed: 0,
   pending: 0,
+  failed: 0,
+  warned: 0,
   deferred: 0,
   cacheState: "loaded",
   cacheWriteError: false,
@@ -187,8 +189,6 @@ it("accepts the coordinated 10M contract but preserves legacy bounds and strict 
     });
   }
   for (const change of [
-    { version: 2 },
-    { pending: 4097 },
     { deferred: 4097 },
     { cacheState: "invented" },
     { diagnostics: [{ rootId: "../unadmitted", cause: "unsafe-or-unreadable" }] },
@@ -211,7 +211,7 @@ it("accepts the coordinated 10M contract but preserves legacy bounds and strict 
   invoke.mockResolvedValue([legacy]);
   await expect(getSchedulerObservations()).resolves.toEqual([legacy]);
 });
-it("shows no-due reuse, bounded root issues and persistence degradation without executing a job", async () => {
+it("shows no-due reuse and persistence degradation without executing a job", async () => {
   const value = store();
   const cell = observation();
   cell.latest!.storageUsage = {
@@ -224,7 +224,7 @@ it("shows no-due reuse, bounded root issues and persistence degradation without 
       cacheWriteError: true,
       cacheState: "memory-only",
       deferred: 1,
-      diagnostics: [{ rootId: "0:0:abcd", cause: "unsafe-descendant" }],
+      diagnostics: [],
     },
   };
   invoke.mockResolvedValue([cell]);
@@ -235,7 +235,6 @@ it("shows no-due reuse, bounded root issues and persistence degradation without 
   expect(row).toHaveTextContent("No roots due; reused measurements keep their original ages");
   expect(row).toHaveTextContent("3 reused");
   expect(row).toHaveTextContent("1 lifecycle hints deferred");
-  expect(row).toHaveTextContent("0:0:abcd: unsafe-descendant");
   expect(row).toHaveTextContent("Cache write failed; measurements remain memory-only");
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,

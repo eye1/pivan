@@ -342,6 +342,22 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
         policy::worktree_task(&desc, &f.workspace, &f.repos),
         Some(task.clone())
     );
+    let mut session = RootSession::default();
+    f.finish(&mut session, 1_000_000, 4096);
+    let epic = task.parent().unwrap();
+    assert!(session
+        .records
+        .values()
+        .any(|r| r.desc.path == epic && !r.desc.container));
+    assert!(!session.records.values().any(|r| r.desc.path == task));
+    for path in [&desc.path, &f.workspace.join("scratch.noindex/E0005/T0001")] {
+        let owner = session
+            .records
+            .values()
+            .find(|r| &r.desc.path == path)
+            .unwrap();
+        assert!(matches!(owner.policy.life, Life::Closed(_)));
+    }
     data["workspaceIdentity"][0] = serde_json::json!(u64::MAX - 1);
     fs::write(&receipt, serde_json::to_vec(&data).unwrap()).unwrap();
     assert_eq!(

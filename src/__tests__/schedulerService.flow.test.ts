@@ -117,6 +117,9 @@ const refreshFacts = {
   reused: 2,
   removed: 0,
   pending: 1,
+  failed: 1,
+  warned: 1,
+  warningCause: "resource-bound",
   deferred: 0,
   diagnostics: [
     { rootId: "0:0:abcd", cause: "resource-bound", stage: "walk", resourceLimit: "directories" },
@@ -141,6 +144,9 @@ it.each([
   { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound", resourceLimit: "secret" }] },
   { discovered: -1 },
   { pending: 4097 },
+  { pending: 3 },
+  { warned: 2 },
+  { warningCause: "raw/path" },
   { version: 2 },
 ])("rejects malformed additive refresh facts: %j", async (override) => {
   invoke.mockResolvedValue([
@@ -174,7 +180,7 @@ it("keeps distinct maintenance, bootstrap and legacy step admission bounds", asy
 it("bounds storage presentation fixtures, labels synthetic provenance and never seeds production or invokes a job", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", true);
-  for (const scenario of ["reuse", "partial", "failure", "memory-only"] as const) {
+  for (const scenario of ["reuse", "partial", "warning", "failure", "memory-only"] as const) {
     expect(seedSchedulerSmoke("/storage-fixture", scenario)).toBe(true);
     const fixtures = readFrontendSchedulerObservations().filter(
       (cell) => cell.jobId === "storage-usage",
@@ -185,7 +191,11 @@ it("bounds storage presentation fixtures, labels synthetic provenance and never 
       scenario === "memory-only",
     );
     expect(fixtures[0].latest!.outcome).toBe(
-      scenario === "failure" ? "failure" : scenario === "partial" ? "incomplete" : "success",
+      scenario === "failure"
+        ? "failure"
+        : scenario === "partial" || scenario === "warning"
+          ? "incomplete"
+          : "success",
     );
   }
   vi.stubEnv("DEV", false);

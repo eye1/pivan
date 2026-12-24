@@ -21,6 +21,10 @@ pub(crate) struct StorageRefreshFacts {
     pub reused: usize,
     pub removed: usize,
     pub pending: usize,
+    pub failed: usize,
+    pub warned: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning_cause: Option<&'static str>,
     pub deferred: usize,
     pub diagnostics: Vec<StorageRootDiagnostic>,
     pub cache_state: &'static str,

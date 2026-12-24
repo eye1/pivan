@@ -134,10 +134,10 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
         s.records.get_mut(&key).unwrap().policy.dirty = true;
         s.records.get_mut(&peer).unwrap().policy.dirty = true;
         let cycle = f.cycle(&mut s, now, 4096);
-        assert_eq!(cycle.outcome, "failure");
-        let diagnostic = cycle
-            .refresh
-            .unwrap()
+        assert_eq!(cycle.outcome, "incomplete");
+        let facts = cycle.refresh.unwrap();
+        assert_eq!((facts.pending, facts.failed, facts.warned), (0, 1, 1));
+        let diagnostic = facts
             .diagnostics
             .into_iter()
             .find(|d| d.root_id == key.chars().take(20).collect::<String>())
@@ -166,6 +166,179 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
     assert_eq!(cancelled.outcome, "cancelled");
     assert!(s.cursors.is_empty());
     assert!(s.records[&key].sample.is_some());
+}
+
+#[test]
+fn more_than_the_former_directory_cap_commits_and_reloads() {
+    let f = Fixture::new();
+    let cache_dir = f.temp.path().canonicalize().unwrap().join("cache");
+    let mut s = RootSession::default();
+    let run = |session: &mut RootSession, now| {
+        session.cycle_at(
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
+            &AtomicBool::new(false),
+            now,
+            Some(4096),
+            Some(&cache_dir),
+        )
+    };
+    assert_eq!(run(&mut s, 1_000_000).outcome, "success");
+    for (device, path) in [
+        (u64::MAX, f.repos.join("main")),
+        (u64::MAX - 1, f.trees.join("repo/task")),
+    ] {
+        let (key, record) = s.records.iter().find(|(_, r)| r.desc.path == path).unwrap();
+        let key = key.clone();
+        let mut sample = record.sample.clone().unwrap();
+        sample
+            .directories
+            .extend((0..150_000).map(|id| (device, id)));
+        s.commit(&key, sample, 1_000_001, Instant::now()).unwrap();
+    }
+    let cache = s.cache.as_mut().unwrap();
+    cache.changed();
+    cache
+        .checkpoint(&s.records, &AtomicBool::new(false), Instant::now())
+        .unwrap();
+    let mut reloaded = RootSession::default();
+    assert_eq!(run(&mut reloaded, 1_000_002).outcome, "success");
+    let directories: usize = reloaded
+        .records
+        .values()
+        .filter_map(|r| r.sample.as_ref())
+        .map(|s| s.directories.len())
+        .sum();
+    assert!(directories >= 300_000);
+}
+
+#[test]
+fn previous_task_layout_checkpoint_does_not_delay_first_measurement() {
+    let f = Fixture::new();
+    let cache_dir = f.temp.path().canonicalize().unwrap().join("cache");
+    let mut previous = RootSession::default();
+    f.finish(&mut previous, 1_000_000, 4096);
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001");
+    let failed = previous
+        .records
+        .values_mut()
+        .find(|r| r.desc.path == scratch)
+        .unwrap();
+    failed.sample = None;
+    failed.fail("resource-bound", 1_000_000, Instant::now());
+    let mut legacy =
+        cache::Cache::open(&cache_dir, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
+    legacy.use_previous_task_layout();
+    legacy.changed();
+    legacy
+        .checkpoint(&previous.records, &AtomicBool::new(false), Instant::now())
+        .unwrap();
+    assert!(legacy.load().unwrap().values().any(|r| r.error.is_some()));
+
+    let mut updated = RootSession::default();
+    let cycle = updated.cycle_at(
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
+        &AtomicBool::new(false),
+        1_001_000,
+        Some(4096),
+        Some(&cache_dir),
+    );
+    assert_eq!(cycle.outcome, "success");
+    let sample = updated
+        .records
+        .values()
+        .find(|r| r.desc.path == scratch)
+        .unwrap();
+    assert_eq!(sample.sample.as_ref().unwrap().end, 1_001_000);
+    assert!(sample.error.is_none());
+}
+
+#[test]
+fn the_first_transient_cause_alone_is_not_a_warning() {
+    for (cause, warns) in [
+        ("io-error", false),
+        ("filesystem-changed", false),
+        ("resource-bound", true),
+        ("depth-bound", true),
+        ("numeric-overflow", true),
+        ("unsafe-or-unreadable", true),
+        ("unsafe-descendant", true),
+        ("device-changed", true),
+        ("overlapping-root", true),
+    ] {
+        let error = RootFailure::from_reason(cause);
+        assert_eq!(error.warns(), warns, "{cause}");
+        assert!(error.after_previous_failure().warns(), "{cause}");
+        assert_eq!(error.after_previous_failure().reason(), cause);
+    }
+}
+
+#[test]
+fn a_first_file_change_is_diagnostic_and_a_failed_retry_warns_after_reload() {
+    let f = Fixture::new();
+    let cache_dir = f.temp.path().canonicalize().unwrap().join("cache");
+    let run = |session: &mut RootSession, now| {
+        session.cycle_at(
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
+            &AtomicBool::new(false),
+            now,
+            Some(4096),
+            Some(&cache_dir),
+        )
+    };
+    let mut s = RootSession::default();
+    run(&mut s, 1_000_000);
+    let root = f.repos.join("main");
+    let lease = crate::workspace_ops::begin_storage_change(&root, &root).unwrap();
+    let first = run(&mut s, 1_300_000);
+    assert_eq!(first.outcome, "incomplete");
+    let first = first.refresh.unwrap();
+    assert_eq!((first.pending, first.failed, first.warned), (0, 1, 0));
+    assert_eq!(first.diagnostics[0].cause, "filesystem-changed");
+    let mut reloaded = RootSession::default();
+    let next = run(&mut reloaded, 1_600_000).refresh.unwrap();
+    assert_eq!((next.pending, next.failed, next.warned), (0, 1, 1));
+    assert_eq!(next.warning_cause, Some("filesystem-changed"));
+    drop(lease);
+    let recovered = run(&mut RootSession::default(), 1_900_000);
+    assert_eq!(recovered.outcome, "success");
+    assert_eq!(recovered.refresh.unwrap().failed, 0);
+}
+
+#[test]
+fn diagnostics_truncation_does_not_change_failed_or_waiting_counts() {
+    let f = Fixture::new();
+    for i in 0..12 {
+        fs::create_dir(f.workspace.join(format!("artifacts/{i}"))).unwrap();
+    }
+    let mut s = RootSession::default();
+    f.finish(&mut s, 1_000_000, 4096);
+    let split = f.cycle(&mut s, 1_300_000, 1);
+    assert_eq!(split.outcome, "incomplete");
+    assert_eq!(split.refresh.unwrap().warned, 0);
+    for record in s.records.values_mut() {
+        if !record.desc.container && record.desc.category == ScanCategory::Artifacts {
+            record.fail("resource-bound", 1_300_000, Instant::now());
+        }
+        if record.desc.path == f.repos.join("main") {
+            record.policy.dirty = true;
+        }
+    }
+    let r = f.cycle(&mut s, 1_300_000, 0).refresh.unwrap();
+    assert_eq!((r.pending, r.failed, r.warned), (1, 12, 12));
+    assert_eq!(r.diagnostics.len(), 8);
+    assert_eq!(r.warning_cause, Some("resource-bound"));
+}
+
+#[test]
+fn too_many_measurement_folders_is_a_listing_failure() {
+    let f = Fixture::new();
+    for i in 0..=MAX_ROOTS {
+        fs::create_dir(f.workspace.join(format!("artifacts/{i}"))).unwrap();
+    }
+    let c = f.cycle(&mut RootSession::default(), 1_000_000, MAX_ROOTS + 80);
+    assert_eq!(c.outcome, "failure");
+    assert_eq!(c.cause, "folder-count-bound");
+    assert_eq!(c.refresh.unwrap().failed, 0);
 }
 
 #[test]

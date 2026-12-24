@@ -22,7 +22,7 @@ fn remaining_categories_remeasure_surviving_parent_and_child_before_ttl() {
             let root = match category {
                 0 => f.repos.join("main"),
                 1 => f.trees.join("repo/task"),
-                2 => f.workspace.join("epics/E0005-test/T0001-task"),
+                2 => f.workspace.join("epics/E0005-test"),
                 _ => f.workspace.join("artifacts/E0005"),
             };
             fs::create_dir_all(root.join("content")).unwrap();

@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 const MAX_FRAMES: usize = 160;
 const MAX_PATH: usize = 4096;
 const MAX_SHARED: usize = 262_144;
-const MAX_DIRECTORIES: usize = 262_144;
 const MAX_SWEEP_STEPS: u64 = 32_000_000;
 mod category;
 pub(super) mod roots;
@@ -251,7 +250,7 @@ impl Session {
         count: bool,
     ) -> Result<(), &'static str> {
         if node.directory {
-            if self.directories.len() >= self.directory_limit.unwrap_or(MAX_DIRECTORIES) {
+            if self.directories.len() >= self.directory_limit.unwrap_or(roots::MAX_DIRECTORY_IDS) {
                 self.resource_limit = Some("directories");
                 return Err("resource-bound");
             }

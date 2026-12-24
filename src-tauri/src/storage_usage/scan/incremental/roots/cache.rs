@@ -144,7 +144,7 @@ impl Cache {
             version: 3,
             semantics: 2,
             scratch: "physical-v1".into(),
-            admission_policy: "physical-checkout-depth-1-2/root-remainders-v1".into(),
+            admission_policy: "physical-checkout-depth-1-2/epic-task-files-v2".into(),
             workspace: workspace.to_owned(),
             workspace_identity: identity(workspace).ok_or("cache-unavailable")?,
             repositories: repos.map(|p| (p.to_owned(), identity(p))),

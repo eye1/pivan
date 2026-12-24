@@ -136,7 +136,7 @@
     {
       "path": "docs/workspace-browsing.md",
       "section": "## Files storage estimates",
-      "bytes": 6863,
+      "bytes": 6784,
       "reason": "Split estimate classification and sampling limits from refresh behavior and the confirmed cleanup entry point."
     },
     {

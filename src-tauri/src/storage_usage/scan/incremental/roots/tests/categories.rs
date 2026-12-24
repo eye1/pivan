@@ -5,7 +5,7 @@ fn root(f: &Fixture, category: usize) -> PathBuf {
     match category {
         0 => f.repos.join("main"),
         1 => f.trees.join("repo/task"),
-        2 => f.workspace.join("epics/E0005-test/T0001-task"),
+        2 => f.workspace.join("epics/E0005-test"),
         _ => f.workspace.join("artifacts/E0005"),
     }
 }
@@ -55,14 +55,19 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
         for action in ["success", "partial", "refused", "lost"] {
             let f = Fixture::new();
             let root = root(&f, category);
-            let target = root.join("content/nested/deep");
+            let content = root.join(if category == 2 {
+                "T0001-task/content"
+            } else {
+                "content"
+            });
+            let target = content.join("nested/deep");
             fs::create_dir_all(&target).unwrap();
             fs::write(target.join("gone"), vec![5; 65536]).unwrap();
-            fs::write(root.join("content/keep"), vec![2; 8192]).unwrap();
+            fs::write(content.join("keep"), vec![2; 8192]).unwrap();
             let mut s = RootSession::default();
             warm(&f, &mut s);
             let before = record(&s, &root).sample.as_ref().unwrap().clone();
-            let child = Node::file(&pin(&root.join("content")).unwrap()).unwrap();
+            let child = Node::file(&pin(&content).unwrap()).unwrap();
             let result = match action {
                 "partial" => with_delete_effect(partial, || remove(&f, category, &target)),
                 "refused" if category < 2 => remove(&f, category, &root),
@@ -88,10 +93,7 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
             } else {
                 assert!(result.is_ok());
             }
-            assert_eq!(
-                Node::file(&pin(&root.join("content")).unwrap()).unwrap(),
-                child
-            );
+            assert_eq!(Node::file(&pin(&content).unwrap()).unwrap(), child);
             let current = f.cycle(&mut s, 3_400_000, 10000);
             assert_eq!(
                 current.outcome, "success",
@@ -100,7 +102,7 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
             );
             let after = record(&s, &root).sample.as_ref().unwrap();
             assert_eq!(after.non_shared_sample_bytes[category], allocated(&root));
-            assert_eq!(fs::read(root.join("content/keep")).unwrap(), vec![2; 8192]);
+            assert_eq!(fs::read(content.join("keep")).unwrap(), vec![2; 8192]);
             if action == "refused" {
                 assert_eq!(after.end, before.end);
             } else {
@@ -146,7 +148,11 @@ fn workspace_container_partial_deletes_must_invalidate_surviving_recursive_roots
         let f = Fixture::new();
         let category = if case == 2 { 3 } else { 2 };
         let root = root(&f, category);
-        let child = root.join(if category == 3 { "T0001" } else { "content" });
+        let child = root.join(if category == 3 {
+            "T0001"
+        } else {
+            "T0001-task/content"
+        });
         fs::create_dir_all(child.join("nested/deep")).unwrap();
         fs::write(child.join("nested/deep/gone"), vec![5; 65536]).unwrap();
         fs::write(child.join("keep"), vec![2; 8192]).unwrap();
@@ -192,10 +198,11 @@ fn ancestor_transaction_excludes_samples_and_descendant_owners_but_reuses_other_
     let f = Fixture::new();
     let root = root(&f, 2);
     let target = f.workspace.join("epics/E0005-test");
-    let peer = f.workspace.join("epics/E0006-other/T0002-keep");
-    fs::create_dir_all(root.join("content/nested/deep")).unwrap();
+    let peer = f.workspace.join("epics/E0006-other");
+    let target_file = root.join("T0001-task/content/nested/deep/gone");
+    fs::create_dir_all(target_file.parent().unwrap()).unwrap();
     fs::create_dir_all(&peer).unwrap();
-    fs::write(root.join("content/nested/deep/gone"), vec![1; 65536]).unwrap();
+    fs::write(&target_file, vec![1; 65536]).unwrap();
     fs::write(peer.join("keep"), vec![2; 8192]).unwrap();
     let mut s = RootSession::default();
     warm(&f, &mut s);
@@ -210,10 +217,10 @@ fn ancestor_transaction_excludes_samples_and_descendant_owners_but_reuses_other_
     assert!(s
         .commit(&key, before.clone(), 3_200_000, Instant::now())
         .is_err());
-    assert!(remove(&f, 2, &root.join("content/nested/deep/gone"))
+    assert!(remove(&f, 2, &target_file)
         .unwrap_err()
-        .contains("ancestor busy"));
-    assert!(root.join("content/nested/deep/gone").exists());
+        .contains("before effects"));
+    assert!(target_file.exists());
     assert!(s.start(&record(&s, &peer).desc.key(), 3_200_000).is_ok());
     partial_container(&target).unwrap_err();
     drop(guards);
@@ -250,7 +257,8 @@ fn deleting_task_metadata_is_not_disappearance_of_its_surviving_scratch_root() {
     warm(&f, &mut s);
     let key = record(&s, &scratch).desc.key();
     let before = s.records[&key].sample.clone().unwrap();
-    crate::workspace_ops::delete_storage_fixture(&f.workspace, &root(&f, 2)).unwrap();
+    crate::workspace_ops::delete_storage_fixture(&f.workspace, &root(&f, 2).join("T0001-task"))
+        .unwrap();
     assert!(scratch.join("disposable/payload").exists());
     s.records.get_mut(&key).unwrap().policy.dirty = true;
     let current = f.cycle(&mut s, 3_200_000, 10000);
@@ -268,7 +276,11 @@ fn container_notification_survives_failed_checkpoint_and_old_slot_restart() {
     for category in [2, 3] {
         let f = Fixture::new();
         let root = root(&f, category);
-        let child = root.join(if category == 2 { "content" } else { "T0001" });
+        let child = root.join(if category == 2 {
+            "T0001-task/content"
+        } else {
+            "T0001"
+        });
         fs::create_dir_all(child.join("nested/deep")).unwrap();
         fs::write(child.join("nested/deep/gone"), vec![1; 65536]).unwrap();
         fs::write(child.join("keep"), vec![2; 8192]).unwrap();
@@ -324,7 +336,7 @@ fn container_notification_survives_failed_checkpoint_and_old_slot_restart() {
 fn bounded_container_discovery_refuses_before_content_and_never_follows_aliases() {
     use std::os::unix::fs::symlink;
     let f = Fixture::new();
-    let target = f.workspace.join("epics/E0005-test");
+    let target = f.workspace.join("epics");
     let outside = f.workspace.join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("keep"), b"outside untouched").unwrap();
@@ -333,7 +345,7 @@ fn bounded_container_discovery_refuses_before_content_and_never_follows_aliases(
     let guards =
         crate::workspace_ops::storage_change::begin_workspace_delete(&f.workspace, &target)
             .unwrap();
-    assert_eq!(guards.len(), 2);
+    assert_eq!(guards.len(), 1);
     assert_eq!(fs::metadata(&outside).unwrap().mtime_nsec(), stamp);
     assert_eq!(
         fs::read(outside.join("keep")).unwrap(),
@@ -347,7 +359,7 @@ fn bounded_container_discovery_refuses_before_content_and_never_follows_aliases(
         .unwrap_err()
         .contains("inventory bound"));
     assert!(target.join("loose-4096").exists());
-    assert!(target.join("T0001-task/checklist.md").exists());
+    assert!(target.join("E0005-test/T0001-task/checklist.md").exists());
     assert_eq!(
         fs::read(outside.join("keep")).unwrap(),
         b"outside untouched"

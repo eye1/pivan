@@ -206,20 +206,7 @@ pub(super) fn encode(
         e.optional_time(r.policy.final_until)?;
         e.number(r.policy.selected)?;
         e.boolean(r.policy.dirty)?;
-        e.byte(match r.error {
-            None => 0,
-            Some(RootFailure::UnsafeOrUnreadable) => 1,
-            Some(RootFailure::IoError) => 2,
-            Some(RootFailure::FilesystemChanged) => 3,
-            Some(RootFailure::UnsafeDescendant) => 4,
-            Some(RootFailure::OverlappingRoot) => 5,
-            Some(RootFailure::DeviceChanged) => 6,
-            Some(RootFailure::ResourceBound) => 7,
-            Some(RootFailure::DepthBound) => 8,
-            Some(RootFailure::NumericOverflow) => 9,
-            Some(RootFailure::CatalogError) => 10,
-            Some(RootFailure::CacheInvalid) => 11,
-        })?;
+        e.byte(r.error.map_or(0, |error| error as u8))?;
         e.optional_time(r.last_attempt)?;
         e.optional_time(r.retry_at)?;
     }
@@ -434,6 +421,8 @@ fn decode_one_record(d: &mut Decoder, budget: &mut Budget) -> Result<(String, Re
         9 => Some(RootFailure::NumericOverflow),
         10 => Some(RootFailure::CatalogError),
         11 => Some(RootFailure::CacheInvalid),
+        12 => Some(RootFailure::RepeatedIoError),
+        13 => Some(RootFailure::RepeatedFilesystemChanged),
         _ => return Err("cache-invalid"),
     };
     let last_attempt = d.optional_time()?;

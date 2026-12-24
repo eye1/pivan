@@ -30,15 +30,6 @@ impl RootSession {
             }
             _ => None,
         };
-        let owner = if let Some(task) = scratch_task {
-            self.task_paths.get(&task).cloned()
-        } else if desc.category == ScanCategory::TaskFiles
-            && self.task_paths.values().any(|p| *p == desc.path)
-        {
-            Some(desc.path.clone())
-        } else {
-            None
-        };
         let owner = if desc.category == ScanCategory::Worktrees {
             let key = desc.key();
             if self
@@ -68,7 +59,7 @@ impl RootSession {
                 .and_then(|(_, _, p)| p.clone())
                 .filter(|p| self.task_paths.values().any(|known| known == p))
         } else {
-            owner
+            scratch_task.and_then(|task| self.task_paths.get(&task).cloned())
         };
         match owner {
             Some(path) => policy::task_life_cached(&path, &mut self.life_hints, bytes),

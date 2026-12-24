@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import {
+  storageCacheWarning,
   storageExecutionLabel,
   type JobObservation,
   type projectSchedulerRows,
@@ -35,9 +36,22 @@ const STORAGE_CAUSES = {
   "overlapping-root": "Overlapping physical roots rejected",
   "device-changed": "Physical device changed",
   "io-error": "Filesystem I/O error; safe readings retained",
-  "catalog-error": "Catalog incomplete",
+  "catalog-error": "Folder listing did not finish",
+  "folder-count-bound": "Too many folders to list for storage estimates",
+  "task-index-bound": "Too many task paths to check storage refresh ages",
   "cache-invalid": "Invalid derived checkpoint rejected",
 } as const;
+const FOLDER_PROBLEMS = new Map([
+  ["resource-bound", "too large for the scan"],
+  ["depth-bound", "too many nested folders"],
+  ["numeric-overflow", "size exceeds the supported range"],
+  ["unsafe-or-unreadable", "unreadable or unsafe to scan"],
+  ["unsafe-descendant", "unsafe to scan"],
+  ["overlapping-root", "overlaps another folder being measured"],
+  ["device-changed", "storage device changed"],
+  ["filesystem-changed", "kept changing during the scan"],
+  ["io-error", "still could not be read"],
+]);
 function timestamp(value: number | null | undefined) {
   return value == null ? "—" : new Date(value).toLocaleString();
 }
@@ -69,50 +83,30 @@ function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
   const refresh = detail?.refresh;
   if (!detail || !refresh)
     return <p>Storage detail unavailable for this attempt (older or missing observation).</p>;
-  const persistenceWarning =
-    refresh.cacheWriteError ||
-    refresh.cacheError ||
-    !["persisted", "loaded", "cold"].includes(refresh.cacheState);
+  const problem = refresh.warningCause && FOLDER_PROBLEMS.get(refresh.warningCause);
   return (
     <div className="scheduler-storage-summary">
       <p>
-        {refresh.refreshed} roots refreshed · {refresh.reused} reused (original measurement times).
+        {refresh.refreshed.toLocaleString()} {refresh.refreshed === 1 ? "folder" : "folders"}{" "}
+        measured, {refresh.reused.toLocaleString()} reused.
       </p>
-      <p>
-        {refresh.pending > 0
-          ? `Coverage pending for ${refresh.pending} roots; later bounded opportunities continue eligible work, without guaranteed convergence.`
-          : detail.stage === "complete" && detail.unresolvedShared === 0
-            ? "Estimated coverage complete; not an atomic or reclaimable total."
-            : "Estimated coverage incomplete; Files may retain older readings."}
-      </p>
-      {refresh.diagnostics.length > 0 && (
-        <p className="scheduler-attention">
-          Coverage warning: {refresh.diagnostics.length} retained root/catalog errors reported.{" "}
-          {refresh.diagnostics.some((item) => item.cause === "resource-bound") &&
-            "Resource limits can persist across retries; failed roots wait their policy-age retry while other eligible roots continue. Inspect stage/limit diagnostics before changing the measured scope."}{" "}
-          Details below; up to eight errors shown.
+      {attempt?.outcome === "failure" && (
+        <p className="scheduler-attention">{STORAGE_CAUSES[detail.cause]}.</p>
+      )}
+      {refresh.pending > 0 && (
+        <p>
+          {refresh.pending.toLocaleString()}{" "}
+          {refresh.pending === 1 ? "folder waits" : "folders wait"} for the next run.
         </p>
       )}
-      {detail.unresolvedShared > 0 && (
+      {refresh.warned > 0 && (
         <p className="scheduler-attention">
-          Shared allocation is uncertain; unresolved blocks are omitted. Participant roots may need
-          later co-refresh.
+          {refresh.warned.toLocaleString()} {refresh.warned === 1 ? "folder" : "folders"} can’t be
+          measured{problem ? `: ${problem}` : ""}. Sizes are missing or out of date.
         </p>
       )}
-      {persistenceWarning && (
-        <p className="scheduler-attention">
-          Persistence warning: measurements remain available in memory; the latest checkpoint is not
-          confirmed durable.{" "}
-          {refresh.cacheError === "cache-payload-bound"
-            ? "Payload exceeds the bounded cache; repeated writes of the same content cannot fix it."
-            : refresh.cacheError === "cache-serialization"
-              ? "Checkpoint encoding failed; inspect supported path/record encoding."
-              : refresh.cacheError === "cache-writer-busy"
-                ? "Another cache writer holds the lease."
-                : "Inspect the cache stage/cause below; unavailable setup may require a later owner restart."}{" "}
-          Admitted checkpoint retries back off from five minutes to one hour and do not request a
-          scan; any previous valid disk checkpoint is preserved.
-        </p>
+      {storageCacheWarning(refresh) && (
+        <p className="scheduler-attention">Sizes were not saved to disk.</p>
       )}
     </div>
   );
@@ -209,6 +203,8 @@ function JobRow({ row }: { row: SchedulerRow }) {
                       {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
                       {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
                       {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
+                      {row.latest.attempt.storageUsage.refresh.failed} failed (
+                      {row.latest.attempt.storageUsage.refresh.warned} warnings),{" "}
                       {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
                       Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
                       {row.latest.attempt.storageUsage.refresh.cacheError &&

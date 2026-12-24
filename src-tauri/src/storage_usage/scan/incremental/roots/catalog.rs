@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use ScanCategory::{Artifacts, MainRepos, OtherScratch, TaskFiles, Worktrees};
 
+const MAX_TASK_HINTS: usize = 65_536;
+const MAX_TASK_HINT_PATH_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Descriptor {
     pub path: PathBuf,
@@ -46,6 +49,12 @@ struct Discovery {
     bytes: ByCategory<u64>,
     shared: SharedMap,
 }
+impl Discovery {
+    fn indexing_tasks(&self) -> bool {
+        !self.desc.container && self.desc.category == TaskFiles
+    }
+}
+
 #[derive(Default)]
 pub(super) struct CatalogFlags {
     pub complete: bool,
@@ -63,6 +72,8 @@ pub(super) struct Catalog {
     pub churn: bool,
     pub last_category: ScanCategory,
     pub completed_categories: ByCategory<bool>,
+    task_hints: usize,
+    task_hint_path_bytes: usize,
 }
 pub(super) struct DiscoveryStep {
     pub roots: Vec<Descriptor>,
@@ -116,7 +127,7 @@ impl Catalog {
         let desc = Descriptor {
             path,
             category,
-            container: true,
+            container: category != TaskFiles || level == 0,
             identity: node,
         };
         let stream = Directory::new(&file).map_err(io_reason)?;
@@ -218,6 +229,9 @@ impl Catalog {
         if frame.level == 0 {
             self.complete(frame.desc.category);
         }
+        if frame.indexing_tasks() {
+            return Ok(result);
+        }
         result.sample = Some((
             frame.desc.clone(),
             Sample {
@@ -274,7 +288,8 @@ impl Catalog {
                 });
             }
             let discover = frame.level == 0
-                && (matches!(category, Worktrees | TaskFiles)
+                && (category == Worktrees
+                    || (category == TaskFiles && selector(name, b'E', true).is_some())
                     || (category == OtherScratch && selector(name, b'E', false).is_some()));
             if discover {
                 let level = frame.level + 1;
@@ -294,16 +309,6 @@ impl Catalog {
                     true
                 };
                 if admitted {
-                    if category == TaskFiles {
-                        if let (Some(epic), Some(task)) = (
-                            path.parent()
-                                .and_then(Path::file_name)
-                                .and_then(|n| selector(n, b'E', true)),
-                            selector(name, b'T', true),
-                        ) {
-                            result.task = Some(((epic, task), path.clone()));
-                        }
-                    }
                     let desc = Descriptor {
                         path,
                         category,
@@ -346,6 +351,47 @@ impl Catalog {
         Ok(())
     }
 
+    fn index_task(
+        &mut self,
+        name: &std::ffi::OsStr,
+        result: &mut DiscoveryStep,
+    ) -> Result<(), &'static str> {
+        let frame = self.frames.last().ok_or("catalog-error")?;
+        let Some(task) = selector(name, b'T', true) else {
+            return Ok(());
+        };
+        let path = frame.desc.path.join(name);
+        let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
+        let node = match Node::at(frame.file.as_raw_fd(), &name_c) {
+            Ok(node) => node,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.churn = true;
+                return Ok(());
+            }
+            Err(e) => return Err(io_reason(e)),
+        };
+        if !node.directory
+            || node.device != frame.desc.identity.device
+            || path.as_os_str().len() > MAX_PATH
+        {
+            return Ok(());
+        }
+        let epic = frame
+            .desc
+            .path
+            .file_name()
+            .and_then(|n| selector(n, b'E', true))
+            .ok_or("catalog-error")?;
+        self.task_hints += 1;
+        self.task_hint_path_bytes += path.capacity();
+        if self.task_hints > MAX_TASK_HINTS || self.task_hint_path_bytes > MAX_TASK_HINT_PATH_BYTES
+        {
+            return Err("task-index-bound");
+        }
+        result.task = Some(((epic, task), path));
+        Ok(())
+    }
+
     pub(super) fn step(&mut self, now: i64) -> Result<DiscoveryStep, &'static str> {
         let mut result = DiscoveryStep {
             roots: vec![],
@@ -382,6 +428,10 @@ impl Catalog {
         let Some(name) = frame.stream.next().map_err(io_reason)? else {
             return self.complete_last_frame(result);
         };
+        if frame.indexing_tasks() {
+            self.index_task(&name, &mut result)?;
+            return Ok(result);
+        }
         let name_c = CString::new(name.as_bytes()).map_err(|_e| "unsafe-or-unreadable")?;
         let node = match Node::at(frame.file.as_raw_fd(), &name_c) {
             Ok(n) => n,
@@ -409,7 +459,7 @@ impl Catalog {
             now,
         )?;
         if self.seen.len() > MAX_ROOTS {
-            return Err("resource-bound");
+            return Err("folder-count-bound");
         }
         Ok(result)
     }
