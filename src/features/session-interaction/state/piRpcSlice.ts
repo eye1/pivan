@@ -66,12 +66,12 @@ import type {
   PiConnectionRecoveryPhase,
   PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
+import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { finalizeAssistantMessage } from "../domain/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,
   restoreHydrateRefsFromDurableActivity,
-  trimAndCompactActivity,
 } from "../../../shared/piRpcActivityLog";
 
 import type { PiBriefAccess, PiRpcActivityEntry } from "../../../shared/piActivity";
@@ -143,7 +143,7 @@ function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): voi
     entry = { ...entry, traceId: `entry-${sequence}` };
   }
   session.activityLog.push(identifyMessage(session, entry));
-  session.activityLog = trimAndCompactActivity(session.activityLog);
+  session.activityLog = compactSessionActivity(session.activityLog);
 }
 
 export const piRpcSlice = createSlice({

@@ -497,6 +497,58 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
       expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
     });
 
+    it("queues an ordinary questionnaire as a follow-up without consuming the composer draft", async () => {
+      const { type, textarea, sentRequestId } = await renderRunningPanel();
+      const questionnaire = `\`\`\`json\n${JSON.stringify({
+        type: "pivan-questionnaire",
+        questions: [{ id: "scope", label: "Scope", prompt: "Which checks?", options: ["Layout"] }],
+      })}\n\`\`\``;
+      act(() => handlers.text?.({ sessionId: "s1", delta: questionnaire }));
+      const answer = screen.getByRole("radio", { name: "Layout" });
+      fireEvent.click(answer);
+      type("First message");
+      fireEvent.keyDown(textarea(), { key: "Enter" });
+      const firstRequest = sentRequestId();
+      type("Unrelated draft");
+      const submit = screen.getByRole("button", { name: "Queue answers to Pi" });
+      fireEvent.click(submit);
+      expect(sentRequestId()).toBe(firstRequest);
+      expect(screen.getByText(/One message is already queued/)).toBeVisible();
+      expect(answer).toBeChecked();
+      expect(submit).toBeEnabled();
+      act(() =>
+        handlers.response?.({
+          sessionId: "s1",
+          command: "prompt",
+          success: false,
+          responseId: firstRequest,
+        }),
+      );
+      type("Unrelated draft");
+      fireEvent.click(submit);
+      const text = "Questionnaire answers:\n- Scope (scope): user selected: Layout";
+      expect(piRpcSendInput).toHaveBeenLastCalledWith(
+        "s1",
+        text,
+        undefined,
+        true,
+        expect.any(String),
+        "followUp",
+      );
+      expect(textarea()).toHaveValue("Unrelated draft");
+      expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+      act(() =>
+        handlers.response?.({
+          sessionId: "s1",
+          command: "prompt",
+          success: false,
+          responseId: sentRequestId(),
+        }),
+      );
+      expect(textarea()).toHaveValue(`${text}\n\nUnrelated draft`);
+      expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+    });
+
     it("restores the text again on a second cancel in the same session", async () => {
       const { type, textarea, sentRequestId } = await renderRunningPanel();
       for (const [round, words] of [

@@ -273,7 +273,10 @@ Snapshot reads native facts and the current Redux projection; disconnect/reconne
 change only subscriptions, not native scheduling. On an opted-in fixture,
 disconnect, change operational files, and verify native outcome and local Git
 refs/content before reconnecting. Use a second disposable workspace to test a
-selection change. A held fixture Git hook can prove that admitted cleanup can
+selection change. When asserting an automatic push after readiness, allow at least
+two 60-second ticks plus margin (for example 150 seconds): the startup attempt at
+about +1 second can cause the first tick to be skipped because it is less than 60
+seconds after that attempt. A held fixture Git hook can prove that admitted cleanup can
 finish, but its separate pull no longer runs after root replacement.
 
 ## Git comparison provider fixture

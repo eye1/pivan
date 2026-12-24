@@ -1,3 +1,5 @@
+export const QUESTIONNAIRE_ANSWERS_PREFIX = "Questionnaire answers:\n";
+
 type QuestionnaireOption = {
   value: string;
   label: string;
@@ -313,5 +315,5 @@ export function formatQuestionnaireAnswers(
   });
   const comment = generalComment.trim();
   const commentSection = comment ? `\n\nAdditional comments:\n${comment}` : "";
-  return `Questionnaire answers:\n${lines.join("\n")}${commentSection}`;
+  return `${QUESTIONNAIRE_ANSWERS_PREFIX}${lines.join("\n")}${commentSection}`;
 }

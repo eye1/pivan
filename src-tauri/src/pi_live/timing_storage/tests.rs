@@ -31,7 +31,7 @@ fn input(read: &TimingRead, wait: f64) -> TimingWrite {
     }
 }
 #[test]
-fn fine_split_round_trips_once_with_v1_legacy_and_rejects_corrupt_or_shrinking_split() {
+fn fine_split_round_trips_once_and_rejects_corrupt_or_shrinking_split() {
     use pivan_domain::frontend_recovery::StreamSplit;
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("timing");
@@ -43,10 +43,6 @@ fn fine_split_round_trips_once_with_v1_legacy_and_rejects_corrupt_or_shrinking_s
             .unwrap()
             .filename(),
     );
-    let mut legacy: serde_json::Value =
-        serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
-    legacy["schemaVersion"] = 1.into();
-    fs::write(&target, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let restored = read(owner.clone(), &root, &path).unwrap();
     assert!(restored.totals.as_ref().unwrap().split.is_none());
     let mut update = input(&restored, 20.0);

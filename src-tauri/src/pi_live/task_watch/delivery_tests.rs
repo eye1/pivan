@@ -140,6 +140,52 @@ fn one_delivery_at_a_time_steers_busy_messages_before_pending_events() {
 }
 
 #[test]
+fn queue_counts_settle_operator_input_before_the_internal_delivery_starts() {
+    use crate::pi_rpc_ops::wire::map_queue_update_event;
+    use pivan_domain::pi_live::PiRpcEvent;
+
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);
+    for (item, queue, other_queue) in [
+        (watch_event(), "followUp", "steering"),
+        (coordinator_message(), "steering", "followUp"),
+    ] {
+        capture_prompts(|handle| {
+            handle.notification.busy = true;
+            assert!(handle.task_watch.enqueue(item));
+            flush(handle).unwrap();
+            let prompt = handle.task_watch.delivery.as_ref().unwrap().prompt.clone();
+            for operator_waiting in [true, false] {
+                let mut update = json!({"type":"queue_update"});
+                update[other_queue] = json!(["other operator input"]);
+                update[queue] = if operator_waiting {
+                    json!(["operator input", prompt])
+                } else {
+                    json!([prompt])
+                };
+                handle.observe_task_watch(&emitter, &mut update);
+                let waiting = usize::from(operator_waiting);
+                let (steering, follow_up) = if queue == "steering" {
+                    (waiting, 1)
+                } else {
+                    (1, waiting)
+                };
+                assert!(matches!(
+                    map_queue_update_event(&update),
+                    PiRpcEvent::QueueUpdate { steering_count, follow_up_count }
+                        if (steering_count, follow_up_count) == (steering, follow_up)
+                ));
+                assert!(handle.task_watch.delivery.is_some());
+            }
+            let mut started =
+                json!({"type":"message_start","message":{"role":"user","content":prompt}});
+            handle.observe_task_watch(&emitter, &mut started);
+            assert!(handle.task_watch.delivery.is_none());
+        });
+    }
+}
+
+#[test]
 fn clearing_steer_filters_both_queues_and_drops_once_without_losing_pending_events() {
     let commands = capture_prompts(|handle| {
         handle.notification.busy = true;

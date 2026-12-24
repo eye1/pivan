@@ -237,6 +237,22 @@ export function useActivityAutoScroll({
     scheduleActivityFeedFollow();
   }, [scheduleActivityFeedFollow, setAutoScrollMode]);
 
+  const jumpToActivity = useCallback(
+    (target: HTMLElement) => {
+      const feed = activityFeedRef.current;
+      if (!enabledRef.current || !feed?.contains(target)) return;
+      setAutoScrollMode(false);
+      restoreReadingPositionRef.current = false;
+      transientUserScrollIntentRef.current = null;
+      programmaticActivityScrollRef.current = true;
+      feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      readingTopRef.current = feed.scrollTop;
+      lastActivityScrollTopRef.current = feed.scrollTop;
+      clearProgrammaticScrollAfterPaint();
+    },
+    [clearProgrammaticScrollAfterPaint, setAutoScrollMode],
+  );
+
   const handleActivityWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     if (event.deltaY < 0) transientUserScrollIntentRef.current = "up";
     else if (event.deltaY > 0) transientUserScrollIntentRef.current = "down";
@@ -311,6 +327,8 @@ export function useActivityAutoScroll({
   }, [setAutoScrollMode]);
 
   return {
+    viewport: feedNode,
+    jumpToActivity,
     activityFeedRef: attachActivityFeed,
     activityFeedContentRef,
     resumeActivityFollow,

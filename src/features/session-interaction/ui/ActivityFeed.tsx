@@ -1,11 +1,8 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
-import {
-  buildActivityFeedPresentationPlan,
-  buildActivityFeedRenderPlan,
-} from "../domain/piRpcActivityFeedPlan";
+import { useActivityFeedPlan } from "../hooks/useActivityFeedPlan";
 import { ActivityFeedEventTurn } from "./ActivityFeedEventTurn";
 import {
   QuestionnaireProtocolEntry,
@@ -15,7 +12,7 @@ import {
 import { GenericToolPairEntry, ReadFileToolPairEntry } from "./ActivityFeedToolPairEntries";
 import { ActivityEntry, type PiMarkdownLinkHandler } from "./PiActivityEntry";
 
-interface ActivityFeedProps extends ActivityQuestionnaireProps {
+export interface ActivityFeedProps extends ActivityQuestionnaireProps {
   activityLog: PiRpcActivityEntry[];
   copyAssistantReply?: boolean;
   onInspectTool?: (toolId: string) => void;
@@ -28,29 +25,30 @@ interface ActivityFeedProps extends ActivityQuestionnaireProps {
   canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
 }
 
-function ActivityFeedView({
+export const ActivityFeed = React.memo(function ActivityFeed({
   activityLog,
+  plan,
   copyAssistantReply,
   onInspectTool,
   onInspectMessage,
   isRunning,
   hideThinking,
+  openQuestionnaireRef,
   onOpenMarkdownLink,
   resolveFileReference,
   onSubmitQuestionnaireAnswers,
+  sentQuestionnaires,
+  onQuestionnaireSent,
   onHydrateCompactEntry,
   onReleaseCompactEntry,
   canHydrateCompactEntry,
   questionnaireDrafts,
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
-}: ActivityFeedProps) {
-  const renderPlan = useMemo(() => buildActivityFeedRenderPlan(activityLog), [activityLog]);
-  const { rows, collapsedQuestionnaireKeys } = buildActivityFeedPresentationPlan(
-    activityLog,
-    renderPlan,
-    isRunning,
-    hideThinking,
+}: ActivityFeedProps & { plan?: ReturnType<typeof useActivityFeedPlan> }) {
+  const { rows, collapsedQuestionnaireKeys, openQuestion, answersByKey } = useActivityFeedPlan(
+    { activityLog, isRunning, hideThinking, sentQuestionnaires },
+    plan,
   );
   const collapsedQuestionnaireKeySignature = collapsedQuestionnaireKeys.join("\u0000");
   const lastCollapsedQuestionnaireKeySignatureRef = useRef("");
@@ -70,15 +68,18 @@ function ActivityFeedView({
 
   const questionnaireProps = {
     isRunning,
+    openQuestionnaireKey: openQuestion?.key,
+    openQuestionnaireRef,
+    answersByKey,
     onSubmitQuestionnaireAnswers,
+    sentQuestionnaires,
+    onQuestionnaireSent,
     questionnaireDrafts,
     onQuestionnaireDraftChange,
     onClearQuestionnaireDraft,
     onOpenMarkdownLink,
     resolveFileReference,
   };
-  if (activityLog.length === 0) return null;
-
   function renderRow(row: Exclude<(typeof rows)[number], { kind: "event-turn" }>) {
     switch (row.kind) {
       case "questionnaire-pair":
@@ -88,7 +89,6 @@ function ActivityFeedView({
             tu={row.tu}
             tr={row.tr}
             collapseQuestionnaire={row.collapsed}
-            coordinatorAnswered={row.coordinatorAnswered}
             instanceKey={row.instanceKey}
             onInspectTool={onInspectTool}
             {...questionnaireProps}
@@ -103,7 +103,7 @@ function ActivityFeedView({
             protocolParts={row.protocolParts}
             copyAssistantReply={copyAssistantReply && !row.isStreaming}
             collapseQuestionnaire={row.collapsed}
-            coordinatorAnswered={row.coordinatorAnswered}
+            recent={row.recent}
             onInspectMessage={onInspectMessage}
             {...questionnaireProps}
           />
@@ -177,6 +177,4 @@ function ActivityFeedView({
       )}
     </>
   );
-}
-
-export const ActivityFeed = React.memo(ActivityFeedView);
+});

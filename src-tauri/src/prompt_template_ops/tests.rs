@@ -28,10 +28,6 @@ fn browser_corpus_is_complete_exact_and_finite_without_a_session() {
         let key = format!("pivan-bundled://harness-skills/.agents/skills/{name}/SKILL.md");
         let read = read_built_in_asset(key).unwrap();
         assert!(read.content.starts_with(&format!("---\nname: {name}\n")));
-        assert!(read_built_in_asset(format!(
-            "pivan-bundled://harness-skills/.agents/skills/rh-{name}/SKILL.md"
-        ))
-        .is_err());
     }
     for key in [
         "",

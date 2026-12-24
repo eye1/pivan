@@ -165,9 +165,12 @@ export type PiRpcActivityEntry =
       readArguments?: import("./piToolEvidence").ReadArguments;
       meta?: string;
       originalType: string;
+      hasLineBreak?: boolean;
       delivery?: import("./piSessionDelivery").PiSessionDelivery;
       debugOnly?: boolean;
       operatorKey?: string;
+      questionnaireAnswer?: true;
+      containsQuestionnaire?: true;
       initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;

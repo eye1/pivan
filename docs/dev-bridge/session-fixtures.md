@@ -27,7 +27,7 @@ Expect exit 0, `files: 1` and `failures: 0`. If an older installed harness skips
 python3 tools/pivan-harness/cli.py kanban-json-validate "$TASK_DIR/kanban.json"
 ```
 
-To inspect the task in Cockpit without starting a worker, use the [Sidebar AI Session recipe](#sidebar-ai-session-row-states) to register and connect just the synthetic task row, using `TASK_DIR` as its `taskPath`. Select that row in Sidebar AI Sessions and open Cockpit. Opening Cockpit alone does not select a task.
+To inspect the task in Cockpit without starting a worker, use the [Sidebar AI Session recipe](#sidebar-ai-session-row-states) to register and connect just the synthetic task row, using `TASK_DIR` as its `taskPath`. Select that row in Sidebar AI Sessions and open Cockpit. Opening Cockpit alone does not select a task. After selection, write the disposable task's `.lock` (for example `touch "$TASK_DIR/.lock"`) to trigger the watcher; this does not start a worker. Before asserting task files, wait for the intended artifact tab and verify its fixture content has loaded.
 
 ## Text-stream measurement smoke
 
@@ -103,10 +103,22 @@ for s in epic-a chat-a; do
   d "{\"type\":\"piRpc/sessionPathUpdated\",\"payload\":{\"sessionId\":\"$s\",\"sessionPath\":\"$SCRATCH/fixture/$s.jsonl\"}}"; done
 ```
 
-The row type comes from the ID and label: `kanban-task-` IDs are task rows,
+The live row type comes from the ID and label: `kanban-task-` IDs are task rows,
 `guided-create-task-` IDs are Create rows, a label matching
 `Epic assistant · <EPIC-ID> · <name>` is an epic row, and anything else is
-ordinary. The task row's `taskPath` must be the scanned fixture task folder,
+ordinary. A label alone does not save epic grouping for Resume. For Resume smoke,
+seed a synthetic session transcript under the isolated launch HOME's `.pi/agent/sessions/`,
+with a newline-terminated header containing `type: "session"`, its `id` and fixture
+workspace `cwd`. In `.pi/agent/pivan-session-groups/`, seed a schema-v2 JSON record with
+`schemaVersion: 2`, `generation`, `epicId: "E0001"`, `displayType: "epic"`, and
+`identity` containing the canonical absolute `transcript` and `workspace` paths,
+`headerId` and transcript `inode`. Name it with the app's identity SHA-256: hash each
+of transcript path, workspace path and header ID as UTF-8 bytes preceded by its
+8-byte little-endian length, then the inode as an 8-byte little-endian integer; use
+the lowercase hex digest plus `.json`. The epic folder must exist. Keep all seed data
+in the disposable fixture, never the live Pi store. Before role-specific Resume
+assertions, verify the saved session appears under the expected epic, select that
+row, and check it is selected before invoking Resume. The task row's `taskPath` must be the scanned fixture task folder,
 or it shows no fill. Only epic and ordinary rows with a session path can be
 pinned; the path is not opened unless you resume it. `chat-c` stays Connecting.
 Wait for the rows (`wait-for-selector`), then capture `.pi-sessions-sidebar-surface`.

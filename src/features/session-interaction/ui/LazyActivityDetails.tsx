@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type ReactNode, type Ref, type SyntheticEvent } from "react";
 
 export function LazyActivityDetails({
   className,
@@ -8,6 +8,7 @@ export function LazyActivityDetails({
   defaultOpen = false,
   lazy = true,
   onOpenChange,
+  detailsRef,
 }: {
   className: string;
   summaryClassName: string;
@@ -16,6 +17,7 @@ export function LazyActivityDetails({
   defaultOpen?: boolean;
   lazy?: boolean;
   onOpenChange?: (open: boolean) => void;
+  detailsRef?: Ref<HTMLDetailsElement>;
 }) {
   const [attached, setAttached] = useState(defaultOpen || !lazy);
 
@@ -31,7 +33,12 @@ export function LazyActivityDetails({
   }
 
   return (
-    <details className={className} open={defaultOpen ? true : undefined} onToggle={syncAttachment}>
+    <details
+      ref={detailsRef}
+      className={className}
+      open={defaultOpen ? true : undefined}
+      onToggle={syncAttachment}
+    >
       <summary className={summaryClassName} onClick={attachOnDemand}>
         {summary}
       </summary>

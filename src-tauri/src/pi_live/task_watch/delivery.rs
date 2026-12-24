@@ -200,7 +200,7 @@ fn send(
     Ok(())
 }
 
-fn remove_cleared_prompt(value: &mut Value, path: &str, prompt: &str) -> bool {
+fn remove_queue_prompt(value: &mut Value, path: &str, prompt: &str) -> bool {
     let Some(items) = value.pointer_mut(path).and_then(Value::as_array_mut) else {
         return false;
     };
@@ -210,11 +210,22 @@ fn remove_cleared_prompt(value: &mut Value, path: &str, prompt: &str) -> bool {
 }
 
 impl WatchSession {
+    fn filter_delivery_queue_update(&self, value: &mut Value) {
+        if let Some(delivery) = &self.delivery {
+            let path = match delivery.route {
+                DeliveryRoute::Steer => "/steering",
+                DeliveryRoute::FollowUp => "/followUp",
+                DeliveryRoute::Prompt => return,
+            };
+            remove_queue_prompt(value, path, &delivery.prompt);
+        }
+    }
+
     fn clear_delivery(&mut self, value: &mut Value) -> Option<String> {
         let delivery = self.delivery.as_ref()?;
-        let cleared_follow_up = remove_cleared_prompt(value, "/data/followUp", &delivery.prompt);
+        let cleared_follow_up = remove_queue_prompt(value, "/data/followUp", &delivery.prompt);
         let cleared_steer = delivery.route == DeliveryRoute::Steer
-            && remove_cleared_prompt(value, "/data/steering", &delivery.prompt);
+            && remove_queue_prompt(value, "/data/steering", &delivery.prompt);
         if !cleared_follow_up && !cleared_steer {
             return None;
         }
@@ -275,6 +286,8 @@ impl PiRpcSessionHandle {
             }
             self.task_watch.retain_undelivered();
             diagnostic(emitter, sid, "Pi rejected a task session delivery. Watch events were retained; messages were not retried.".into());
+        } else if kind == "queue_update" {
+            self.task_watch.filter_delivery_queue_update(value);
         } else if kind == "response"
             && value["command"] == "clear_queue"
             && value["success"] == true

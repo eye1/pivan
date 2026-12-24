@@ -5,11 +5,8 @@ use serde_json::Value;
 use std::{fs::OpenOptions, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 
 pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<SavedStatistics>, String> {
-    if let Some(value) = read_snapshot(&root.join(identity.text_filename()))? {
-        return decode_snapshot(value, identity, false).map(Some);
-    }
-    read_snapshot(&root.join(identity.filename()))?
-        .map(|value| decode_snapshot(value, identity, true))
+    read_snapshot(&root.join(identity.text_filename()))?
+        .map(|value| decode_snapshot(value, identity))
         .transpose()
 }
 
@@ -31,7 +28,7 @@ fn read_snapshot(path: &Path) -> Result<Option<Value>, String> {
         .read_to_end(&mut bytes)
         .inspect_err(|e| {
             eprintln!(
-                "[measurement storage compat] read snapshot: {}",
+                "[measurement storage] read snapshot: {}",
                 sanitize_diagnostic(&e.to_string())
             )
         })
@@ -43,45 +40,23 @@ fn read_snapshot(path: &Path) -> Result<Option<Value>, String> {
         .map(Some)
         .inspect_err(|e| {
             eprintln!(
-                "[measurement storage compat] parse snapshot: {}",
+                "[measurement storage] parse snapshot: {}",
                 sanitize_diagnostic(&e.to_string())
             )
         })
         .map_err(|_e| "Invalid numeric snapshot".into())
 }
 
-fn decode_snapshot(
-    value: Value,
-    identity: &Identity,
-    legacy: bool,
-) -> Result<SavedStatistics, String> {
-    if legacy
-        && (value.pointer("/statistics/summary/text").is_some()
-            || value
-                .pointer("/statistics/records")
-                .and_then(Value::as_array)
-                .is_some_and(|records| records.iter().any(|r| r.get("text").is_some())))
-    {
-        return Err("Text facts in legacy snapshot".into());
-    }
+fn decode_snapshot(value: Value, identity: &Identity) -> Result<SavedStatistics, String> {
     let saved: Envelope = serde_json::from_value(value)
         .inspect_err(|e| {
             eprintln!(
-                "[measurement storage compat] decode snapshot: {}",
+                "[measurement storage] decode snapshot: {}",
                 sanitize_diagnostic(&e.to_string())
             )
         })
         .map_err(|_e| "Invalid numeric snapshot")?;
-    if (if legacy {
-        !matches!(saved.schema_version, 1 | 2)
-    } else {
-        saved.schema_version != 3
-    }) || (legacy
-        && (saved.statistics.summary.text != Default::default()
-            || saved.statistics.records.iter().any(|r| r.text.is_some())))
-        || (saved.schema_version == 1
-            && (saved.statistics.summary.answer != Default::default()
-                || saved.statistics.records.iter().any(|r| r.answer.is_some())))
+    if saved.schema_version != 3
         || saved.identity != *identity
         || saved.revision == 0
         || !saved.statistics.valid()
