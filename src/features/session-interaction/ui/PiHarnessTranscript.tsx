@@ -1,12 +1,16 @@
-import { Activity, type ComponentProps } from "react";
+import { Activity, useState } from "react";
 import type { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
-import { ActivityFeed } from "./ActivityFeed";
+import { useActivityFeedPlan } from "../hooks/useActivityFeedPlan";
+import { ActivityFeed, type ActivityFeedProps } from "./ActivityFeed";
+import { OpenQuestionLine } from "./OpenQuestionLine";
 
 export function PiHarnessTranscript({
   visible,
   status,
   hasModels,
   scroll: {
+    viewport,
+    jumpToActivity,
     activityFeedRef,
     activityFeedContentRef,
     activityFeedBottomRef,
@@ -18,13 +22,20 @@ export function PiHarnessTranscript({
     handleActivityKeyDown,
   },
   feed,
+  dismissedQuestions,
+  onDismissQuestion,
 }: {
   visible: boolean;
   status: string;
   hasModels: boolean;
   scroll: ReturnType<typeof useActivityAutoScroll>;
-  feed: ComponentProps<typeof ActivityFeed>;
+  feed: ActivityFeedProps;
+  dismissedQuestions: ReadonlySet<string>;
+  onDismissQuestion: (key: string) => void;
 }) {
+  const plan = useActivityFeedPlan(feed);
+  const [target, setTarget] = useState<HTMLDetailsElement | null>(null);
+  const question = plan.openQuestion;
   return (
     <Activity mode={visible ? "visible" : "hidden"}>
       <div
@@ -67,10 +78,20 @@ export function PiHarnessTranscript({
               )}
             </div>
           )}
-          <ActivityFeed {...feed} />
+          <ActivityFeed {...feed} plan={plan} openQuestionnaireRef={setTarget} />
           <div ref={activityFeedBottomRef} aria-hidden="true" />
         </div>
       </div>
+      {visible && question && viewport && target && !dismissedQuestions.has(question.key) ? (
+        <OpenQuestionLine
+          key={question.key}
+          title={question.payload.title || question.payload.questions[0].label}
+          viewport={viewport}
+          target={target}
+          onJump={jumpToActivity}
+          onDismiss={() => onDismissQuestion(question.key)}
+        />
+      ) : null}
     </Activity>
   );
 }

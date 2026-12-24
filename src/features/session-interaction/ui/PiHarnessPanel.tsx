@@ -155,6 +155,19 @@ export function PiHarnessPanel({
   }, []);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [dismissedQuestions, setDismissedQuestions] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [sentQuestionnaires, setSentQuestionnaires] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const markQuestionnaireSent = useCallback((key: string) => {
+    setSentQuestionnaires((previous) => new Set(previous).add(key));
+  }, []);
+  const dismissQuestionnaire = useCallback((key: string) => {
+    setDismissedQuestions((previous) => new Set(previous).add(key));
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
   const captureSelection = useCallback((textarea: HTMLTextAreaElement) => {
     if (!textarea.value) {
       selectionRef.current = null;
@@ -542,9 +555,11 @@ export function PiHarnessPanel({
   useLayoutEffect(() => {
     submitQuestionnaireRef.current = isActive ? handleQuestionnaireAnswers : null;
   }, [handleQuestionnaireAnswers, isActive]);
-  const submitFromTranscript = useCallback((message: string) => {
-    submitQuestionnaireRef.current?.(message);
-  }, []);
+  const submitFromTranscript = useCallback(
+    (message: string, confirmation?: boolean) =>
+      submitQuestionnaireRef.current?.(message, confirmation) ?? false,
+    [],
+  );
 
   const handleAnswer = useCallback(
     (value: string) => {
@@ -636,6 +651,8 @@ export function PiHarnessPanel({
         status={transcriptStatus}
         hasModels={modelChoices.models.length > 0}
         scroll={activityScroll}
+        dismissedQuestions={dismissedQuestions}
+        onDismissQuestion={dismissQuestionnaire}
         feed={{
           copyAssistantReply,
           onInspectMessage: handleInspectMessage,
@@ -652,6 +669,8 @@ export function PiHarnessPanel({
           onReleaseCompactEntry: handleReleaseCompactEntry,
           canHydrateCompactEntry,
           questionnaireDrafts,
+          sentQuestionnaires,
+          onQuestionnaireSent: markQuestionnaireSent,
           onQuestionnaireDraftChange,
           onClearQuestionnaireDraft,
         }}

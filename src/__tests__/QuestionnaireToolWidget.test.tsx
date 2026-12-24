@@ -56,7 +56,7 @@ const confirmationInput = {
 
 describe("QuestionnaireToolWidget", () => {
   it("renders questions and sends selected answers to Pi", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(
       <QuestionnaireToolWidget
         input={input}
@@ -84,10 +84,27 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
   });
 
+  it("keeps confirmation and its comment disabled during a running turn", () => {
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
+    render(
+      <QuestionnaireToolWidget
+        input={confirmationInput}
+        isRunning
+        onSubmitAnswers={onSubmitAnswers}
+      />,
+    );
+    expect(screen.getByRole("textbox")).toBeDisabled();
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(onSubmitAnswers).not.toHaveBeenCalled();
+  });
+
   it.each(["choice", "other"])(
     "submits a single yes/no clarification as ordinary answers once (%s)",
     (answer) => {
-      const onSubmitAnswers = vi.fn();
+      const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       render(
         <QuestionnaireToolWidget
           input={{
@@ -135,7 +152,7 @@ describe("QuestionnaireToolWidget", () => {
   it.each([false, true])(
     "sends optional comments once with required answers (controlled=%s)",
     (controlled) => {
-      const onSubmitAnswers = vi.fn();
+      const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       function Widget() {
         const [draft, setDraft] = useState(createEmptyQuestionnaireDraft);
         return (
@@ -173,7 +190,7 @@ describe("QuestionnaireToolWidget", () => {
   );
 
   it("disables comments with the widget and omits whitespace-only comments", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     const { rerender } = render(
       <QuestionnaireToolWidget input={input} disabled onSubmitAnswers={onSubmitAnswers} />,
     );
@@ -194,7 +211,7 @@ describe("QuestionnaireToolWidget", () => {
     const prompt = "Which records should the report include? ".repeat(12);
     const label = "ArchiveReference".repeat(30);
     const description = "Include older records; this may take longer. ".repeat(20);
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(
       <QuestionnaireToolWidget
         input={{
@@ -227,7 +244,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it("supports custom other answers", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
 
     fireEvent.click(screen.getByLabelText("Other"));
@@ -245,7 +262,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it("submits identical string options without a redundant value", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(
       <QuestionnaireToolWidget
         input={{
@@ -262,7 +279,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it("restores cached Other text without submitting it while a predefined option is active", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
 
     fireEvent.click(screen.getByLabelText("Other"));
@@ -296,7 +313,7 @@ describe("QuestionnaireToolWidget", () => {
       return (
         <QuestionnaireToolWidget
           input={mode === "questions" ? input : confirmationInput}
-          onSubmitAnswers={vi.fn()}
+          onSubmitAnswers={() => true}
           draft={draft}
           onDraftChange={setDraft}
         />
@@ -333,7 +350,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it("renders confirmation-style questionnaires as Confirm plus comment submission", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
     expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
@@ -352,7 +369,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it("sends confirmation comments as normal Pi input without implying confirmation", () => {
-    const onSubmitAnswers = vi.fn();
+    const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
     expect(screen.queryByLabelText("Additional comments (optional)")).not.toBeInTheDocument();
@@ -399,7 +416,7 @@ describe("QuestionnaireToolWidget", () => {
     };
 
     it("renders independent checkboxes beside radios and gates on at least one selection", () => {
-      const onSubmitAnswers = vi.fn();
+      const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       render(<QuestionnaireToolWidget input={multiInput} onSubmitAnswers={onSubmitAnswers} />);
 
       expect(screen.getByLabelText(/Readable axes/)).toHaveAttribute("type", "checkbox");
@@ -438,7 +455,7 @@ describe("QuestionnaireToolWidget", () => {
     });
 
     it("combines listed choices with Other, blocks blank Other and excludes deselected text", () => {
-      const onSubmitAnswers = vi.fn();
+      const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       render(<QuestionnaireToolWidget input={multiInput} onSubmitAnswers={onSubmitAnswers} />);
       const other = screen.getByLabelText("Other answer for Improvements");
       const send = screen.getByRole("button", { name: "Send answers to Pi" });

@@ -7,7 +7,8 @@ import type {
   PiRpcActivityEntry,
   PiSessionActivityRange,
 } from "../../../shared/piActivity";
-import { normalizeToolDurationMs, trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
+import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
+import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { acceptActivityHistory } from "./piSessionActivityRangeState";
 import { replaceSessionPath } from "./piSessionInitialization";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
@@ -54,7 +55,7 @@ export function loadActivityHistory(
       }
     }
   }
-  session.activityLog = trimAndCompactActivity(
+  session.activityLog = compactSessionActivity(
     entries.map((entry) => {
       if (
         (entry.type === "tool-result" ||

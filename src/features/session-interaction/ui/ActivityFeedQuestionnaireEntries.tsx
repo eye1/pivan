@@ -1,44 +1,100 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
-import { MessageTraceControl } from "./MessageTraceControl";
-import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { formatToolResultMeta, getToolDisplayInfo } from "../../../shared/pi";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import {
   questionnaireProtocolInstanceKey,
   type QuestionnaireMessageParts,
-} from "../domain/piRpcActivityFeedPlan";
+} from "../domain/openQuestionnaire";
 import {
   createEmptyQuestionnaireDraft,
-  isConfirmationQuestionnaire,
   parseQuestionnairePayload,
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
   type QuestionnairePayload,
 } from "../domain/questionnaire";
 import { LazyActivityDetails } from "./LazyActivityDetails";
-import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
+import { MessageTraceControl } from "./MessageTraceControl";
+import { PiTextBody } from "./PiMarkdown";
 import { AssistantReplySummary } from "./PiMessageActivityEntries";
 import { QuestionnaireToolWidget, type QuestionnaireLinkProps } from "./QuestionnaireToolWidget";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 
-export interface ActivityQuestionnaireProps {
+export interface ActivityQuestionnaireProps extends QuestionnaireLinkProps {
   isRunning: boolean;
-  coordinatorAnswered?: boolean;
-  onSubmitQuestionnaireAnswers?: (message: string) => void;
+  openQuestionnaireKey?: string;
+  openQuestionnaireRef?: Ref<HTMLDetailsElement>;
+  answersByKey?: ReadonlyMap<string, "operator" | "coordinator">;
+  sentQuestionnaires?: ReadonlySet<string>;
+  onQuestionnaireSent?: (instanceKey: string) => void;
+  onSubmitQuestionnaireAnswers?: (message: string, confirmation?: boolean) => boolean;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
 }
 
-function questionnaireProtocolSummary(payload: QuestionnairePayload) {
-  const isConfirmation = isConfirmationQuestionnaire(payload);
+function questionnaireSummary(payload: QuestionnairePayload | null, fallback = "") {
+  if (payload?.confirmation) return { label: "Confirmation", meta: "confirm or comment" };
+  const count = payload?.questions.length;
   return {
-    label: isConfirmation ? "Confirmation" : "Questionnaire",
-    meta: isConfirmation
-      ? "confirm or comment"
-      : `${payload.questions.length} question${payload.questions.length === 1 ? "" : "s"}`,
+    label: "Questionnaire",
+    meta: count === undefined ? fallback : `${count} question${count === 1 ? "" : "s"}`,
   };
+}
+
+function QuestionnaireBody({
+  instanceKey,
+  input,
+  payload,
+  isRunning,
+  answersByKey,
+  sentQuestionnaires,
+  onQuestionnaireSent,
+  onSubmitQuestionnaireAnswers,
+  questionnaireDrafts,
+  onQuestionnaireDraftChange,
+  onOpenMarkdownLink,
+  resolveFileReference,
+}: {
+  instanceKey: string;
+  input: unknown;
+  payload: QuestionnairePayload | null;
+} & ActivityQuestionnaireProps) {
+  const answerSource = answersByKey?.get(instanceKey);
+  function submit(message: string) {
+    const accepted = payload?.confirmation
+      ? onSubmitQuestionnaireAnswers?.(message, true)
+      : onSubmitQuestionnaireAnswers?.(message);
+    if (accepted) onQuestionnaireSent?.(instanceKey);
+    return accepted === true;
+  }
+  return (
+    <div className="pi-entry-body pi-tool-body">
+      {answerSource === "coordinator" ? (
+        <span>See the attributed decision in this conversation.</span>
+      ) : (
+        <QuestionnaireToolWidget
+          input={input}
+          isRunning={isRunning}
+          alreadyAnswered={answerSource === "operator" || sentQuestionnaires?.has(instanceKey)}
+          showHeader={false}
+          onSubmitAnswers={onSubmitQuestionnaireAnswers ? submit : undefined}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+          draft={
+            onQuestionnaireDraftChange
+              ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
+              : undefined
+          }
+          onDraftChange={
+            onQuestionnaireDraftChange
+              ? (draft) => onQuestionnaireDraftChange(instanceKey, draft)
+              : undefined
+          }
+        />
+      )}
+    </div>
+  );
 }
 
 function QuestionnaireProtocolDetails({
@@ -46,75 +102,44 @@ function QuestionnaireProtocolDetails({
   payload,
   summaryControl,
   defaultOpen,
-  isRunning,
-  coordinatorAnswered,
-  onSubmitQuestionnaireAnswers,
-  questionnaireDrafts,
-  onQuestionnaireDraftChange,
-  onClearQuestionnaireDraft,
-  onOpenMarkdownLink,
-  resolveFileReference,
+  ...formProps
 }: {
   instanceKey: string;
   payload: QuestionnairePayload;
   summaryControl?: ReactNode;
   defaultOpen: boolean;
-} & ActivityQuestionnaireProps &
-  QuestionnaireLinkProps) {
-  const { label, meta } = questionnaireProtocolSummary(payload);
-  const draft = questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft();
-  const clearedClosedDraftRef = useRef(false);
-
-  useEffect(() => {
-    if (defaultOpen) {
-      clearedClosedDraftRef.current = false;
-      return;
-    }
-    if (clearedClosedDraftRef.current) return;
-    clearedClosedDraftRef.current = true;
-    onClearQuestionnaireDraft?.(instanceKey);
-  }, [defaultOpen, instanceKey, onClearQuestionnaireDraft]);
-
+} & ActivityQuestionnaireProps) {
+  const { label, meta } = questionnaireSummary(payload);
+  const active = instanceKey === formProps.openQuestionnaireKey;
   return (
     <LazyActivityDetails
       className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire"
+      detailsRef={active ? formProps.openQuestionnaireRef : undefined}
       summaryClassName="pi-entry-summary pi-tool-summary"
       defaultOpen={defaultOpen}
       lazy={!defaultOpen}
       onOpenChange={(open) => {
-        if (!open) onClearQuestionnaireDraft?.(instanceKey);
+        if (!open && !active) formProps.onClearQuestionnaireDraft?.(instanceKey);
       }}
       summary={
         <>
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {coordinatorAnswered ? "Answered by coordinator" : meta}
+            {formProps.answersByKey?.get(instanceKey) === "coordinator"
+              ? "Answered by coordinator"
+              : meta}
           </span>
           {summaryControl}
         </>
       }
     >
-      <div className="pi-entry-body pi-tool-body">
-        {coordinatorAnswered ? (
-          <span>See the attributed decision in this conversation.</span>
-        ) : (
-          <QuestionnaireToolWidget
-            input={payload}
-            disabled={isRunning}
-            showHeader={false}
-            onSubmitAnswers={onSubmitQuestionnaireAnswers}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
-            draft={onQuestionnaireDraftChange ? draft : undefined}
-            onDraftChange={
-              onQuestionnaireDraftChange
-                ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
-                : undefined
-            }
-          />
-        )}
-      </div>
+      <QuestionnaireBody
+        {...formProps}
+        instanceKey={instanceKey}
+        input={payload}
+        payload={payload}
+      />
     </LazyActivityDetails>
   );
 }
@@ -124,44 +149,40 @@ export function QuestionnaireToolPairEntry({
   tr,
   collapseQuestionnaire,
   instanceKey,
-  isRunning,
-  coordinatorAnswered,
   onInspectTool,
-  onSubmitQuestionnaireAnswers,
-  questionnaireDrafts,
-  onQuestionnaireDraftChange,
-  onClearQuestionnaireDraft,
-  onOpenMarkdownLink,
-  resolveFileReference,
+  ...formProps
 }: {
   tu: Extract<PiRpcActivityEntry, { type: "tool-use" }>;
   tr: Extract<PiRpcActivityEntry, { type: "tool-result" }>;
   collapseQuestionnaire: boolean;
   instanceKey: string;
   onInspectTool?: (toolId: string) => void;
-} & ActivityQuestionnaireProps &
-  QuestionnaireLinkProps) {
+} & ActivityQuestionnaireProps) {
   const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
-  const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
-  const questionnairePayload = parseQuestionnairePayload(tu.input);
-  const { label: questionnaireLabel, meta: questionnaireMeta } = questionnairePayload
-    ? questionnaireProtocolSummary(questionnairePayload)
-    : { label: "Questionnaire", meta: resultMeta };
+  const payload = parseQuestionnairePayload(tu.input);
+  const { label, meta } = questionnaireSummary(
+    payload,
+    tr.resultMeta ?? formatToolResultMeta(tr.content),
+  );
+  const active = instanceKey === formProps.openQuestionnaireKey;
   return (
     <LazyActivityDetails
       className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
+      detailsRef={active ? formProps.openQuestionnaireRef : undefined}
       summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
       defaultOpen={!collapseQuestionnaire}
       lazy={collapseQuestionnaire}
       onOpenChange={(open) => {
-        if (!open) onClearQuestionnaireDraft?.(instanceKey);
+        if (!open && !active) formProps.onClearQuestionnaireDraft?.(instanceKey);
       }}
       summary={
         <>
           <span className="pi-tool-icon">❔</span>
-          <strong>{questionnaireLabel}</strong>
+          <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {coordinatorAnswered ? "Answered by coordinator" : questionnaireMeta}
+            {formProps.answersByKey?.get(instanceKey) === "coordinator"
+              ? "Answered by coordinator"
+              : meta}
           </span>
           <ToolRouteIndicator
             status={tr.isError ? "error" : "done"}
@@ -170,86 +191,51 @@ export function QuestionnaireToolPairEntry({
         </>
       }
     >
-      <div className="pi-entry-body pi-tool-body">
-        {coordinatorAnswered ? (
-          <span>See the attributed decision in this conversation.</span>
-        ) : (
-          <QuestionnaireToolWidget
-            input={tu.input}
-            resultContent={tr.content}
-            isError={tr.isError}
-            disabled={isRunning}
-            showHeader={false}
-            onSubmitAnswers={onSubmitQuestionnaireAnswers}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
-            draft={
-              onQuestionnaireDraftChange
-                ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
-                : undefined
-            }
-            onDraftChange={
-              onQuestionnaireDraftChange
-                ? (nextDraft) => onQuestionnaireDraftChange(instanceKey, nextDraft)
-                : undefined
-            }
-          />
-        )}
-      </div>
+      <QuestionnaireBody
+        {...formProps}
+        instanceKey={instanceKey}
+        input={tu.input}
+        payload={payload}
+      />
     </LazyActivityDetails>
   );
 }
 
 export function QuestionnaireProtocolEntry({
   entry,
-  index: i,
+  index,
   protocolParts,
   copyAssistantReply = false,
   collapseQuestionnaire,
-  isRunning,
-  coordinatorAnswered,
+  recent,
   onInspectMessage,
-  onOpenMarkdownLink,
-  resolveFileReference,
-  onSubmitQuestionnaireAnswers,
-  questionnaireDrafts,
-  onQuestionnaireDraftChange,
-  onClearQuestionnaireDraft,
+  ...formProps
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
   index: number;
   protocolParts: QuestionnaireMessageParts;
   copyAssistantReply?: boolean;
   collapseQuestionnaire: boolean;
+  recent: boolean;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
-  onOpenMarkdownLink?: PiMarkdownLinkHandler;
-  resolveFileReference?: PiMarkdownFileReferenceResolver;
 } & ActivityQuestionnaireProps) {
   const hasNonProtocolText = protocolParts.some(
     (part) => part.type === "text" && part.text.trim().length > 0,
   );
-  const questionnaireParts = protocolParts.filter(
-    (part): part is { type: "questionnaire"; payload: QuestionnairePayload } =>
-      part.type === "questionnaire",
+  const forms = protocolParts.flatMap((part, partIndex) =>
+    part.type === "questionnaire"
+      ? [{ key: questionnaireProtocolInstanceKey(entry, index, partIndex), payload: part.payload }]
+      : [],
   );
-  const questionnaireKeys = protocolParts.flatMap((part, partIndex) =>
-    part.type === "questionnaire" ? [questionnaireProtocolInstanceKey(entry, i, partIndex)] : [],
-  );
-  if (!hasNonProtocolText && questionnaireParts.length === 1) {
+  if (!hasNonProtocolText && forms.length === 1) {
+    const { key, payload } = forms[0];
     return (
       <QuestionnaireProtocolDetails
-        instanceKey={questionnaireKeys[0] ?? questionnaireProtocolInstanceKey(entry, i, 0)}
-        payload={questionnaireParts[0].payload}
+        {...formProps}
+        instanceKey={key}
+        payload={payload}
         summaryControl={<MessageTraceControl entry={entry} onInspect={onInspectMessage} />}
         defaultOpen={!collapseQuestionnaire}
-        isRunning={isRunning}
-        coordinatorAnswered={coordinatorAnswered}
-        onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
-        questionnaireDrafts={questionnaireDrafts}
-        onQuestionnaireDraftChange={onQuestionnaireDraftChange}
-        onClearQuestionnaireDraft={onClearQuestionnaireDraft}
-        onOpenMarkdownLink={onOpenMarkdownLink}
-        resolveFileReference={resolveFileReference}
       />
     );
   }
@@ -264,7 +250,9 @@ export function QuestionnaireProtocolEntry({
       lazy={collapseQuestionnaire}
       onOpenChange={(open) => {
         if (!open) {
-          for (const key of questionnaireKeys) onClearQuestionnaireDraft?.(key);
+          for (const { key } of forms) {
+            if (key !== formProps.openQuestionnaireKey) formProps.onClearQuestionnaireDraft?.(key);
+          }
         }
       }}
       summary={
@@ -285,25 +273,22 @@ export function QuestionnaireProtocolEntry({
               taskHandoff
               renderMarkdown={canCopy || !collapseQuestionnaire}
               copyCode={canCopy}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-              resolveFileReference={resolveFileReference}
+              onOpenMarkdownLink={formProps.onOpenMarkdownLink}
+              resolveFileReference={formProps.resolveFileReference}
             />
           ) : null;
         }
+        const key = questionnaireProtocolInstanceKey(entry, index, partIndex);
         return (
           <QuestionnaireProtocolDetails
-            key={`questionnaire-${partIndex}`}
-            instanceKey={questionnaireProtocolInstanceKey(entry, i, partIndex)}
+            {...formProps}
+            key={key}
+            instanceKey={key}
             payload={part.payload}
-            defaultOpen={!collapseQuestionnaire}
-            isRunning={isRunning}
-            coordinatorAnswered={coordinatorAnswered}
-            onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
-            questionnaireDrafts={questionnaireDrafts}
-            onQuestionnaireDraftChange={onQuestionnaireDraftChange}
-            onClearQuestionnaireDraft={onClearQuestionnaireDraft}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
+            defaultOpen={
+              key === formProps.openQuestionnaireKey ||
+              (recent && formProps.answersByKey?.get(key) !== "coordinator")
+            }
           />
         );
       })}
