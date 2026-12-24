@@ -13,7 +13,13 @@ def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness notify",
         description="Ask for the operator's attention with a macOS notification from a live Pivan session.",
-        epilog="Prints one JSON result. Exit 0 only when macOS accepted the notification. Never retries.",
+        epilog=(
+            "The reason may be read aloud. Write one short, plain sentence that names the work in words "
+            "and says what the operator needs to do, for example: Approve the signing prompt for the Pivan release. "
+            "Leave out ticket and PR numbers, hashes, paths, branch names, commands, links, and symbols. "
+            "Pivan shows the ticket number on screen. "
+            "Prints one JSON result. Exit 0 only when macOS accepted the notification. Never retries."
+        ),
     )
     parser.add_argument("--stdin", action="store_true", required=True, help="Read a reason of up to 256 UTF-8 bytes")
     parser.add_argument("--task", type=resolve_arg, help="Task to show and fall back to (default: target session's task)")

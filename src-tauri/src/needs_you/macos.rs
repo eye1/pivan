@@ -76,7 +76,7 @@ fn deliver_with(
     speech_enabled: impl FnOnce() -> Result<bool, String>,
     enqueue: impl FnOnce(&str, Instant) -> Option<Receiver<()>>,
 ) -> Delivery {
-    let (title, body, payload) = match encode(audience, text) {
+    let (title, body, payload) = match encode(audience, &text) {
         Ok(parts) => parts,
         Err(outcome) => return (outcome, None),
     };
@@ -84,9 +84,7 @@ fn deliver_with(
     let accepted_at = Instant::now();
     let speech = if matches!(outcome, Outcome::Delivered(_)) && matches!(speech_enabled(), Ok(true))
     {
-        body.to_str()
-            .ok()
-            .and_then(|text| enqueue(text, accepted_at))
+        enqueue(&text, accepted_at)
     } else {
         None
     };
@@ -95,7 +93,7 @@ fn deliver_with(
 
 fn encode(
     audience: Audience,
-    text: String,
+    text: &str,
 ) -> Result<(&'static CStr, CString, Option<CString>), Outcome> {
     let error = || Outcome::Unknown("Could not encode the Pivan notification.");
     let Audience::NeedsYou(target) = audience else {
@@ -108,13 +106,13 @@ fn encode(
         .and_then(pivan_domain::task::identity::task_parts)
         .map(|(id, _)| id);
     let body = match task_id {
-        Some(id) => format!("{id} — {text}"),
-        None => text,
+        Some(id) => CString::new(format!("{id} — {text}")),
+        None => CString::new(text),
     };
     let payload = serde_json::to_string(&target).ok().ok_or_else(error)?;
     Ok((
         c"Pivan needs you",
-        CString::new(body).ok().ok_or_else(error)?,
+        body.ok().ok_or_else(error)?,
         Some(CString::new(payload).ok().ok_or_else(error)?),
     ))
 }
