@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
+  cockpitTabTooltip,
   visibleCockpitTabs,
   type CockpitTabAvailability,
   type CockpitTabId,
@@ -65,22 +66,6 @@ export function TaskCockpitHeader({
     </section>
   );
 }
-
-const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
-  session: "AI conversation feed.",
-  general:
-    "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
-  plan: "Task’s implementation plan.",
-  "tech-spec": "Task’s technical specification.",
-  checklist: "Task’s progress.",
-  git: "Repository changes.",
-  ai: "AI messages and tool activity for easier inspection.",
-  details: "Task’s operational details.",
-  trace: "Task’s work history. In most cases not intended for operator.",
-};
-
-const EPIC_TRACE_TOOLTIP =
-  "Epic’s operational log: decisions and work that no task or brief records.";
 
 function observeCockpitTabLayout(nav: HTMLElement) {
   const rail = nav.firstElementChild;
@@ -167,10 +152,7 @@ export function TaskCockpitTabs({
                   : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
                     ? `${checklistProgress.checked}/${checklistProgress.total}`
                     : null;
-          const tooltip =
-            tab.id === "trace" && !hasAssignedTask
-              ? EPIC_TRACE_TOOLTIP
-              : COCKPIT_TAB_TOOLTIPS[tab.id];
+          const tooltip = cockpitTabTooltip(tab.id, hasAssignedTask);
           return (
             <button
               key={tab.id}
