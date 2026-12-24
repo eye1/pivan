@@ -125,7 +125,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
         "hasChecklist":true,"hasTechSpec":false,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
-        "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
+        "goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();
     assert_eq!(json["epics"][0]["tasks"][0], expected);
     assert_eq!(

@@ -15,7 +15,6 @@ export function mockParsers() {
       sections: [],
       phases: [],
       outputs: [],
-      narrativeSections: [],
       hasStructuredSurface: false,
     })),
     parseChecklistItems: vi.fn(() => []),

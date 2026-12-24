@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   deriveKanbanCards,
   deriveTaskBrief,
+  deriveTaskBriefSelection,
   formatKanbanLane,
   groupKanbanCardsByLane,
   isKanbanCardAssociatedWithCurrentUser,
@@ -102,7 +103,6 @@ describe("kanbanBoard derivation", () => {
       ]) {
         const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [enriched] })]);
         expect(card.laneId).toBe("intake");
-        expect(card.laneSource).toBe(cost === null ? "derived" : "explicit");
         expect(card.task.kanban?.scheduler ?? null).toBeNull();
         expect(card.task.kanban?.ownerSession ?? null).toBeNull();
         expect(card.task.kanban?.transitions ?? []).toEqual([]);
@@ -228,7 +228,6 @@ describe("kanbanBoard derivation", () => {
       const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
       expect(card.task).toEqual(task);
       expect(card.laneId).toBe("intake");
-      expect(card.laneSource).toBe("derived");
       expect(card.nextAction).toContain("cannot be started");
     },
   );
@@ -272,10 +271,7 @@ describe("kanbanBoard derivation", () => {
     ]);
 
     expect(card?.laneId).toBe("review-pr");
-    expect(card?.laneSource).toBe("explicit");
     expect(card?.nextAction).toBe("Use the explicit handoff.");
-    expect(card?.guardrailsPassed).toBe(1);
-    expect(card?.guardrailsTotal).toBe(1);
   });
 
   it("maps canonical Intake metadata directly", () => {
@@ -296,8 +292,6 @@ describe("kanbanBoard derivation", () => {
     ]);
 
     expect(card?.laneId).toBe("intake");
-    expect(card?.laneSource).toBe("explicit");
-    expect(card?.laneReason).toContain("kanban.json current lane: Intake");
   });
 
   it("projects planning-cost-only not-started Intake metadata into Intake", () => {
@@ -327,8 +321,6 @@ describe("kanbanBoard derivation", () => {
     ]);
 
     expect(card?.laneId).toBe("intake");
-    expect(card?.laneSource).toBe("explicit");
-    expect(card?.laneReason).toContain("kanban.json current lane: Intake");
     expect(card?.task.kanban?.scheduler).toBeNull();
     expect(card?.task.kanban?.repositories).toEqual([]);
   });
@@ -374,8 +366,6 @@ describe("kanbanBoard derivation", () => {
     ]);
 
     expect(card?.laneId).toBe("done");
-    expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("overrides stale kanban.json current lane: Delivery");
   });
 
   it("derives cards with epic context and overlays", () => {
@@ -554,8 +544,6 @@ describe("kanbanBoard derivation", () => {
       },
     ]);
 
-    expect(card?.guardrailsPassed).toBe(0);
-    expect(card?.guardrailsTotal).toBe(3);
     expect(card?.overlays.qaFailed).toBe(true);
   });
 
@@ -579,8 +567,6 @@ describe("kanbanBoard derivation", () => {
 
     expect(card?.nextAction).toBe("Continue implementation on the task branch.");
     expect(card?.summary).toContain("Kanban cards explain what each task is about");
-    expect(card?.summarySource).toBe("checklist Goal");
-    expect(card?.showNextAction).toBe(false);
     expect(card?.tooltip).toBe("Open task details.");
     expect(card?.tooltip).not.toContain("Next: Complete planning and entry criteria.");
   });
@@ -614,7 +600,7 @@ describe("kanbanBoard derivation", () => {
       const [card] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
       const expected = sourceIndex === 5 ? "Full Brief Fallback" : fullText;
       expect(deriveTaskBrief(task, card.metadata)).toBe(expected);
-      expect(card.summarySource).toBe(sources[sourceIndex]);
+      expect(deriveTaskBriefSelection(task, card.metadata).source).toBe(sources[sourceIndex]);
       expect(card.summary).toBe(
         sourceIndex === 5 ? expected : `${fullText.slice(0, 165).trimEnd()}…`,
       );
@@ -648,7 +634,7 @@ describe("kanbanBoard derivation", () => {
       task[field] = null;
       task.kanban = null;
       const [fallback] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
-      expect(fallback.summarySource).toBe("task slug");
+      expect(fallback.summary).toBe("Unchanged Card Fallback");
       expect(deriveTaskBrief(task, fallback.metadata)).toBe("Unchanged Card Fallback");
     },
   );
@@ -671,7 +657,6 @@ describe("kanbanBoard derivation", () => {
     ]);
 
     expect(card?.summary).toBe("Show the dispatcher prompt on the card.");
-    expect(card?.summarySource).toBe("checklist Notes");
     expect(card?.tooltip).toBe("Open task details.");
   });
 

@@ -60,7 +60,6 @@ export type TaskSummary = {
   hasChecklist: boolean;
   hasTechSpec?: boolean;
   unprocessedFrictionCount?: number | null;
-  artifactRoot?: string | null;
   statusText: string | null;
   progressText: string | null;
   progressPercent: number | null;
@@ -70,7 +69,6 @@ export type TaskSummary = {
   completedAt?: string | null;
   terminalAt?: string | null;
   goalText?: string | null;
-  whatsLeftText?: string | null;
   notesText?: string | null;
   planGoalText?: string | null;
   planSummaryText?: string | null;
