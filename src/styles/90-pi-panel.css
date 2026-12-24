@@ -892,20 +892,31 @@
 
 .pi-quick-replies button {
   max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-strong);
+  border-radius: 8px;
+  color: var(--text-heading);
+  background: var(--accent-muted);
+  font-size: 14px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
-  border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-surface));
+  cursor: pointer;
+}
+
+.pi-quick-replies button:enabled:hover {
+  background: var(--accent-deep);
 }
 
 .pi-quick-replies button:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 1px;
+  outline: 2px solid var(--text-heading);
+  outline-offset: 2px;
 }
 
 .pi-quick-replies button:disabled {
-  opacity: 1;
   color: var(--text-muted);
   background: var(--bg-surface-soft);
   border-color: var(--border-strong);
+  cursor: default;
 }
 
 .pi-questionnaire-widget {
