@@ -216,6 +216,11 @@ class PrePushHook(unittest.TestCase):
         "production Knip": "src/view.ts",
         "Rust Clippy": "src-tauri/src/lib.rs",
     }
+    frontend_records = {
+        "scripts/check_frontend_decisions.mjs": "frontend decisions",
+        "scripts/check_frontend_test_types.mjs": "frontend test types",
+    }
+    ratchets = (*ratchet_paths, *frontend_records.values())
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="pre-push ")
@@ -289,7 +294,13 @@ exec "$FIXTURE_PYTHON" "$@"
 ''',
             "cargo": '''test "$RUSTUP_AUTO_INSTALL" = 0 && test "$*" = 'clippy --version' && test "$RATCHET_TOOLS" = installed
 ''',
-            "node": '''test "$1" = -e && test "$RATCHET_TOOLS" = installed
+            "node": '''if [ "$1" = -e ]; then
+  test "$RATCHET_TOOLS" = installed
+  exit $?
+fi
+printf '%s\\n' "$1" >> "$RATCHET_LOG"
+printf '%s fixture finding\\n' "$1" >&2
+exit "$RATCHET_STATUS"
 ''',
             "npx": '''test "$*" = 'knip --production' && test "$npm_config_offline" = true || exit 2
 printf '%s\\n' 'production Knip' >> "$RATCHET_LOG"
@@ -316,7 +327,9 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
     def assert_ratchets(self, *expected):
         calls = self.ratchet_log.read_text().splitlines() if self.ratchet_log.exists() else []
         self.ratchet_log.unlink(missing_ok=True)
-        self.assertCountEqual(calls, expected)
+        if "production Knip" in expected:
+            expected += tuple(self.frontend_records.values())
+        self.assertCountEqual([self.frontend_records.get(call, call) for call in calls], expected)
 
     def assert_repository_checks(self, result, *expected):
         output = result.stdout + result.stderr
@@ -483,6 +496,19 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
             self.assertIn(finding, output)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
+    def test_frontend_size_records_refuse_a_push_without_knip(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        (self.repo / "node_modules/.bin/knip").unlink()
+        self.write("src/view.ts", "export {};\n")
+        self.commit("frontend")
+        self.env["RATCHET_STATUS"] = "1"
+        result = self.push("HEAD:refs/heads/topic")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path in self.frontend_records:
+            self.assertIn(f"{path} fixture finding", result.stderr)
+        self.assert_ratchets(*self.frontend_records.values())
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
     def test_multiple_updates_use_the_union_of_individual_ranges(self):
         self.env["RATCHET_TOOLS"] = "installed"
         base = self.git("rev-parse", "HEAD").stdout.strip()
@@ -516,7 +542,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         result = self.push("HEAD:refs/heads/topic")
         self.assertNotEqual(result.returncode, 0, result.stderr)
         output = result.stdout + result.stderr
-        for label in self.ratchet_paths:
+        for label in (*self.ratchet_paths, *self.frontend_records):
             self.assertIn(f"{label} fixture finding", output)
         for marker in self.repo_check_output.values():
             self.assertIn(marker, output)
@@ -531,6 +557,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         for label, recipe in (("script test enrollment", "git fetch origin"),
                               ("Python dead code", "-r scripts/python-dead-code-requirements.txt"),
                               ("production Knip", "npm ci --no-audit --no-fund"),
+                              ("frontend size records", "npm ci --no-audit --no-fund"),
                               ("Rust Clippy", "rustup toolchain install")):
             skips = [line for line in result.stderr.splitlines() if line.startswith(f"Skipping {label}:")]
             self.assertEqual(len(skips), 1, result.stderr)
