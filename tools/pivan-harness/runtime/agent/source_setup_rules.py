@@ -207,19 +207,14 @@ def established_verdict(matching: list[dict], branches: set[str], targets: dict[
     return next(iter(branches), None)
 
 
-def needs_branch_name(explicit: str, previous: str | None, prefix: str | None) -> bool:
-    return not explicit and (not previous or prefix is not None)
+def needs_branch_name(explicit: str, previous: str | None) -> bool:
+    return not explicit and not previous
 
 
-def choose_branch(explicit: str, previous: str | None, prefix: str | None,
+def choose_branch(explicit: str, previous: str | None,
                   normalized_name: str, epic_name: str | None) -> str:
-    if not needs_branch_name(explicit, previous, prefix):
+    if not needs_branch_name(explicit, previous):
         return explicit or previous
-    if prefix is not None:
-        requested = normalized_name if normalized_name.startswith(prefix) else prefix + normalized_name
-        if previous and previous != requested:
-            raise ValueError("explicit prefix contradicts established source identity; reconcile before allocation")
-        return requested
     if epic_name is not None:
         return epic_name[:5].lower() + "-" + normalized_name
     return normalized_name

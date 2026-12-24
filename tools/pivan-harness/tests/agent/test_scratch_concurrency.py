@@ -298,7 +298,7 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
         alias = root / "scratch.noindex/E0005/T0002/source-worktrees/pivan"
         assert alias.is_symlink() and (alias / "source.txt").read_text() == "committed source\n"
         result = run(["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"), "--harness-root", str(root),
-                      "--task", str(task), "--repo-path", str(repo), "--base", "origin/main", "--no-fetch"],
+                      "--task", str(task), "--repo-path", str(repo), "--base", "origin/main"],
                      cwd=root, env=env, timeout=30)
         assert result.returncode == 0, result.stderr
         assert "Worktree:" in result.stdout

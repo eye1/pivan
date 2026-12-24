@@ -35,7 +35,7 @@ def test_established_missing_or_unknown_ref_never_uses_base(monkeypatch, result,
         return CompletedProcess(args, code, output, "bounded private error")
     monkeypatch.setattr(restore, "run", run)
     with pytest.raises(ValueError):
-        restore.start_point("primary", "workspace", "task", "repo", "feature", "main", False)
+        restore.start_point("primary", "workspace", "task", "repo", "feature", "main")
     assert not any(args[0] == "fetch" for args in calls)
 
 
@@ -60,5 +60,5 @@ def test_changed_origin_after_object_fetch_reports_partial_without_allocating(mo
                                 "a" * 40 + "\trefs/heads/feature\n" if args[0] == "ls-remote" else "", "")
     monkeypatch.setattr(restore, "run", run)
     with pytest.raises(ValueError):
-        restore.start_point("primary", "workspace", "task", "repo", "feature", "main", False)
+        restore.start_point("primary", "workspace", "task", "repo", "feature", "main")
     assert calls[-1] == ("fetch", "--no-tags", "--no-write-fetch-head", "origin", "a" * 40)

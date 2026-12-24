@@ -90,18 +90,15 @@ def test_alias_segment(repo, expected):
     assert rules.source_alias_segment(repo) == expected
 
 
-@pytest.mark.parametrize('explicit,previous,prefix,name,epic,expected', [
-    ('other', 'legacy/custom-t9999', None, '', None, 'other'),
-    ('', 'legacy/custom-t9999', None, '', None, 'legacy/custom-t9999'),
-    ('', None, None, 't0208-same', 'E0001-tools', 'e0001-t0208-same'),
-    ('', None, 'chosen-', 't0208-same', 'E0001-tools', 'chosen-t0208-same'),
-    ('', 'chosen-t0208-same', 'chosen-', 't0208-same', None, 'chosen-t0208-same'),
-    ('', None, 'chosen-', 'chosen-t0208-same', None, 'chosen-t0208-same'),
-    ('', None, None, 't9999-unbound', None, 't9999-unbound'),
+@pytest.mark.parametrize('explicit,previous,name,epic,expected', [
+    ('other', 'legacy/custom-t9999', '', None, 'other'),
+    ('', 'legacy/custom-t9999', '', None, 'legacy/custom-t9999'),
+    ('', None, 't0208-same', 'E0001-tools', 'e0001-t0208-same'),
+    ('', None, 't9999-unbound', None, 't9999-unbound'),
 ])
-def test_branch_name(explicit, previous, prefix, name, epic, expected):
-    assert rules.needs_branch_name(explicit, previous, prefix) == bool(name)
-    assert rules.choose_branch(explicit, previous, prefix, name, epic) == expected
+def test_branch_name(explicit, previous, name, epic, expected):
+    assert rules.needs_branch_name(explicit, previous) == bool(name)
+    assert rules.choose_branch(explicit, previous, name, epic) == expected
 
 
 @pytest.mark.parametrize('matching,branches,targets,default,explicit,expected', [
@@ -166,7 +163,6 @@ def test_trace_bullets(repo_path, updated, middle):
     (rules.established_verdict, ([row('one')], {'one', 'two'}, {WORKTREE: 'two'}, 'two', ''), {}, 'source alias branch contradicts current repository metadata'),
     (rules.established_verdict, ([], {'one'}, {WORKTREE: 'one'}, None, 'new'), {}, 'source default is not recorded; run setup without --branch to establish the existing allocation before adding another'),
     (rules.agree_on_default, ('one', 'two'), {}, 'source default aliases disagree for this repository'),
-    (rules.choose_branch, ('', 'legacy/custom-t9999', 'chosen-', 't0208-same', 'E0001-tools'), {}, 'explicit prefix contradicts established source identity; reconcile before allocation'),
     (rules.alias_outcome, (ALIAS, WORKTREE, Path('/other'), False), {'root': False}, f'alias already points elsewhere: {ALIAS} -> /other; reconcile the exact allocation'),
     (rules.alias_outcome, (ALIAS, WORKTREE, None, True), {'root': True}, f'alias path already exists and is not a symlink: {ALIAS}'),
     (rules.parse_worktree_output, ('Branch: one\n',), {}, 'task-worktree output did not include required fields: base, worktree, head'),

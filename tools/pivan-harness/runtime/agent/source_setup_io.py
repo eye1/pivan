@@ -72,16 +72,9 @@ def runtime_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def worktree_helper() -> Path:
-    override = os.environ.get("PIVAN_TASK_WORKTREE_HELPER")
-    if override:
-        return Path(override).expanduser().resolve()
-    return runtime_root() / "agent" / "rh-task-worktree.sh"
-
-
 def run_task_worktree(*, task_path: Path, workspace: Path, repo: str, branch: str | None,
                       base: str, repo_path: str | None, allow_dirty_primary: bool) -> subprocess.CompletedProcess:
-    helper = worktree_helper()
+    helper = runtime_root() / "agent" / "rh-task-worktree.sh"
     if not helper.is_file():
         raise SetupError(f"task-worktree helper is unavailable: {helper}")
     command = ["/bin/bash", str(helper), "--repo", repo, "--harness-root", str(workspace), "--base", base]
