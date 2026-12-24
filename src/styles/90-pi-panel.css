@@ -47,6 +47,12 @@
   margin-left: auto;
 }
 
+.session-state-note {
+  color: var(--text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .session-state-control {
   padding: 1px 6px;
   border: 1px solid #747b88;

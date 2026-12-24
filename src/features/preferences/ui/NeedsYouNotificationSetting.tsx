@@ -104,7 +104,7 @@ export function SavedCheckboxSetting({
         />
       </label>
       {error && (
-        <p role="alert">
+        <p role="alert" className="app-setting-description">
           {value === null ? loadError : saveError}: {error}
         </p>
       )}

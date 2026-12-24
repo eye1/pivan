@@ -84,7 +84,11 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
   return (
     <>
       {duty ? (
-        dutyEnded && <span role="status">{dutyEnded}</span>
+        dutyEnded && (
+          <span className="session-state-note" role="status">
+            {dutyEnded}
+          </span>
+        )
       ) : view ? (
         <button
           className="session-state-control"
