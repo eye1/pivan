@@ -693,6 +693,10 @@
   overflow-wrap: anywhere;
 }
 
+.kanban-task-brief {
+  container-type: inline-size;
+}
+
 .kanban-task-brief .kanban-detail-summary-group {
   margin: 0;
   gap: 2px var(--kanban-detail-summary-column-gap);
@@ -706,6 +710,9 @@
 .kanban-task-sessions {
   display: grid;
   gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--border-subtle);
@@ -743,7 +750,9 @@
 
 .kanban-task-sessions ul {
   display: grid;
-  gap: 3px;
+  grid-template-columns: max-content fit-content(30ch) max-content;
+  gap: 3px 8px;
+  min-width: 0;
   margin: 0;
   padding: 5px 0 0;
   border-top: 1px solid var(--border-subtle);
@@ -752,8 +761,9 @@
 
 .kanban-task-sessions li {
   display: grid;
-  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) max-content;
-  column-gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-width: 0;
 }
 
 .kanban-task-sessions li > :last-child {
@@ -762,7 +772,7 @@
 }
 
 @container (max-width: 340px) {
-  .kanban-task-sessions li {
+  .kanban-task-sessions ul {
     grid-template-columns: minmax(0, 1fr) max-content;
   }
 
@@ -1319,6 +1329,9 @@
 }
 
 .kanban-completion-legend {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
   list-style: none;
   color: var(--text-main);
@@ -1337,6 +1350,7 @@
 }
 
 .kanban-completion-label {
+  max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;
