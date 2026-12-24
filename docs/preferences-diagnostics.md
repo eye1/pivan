@@ -94,8 +94,9 @@ controls Pivan's notification permission and whether sounds play. See the
 delivery results and click behavior.
 
 **Speak notifications**, in the same section, is off by default. It reads the
-body of needs-you and keep-awake notifications in the Mac's system voice, after
-the usual sound has had time to play. It speaks only if macOS accepted the
+needs-you reason without the ticket number that Pivan adds on screen, and reads
+keep-awake messages in full. It uses the Mac's system voice after the usual sound
+has had time to play. It speaks only if macOS accepted the
 notification, but it can speak even during Focus or Do Not Disturb. This setting
 is independent of **Needs-you notifications**. Speech can be dropped if too many
 messages are queued or cut short after 30 seconds.

@@ -19,22 +19,38 @@ fn only_needs_you_has_a_navigation_target_and_task_prefix() {
         session_id: "rpc".into(),
         task: Some("/tasks/T2430-awake".into()),
     };
-    let (title, body, payload) = encode(Audience::NeedsYou(target), "Answer".into()).unwrap();
+    let (title, body, payload) = encode(Audience::NeedsYou(target), "Answer").unwrap();
     assert_eq!(title, c"Pivan needs you");
     assert_eq!(body.to_str().unwrap(), "T2430 — Answer");
     let decoded: Target = serde_json::from_slice(payload.unwrap().to_bytes()).unwrap();
     assert_eq!(decoded.session_id, "rpc");
-    let (title, body, payload) = encode(Audience::SessionsQuiet, "Quiet".into()).unwrap();
+    let (title, body, payload) = encode(Audience::SessionsQuiet, "Quiet").unwrap();
     assert_eq!(title, c"Pivan");
     assert_eq!(body.as_c_str(), c"Quiet");
     assert!(payload.is_none());
 }
 
 #[test]
-fn only_accepted_notifications_with_enabled_speech_enqueue_the_posted_body() {
+fn only_accepted_notifications_with_enabled_speech_enqueue_the_original_message() {
     use std::{cell::RefCell, sync::mpsc};
 
-    for needs_you in [false, true] {
+    let message = "T2441 — Check version 2.";
+    let target = Target {
+        workspace: "/workspace".into(),
+        session_id: "rpc".into(),
+        task: Some("/tasks/T2441-speech".into()),
+    };
+    for (target, expected_body) in [
+        (Some(target.clone()), "T2441 — T2441 — Check version 2."),
+        (
+            Some(Target {
+                task: None,
+                ..target
+            }),
+            message,
+        ),
+        (None, message),
+    ] {
         for (code, setting, expected) in [
             (0, Ok(true), true),
             (0, Ok(false), false),
@@ -43,25 +59,14 @@ fn only_accepted_notifications_with_enabled_speech_enqueue_the_posted_body() {
             (2, Ok(true), false),
             (5, Ok(true), false),
         ] {
-            let audience = if needs_you {
-                Audience::NeedsYou(Target {
-                    workspace: "/workspace".into(),
-                    session_id: "rpc".into(),
-                    task: Some("/tasks/T2441-speech".into()),
-                })
-            } else {
-                Audience::SessionsQuiet
-            };
-            let expected_body = if needs_you {
-                "T2441 — The body"
-            } else {
-                "The body"
-            };
+            let audience = target
+                .clone()
+                .map_or(Audience::SessionsQuiet, Audience::NeedsYou);
             let posted = RefCell::new(None);
             let (_done, completion) = mpsc::channel();
             let (outcome, queued) = deliver_with(
                 audience,
-                "The body".into(),
+                message.into(),
                 |_, body, _| {
                     assert_eq!(body.to_str().unwrap(), expected_body);
                     posted.replace(Some(Instant::now()));
@@ -74,9 +79,9 @@ fn only_accepted_notifications_with_enabled_speech_enqueue_the_posted_body() {
                     );
                     setting
                 },
-                |body, accepted_at| {
+                |text, accepted_at| {
                     assert!(expected);
-                    assert_eq!(body, expected_body);
+                    assert_eq!(text, message);
                     assert!(accepted_at >= posted.borrow().unwrap());
                     Some(completion)
                 },
