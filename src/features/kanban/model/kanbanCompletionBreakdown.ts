@@ -11,7 +11,7 @@ type Field = "workType" | "area";
 type CompletionColors = Record<Field, ReadonlyMap<string, string>>;
 
 type CategoryCount = { label: string; count: number };
-export type BreakdownSegment = CategoryCount & {
+type BreakdownSegment = CategoryCount & {
   id: string;
   color: string;
   members?: CategoryCount[];
@@ -19,7 +19,6 @@ export type BreakdownSegment = CategoryCount & {
 
 type BreakdownBucket = {
   key: string;
-  label: string;
   detailLabel: string;
   total: number;
   segments: BreakdownSegment[];
@@ -165,9 +164,9 @@ function deriveCompletionBreakdown(
   return {
     legend,
     total: sumCounts(legend),
-    buckets: velocity.buckets.map(({ key, label, detailLabel }) => {
+    buckets: velocity.buckets.map(({ key, detailLabel }) => {
       const breakdown = segments(countsByBucket.get(key) ?? new Map());
-      return { key, label, detailLabel, total: sumCounts(breakdown), segments: breakdown };
+      return { key, detailLabel, total: sumCounts(breakdown), segments: breakdown };
     }),
   };
 }

@@ -13,44 +13,6 @@ export async function probeVelocityChart(
     about.buildMode !== "development"
   )
     return fail("Velocity smoke instance mismatch");
-  if (command.completion) {
-    const { chart: kind, bucket, value } = command.completion;
-    if (
-      (kind !== "type" && kind !== "area") ||
-      !Number.isInteger(bucket) ||
-      bucket < 0 ||
-      !Number.isFinite(value)
-    )
-      return fail("Invalid completion chart coordinates");
-    const target = document
-      .querySelectorAll<HTMLElement>(".kanban-completion-echarts")
-      .item(kind === "area" ? 1 : 0);
-    if (!target) return fail("Completion chart not found");
-    const { getInstanceByDom } = await import("echarts/core");
-    const chart = getInstanceByDom(target);
-    if (!chart) return fail("Completion chart is not initialized");
-    const option = chart.getOption();
-    const axes = option.xAxis as Array<{ data: unknown[] }>;
-    if (bucket >= axes[0].data.length) return fail("Completion bucket outside visible period");
-    const point = chart.convertToPixel({ gridIndex: 0 }, [bucket, value]) as number[];
-    const rect = target.getBoundingClientRect();
-    target.dispatchEvent(
-      new MouseEvent("mousemove", {
-        bubbles: true,
-        clientX: rect.left + point[0],
-        clientY: rect.top + point[1],
-      }),
-    );
-    const series = option.series as Array<{ name: string; data: number[] }>;
-    return {
-      ok: true,
-      point,
-      text: target.innerText,
-      segments: series.map(({ name, data }) => ({ name, count: data[bucket] })),
-      xAxis: chart.getOption().xAxis,
-      interaction: "synthetic mousemove",
-    };
-  }
   const container = document.querySelector<HTMLElement>(".kanban-velocity-echarts");
   if (!container) return fail("Open Kanban analytics before probing its chart");
   const bucketCount = document.querySelectorAll(".kanban-velocity-bucket-detail").length;
