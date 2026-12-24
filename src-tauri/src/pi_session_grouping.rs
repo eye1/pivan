@@ -1,11 +1,11 @@
-mod sidecar_compat;
+mod sidecar;
 #[cfg(test)]
 mod tests;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sidecar_compat::{load, load_indexed, read_saved, MAX_SIDECARS};
+use sidecar::{load, read_saved};
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
@@ -22,6 +22,7 @@ use std::{
 static DISK: Mutex<()> = Mutex::new(());
 static NEXT: AtomicU64 = AtomicU64::new(0);
 const LIMIT: u64 = 8192;
+const MAX_SIDECARS: usize = 100_000;
 
 pub(crate) fn generation() -> u64 {
     let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -380,7 +381,7 @@ pub(crate) fn picker_epics(
     paths: &HashSet<PathBuf>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<HashMap<PathBuf, String>, String> {
-    let mut candidates: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
+    let mut candidates = HashSet::new();
     let mut unusable = 0;
     let inventory = (|| -> Result<(), String> {
         check_root(root)?;
@@ -405,10 +406,7 @@ pub(crate) fn picker_epics(
                     if saved.identity.workspace == workspace
                         && paths.contains(&saved.identity.transcript) =>
                 {
-                    candidates
-                        .entry(saved.identity.transcript)
-                        .or_default()
-                        .push(path);
+                    candidates.insert(saved.identity.transcript);
                 }
                 Err(_) => unusable += 1,
                 _ => {}
@@ -424,13 +422,13 @@ pub(crate) fn picker_epics(
         return Ok(HashMap::new());
     }
     let mut epics = HashMap::new();
-    for (path, sidecars) in candidates {
+    for path in candidates {
         if cancelled() {
             return Err("Session search superseded".into());
         }
         let projection = (|| -> Result<Option<String>, String> {
             let identity = Identity::read(&path, workspace)?;
-            let saved = load_indexed(root, &identity, Some(sidecars))?;
+            let saved = load(root, &identity)?;
             identity.revalidate()?;
             Ok(saved
                 .and_then(|saved| saved.epic_id)

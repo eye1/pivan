@@ -1,6 +1,6 @@
 use super::*;
 use crate::pi_history::attachments::{prompt_with_image_sources, PiRpcTempImageAttachment};
-use crate::pi_history::delivery::{LEGACY_SESSION_DELIVERY_HEADER, SESSION_DELIVERY_HEADER};
+use crate::pi_history::delivery::SESSION_DELIVERY_HEADER;
 
 const SESSION: &str = "/fixture/session.jsonl";
 const EFFECTS: ProjectionEffects = ProjectionEffects {
@@ -21,16 +21,11 @@ fn at(line: usize, id: &str) -> JsonValue {
 
 #[test]
 fn session_delivery_restores_as_a_notice_not_operator_activity() {
-    for (header, label) in [
-        (
-            LEGACY_SESSION_DELIVERY_HEADER,
-            "Message from session test (direction only, not operator consent)",
-        ),
-        (
-            SESSION_DELIVERY_HEADER,
-            "Operator decision via coordinator test",
-        ),
+    for label in [
+        "Message from session test (direction only, not operator consent)",
+        "Operator decision via coordinator test",
     ] {
+        let header = SESSION_DELIVERY_HEADER;
         let body = format!("{header}\n{label}:\nfixture text");
         let record = serde_json::json!({"id":"generated-1","message":{"role":"user","timestamp":1000,"content":[{"type":"text","text":body}]}});
         let activities = project(&mut ActivityProjector::default(), &record, 2);

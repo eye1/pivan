@@ -36,8 +36,7 @@ files are under `.agents/skills/<name>/` inside that generation.
 
 - **Naming.** The digest covers asset paths, bytes, format and runtime guidance. New
   directory names use the first **12 lowercase hex characters** of the unchanged
-  SHA-256 digest. Retained legacy 64-character names stay readable; generations are
-  never renamed or rewritten.
+  SHA-256 digest. Generations are never renamed or rewritten.
 - **Publication.** Publication uses a private staging directory and an atomic
   no-replace rename; concurrent launches reuse a validated generation.
 - **Validation.** Exact current inventory and byte validation detects corruption or a
@@ -86,7 +85,7 @@ to at most **ten published app-owned generations** across both name formats.
   existing oversized cache is reconciled at the next materialization.
 - Only recognized direct-child generation names with native package ownership and a
   matching original digest over their **retained** assets/context are eligible. Old
-  bytes need not equal today's compiled assets; see [recognized historical inventories](#recognized-historical-inventories).
+  bytes need not equal today's compiled assets; see [recognized retained inventories](#recognized-retained-inventories).
   A canonical inventory must contain the complete current package, never a mixture of
   old and new names.
 - Unrecognized inventories, malformed ownership, corruption or unsafe links are
@@ -117,24 +116,12 @@ reviewed matching assets or prepare a new repaired generation. Do not repeatedly
 retry a deterministic damaged inventory. An unchanged reinstall cannot repair
 deliberately corrupted retained bytes.
 
-## Recognized historical inventories
+## Recognized retained inventories
 
-The [generation validator](../src-tauri/src/bundled_skills/retention/generation_compat.rs)
-recognizes only complete inventory shapes with their original bytes, paths and digest
-order. Retired assets are never materialized by the current package.
-
-- Recognized additive inventories may omit `smoke-testing`, `pragmatic-engineering`,
-  `ci-design` or the repository-catalog schema helper in the supported order. Fixture
-  counts of eight, nine and ten include the retired fleet skill.
-- Pre-rename inventories keep the original `rh-epic`, `rh-gh-git`,
-  `rh-resolve-conflicts` and `rh-task` paths. Recognized retired assets include the
-  hygiene prompt after `package.json` with its matching manifest, the complete five
-  fleet assets after `rh-gh-git/SKILL.md`, and `e0001-proposals.md`. A partial set refuses.
-- Canonical-name inventories recognize the base set, then `documentation`, then
-  `task/task-execution.md`, then `ui-design`, then `task/task-create.md`, then
-  `task/coordinator.md`. A later asset without its required predecessor or any other
-  missing canonical asset refuses. The current package requires the full compiled
-  inventory.
+The [generation validator](../src-tauri/src/bundled_skills/retention/ownership.rs)
+recognizes only complete inventories with their original bytes, paths and digest
+order: the current package, or one that predates `task/review.md` or both
+`task/review.md` and `task/coordinator.md`. Anything else refuses.
 
 ## Reads and optional plugins
 
@@ -158,7 +145,7 @@ successful-read event.
 **Access.** The guard grants read-only file/search-tool access to the exact runtime
 skill directory, not its parents or siblings, and no mutation or Bash access. Cockpit
 read-file links can preview regular bundled Markdown through the bounded native
-preview interface; those tabs are read-only. Retained 12- and 64-character generation
+preview interface; those tabs are read-only. Retained generation
 previews keep the same finite allowlist, regular-file and no-symlink restrictions;
 package/context files and mutation remain forbidden.
 
