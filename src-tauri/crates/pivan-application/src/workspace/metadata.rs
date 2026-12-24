@@ -114,17 +114,6 @@ pub fn read_task_brief_sources(
     }
 }
 
-pub fn read_first_optional_section(
-    reader: &impl TaskRead,
-    path: &Path,
-    headings: &[&str],
-) -> Option<String> {
-    let content = reader.read_text(path)?;
-    headings
-        .iter()
-        .find_map(|heading| extract_markdown_section(&content, heading))
-}
-
 pub fn read_epic_status(reader: &impl TaskRead, path: &Path) -> Option<String> {
     reader
         .read_text(path)

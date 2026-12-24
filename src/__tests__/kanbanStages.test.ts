@@ -96,7 +96,6 @@ describe("five compatible Kanban stages", () => {
     const grouped = groupKanbanCardsByLane(cards);
     expect(Object.keys(grouped)).toEqual(ALL_LANE_IDS);
     expect(Object.values(grouped).map((group) => group.length)).toEqual([1, 1, 1, 2, 2]);
-    expect(cards.every((card) => card.laneSource === "explicit")).toBe(true);
     expect(cards.find((card) => card.metadata?.currentLane === "Integrate")?.overlays.blocked).toBe(
       true,
     );

@@ -12,9 +12,9 @@ pub mod metadata;
 mod tests;
 pub use cache::{task_path_for_hint, FileStamp, SummaryCache};
 use metadata::{
-    derive_task_dates, read_epic_status, read_first_optional_section, read_optional_section,
-    read_task_brief_sources, read_task_created_by, read_task_created_date,
-    read_task_creation_state, read_task_lock, read_task_status, TaskRead,
+    derive_task_dates, read_epic_status, read_optional_section, read_task_brief_sources,
+    read_task_created_by, read_task_created_date, read_task_creation_state, read_task_lock,
+    read_task_status, TaskRead,
 };
 use pivan_domain::task::{friction, identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
@@ -182,11 +182,6 @@ fn scan_task(
         completed_at,
         terminal_at,
         goal_text: read_optional_section(reader, &checklist_path, "Goal"),
-        whats_left_text: read_first_optional_section(
-            reader,
-            &checklist_path,
-            &["👉 What's left", "What's left"],
-        ),
         notes_text: read_optional_section(reader, &checklist_path, "Notes"),
         plan_goal_text: read_optional_section(reader, &plan_path, "Goal"),
         plan_summary_text: read_optional_section(reader, &plan_path, "Approach"),

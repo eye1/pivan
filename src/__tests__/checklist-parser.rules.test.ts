@@ -61,15 +61,6 @@ describe("parseChecklistDocument", () => {
     expect(parsed.hasStructuredSurface).toBe(false);
   });
 
-  it("captures narrative sections separately", () => {
-    const parsed = parseChecklistDocument(doc);
-    const headings = parsed.narrativeSections.map((s) => s.heading);
-    expect(headings).toContain("Status: 🟡 In progress");
-    expect(headings).not.toContain("Phases");
-    expect(headings).not.toContain("What's left");
-    expect(headings).not.toContain("Outputs");
-  });
-
   it("parses checked and unchecked items correctly", () => {
     const parsed = parseChecklistDocument(
       "## Outputs\n\n- [x] Done\n- [ ] Todo\n- [X] Done uppercase",
@@ -128,7 +119,6 @@ describe("parseChecklistDocument", () => {
     (body) => {
       const parsed = parseChecklistDocument(`## What's left\n${body}`);
       expect(parsed.sections).toEqual([]);
-      expect(parsed.narrativeSections).toEqual([]);
       expect(parsed.hasStructuredSurface).toBe(true);
     },
   );

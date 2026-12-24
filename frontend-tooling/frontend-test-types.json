@@ -481,7 +481,7 @@
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
     },
     "src/__tests__/historicalKanban.test.tsx": 3925,
-    "src/__tests__/kanbanCardReuse.test.tsx": 16009,
+    "src/__tests__/kanbanCardReuse.test.tsx": 15965,
     "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,
     "src/__tests__/kanbanDetailNavigation.test.tsx": 6997,
     "src/__tests__/manualDiagnosticBackground.test.tsx": 4805,
@@ -611,7 +611,7 @@
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
     "src/__tests__/kanbanScheduler.test.ts": 46936,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
-    "src/__tests__/kanbanStages.test.ts": 6350,
+    "src/__tests__/kanbanStages.test.ts": 6272,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
     "src/__tests__/mermaidRenderer.loadFailure.test.ts": 503,
     "src/__tests__/mermaidRenderer.test.ts": 3571,
@@ -679,7 +679,7 @@
       "reason": "Share typed selected-root and generation facts across native Git projection, watcher and Pi lifecycle tests."
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
-    "src/__tests__/factories/mocks.ts": 2018,
+    "src/__tests__/factories/mocks.ts": 1989,
     "src/__tests__/factories/modelChoices.ts": 1504,
     "src/__tests__/factories/piEventBridge.ts": 2654,
     "src/__tests__/factories/piResponseMeasurement.ts": 1641,
@@ -698,7 +698,7 @@
     "src/__tests__/factories/store.ts": 2311,
     "src/__tests__/factories/tab.ts": 1774,
     "src/__tests__/factories/task.ts": {
-      "bytes": 709,
+      "bytes": 684,
       "reason": "Name the shared fixture count for the unprocessed entries it represents."
     },
     "src/__tests__/factories/taskCockpit.tsx": 1863,

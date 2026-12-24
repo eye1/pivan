@@ -405,7 +405,7 @@ describe("Lazy cleaning matches the eager selection", () => {
     expect(cards).toHaveLength(tasks.length);
     cards.forEach((card: KanbanCard) => {
       const expected = eagerCardSummary(card.task, card.metadata);
-      expect([card.summary, card.summarySource]).toEqual([expected.text, expected.source]);
+      expect(card.summary).toBe(expected.text);
       expect(deriveTaskBriefSelection(card.task, card.metadata)).toEqual(
         eagerBriefSelection(card.task, card.metadata),
       );
