@@ -1,4 +1,6 @@
-use super::{now, store, task_reference, Binding, Role, WatchSession};
+use super::{
+    now, permission::check_member_scope, store, task_reference, Binding, Role, WatchSession,
+};
 use crate::task_start::{recorded_worker_link, LiveOwner};
 use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
@@ -126,13 +128,6 @@ impl Control {
 }
 
 impl WatchSession {
-    pub(super) fn authority(&self) -> Option<Grant> {
-        match &self.duty {
-            Some(duty) => duty.grant(),
-            None => self.coordinator.as_ref().and_then(Control::grant),
-        }
-    }
-
     pub(crate) fn clear_operator_grant(&self) -> bool {
         self.coordinator.as_ref().is_some_and(Control::revoke)
     }
@@ -254,10 +249,10 @@ struct LiveSession {
 }
 
 pub(crate) struct StartWatch {
-    binding: Binding,
-    control: Option<Control>,
-    duty: Option<super::duty::Snapshot>,
-    origin_task: Option<String>,
+    pub(super) binding: Binding,
+    pub(super) control: Option<Control>,
+    pub(super) duty: Option<super::permission::Snapshot>,
+    pub(super) origin_task: Option<String>,
     sessions: Vec<LiveSession>,
 }
 
@@ -306,7 +301,7 @@ impl StartWatch {
         Some(Self {
             binding,
             control: handle.task_watch.coordinator.clone(),
-            duty: super::duty::snapshot(&handles, sid),
+            duty: super::permission::snapshot(&handles, sid),
             origin_task: handle.task_path.clone(),
             sessions,
         })
@@ -325,31 +320,7 @@ impl StartWatch {
 
 impl crate::task_start::CoordinatorAuthority for StartWatch {
     fn authorize(&self, request: &StartRequest) -> Result<Grant, String> {
-        if let Some(duty) = &self.duty {
-            if request.coordinator_grant_id.as_ref() != Some(&duty.grant.grant_id) {
-                return Err("This duty grant is no longer current".into());
-            }
-            duty.check_start(&request.action, &request.target)?;
-            return Ok(duty.grant.clone());
-        }
-        let require_grant = || {
-            self.control
-                .as_ref()
-                .and_then(Control::grant)
-                .filter(|grant| Some(&grant.grant_id) == request.coordinator_grant_id.as_ref())
-                .ok_or_else(|| {
-                    "Coordinator mode is off or this grant is no longer current".to_owned()
-                })
-        };
-        require_grant()?;
-        if let Some(task) = &self.origin_task {
-            crate::task_start::check_worker_controls(task)?;
-        }
-        self.check_scope(&request.target)?;
-        for member in &request.snapshot {
-            self.check_scope(&member.task_path)?;
-        }
-        require_grant()
+        self.permit(request)
     }
 
     fn live_owner(&self, task: &str) -> Option<LiveOwner> {
@@ -384,27 +355,8 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
     }
 
     fn check_scope(&self, task: &str) -> Result<(), String> {
-        let relative = task_reference(Path::new(&self.binding.workspace), task, true)?;
-        let (subscribed, created) = scope(&self.binding, &relative)?;
-        if subscribed || created {
-            Ok(())
-        } else {
-            Err(format!(
-                "Task {relative} is outside this coordinator's created or subscribed tasks"
-            ))
-        }
+        check_member_scope(&self.binding, task)
     }
-}
-
-pub(super) fn scope(binding: &Binding, task: &str) -> Result<(bool, bool), String> {
-    let identity =
-        crate::task_successor::directory_identity(&Path::new(&binding.workspace).join(task))?;
-    store::read(&binding.store, &binding.workspace, |w| {
-        (
-            w.contains(task, &binding.transcript),
-            w.created(task, &binding.transcript, &identity),
-        )
-    })
 }
 
 #[cfg(test)]

@@ -1,7 +1,6 @@
 use super::{
-    channel::{creator_target, on_task, task_target, write_json},
-    delivery, diagnostic, duty, owns_conversation, store, task_reference, Binding,
-    EventLoopEmitter, InputHold, PiRpcSessionHandle, Role, Sessions,
+    channel::write_json, delivery, diagnostic, duty, owns_conversation, permission::Caller, store,
+    Binding, EventLoopEmitter, InputHold, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::identity;
 use pivan_domain::duty::runs::RunItem;
@@ -61,96 +60,6 @@ enum Closer {
     },
 }
 
-fn grant(handle: &PiRpcSessionHandle) -> Option<String> {
-    handle.task_watch.authority().map(|grant| grant.grant_id)
-}
-
-impl Target {
-    fn resolve_duty<'a>(
-        &self,
-        handles: &'a Handles,
-        caller: &PiRpcSessionHandle,
-        duty: &duty::DutySession,
-        binding: &Binding,
-    ) -> Result<&'a str, String> {
-        let workspace = Path::new(&binding.workspace);
-        let (sid, current_item) = match (&self.task, &self.creator_request_id, self.role) {
-            (Some(task), None, role) => {
-                let task = task_reference(workspace, task, true)?;
-                let task_path = workspace.join(&task);
-                let task_path = task_path.to_str().ok_or("Invalid target task path")?;
-                let history = crate::task_start::recorded_worker_link(task_path)
-                    .and_then(|(_, history)| history);
-                let sid = on_task(handles, binding, &task, role, history.as_deref(), |_| true)?;
-                let item = duty.since().and_then(|since| {
-                    let item = crate::duty::work::item(workspace, &task, since)?;
-                    duty::unwatched(handles, &binding.store, &binding.workspace, vec![item]).pop()
-                });
-                crate::task_start::check_worker_controls(task_path)?;
-                (sid, item.is_some())
-            }
-            (None, Some(request), None) => (
-                creator_target(handles, Some(caller), binding, request, None)?,
-                false,
-            ),
-            _ => return Err("Supply a task and optional role, or a creator request ID".into()),
-        };
-        let role = handles
-            .get(sid)
-            .ok_or("Target session no longer live")?
-            .watch_role();
-        if !pivan_domain::duty::may_close(role, duty.started(sid), current_item) {
-            return Err(
-                "A duty session closes only its reviewers and creators, and the original worker of an open item"
-                    .into(),
-            );
-        }
-        Ok(sid)
-    }
-
-    fn resolve<'a>(
-        &self,
-        handles: &'a Handles,
-        caller: &PiRpcSessionHandle,
-        binding: &Binding,
-    ) -> Result<&'a str, String> {
-        if let Some(duty) = caller.task_watch.duty.as_deref() {
-            return self.resolve_duty(handles, caller, duty, binding);
-        }
-        match (&self.task, &self.creator_request_id, self.role) {
-            (Some(task), None, role) => {
-                let workspace = Path::new(&binding.workspace);
-                let task = task_reference(workspace, task, true)?;
-                let task_path = workspace.join(&task);
-                let task_path = task_path.to_str().ok_or("Invalid target task path")?;
-                let history = if role == Some(Role::Planning) {
-                    None
-                } else {
-                    crate::task_start::recorded_worker_link(task_path)
-                        .and_then(|(_, history)| history)
-                };
-                let sid = task_target(handles, binding, &task, role, history.as_deref()).map_err(
-                    |reason| {
-                        if reason.starts_with("No live session") {
-                            "No live session for that task and role".into()
-                        } else if reason.contains("before messaging") {
-                            "More than one live session has that role".into()
-                        } else {
-                            reason
-                        }
-                    },
-                )?;
-                crate::task_start::check_worker_controls(task_path)?;
-                Ok(sid)
-            }
-            (None, Some(request), None) => {
-                creator_target(handles, Some(caller), binding, request, None)
-            }
-            _ => Err("Supply a task and optional role, or a creator request ID".into()),
-        }
-    }
-}
-
 pub(super) fn prepare(
     handles: &mut Handles,
     caller_sid: &str,
@@ -160,8 +69,11 @@ pub(super) fn prepare(
     let caller = handles
         .get(caller_sid)
         .ok_or("Calling session is no longer live")?;
-    let grant = grant(caller).ok_or("Coordinator mode is off")?;
-    let sid = target.resolve(handles, caller, binding)?.to_owned();
+    let permission = Caller::of(caller).ok_or("Coordinator mode is off")?;
+    let sid = permission
+        .close_target(handles, binding, &target)?
+        .to_owned();
+    let grant = permission.grant.grant_id;
     if sid == caller_sid {
         return Err("The calling conversation is not a helper target".into());
     }
@@ -237,7 +149,7 @@ fn offer(
     })
 }
 
-fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String> {
+pub(super) fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String> {
     if let Some(task) = handle.task_path.as_deref() {
         crate::task_start::check_worker_controls(task)?;
     }
@@ -390,10 +302,10 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
                 grant: expected,
                 target: chosen,
             } => {
-                if grant(caller).as_ref() != Some(expected) {
-                    return Err("Coordinator mode grant changed".into());
-                }
-                if chosen.resolve(handles, caller, &pending.binding)? != sid {
+                let permission = Caller::of(caller)
+                    .filter(|caller| caller.grant.grant_id == *expected)
+                    .ok_or("Coordinator mode grant changed")?;
+                if permission.close_target(handles, &pending.binding, chosen)? != sid {
                     return Err("Target session changed".into());
                 }
                 worker_controls(caller)?;
