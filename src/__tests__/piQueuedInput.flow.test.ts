@@ -5,6 +5,11 @@ import {
   createPiRpcEventRouter,
 } from "./factories/sessionEventAdapterHarness";
 import {
+  buildActivityFeedPresentationPlan,
+  buildActivityFeedRenderPlan,
+} from "../features/session-interaction/domain/piRpcActivityFeedPlan";
+import {
+  activityLoaded,
   inputDispositionReceived,
   queuedInputCancelRequested,
   queuedInputRequested,
@@ -14,6 +19,8 @@ import {
   turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiSessionDeliveryEvent } from "../shared/piSessionDelivery";
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcAvailableThinkingLevels: vi.fn(),
@@ -104,6 +111,102 @@ describe("queued operator input", () => {
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 0 });
     expect(session().queuedInput).toBeUndefined();
     expect(userInputs()).toEqual(["next thing"]);
+  });
+
+  it("keeps the queued operator reply outside event rows, as on reopening", () => {
+    const { router, session, queue, confirmQueued, userInputs } = setup();
+    const watch = (taskId: string) => ({
+      eventType: "task_session_delivery",
+      message: `[Pivan session delivery]\nWatch event from ${taskId}`,
+      delivery: {
+        inputs: [
+          {
+            kind: "event" as const,
+            id: taskId,
+            task: `epics/E0001-demo/${taskId}-fixture`,
+            taskId,
+            time: "2026-12-24T11:00:00Z",
+            role: "implementation",
+            sessionId: taskId,
+            lane: null,
+            endedWith: "normal",
+            reply: "Worker reply",
+            truncated: false,
+            transcript: "",
+            raw: "",
+          } satisfies PiSessionDeliveryEvent,
+        ],
+      },
+    });
+    const first = watch("T0001");
+    const next = watch("T0002");
+    const reply = (id: string, text: string) =>
+      router.handleMessageEnd({
+        sessionId: SID,
+        data: { id, role: "assistant", content: [{ type: "text", text }] },
+      });
+    const counts = (followUpCount: number) =>
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount });
+    const question = "Did it merge?";
+
+    router.handleProgress({ sessionId: SID, ...first });
+    reply("a1", "CI running.");
+    queue("followUp", question);
+    confirmQueued();
+    counts(1);
+    expect(userInputs()).toEqual([]);
+    counts(0);
+    expect(userInputs()).toEqual([question]);
+    router.handleProgress({ sessionId: SID, ...next });
+    counts(0);
+    reply("a2", "Yes, merged.");
+
+    const visible = (log: PiRpcActivityEntry[]) => {
+      return buildActivityFeedPresentationPlan(
+        log,
+        buildActivityFeedRenderPlan(log),
+        false,
+      ).rows.map((row) => {
+        if (row.kind === "event-turn") return [row.events[0].taskId, row.inlineReply];
+        if (row.kind !== "entry") return row.kind;
+        const { entry } = row;
+        if (entry.type === "status") return entry.delivery?.inputs[0];
+        if (entry.type === "user-input") return entry.text;
+        if (entry.type === "text") return entry.delta;
+        return entry.type;
+      });
+    };
+    const live = visible(session().activityLog);
+    expect(live).toEqual([
+      ["T0001", "CI running."],
+      question,
+      next.delivery.inputs[0],
+      "Yes, merged.",
+    ]);
+    const savedDelivery = (entry: typeof first) =>
+      ({ type: "status", status: entry.message, delivery: entry.delivery, ts: 1 }) as const;
+    const savedReply = (delta: string, lineNumber: number) =>
+      ({
+        type: "text",
+        delta,
+        ts: 1,
+        hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber },
+      }) as const;
+    const reopened = createTestStore();
+    reopened.dispatch(sessionConnecting(SID));
+    reopened.dispatch(
+      activityLoaded({
+        sessionId: SID,
+        entries: [
+          savedDelivery(first),
+          savedReply("CI running.", 2),
+          { type: "user-input", text: question, ts: 1 },
+          savedDelivery(next),
+          savedReply("Yes, merged.", 5),
+        ],
+      }),
+    );
+    expect(visible(reopened.getState().piRpc.sessions[SID].activityLog)).toEqual(live);
   });
 
   it("does not take another mode's queue count as delivery", () => {

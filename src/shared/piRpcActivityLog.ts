@@ -44,6 +44,10 @@ const DIFF_ACTIVITY_WINDOW = 1000;
 const FULL_ACTIVITY_BODY_CHAR_BUDGET = 1_000_000;
 const COMPACT_DETAIL_CHARS = 180;
 
+export function hasAssistantLineBreak(text: string): boolean {
+  return /[\r\n\u2028\u2029]/.test(text.trim());
+}
+
 function textSummary(text: string, maxChars = COMPACT_DETAIL_CHARS): string {
   const normalized = text.replace(/\s+/g, " ").trim();
   if (normalized.length <= maxChars) return normalized;
@@ -170,6 +174,7 @@ function compactActivityEntry(
         title: "Assistant",
         ...(containsQuestionnaire ? { containsQuestionnaire: true } : {}),
         assistantMessage: entry.assistantMessage,
+        ...(hasAssistantLineBreak(entry.delta) ? { hasLineBreak: true } : {}),
         detail: textSummary(entry.delta),
         meta: lineCharMeta(entry.delta),
         originalType: entry.type,
