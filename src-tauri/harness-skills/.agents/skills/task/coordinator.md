@@ -22,7 +22,7 @@ Offer “don't save”: use the proposed models for this run and leave the file 
 
 ## Plan in waves
 
-Run as many independent tasks at once as makes sense given dependencies, overlapping files and CI load, including other active tasks targeting the same repository. Honor any limit the operator states for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
+Run as many independent tasks at once as makes sense given dependencies and CI load, including other active tasks targeting the same repository. Sharing files is no reason to wait when a merge conflict would be easy to resolve. Run tasks one after another when they change the same code or behavior, or when one could quietly undo the other. Planning can still overlap. Honor any limit the operator states for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
 
 ## Create and review tasks
 

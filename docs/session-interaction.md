@@ -63,9 +63,9 @@ retainer census or proof that the background-memory termination is fixed.
 
 Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
 
-**Open question.** When the latest unanswered questionnaire is entirely above the visible feed, **Open question** above the message box jumps to it, focuses the form and pauses follow until you return to the bottom. Dismiss hides just the reminder for that question in the open session. A newer form replaces it. Submitting the form, a matching `Questionnaire answers:` or confirmation message in the transcript, or an [attributed coordinator answer](session-event-workflows.md#coordinator-mode) also removes the reminder. An ordinary reply does not. Reopening derives the reminder from the loaded transcript (up to 400 entries); dismissal and local submission state are not saved.
+**Open question.** When the latest unanswered questionnaire is entirely above the visible feed, **Open question** above the message box jumps to it, focuses the form and pauses follow until you return to the bottom. Long titles end in an ellipsis; the tooltip shows the full title. Dismiss hides just the reminder for that question in the open session. A newer form replaces it. The reminder also hides while that form's answer is queued or once the transcript records its response. An ordinary reply or an answer to another form does not remove it. Reopening derives the reminder from the loaded transcript (up to 400 entries); dismissal and queue state are not saved.
 
-**Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label. A coordinator answer marks the corresponding form answered rather than inviting a duplicate submission.
+**Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. Without a recorded form identity, the answer lines must identify one form by its question labels and IDs. The same matching applies to an [attributed coordinator answer](session-event-workflows.md#coordinator-mode). Neither ordinary answers nor replies to other forms settle a confirmation. An answer line includes a bracketed value only when the value differs exactly from the label.
 
 **Additional comments.** Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including native fallback widgets; no payload flag is needed. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. All questionnaire drafts are retained across tab/session switches and cleared on session close or restart. The latest unanswered form stays full as the feed grows and its draft survives manual collapse. Other forms keep the usual manual, container and age-based collapse and draft clearing. Confirmation questionnaires keep their separate confirm-or-comment behavior and do not display this field.
 
@@ -114,11 +114,12 @@ unavailable during a turn, and a slash command with pasted images shows the exis
 
 **Queue answers to Pi** sends an ordinary questionnaire as a follow-up, using the
 same single queue and the same staged images as an idle answer. It leaves unrelated
-composer text and non-image files alone. If submission is refused, the form stays
-editable with its draft intact. After admission the form stays submitted; cancellation
-or transport rejection returns its text and images to the composer for editing or
-resending. Confirmation forms, including their comment action, are disabled while a
-turn runs.
+composer text and non-image files alone. The form shows **Answers queued** while
+it is in the queue, and **Answers sent** when delivery is recorded in the transcript.
+If the answer is refused, cancelled, rejected or dropped on disconnect, the form
+is editable again with its draft intact. Cancel and transport rejection still
+return the queued text and images to the composer. Confirmation forms, including
+their comment action, are disabled while a turn runs.
 
 - **Transport.** `piRpcSendInput` passes an optional `streamingBehavior` (`"steer"` or
   `"followUp"`) to `pi_rpc_send_input`, which writes it on the `prompt` command only when

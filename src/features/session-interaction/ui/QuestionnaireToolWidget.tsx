@@ -58,7 +58,7 @@ export function QuestionnaireToolWidget({
   input,
   disabled = false,
   isRunning = false,
-  alreadyAnswered = false,
+  submission,
   showHeader = true,
   onSubmitAnswers,
   draft,
@@ -71,9 +71,9 @@ export function QuestionnaireToolWidget({
   isError?: boolean;
   disabled?: boolean;
   isRunning?: boolean;
-  alreadyAnswered?: boolean;
+  submission?: "queued" | "sent";
   showHeader?: boolean;
-  onSubmitAnswers?: (message: string) => boolean;
+  onSubmitAnswers?: (message: string) => void;
   draft?: QuestionnaireDraft;
   onDraftChange?: (draft: QuestionnaireDraft) => void;
 } & QuestionnaireLinkProps) {
@@ -86,7 +86,7 @@ export function QuestionnaireToolWidget({
   const activeDraft = isControlled ? draft : localDraft;
   const answers = activeDraft.answersByQuestionId;
   const multiAnswers = activeDraft.multiAnswersByQuestionId ?? {};
-  const submitted = activeDraft.submitted || alreadyAnswered;
+  const locked = Boolean(submission) || disabled;
   const confirmationComment = activeDraft.confirmationComment;
 
   function updateDraft(updater: (current: QuestionnaireDraft) => QuestionnaireDraft) {
@@ -104,8 +104,8 @@ export function QuestionnaireToolWidget({
   const allAnswered = parsedPayload.questions.every((question) =>
     isQuestionnaireQuestionAnswered(question, activeDraft),
   );
-  const canSubmit = Boolean(onSubmitAnswers) && allAnswered && !submitted && !disabled;
-  const canSubmitConfirmation = Boolean(onSubmitAnswers) && !submitted && !disabled && !isRunning;
+  const canSubmit = Boolean(onSubmitAnswers) && allAnswered && !locked;
+  const canSubmitConfirmation = Boolean(onSubmitAnswers) && !locked && !isRunning;
   const canSubmitComment = canSubmitConfirmation && Boolean(confirmationComment.trim());
 
   function submit() {
@@ -115,20 +115,18 @@ export function QuestionnaireToolWidget({
       collectQuestionnaireAnswers(activeDraft),
       activeDraft.generalComment,
     );
-    if (onSubmitAnswers?.(message)) updateDraft((current) => ({ ...current, submitted: true }));
+    onSubmitAnswers?.(message);
   }
 
   function submitConfirmation() {
     if (!canSubmitConfirmation || !isConfirmationQuestionnaire(parsedPayload)) return;
-    if (onSubmitAnswers?.(parsedPayload.confirmation.confirmMessage)) {
-      updateDraft((current) => ({ ...current, submitted: true }));
-    }
+    onSubmitAnswers?.(parsedPayload.confirmation.confirmMessage);
   }
 
   function submitComment() {
     const comment = confirmationComment.trim();
     if (!canSubmitComment || !comment) return;
-    if (onSubmitAnswers?.(comment)) updateDraft((current) => ({ ...current, submitted: true }));
+    onSubmitAnswers?.(comment);
   }
 
   function updateAnswer(answer: QuestionnaireAnswer, otherText?: string) {
@@ -190,8 +188,8 @@ export function QuestionnaireToolWidget({
           payload={parsedPayload}
           linkProps={linkProps}
           comment={confirmationComment}
-          disabled={submitted || disabled || isRunning}
-          submitted={submitted}
+          disabled={locked || isRunning}
+          submitted={submission === "sent"}
           submitDisabled={!canSubmitConfirmation}
           commentSubmitDisabled={!canSubmitComment}
           onCommentChange={updateConfirmationComment}
@@ -206,7 +204,7 @@ export function QuestionnaireToolWidget({
             answers={answers}
             multiAnswers={multiAnswers}
             otherTextByQuestionId={activeDraft.otherTextByQuestionId}
-            disabled={submitted || disabled}
+            disabled={locked}
             onAnswer={updateAnswer}
             onMultiAnswers={updateMultiAnswers}
             namePrefix={`${widgetId}-inline`}
@@ -216,7 +214,7 @@ export function QuestionnaireToolWidget({
             <textarea
               className="modal-input pi-questionnaire-comment-input"
               value={activeDraft.generalComment ?? ""}
-              disabled={submitted || disabled}
+              disabled={locked}
               rows={3}
               autoCorrect="off"
               autoCapitalize="off"
@@ -229,20 +227,30 @@ export function QuestionnaireToolWidget({
         </>
       )}
       <div className="pi-questionnaire-actions">
-        {isConfirmation ? null : (
+        {isConfirmation ? null : submission === "queued" ? (
+          <span className="compact-button" role="status">
+            Answers queued
+          </span>
+        ) : (
           <button
             type="button"
             className="secondary-button compact-button active-toggle"
             disabled={!canSubmit}
             onClick={() => submit()}
           >
-            {submitted ? "Answers sent" : isRunning ? "Queue answers to Pi" : "Send answers to Pi"}
+            {submission === "sent"
+              ? "Answers sent"
+              : isRunning
+                ? "Queue answers to Pi"
+                : "Send answers to Pi"}
           </button>
         )}
-        {!isConfirmation && !allAnswered ? (
+        {!isConfirmation && !locked && !allAnswered ? (
           <span className="pi-tool-meta">Answer all questions to continue.</span>
         ) : null}
-        {isConfirmation && submitted ? <span className="pi-tool-meta">Response sent</span> : null}
+        {isConfirmation && submission === "sent" ? (
+          <span className="pi-tool-meta">Response sent</span>
+        ) : null}
       </div>
     </div>
   );

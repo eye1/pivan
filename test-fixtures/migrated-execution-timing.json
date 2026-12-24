@@ -33,11 +33,11 @@
     "durationMs": null
   },
   {
-    "name": "migrated-trace-fallback",
+    "name": "migrated-retained-blocked",
     "implementationStartedAt": "2026-10-05T10:00:00Z",
     "schedulerRunState": "blocked",
-    "transitions": [],
-    "completedAt": "2026-10-05T12:00:00",
+    "transitions": [{ "toLane": "Done", "at": "2026-10-05T12:00:00Z" }],
+    "completedAt": "2026-10-05T12:00:00+00:00",
     "durationMs": 7200000
   }
 ]

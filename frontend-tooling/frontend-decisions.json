@@ -61,7 +61,7 @@
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",
-      "bytes": 12221,
+      "bytes": 12147,
       "reason": "Wires prompt history, keyboard gestures and submission; attachment storage and preparation have their own hook."
     },
     {

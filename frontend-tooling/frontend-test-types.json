@@ -341,8 +341,8 @@
     "src/__tests__/PiHarnessInputBar.test.tsx": 11104,
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": {
-      "bytes": 21516,
-      "reason": "Exercises questionnaire follow-up admission, occupied-queue refusal, and rejected answer recovery through the connected composer."
+      "bytes": 24229,
+      "reason": "Checks that the connected form follows queue cancellation, disconnect, rejection and transcript delivery instead of retaining a sent flag."
     },
     "src/__tests__/PiMarkdown.test.tsx": {
       "bytes": 13000,
@@ -377,8 +377,8 @@
     "src/__tests__/ProjectTreePanel.test.tsx": 2660,
     "src/__tests__/ProjectTreePanelDirect.test.tsx": 27151,
     "src/__tests__/QuestionnaireToolWidget.test.tsx": {
-      "bytes": 28574,
-      "reason": "Also checks that a running turn disables both confirmation actions and that submit tests acknowledge admission explicitly."
+      "bytes": 27942,
+      "reason": "Covers draft controls, answer formatting, and the disabled state of both confirmation actions during a running turn."
     },
     "src/__tests__/QuitConfirmation.test.tsx": 5622,
     "src/__tests__/ReadOnlyDiffViewer.test.tsx": 8853,

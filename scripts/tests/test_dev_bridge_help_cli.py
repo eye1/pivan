@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -198,6 +199,14 @@ class BridgeDispatch(BridgeCli):
                 self.assertNotEqual(0, result.returncode)
                 self.assertEqual("", result.stdout)
                 self.assertEqual("", self.recorded())
+
+
+class BridgeHealth(BridgeCli):
+    def test_health_gives_up_on_an_app_that_never_answers(self):
+        with socket.create_server(("127.0.0.1", 0)) as silent:
+            result = self.run_cli("health", PIVAN_DEV_BRIDGE_PORT=str(silent.getsockname()[1]))
+        self.assertEqual(28, result.returncode)
+        self.assertIn("health check failed (2s limit)", result.stderr)
 
 
 if __name__ == "__main__":

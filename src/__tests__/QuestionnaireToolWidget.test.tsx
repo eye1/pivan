@@ -81,7 +81,6 @@ describe("QuestionnaireToolWidget", () => {
     expect(onSubmitAnswers).toHaveBeenCalledWith(
       "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
     );
-    expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
   });
 
   it("keeps confirmation and its comment disabled during a running turn", () => {
@@ -102,7 +101,7 @@ describe("QuestionnaireToolWidget", () => {
   });
 
   it.each(["choice", "other"])(
-    "submits a single yes/no clarification as ordinary answers once (%s)",
+    "submits a single yes/no clarification as ordinary answers (%s)",
     (answer) => {
       const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       render(
@@ -139,18 +138,16 @@ describe("QuestionnaireToolWidget", () => {
         fireEvent.click(screen.getByLabelText("Yes — analytics only"));
       }
       fireEvent.click(send);
-      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
       expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
         answer === "choice"
           ? "Questionnaire answers:\n- Scope (scope): user selected: Yes — analytics only [analytics_only]"
           : "Questionnaire answers:\n- Scope (scope): user wrote: Keep safeguards unchanged",
       );
-      expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
     },
   );
 
   it.each([false, true])(
-    "sends optional comments once with required answers (controlled=%s)",
+    "sends optional comments with required answers (controlled=%s)",
     (controlled) => {
       const onSubmitAnswers = vi.fn<(message: string) => boolean>().mockReturnValue(true);
       function Widget() {
@@ -180,12 +177,9 @@ describe("QuestionnaireToolWidget", () => {
       expect(send).toBeDisabled();
       fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
       fireEvent.click(send);
-      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
       expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
         "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]\n\nAdditional comments:\nContext **only**.\n→ Keep keyboard behavior.",
       );
-      expect(comment).toBeDisabled();
-      expect(screen.getByLabelText(/Global app shortcuts only/)).toBeDisabled();
     },
   );
 
@@ -307,12 +301,20 @@ describe("QuestionnaireToolWidget", () => {
     expect(onSubmitAnswers.mock.calls[0][0]).not.toContain("Keep this custom draft");
   });
 
-  it("retains controlled answers, confirmation comments, and submitted state across remounts", () => {
-    function ControlledWidget({ mode }: { mode: "questions" | "confirmation" }) {
+  it("retains controlled drafts across remounts and uses the supplied sent state", () => {
+    function ControlledWidget({
+      mode,
+      remount = false,
+    }: {
+      mode: "questions" | "confirmation";
+      remount?: boolean;
+    }) {
       const [draft, setDraft] = useState<QuestionnaireDraft>(() => createEmptyQuestionnaireDraft());
       return (
         <QuestionnaireToolWidget
+          key={String(remount)}
           input={mode === "questions" ? input : confirmationInput}
+          submission={remount && mode === "questions" ? "sent" : undefined}
           onSubmitAnswers={() => true}
           draft={draft}
           onDraftChange={setDraft}
@@ -323,8 +325,7 @@ describe("QuestionnaireToolWidget", () => {
     const questionsView = render(<ControlledWidget mode="questions" />);
     fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
     fireEvent.click(screen.getByLabelText(/Create and start immediately/));
-    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
-    questionsView.rerender(<ControlledWidget mode="questions" />);
+    questionsView.rerender(<ControlledWidget mode="questions" remount />);
 
     expect(screen.getByLabelText(/Global app shortcuts only/)).toBeChecked();
     expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
@@ -335,7 +336,7 @@ describe("QuestionnaireToolWidget", () => {
     fireEvent.change(screen.getByPlaceholderText("Type requested edits instead of confirming…"), {
       target: { value: "Keep my comment" },
     });
-    confirmationView.rerender(<ControlledWidget mode="confirmation" />);
+    confirmationView.rerender(<ControlledWidget mode="confirmation" remount />);
 
     expect(screen.getByPlaceholderText("Type requested edits instead of confirming…")).toHaveValue(
       "Keep my comment",
@@ -362,10 +363,9 @@ describe("QuestionnaireToolWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
-    expect(onSubmitAnswers).toHaveBeenCalledWith(
+    expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
       "Confirmation: create the task ticket as drafted.",
     );
-    expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
   });
 
   it("sends confirmation comments as normal Pi input without implying confirmation", () => {
@@ -384,7 +384,6 @@ describe("QuestionnaireToolWidget", () => {
     expect(onSubmitAnswers).not.toHaveBeenCalledWith(
       "Confirmation: create the task ticket as drafted.",
     );
-    expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
   });
 
   describe("multi-select questions", () => {
@@ -450,8 +449,6 @@ describe("QuestionnaireToolWidget", () => {
           "- Scope (scope): user selected: Minimal [min]",
         ].join("\n"),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
-      expect(onSubmitAnswers).toHaveBeenCalledTimes(1);
     });
 
     it("combines listed choices with Other, blocks blank Other and excludes deselected text", () => {

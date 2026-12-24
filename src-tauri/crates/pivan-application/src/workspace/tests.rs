@@ -146,13 +146,13 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     );
     catalog.file(
         "/ws/epics/E0001-example/T0001-example/trace.md",
-        "### 2026-09-22 10:20 — closed\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.",
+        "### 2026-09-22 10:20 — Task archive checked",
     );
     let after_edit = catalog.files.clone();
     let summary =
         scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/absent-repos")).unwrap();
     assert_eq!(
-        summary.epics[0].tasks[0].completed_at.as_deref(),
+        summary.epics[0].tasks[0].terminal_at.as_deref(),
         Some("2026-09-22T10:20:00")
     );
     assert_eq!(summary.epics[0].tasks[0].task_creation_state, "finalized");
@@ -574,60 +574,6 @@ fn scan_supplies_full_brief_candidates_alongside_unchanged_excerpts() {
 }
 
 #[test]
-fn scan_completion_fixture_stays_read_only_and_stable_after_maintenance() {
-    for (trace, expected) in [
-        ("### 2026-10-09 07:52\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n", Some("2026-10-09T07:52:00")),
-        ("### 2026-10-09 07:52 — delivery\n- Next: finalize.\n", None),
-    ] {
-        let mut catalog = Catalog::default();
-        for path in [
-            "/ws",
-            "/ws/epics",
-            "/ws/epics/E0001-example",
-            "/ws/epics/E0001-example/T0001-example",
-        ] {
-            catalog.directory(path);
-        }
-        let path = "/ws/epics/E0001-example/T0001-example";
-        catalog.file(
-            &format!("{path}/checklist.md"),
-            "## Status: ✅ Done",
-        );
-        let metadata = KanbanMetadata {
-            schema_version: 1,
-            classification: Some(pivan_domain::task::metadata::KanbanClassification {
-                work_type: "test".into(),
-                area: "kanban".into(),
-                extensions: Default::default(),
-            }),
-            current_lane: Some("Done".into()),
-            substate: Some("Complete".into()),
-            implementation_started_at: Some("2026-10-08T07:00:00Z".into()),
-            ..Default::default()
-        };
-        catalog.file(
-            &format!("{path}/kanban.json"),
-            &serde_json::to_string(&metadata).unwrap(),
-        );
-        for maintenance in ["", "\n### 2026-10-28 19:00 — Maintenance\n- CI succeeded; no lifecycle change.\n"] {
-            catalog.file(
-                &format!("{path}/trace.md"),
-                &format!("{trace}{maintenance}"),
-            );
-            let before = catalog.files.clone();
-            let scan = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
-            let summary = serde_json::to_value(&scan.epics[0].tasks[0]).unwrap();
-            assert_eq!(summary["completedAt"], serde_json::json!(expected));
-            assert_eq!(summary["kanban"]["implementationStartedAt"], "2026-10-08T07:00:00Z");
-            assert_eq!(catalog.files, before);
-            if !maintenance.is_empty() {
-                assert_eq!(summary["terminalAt"], "2026-10-28T19:00:00");
-            }
-        }
-    }
-}
-
-#[test]
 fn scan_ordinary_v1_timing_without_recovery_or_writes() {
     for (start, done, expected) in [
         (
@@ -686,12 +632,15 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         );
         catalog.file(
             "/ws/epics/E0001-example/T0001-example/trace.md",
-            "### 2026-10-05 12:00 — actual close\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.",
+            "### 2026-10-05 12:00 — Task archive checked",
         );
         let before = catalog.files.clone();
         let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
         let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
-        assert_eq!(task["completedAt"], expected);
+        assert_eq!(
+            task["completedAt"],
+            serde_json::json!(done.map(|_| expected))
+        );
         assert_eq!(task["terminalAt"], expected);
         assert_eq!(
             task["kanban"]["implementationStartedAt"],
@@ -779,7 +728,7 @@ fn terminal_age_scan_projects_trace_fallback_for_both_statuses_read_only() {
 }
 
 #[test]
-fn terminal_age_reads_are_lazy_and_trace_is_shared_across_independent_fallbacks() {
+fn terminal_age_reads_trace_only_without_a_valid_terminal_transition() {
     use std::cell::Cell;
     struct TraceOnly {
         reads: Cell<u32>,
@@ -1018,8 +967,8 @@ fn creation_uses_markers_then_the_plan_stub() {
 }
 
 #[test]
-fn completion_requires_done_and_affirmative_evidence() {
-    let mut catalog = Catalog::default();
+fn completion_requires_done_status_and_a_valid_done_transition() {
+    let catalog = Catalog::default();
     let task = Path::new("/task");
     let kanban = KanbanMetadata {
         transitions: [
@@ -1047,18 +996,6 @@ fn completion_requires_done_and_affirmative_evidence() {
                 .0
                 .as_deref(),
             (status == "✅ Done").then_some("2026-07-20T13:30:00+02:00"),
-        );
-    }
-    catalog.file("/task/trace.md", "# Trace\n\n### 2026-02-30 09:15 — impossible date\n\n### 2026-07-18 09:15 — first valid\n\nNot a heading 2026-07-22 10:00\n### 2026-07-19 10:45\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n### 2026-07-21 14:45 — later trace heading\n\n- closed\n");
-    for (metadata, expected) in [
-        (None, "2026-07-19T10:45:00"),
-        (Some(&kanban), "2026-07-20T13:30:00+02:00"),
-    ] {
-        assert_eq!(
-            derive_task_dates(&catalog, task, Some("✅ Done"), metadata)
-                .0
-                .as_deref(),
-            Some(expected)
         );
     }
 }

@@ -28,7 +28,6 @@ export type QuestionnaireDraft = {
   otherTextByQuestionId: Record<string, string>;
   confirmationComment: string;
   generalComment: string;
-  submitted: boolean;
 };
 
 export type QuestionnaireDraftsByInstance = Record<string, QuestionnaireDraft>;
@@ -40,7 +39,6 @@ export function createEmptyQuestionnaireDraft(): QuestionnaireDraft {
     otherTextByQuestionId: {},
     confirmationComment: "",
     generalComment: "",
-    submitted: false,
   };
 }
 
@@ -50,8 +48,7 @@ export function isEmptyQuestionnaireDraft(draft: QuestionnaireDraft): boolean {
     Object.keys(draft.multiAnswersByQuestionId ?? {}).length === 0 &&
     Object.keys(draft.otherTextByQuestionId).length === 0 &&
     draft.confirmationComment === "" &&
-    (draft.generalComment ?? "") === "" &&
-    !draft.submitted
+    (draft.generalComment ?? "") === ""
   );
 }
 
@@ -274,6 +271,33 @@ export function collectQuestionnaireAnswers(draft: QuestionnaireDraft): Question
   ];
 }
 
+function questionAnswerHeading({ label, id }: QuestionnaireQuestion): string {
+  return `- ${label} (${id}):`;
+}
+
+export function questionnaireAnswerRows(text: string): string[] {
+  if (!text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)) return [];
+  return text
+    .slice(QUESTIONNAIRE_ANSWERS_PREFIX.length)
+    .split("\n\nAdditional comments:\n", 1)[0]
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+}
+
+export function matchesQuestionnaireAnswers(
+  payload: QuestionnairePayload,
+  rows: string[],
+): boolean {
+  return (
+    !payload.confirmation &&
+    rows.length === payload.questions.length &&
+    payload.questions.every((question, index) => {
+      const heading = questionAnswerHeading(question);
+      return rows[index] === heading || rows[index].startsWith(`${heading} `);
+    })
+  );
+}
+
 function formatAnswerText(answer: QuestionnaireAnswer): string {
   const prefix = answer.wasCustom ? "user wrote" : "user selected";
   const valueSuffix = answer.label === answer.value ? "" : ` [${answer.value}]`;
@@ -289,9 +313,10 @@ function formatMultiSelectLines(
   );
   const custom = selections.filter((selection) => selection.wasCustom && selection.label.trim());
   const entries = [...listed, ...custom];
-  if (entries.length === 0) return [`- ${question.label} (${question.id}): unanswered`];
+  const heading = questionAnswerHeading(question);
+  if (entries.length === 0) return [`${heading} unanswered`];
   return [
-    `- ${question.label} (${question.id}):`,
+    heading,
     ...entries.map((entry) => `  - ${formatAnswerText(entry).replace(/\r?\n/g, "\n      ")}`),
   ];
 }
@@ -310,8 +335,9 @@ export function formatQuestionnaireAnswers(
       );
     }
     const answer = answerById.get(question.id);
-    if (!answer) return [`- ${question.label} (${question.id}): unanswered`];
-    return [`- ${question.label} (${question.id}): ${formatAnswerText(answer)}`];
+    return [
+      `${questionAnswerHeading(question)} ${answer ? formatAnswerText(answer) : "unanswered"}`,
+    ];
   });
   const comment = generalComment.trim();
   const commentSection = comment ? `\n\nAdditional comments:\n${comment}` : "";

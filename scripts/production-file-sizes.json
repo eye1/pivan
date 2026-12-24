@@ -13,7 +13,7 @@
     },
     {
       "path": "scripts/dev_smoke_launch.py",
-      "bytes": 52433,
+      "bytes": 54374,
       "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle; its child environment keeps a disposable app off the shared lid-sleep switch."
     },
     {
@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52807,
+      "bytes": 52736,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {
