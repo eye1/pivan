@@ -138,6 +138,7 @@ export function RecentsPickerModal() {
           placeholder="Type to filter…"
           value={filterText}
           autoCorrect="off"
+          autoCapitalize="off"
           spellCheck={false}
           onChange={(e) => setFilterText(e.target.value)}
           onKeyDown={(e) => {

@@ -110,6 +110,7 @@ describe("New AI Session epic memory", () => {
     const choosePlain = () => fireEvent.click(screen.getByRole("radio", { name: /Plain session/ }));
     choosePlain();
     expect(nameField()).toHaveValue("");
+    expect(nameField()).toHaveAttribute("autocapitalize", "off");
     fireEvent.change(nameField()!, { target: { value: "Release prep" } });
     fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
     expect(nameField()).not.toBeInTheDocument();
