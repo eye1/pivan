@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { readWorkspaceFile } from "../services/workspace";
-import { syncEpicAssistantTrace } from "../store/thunks/harnessThunks";
+import { syncEpicAssistantArtifact } from "../store/thunks/harnessThunks";
 import { taskRemembered } from "../store/slices/sessionsSlice";
 import { createTestStore } from "./factories";
 
@@ -13,7 +13,9 @@ it("loads the new epic trace once, clears it without IO, and leaves assigned tas
   const store = createTestStore();
   const path = "/ws/epics/E0005-pivan/trace.md";
   const sync = (nextPath: string | null) =>
-    store.dispatch(syncEpicAssistantTrace({ sessionId: 1, path: nextPath })).unwrap();
+    store
+      .dispatch(syncEpicAssistantArtifact({ sessionId: 1, kind: "trace", path: nextPath }))
+      .unwrap();
   await sync(path);
   expect(store.getState().sessions.byId[1]).toMatchObject({
     cockpitTracePath: path,

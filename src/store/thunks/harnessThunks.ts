@@ -16,7 +16,7 @@ import {
   taskRemembered,
   sessionCleared,
   cockpitContentLoaded,
-  epicTraceSelected,
+  epicArtifactSelected,
   taskCreationDeliveryRecorded,
 } from "../slices/sessionsSlice";
 import {
@@ -27,7 +27,11 @@ import {
 import { notificationPush, notificationDismiss } from "../slices/uiPrefsSlice";
 import { findTaskForPath } from "../../features/workspace/model/project-tree";
 import { joinPath } from "../../parsers/path-helpers";
-import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
+import {
+  readWorkspaceAssetDataUrl,
+  readWorkspaceFile,
+  workspaceDirectoryMissing,
+} from "../../services/workspace";
 import {
   piRpcSendRawAndWaitForResponsePayload,
   piRpcUpdateSessionShellContext,
@@ -497,6 +501,7 @@ function artifactReadCapabilities(
           planContent: session.cockpitPlanContent,
           techSpecPath: session.cockpitTechSpecPath,
           techSpecContent: session.cockpitTechSpecContent,
+          ...(session.cockpitBrief && { brief: session.cockpitBrief }),
         },
       };
     },
@@ -504,7 +509,18 @@ function artifactReadCapabilities(
       const workspace = (getState() as RootState).workspace.summary;
       return workspace ? (findTaskForPath(workspace, taskPath)?.task.path ?? null) : null;
     },
-    readFile: readWorkspaceFile,
+    readFile: async (path, name) => {
+      if (name !== "brief") return readWorkspaceFile(path);
+      const root = (getState() as RootState).workspace.summary?.root;
+      if (!root) throw new Error("No workspace selected");
+      if (await workspaceDirectoryMissing(root, path.slice(0, path.lastIndexOf("/")))) return null;
+      try {
+        return await readWorkspaceFile(path);
+      } catch (error) {
+        if (String(error).endsWith("(os error 2)")) return null;
+        throw error;
+      }
+    },
     publish,
   };
 }
@@ -520,15 +536,16 @@ export const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
     ),
 );
 
-export const syncEpicAssistantTrace = createAsyncThunk<
+export const syncEpicAssistantArtifact = createAsyncThunk<
   void,
-  { sessionId: number; path: string | null }
->("harness/syncEpicAssistantTrace", async ({ sessionId, path }, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  if (state.sessions.byId[sessionId]?.taskPath) return;
-  const current = state.sessions.byId[sessionId]?.cockpitTracePath ?? null;
-  if (current === path) return;
-  dispatch(epicTraceSelected({ sessionId, path }));
+  { sessionId: number; kind: "brief" | "trace"; path: string | null }
+>("harness/syncEpicAssistantArtifact", async (input, { dispatch, getState }) => {
+  const { sessionId, kind, path } = input;
+  const session = (getState() as RootState).sessions.byId[sessionId];
+  if (session?.taskPath) return;
+  const current = kind === "brief" ? session?.cockpitBrief?.path : session?.cockpitTracePath;
+  if ((current ?? null) === path) return;
+  dispatch(epicArtifactSelected(input));
   if (path) await dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: [path] }));
 });
 

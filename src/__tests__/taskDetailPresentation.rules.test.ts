@@ -3,9 +3,10 @@ import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
   formatRecordedChangeSizeSummary,
   projectTaskDetails,
+  projectTaskSessions,
 } from "../features/kanban/model/taskDetailPresentation";
 import type { ChangeSize, ChangeSizeCounts } from "../shared/changeSize";
-import type { KanbanMetadata } from "../shared/kanban";
+import type { KanbanMetadata, TaskSessionDetails } from "../shared/kanban";
 import type { TaskSummary } from "../types";
 import {
   makeKanbanGuardrail,
@@ -30,31 +31,22 @@ const longStatus = "🟡 In progress — inspecting a particularly long task sta
 const longVersion = "2.7.0-preview+" + "x".repeat(250);
 const longAction = "Inspect the long next step without board-card truncation. ".repeat(20);
 
-const cost = (planning: string, implementation: string, execution: string | null) => [
-  { label: "Planning cost", value: planning },
-  { label: "Impl. Cost", value: implementation },
-  { label: "Execution", value: execution },
-];
-
 describe("Task brief fields", () => {
   it.each([
     {
-      name: "classified: five fields per row",
+      name: "classified: three fields per row",
       kanban: makeKanbanMetadata({
         classification: { workType: "Fix · accessibility", area: "Kanban & Cockpit" },
-        planningSessionCostUsd: 0.004321,
-        plannerModel: "planner/model",
-        scheduler: makeKanbanScheduler({ sessionCostUsd: 1.25, executionModel: "worker/model" }),
         implementationStartedAt: "2020-01-01T09:00:00Z",
       }),
       task: { statusText: "✅ Done", completedAt: "2020-01-01T09:12:00Z", progressPercent: 75 },
       expected: { status: "✅ Done", progress: "75%", lane: "Done", start: "Execution" },
     },
     {
-      name: "no metadata: four fields per row",
+      name: "no metadata: two fields per row",
       kanban: null,
       task: { statusText: longStatus, progressPercent: undefined },
-      expected: { status: longStatus, progress: "0%", lane: "Implementation", start: "Impl. Cost" },
+      expected: { status: longStatus, progress: "0%", lane: "Implementation", start: "Lane" },
     },
   ])("orders and populates the fields for $name", ({ kanban, task, expected }) => {
     const { brief } = project(kanban, task);
@@ -63,11 +55,7 @@ describe("Task brief fields", () => {
       { label: "Status", value: expected.status },
       { label: "Progress", value: expected.progress },
       { label: "Lane", value: expected.lane },
-      ...(kanban
-        ? cost("$0.004321", "$1.25", "12 min")
-        : cost("not recorded", "not recorded", null)),
-      { label: "Planner model", value: kanban ? "planner/model" : "Unknown" },
-      { label: "Execution model", value: kanban ? "worker/model" : "Unknown" },
+      { label: "Execution", value: kanban ? "12 min" : null },
       ...(kanban
         ? [
             { label: "Type", value: "Fix · accessibility" },
@@ -75,56 +63,93 @@ describe("Task brief fields", () => {
           ]
         : []),
     ]);
-    expect(kanban?.scheduler?.runState).toBe(kanban ? "running" : undefined);
   });
 
   it.each([
-    [
-      "running without completion",
-      "🟡 In progress",
-      "running",
-      0.004321,
-      "2020-01-01T09:00:00Z",
-      null,
-      "$0.004321",
-      null,
-    ],
-    [
-      "long completion",
-      "✅ Done",
-      "succeeded",
-      1.25,
-      "2020-01-01T09:00:00Z",
-      "2020-01-02T01:31:00Z",
-      "$1.25",
-      "16 h 31 min",
-    ],
-    [
-      "interrupted without a start",
-      "🟡 In progress",
-      "timeout",
-      null,
-      null,
-      "2020-01-01T09:12:00Z",
-      "not recorded",
-      null,
-    ],
+    ["running without completion", "🟡 In progress", "2020-01-01T09:00:00Z", null, null],
+    ["long completion", "✅ Done", "2020-01-01T09:00:00Z", "2020-01-02T01:31:00Z", "16 h 31 min"],
+    ["interrupted without a start", "🟡 In progress", null, "2020-01-01T09:12:00Z", null],
   ] as const)(
-    "keeps truthful costs and duration when %s",
-    (_name, statusText, runState, amount, start, completedAt, label, duration) => {
-      const scheduler = Object.freeze(makeKanbanScheduler({ runState, sessionCostUsd: amount }));
-      const { brief } = project(
-        makeKanbanMetadata({
-          scheduler,
-          planningSessionCostUsd: amount,
-          implementationStartedAt: start,
-        }),
-        { statusText, completedAt },
-      );
-      expect(brief.fields.slice(3, 6)).toEqual(cost(label, label, duration));
-      expect(scheduler.runState).toBe(runState);
+    "keeps truthful duration when %s",
+    (_name, statusText, start, completedAt, duration) => {
+      const { brief } = project(makeKanbanMetadata({ implementationStartedAt: start }), {
+        statusText,
+        completedAt,
+      });
+      expect(brief.fields.find(({ label }) => label === "Execution")?.value).toBe(duration);
     },
   );
+});
+
+function row(
+  kind: TaskSessionDetails["rows"][number]["kind"],
+  model: string | null,
+  knownCostUsd: number | null,
+  incomplete = knownCostUsd === null,
+) {
+  return { kind, model, knownCostUsd, incomplete };
+}
+
+describe("Task sessions", () => {
+  const planning = row("planning", "planner/sonnet", 0.804372);
+  const build = row("implementation", "worker/sol (explicit Start override)", 2.6498566);
+  const review = row("review", "reviewer/sonnet", 0.4058665);
+  const fixes = row("followUpFixes", "worker/terra", 0.4108894);
+
+  it.each([
+    ["planned and built", [planning, build], "no", false, "$3.45", "No", "No"],
+    ["reviewed", [planning, build, review], "yes", false, "$3.86", "Yes", "No"],
+    ["reviewed and fixed", [planning, build, review, fixes], "yes", true, "$4.27", "Yes", "Yes"],
+    [
+      "incomplete",
+      [
+        row("planning", null, 0),
+        row("implementation", "worker/sol", 1, true),
+        row("review", "reviewer/sonnet", null),
+      ],
+      "unknown",
+      false,
+      "$1.00 + unknown",
+      "Unknown",
+      "No",
+    ],
+    ["no sessions", [], "notNeeded", false, "—", "Not needed", "No"],
+  ] as const)(
+    "projects totals for %s",
+    (_label, rows, reviewed, extraFixes, total, reviewedLabel, fixesLabel) => {
+      expect(projectTaskSessions({ rows: [...rows], reviewed, extraFixes })).toMatchObject({
+        total,
+        reviewed: reviewedLabel,
+        extraFixes: fixesLabel,
+      });
+    },
+  );
+
+  it("keeps distinct rows, small and zero costs, and unknown amounts", () => {
+    expect(
+      projectTaskSessions({
+        rows: [
+          planning,
+          build,
+          review,
+          fixes,
+          row("review", "reviewer/sonnet", null),
+          row("review", "p/free", 0),
+          row("review", "p/small", 0.004321),
+        ],
+        reviewed: "yes",
+        extraFixes: true,
+      }).rows,
+    ).toEqual([
+      { kind: "Planning", model: "planner/sonnet", cost: "$0.80" },
+      { kind: "Implementation", model: "worker/sol", cost: "$2.65" },
+      { kind: "Review", model: "reviewer/sonnet", cost: "$0.41" },
+      { kind: "Follow-up fixes", model: "worker/terra", cost: "$0.41" },
+      { kind: "Review", model: "reviewer/sonnet", cost: "Unknown" },
+      { kind: "Review", model: "p/free", cost: "$0.00" },
+      { kind: "Review", model: "p/small", cost: "$0.004321" },
+    ]);
+  });
 
   it.each([
     ["absent", undefined, null, "Unknown", "Unknown"],
@@ -155,14 +180,15 @@ describe("Task brief fields", () => {
   ])(
     "projects %s model identities without changing recorded facts",
     (_name, plannerModel, executionModel, planner, execution) => {
-      const scheduler = Object.freeze(makeKanbanScheduler({ executionModel }));
-      const metadata = Object.freeze(makeKanbanMetadata({ plannerModel, scheduler }));
-      expect(project(metadata).brief.fields.slice(6, 8)).toEqual([
-        { label: "Planner model", value: planner },
-        { label: "Execution model", value: execution },
-      ]);
-      expect(scheduler.executionModel).toBe(executionModel);
-      expect(metadata.plannerModel).toBe(plannerModel);
+      const rows = [
+        row("planning", plannerModel ?? null, null),
+        row("implementation", executionModel, null),
+      ];
+      expect(
+        projectTaskSessions({ rows, reviewed: "no", extraFixes: false }).rows.map(
+          ({ model }) => model,
+        ),
+      ).toEqual([planner, execution]);
     },
   );
 });

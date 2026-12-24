@@ -25,12 +25,7 @@ fn child(parent: &File, name: &str, directory: bool) -> std::io::Result<File> {
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
-fn folder(
-    root: &Path,
-    workspace: &str,
-    task: &str,
-    evidence: bool,
-) -> Result<Option<File>, String> {
+fn folder(root: &Path, workspace: &str, task: &str) -> Result<Option<File>, String> {
     if Path::new(workspace) != root {
         return Err("Selected workspace changed".into());
     }
@@ -59,12 +54,13 @@ fn folder(
         return Err("Task checklist is not a regular file".into());
     }
     let mut current = root;
-    let mut parts = vec![WORKSPACE_SCRATCH_DIR, epic_id, task_id];
-    if evidence {
-        parts.push("evidence");
-    }
-    parts.push("screenshots");
-    for name in parts {
+    for name in [
+        WORKSPACE_SCRATCH_DIR,
+        epic_id,
+        task_id,
+        "evidence",
+        "screenshots",
+    ] {
         match child(&current, name, true) {
             Ok(next) => current = next,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -138,34 +134,21 @@ pub(super) fn list(
     task: &str,
 ) -> Result<Vec<TaskScreenshot>, String> {
     let mut result = Vec::new();
-    let mut count = 0;
-    for evidence in [false, true] {
-        let Some(folder) = folder(root, workspace, task, evidence)? else {
+    let Some(folder) = folder(root, workspace, task)? else {
+        return Ok(result);
+    };
+    for name in names(&folder)? {
+        if screenshot_mime(&name).is_none() {
             continue;
-        };
-        let selected = names(&folder)?;
-        count += selected.len();
-        if count > MAX_SCREENSHOT_ENTRIES {
-            return Err("Screenshot directories exceed combined 512-entry limit".into());
         }
-        for name in selected {
-            if screenshot_mime(&name).is_none() {
-                continue;
-            }
-            match child(&folder, &name, false) {
-                Ok(file) => {
-                    if file.metadata().map_err(|e| e.to_string())?.is_file() {
-                        let name = if evidence {
-                            format!("evidence/screenshots/{name}")
-                        } else {
-                            name
-                        };
-                        result.push(entry(&file, name)?);
-                    }
+        match child(&folder, &name, false) {
+            Ok(file) => {
+                if file.metadata().map_err(|e| e.to_string())?.is_file() {
+                    result.push(entry(&file, format!("evidence/screenshots/{name}"))?);
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("Screenshot {name} unavailable: {e}")),
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Screenshot {name} unavailable: {e}")),
         }
     }
     result.sort_by(|a, b| a.modified_ms.cmp(&b.modified_ms).then(a.name.cmp(&b.name)));
@@ -179,12 +162,11 @@ pub(super) fn read(
     name: &str,
     version: &str,
 ) -> Result<String, String> {
-    let (evidence, name) = name
+    let name = name
         .strip_prefix("evidence/screenshots/")
-        .map_or((false, name), |name| (true, name));
+        .ok_or("Unsupported screenshot filename")?;
     let mime = screenshot_mime(name).ok_or("Unsupported screenshot filename")?;
-    let folder =
-        folder(root, workspace, task, evidence)?.ok_or("Screenshot directory no longer exists")?;
+    let folder = folder(root, workspace, task)?.ok_or("Screenshot directory no longer exists")?;
     let file = child(&folder, name, false).map_err(|e| e.to_string())?;
     let before = entry(&file, name.into())?;
     if before.version != version {

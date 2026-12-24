@@ -23,19 +23,18 @@ export function EpicBriefTab({
 }) {
   const tab = makeTaskArtifactTab("epic-brief", path, content, "Brief");
   if (!tab) return null;
-  const choices = missing ? [path, ...options] : options;
   return (
     <>
       <header className="epic-brief-document-header">
-        {choices.length > 1 ? (
+        {options.length > 1 ? (
           <label className="epic-brief-picker">
             <select
               aria-label="Feature brief"
               value={path}
               onChange={(event) => select(event.target.value)}
             >
-              {choices.map((choice) => (
-                <option key={choice} value={choice} disabled={missing && choice === path}>
+              {options.map((choice) => (
+                <option key={choice} value={choice}>
                   {choice.split("/").at(-1)}
                 </option>
               ))}

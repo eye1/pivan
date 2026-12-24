@@ -239,6 +239,18 @@ export type KanbanClassification = {
   area: string;
 };
 
+export type TaskSessionKind = "planning" | "implementation" | "review" | "followUpFixes";
+export type TaskSessionDetails = {
+  rows: {
+    kind: TaskSessionKind;
+    model: string | null;
+    knownCostUsd: number | null;
+    incomplete: boolean;
+  }[];
+  reviewed: "yes" | "notNeeded" | "unknown" | "no";
+  extraFixes: boolean;
+};
+
 export type KanbanMetadata = {
   schemaVersion: 1;
   classification: KanbanClassification;

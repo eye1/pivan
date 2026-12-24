@@ -71,9 +71,7 @@ Five columns, in order:
 
 **Filters** narrow the board by epic, column, assignee and task age. The age filter defaults to the last seven days for finished tasks. Tasks with unprocessed friction pass the age filter; other filters still apply.
 
-**Task details** opens from a card's **Details**. It shows the task brief, status and checklist progress, planning cost, implementation cost and execution time, buttons that open the task's files, and the pull request with its review and CI state. Further down it lists the Pivan version and models that planned and built the task, the last outcome, and the task's worktree.
-
-![Task details for a finished task: status, cost, execution time, task files and the pull request](images/task-details.webp)
+**Task details** opens from a card's **Details**. It shows the task brief, status, checklist progress, execution time and [session models, costs and review state](kanban-workflows.md#task-sessions). It also shows the pull request and CI state, task files, Pivan versions, the last outcome and the worktree.
 
 **Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period: Velocity shows completions by epic and median execution time, **Completed by type** covers the workspace, and **Completed by area** shows one epic at a time.
 

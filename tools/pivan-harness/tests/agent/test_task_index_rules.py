@@ -8,7 +8,7 @@ from task_index_rules import (
     canonicalize_task_table_shape, clean_status, compare_index_rows, find_duplicate_index_rows,
     find_duplicate_task_dirs, find_task_table_bounds, format_task_index_row, insert_task_row,
     generated_task_row_pattern, make_progress_bar, orphan_issues, parse_index_rows, rebuilt_index,
-    remove_status_lines, repair_index_table, replace_task_row, update_epic_status, update_readme,
+    repair_index_table, replace_task_row, update_epic_status, update_readme,
     update_row,
 )
 
@@ -112,7 +112,7 @@ def test_generated_row_matches_renderer(status):
         assert re.fullmatch(pattern, row.encode() + b"\r\n")
 
 
-@pytest.mark.parametrize("row", [ROW, OTHER + "\n", MISSING + "\r\n", "| [T0019](T0019-fixture/checklist.md) | active |\n"])
+@pytest.mark.parametrize("row", [ROW, OTHER + "\n", MISSING + "\r\n"])
 def test_generated_row_compatibility(row):
     assert re.fullmatch(generated_task_row_pattern(), row.encode())
 
@@ -154,8 +154,6 @@ def test_canonicalize_replace_and_preserve_unrelated_content():
     stale[2] = ROW.replace(FULL, EMPTY)
     assert replace_task_row(stale, "T0001", ROW) == (expected, True)
     assert replace_task_row(expected, "T0001", ROW) == (expected, False)
-    assert remove_status_lines(["**Status:** ✅ Done", *expected]) == (expected, True)
-    assert remove_status_lines(expected) == (expected, False)
 
 
 @pytest.mark.parametrize("names, duplicate_names", [

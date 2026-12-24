@@ -144,19 +144,13 @@ For upgrading a legacy layout, see [Migration from 0.1.33 and earlier](../instal
 
 ## Offline reference documents
 
-This command is retired. The checklist and Kanban schemas ship with the bundled `task`
-skill: [`checklist-schema.md`](../../src-tauri/harness-skills/.agents/skills/task/checklist-schema.md),
+The checklist and Kanban schemas ship with the bundled `task` skill:
+[`checklist-schema.md`](../../src-tauri/harness-skills/.agents/skills/task/checklist-schema.md),
 [`kanban-json-schema.md`](../../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md)
 and [`kanban.schema.json`](../../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json).
 Agents read them with the read tool next to the advertised `task/SKILL.md`, which
 lists them under Helper refs. Use `worktree-audit --help` and `dev-process-audit --help`
 for read-only inspection; [the scheduler owns disposal](../task-scratch.md#automatic-terminal-task-retention).
-
-`pivan-harness docs ...` (any arguments) prints that location on stderr and exits
-1 without reading or changing anything, and is not offered as a typo suggestion.
-`help docs` explains the retirement. Older installed harnesses still serve the
-previous packaged copies until a compatible installer is adopted; workspace copies
-are never touched.
 
 ## Operational file manifest
 

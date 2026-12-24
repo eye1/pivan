@@ -289,6 +289,7 @@ pub(crate) use launch_origin::LaunchOriginInput;
 mod live_process;
 mod model_refresh;
 pub(crate) mod session_launch;
+pub(crate) mod task_sessions;
 #[cfg(target_os = "macos")]
 mod worker_exit;
 
@@ -332,6 +333,12 @@ fn sanitize_session_file_segment(value: &str) -> String {
     } else {
         trimmed.chars().take(180).collect()
     }
+}
+
+fn kanban_session_stem(run_id: &str, attempt: u32, epic: &str, task: &str) -> String {
+    sanitize_session_file_segment(&format!(
+        "kanban__{run_id}__attempt-{attempt}__{epic}__epic.md__{task}"
+    ))
 }
 
 pub(crate) fn build_kanban_session_path(
@@ -381,10 +388,7 @@ pub(crate) fn build_kanban_session_path(
         )
     })?;
 
-    let stem = sanitize_session_file_segment(&format!(
-        "kanban__{}__attempt-{}__{}__epic.md__{}",
-        run_id, attempt, epic_slug, task_slug
-    ));
+    let stem = kanban_session_stem(run_id, attempt, epic_slug, task_slug);
     let directory = default_session_dir_for_cwd(&workspace_root);
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;

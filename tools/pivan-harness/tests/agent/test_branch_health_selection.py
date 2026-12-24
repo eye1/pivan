@@ -128,14 +128,6 @@ def test_incomplete_task_read_retains_last_good_view_and_another_open_reference_
     assert observe(workspace,github)['summary']['activeRepositories'] == 1
 
 
-def test_validated_v1_upgrade_preserves_original_evidence(workspace):
-    enroll(workspace); github = Github(); observe(workspace, github); store = Store(workspace); value = store.load()
-    original = copy.deepcopy(value['repositories'][REPO]['branches']); value['schemaVersion'] = 1
-    (store.git/'pivan-branch-health/state.json').write_text(json.dumps(value))
-    assert observe(workspace, github)['schemaVersion'] == 2
-    assert store.load()['repositories'][REPO]['branches'] == original
-
-
 def save_no_ci(workspace, task):
     write_repo_catalog(task.parent, repo_catalog_data(ci_expectations=[saved_ci_record(REPO, hosted=False)]))
     for args in (('symbolic-ref','HEAD','refs/heads/main'),('add','.'),('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','reviewed no CI')):

@@ -7,7 +7,7 @@ from harness_kit import HARNESS_ROOT, cli, executable, minimal_workspace
 def test_read_only_audit_dispatch_reports_a_group(tmp_path):
     workspace = minimal_workspace(tmp_path / "workspace", "epics/E0001-test/T0123-example/checklist.md")
     (workspace / "epics/E0001-test/T0123-example/checklist.md").write_text("## Status: ✅ Done\n")
-    cwd = workspace / "repos/_worktrees/app/T0123-example"
+    cwd = tmp_path / "app/app/T0123-example"
     cwd.mkdir(parents=True)
     bin_dir = tmp_path / "bin"
     executable(bin_dir / "ps", "printf '%s\\n' '102 1 80001 S 01:23 0.1 2048 npm run dev -- --host 127.0.0.1'\n")

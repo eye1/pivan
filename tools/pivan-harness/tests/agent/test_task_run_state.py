@@ -5,7 +5,6 @@ import pytest
 
 import task_manual_settlement
 import task_retention
-import task_scratch
 from task_scratch import session_protects
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
@@ -50,15 +49,12 @@ def test_closed_task_protections_keep_lock_remote_ci_and_real_controls(tmp_path)
     (tmp_path / "checklist.md").write_text(DONE)
     board.write_text(json.dumps(data))
     assert task_retention.protected(tmp_path, data, DONE, now=NOW) is None
-    assert task_scratch.protected_reason(tmp_path) is None
 
     data["remoteCi"] = {"activeRequests": [{"id": "request"}]}
     board.write_text(json.dumps(data))
     assert task_retention.protected(tmp_path, data, DONE, now=NOW) == "unresolved Remote CI work"
-    assert task_scratch.protected_reason(tmp_path) == "unresolved Remote CI work"
     (tmp_path / ".lock").symlink_to(tmp_path / "missing")
     assert task_retention.protected(tmp_path, data, DONE, now=NOW) == "execution lock present"
-    assert task_scratch.protected_reason(tmp_path) == "execution lock present"
     (tmp_path / ".lock").unlink()
 
     data.pop("remoteCi")
@@ -69,4 +65,3 @@ def test_closed_task_protections_keep_lock_remote_ci_and_real_controls(tmp_path)
     data["scheduler"]["lastHeartbeat"] = datetime.now(timezone.utc).isoformat()
     board.write_text(json.dumps(data))
     assert task_retention.protected(tmp_path, data, DONE) == LIVE
-    assert task_scratch.protected_reason(tmp_path) == LIVE
