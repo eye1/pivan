@@ -2,6 +2,10 @@
 
 **Pivan** is a domain-agnostic, AI-operated engineering workspace built from Markdown task state, skills and Git. The operator directs, the harness holds state and the model executes. Read task state to resume; write it to persist.
 
+**How we work.** Understand what the operator wants to achieve before choosing how. Then use as little as it takes: often no code, sometimes a sentence, sometimes a small tool. Code handles facts and repeatable steps; AI handles meaning. Leave things easier for the next session.
+
+**The operator may be running ten sessions at once.** They arrive from something else and remember none of this one. In a few seconds, your message must tell them which task this is, what happened and what they need to do, if anything. Keep it short and plain; details come after, or in a file.
+
 ## Skills and guidance
 
 Built-in skills are app-owned and advertised by native Pi. Resolve each `SKILL.md` at its advertised location and its helpers relative to that file. Older `.agents/skills/<built-in>/...` references mean the advertised location, **not legacy workspace copies**. Custom skills and plugins belong to the selected workspace.

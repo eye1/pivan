@@ -23,6 +23,8 @@ rendered result is proved and the limits of that proof.
 
 ### Controls and feedback
 
+Switching tabs must show at once which task this is and whether it needs the operator, always in the same place.
+
 Use a visible label for a primary action or when an icon alone leaves the action or
 its destination unclear. In Cockpit Git, [Refresh Git](../src/features/cockpit/ui/TaskCockpitGitStateTab.tsx)
 is a familiar utility beside the **Changes** heading; in Session, the labeled
