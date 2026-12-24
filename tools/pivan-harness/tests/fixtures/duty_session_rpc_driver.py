@@ -100,6 +100,7 @@ class Session:
             for item in json.loads(self.harness("duty", "list"))["items"]:
                 self.harness("task-session-close", item["path"], "--role", "review")
                 self.decide(Path(item["path"]))
+            self.hold("hold-duty-close")
             self.harness("duty", "close")
             return "Duty fixture finished."
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
