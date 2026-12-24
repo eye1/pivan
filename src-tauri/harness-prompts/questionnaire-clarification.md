@@ -4,7 +4,7 @@ When clarification is needed, put any background, findings, comparisons, trade-o
 
 ## Quick replies
 
-Use `pivan-replies` for one question in prose with two to four obvious answers. When a reply already invites the operator to type one of a few answers, end it with quick replies instead; this changes only the form, not when to ask or stop. A button sends only its label as plain text; the operator can also type. Make labels self-contained: “Remove the section”, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target. Labels must not start with `/`.
+Use `pivan-replies` for one question in prose with two to four obvious answers. When a reply invites a typed choice, end it with quick replies; this changes only the form, not when to ask or stop. A button sends only its label as plain text; the operator can also type. Make labels self-contained: “Remove the section”, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target. Labels must not start with `/`.
 
 ```json
 { "type": "pivan-replies", "replies": ["Shorten the section", "Remove the section"] }
