@@ -1,8 +1,5 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
-import {
-  PromptTemplateRenderError,
-  renderBundledPromptTemplate,
-} from "../../../lib/bundledPromptRenderer";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
 import {
   readBundledPromptTemplate,
   type BundledPromptTemplate,
@@ -50,17 +47,9 @@ function buildDispatcherPromptContext({
 }
 
 function renderDispatcherPrompt(template: BundledPromptTemplate, input: DispatcherPromptInput) {
-  const content = template.content.replace(/^Deadline: {{\s*deadline\s*}}\r?\n/gm, "");
-  if (/\bdeadline\b/i.test(content)) {
-    throw new PromptTemplateRenderError(
-      "obsolete deadline instructions in the bundled asset require a Pivan source correction and rebuild",
-      template.id,
-      template.relativePath,
-    );
-  }
   const values = buildDispatcherPromptContext(input);
   const keys = Object.keys(values);
-  return renderBundledPromptTemplate({ ...template, content }, keys, keys, values);
+  return renderBundledPromptTemplate(template, keys, keys, values);
 }
 
 export async function renderWorkspaceSingleCardDispatcherPrompt(input: DispatcherPromptInput) {

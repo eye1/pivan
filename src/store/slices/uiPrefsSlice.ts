@@ -210,23 +210,10 @@ function decodeDefaultPair(value: unknown): AiSessionDefaultPair {
 }
 
 function loadAiSessionDefaults(): AiSessionDefaults {
-  const stored = getPivanStorageItem(AI_SESSION_DEFAULTS_KEY);
-  if (stored === null) {
-    const model = getPivanStorageItem("default-pi-model");
-    const thinking = getPivanStorageItem("default-pi-thinking-level");
-    const legacy = {
-      model: decodeDefaultModel(decodePreference<unknown>(model, null)),
-      thinking: normalizeThinkingLevel(decodePreference<unknown>(thinking, null)),
-    };
-    const migrated: AiSessionDefaults = {
-      planner: legacy,
-      implementation: { ...legacy },
-      epic: { model: null, thinking: null },
-    };
-    if (model !== null || thinking !== null) persistPref(AI_SESSION_DEFAULTS_KEY, migrated);
-    return migrated;
-  }
-  const value = decodePreference<Partial<AiSessionDefaults> | null>(stored, null);
+  const value = decodePreference<Partial<AiSessionDefaults> | null>(
+    getPivanStorageItem(AI_SESSION_DEFAULTS_KEY),
+    null,
+  );
   return {
     planner: decodeDefaultPair(value?.planner),
     implementation: decodeDefaultPair(value?.implementation),

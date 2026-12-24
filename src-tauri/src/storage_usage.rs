@@ -129,7 +129,6 @@ pub(crate) struct Snapshot {
     refreshing: bool,
     stale: bool,
     duration_ms: u64,
-    scratch_definition: &'static str,
     categories: [Category; 7],
     #[serde(skip_serializing_if = "Option::is_none")]
     refresh: Option<RefreshFacts>,
@@ -171,7 +170,6 @@ impl StorageUsageState {
             refreshing: true,
             stale: false,
             duration_ms: 0,
-            scratch_definition: "physical-v1",
             categories: std::array::from_fn(|_| Category::unknown()),
             refresh: None,
             error: None,
@@ -394,7 +392,6 @@ fn record_cycle_measurement<R: Into<scan::Cycle>>(
         refreshing: false,
         stale: false,
         duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        scratch_definition: "physical-v1",
         error: (!complete)
             .then(|| "Some allocated usage is incomplete or unavailable; estimates are not complete totals.".into()),
         categories,

@@ -262,36 +262,3 @@ fn shared_successor_declaration_round_trip() {
         );
     }
 }
-
-#[test]
-fn legacy_task_deadlines_are_inert_and_omitted_on_serialization() {
-    let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../src/__tests__/fixtures/task-run-legacy.json"
-    ))
-    .unwrap();
-    for value in [
-        None,
-        Some(serde_json::Value::Null),
-        Some(serde_json::json!("2000-01-01T00:00:00Z")),
-        Some(serde_json::json!("2099-01-01T00:00:00Z")),
-        Some(serde_json::json!("malformed")),
-        Some(serde_json::json!({"invalid": true})),
-    ] {
-        let mut input = fixture.clone();
-        let scheduler = input["scheduler"].as_object_mut().unwrap();
-        scheduler.remove("deadline");
-        if let Some(value) = value {
-            scheduler.insert("deadline".to_string(), value);
-        }
-        let metadata: KanbanMetadata = serde_json::from_value(input).unwrap();
-        metadata.validate_schema_v1().unwrap();
-        let output = serde_json::to_value(metadata).unwrap();
-        assert!(output["scheduler"].get("deadline").is_none());
-        assert_eq!(output["scheduler"]["runState"], "timeout");
-        assert_eq!(output["hitlGates"], fixture["hitlGates"]);
-        assert_eq!(
-            output["historicalExecutionEvidence"],
-            fixture["historicalExecutionEvidence"]
-        );
-    }
-}

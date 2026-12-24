@@ -151,6 +151,7 @@
       "modules": [
         "friction_entry_rules",
         "friction_read_paths",
+        "friction_redaction",
         "friction_scan_rules"
       ]
     },
@@ -477,7 +478,7 @@
     {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4191, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-models", "bytes": 1389, "reason": "Model discovery help refers to direct Create override refs."},
-    {"module": "rh-pi-session-friction-scan", "bytes": 5554, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-pi-session-friction-scan", "bytes": 5518, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-plan-checklist-lint", "bytes": 2031, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-pr-smoke-assets", "bytes": 7118, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-repo-catalog", "bytes": 852, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},

@@ -133,16 +133,6 @@ export function buildMemoryHistoryChartOption(
         connectNulls: false,
         lineStyle: { color: theme.accent, width: 1.5 },
         areaStyle: { color: withAlpha(theme.accent, 0.28) },
-      },
-      {
-        type: "line",
-        name: "Total only",
-        data: model.legacy,
-        showSymbol: true,
-        symbolSize: 4,
-        connectNulls: false,
-        lineStyle: { color: theme.muted, width: 1.5, type: "dashed" },
-        itemStyle: { color: theme.muted },
         markPoint: {
           silent: true,
           animation: false,

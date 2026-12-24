@@ -359,10 +359,6 @@
         "executionModel": { "type": ["string", "null"] },
         "sessionCostUsd": { "type": ["number", "null"], "minimum": 0 },
         "started": { "$ref": "#/$defs/nullableTimestamp" },
-        "deadline": {
-          "deprecated": true,
-          "description": "Inert legacy input only; ignored on read and omitted on normal writes."
-        },
         "lastHeartbeat": { "$ref": "#/$defs/nullableTimestamp" },
         "pauseRequested": { "type": ["boolean", "null"] },
         "stopRequested": { "type": ["boolean", "null"] },

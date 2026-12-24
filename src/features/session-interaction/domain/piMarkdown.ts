@@ -115,8 +115,11 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
     lines[start],
   );
   if (!heading) return null;
+  const done = heading[1] === "done";
+  const defaultOpen = done || heading[1] === "cancelled";
   let nextLine = start + 1;
   let codeFence = "";
+  let needsYouStart = -1;
   let changeSizeStart = -1;
   let changeSizeEnd = -1;
   for (; nextLine < lines.length; nextLine += 1) {
@@ -133,21 +136,33 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
       }
     } else if (fence) {
       codeFence = fence;
-      if (heading[1] === "done" && line === "```pivan-change-size") changeSizeStart = nextLine;
+      if (done && line === "```pivan-change-size") changeSizeStart = nextLine;
     } else if (/^#{1,2}\s/.test(line)) {
       break;
+    } else if (defaultOpen && needsYouStart === -1 && line === "<!-- pivan-needs-you -->") {
+      needsYouStart = nextLine;
     }
   }
+  const blockEnd = needsYouStart > changeSizeEnd ? needsYouStart : nextLine;
   const changeSizes =
     changeSizeEnd > changeSizeStart &&
-    lines.slice(changeSizeEnd + 1, nextLine).every((line) => !line.trim())
+    lines.slice(changeSizeEnd + 1, blockEnd).every((line) => !line.trim())
       ? parseHandoffChangeSizes(lines.slice(changeSizeStart + 1, changeSizeEnd).join("\n"))
       : null;
+  const contentEnd = changeSizes ? changeSizeStart : nextLine;
   return {
-    text: lines.slice(start + 1, changeSizes ? changeSizeStart : nextLine).join("\n"),
+    text: lines
+      .slice(start + 1, needsYouStart < 0 ? contentEnd : Math.min(needsYouStart, contentEnd))
+      .join("\n"),
+    needsYou:
+      needsYouStart < 0
+        ? ""
+        : lines
+            .slice(needsYouStart + 1, contentEnd < needsYouStart ? nextLine : contentEnd)
+            .join("\n"),
     embeddedChangeSizes: changeSizes,
-    done: heading[1] === "done",
-    defaultOpen: heading[1] === "done" || heading[1] === "cancelled",
+    done,
+    defaultOpen,
     nextLine,
   };
 }

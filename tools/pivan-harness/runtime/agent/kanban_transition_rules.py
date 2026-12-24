@@ -60,14 +60,6 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
     }
 
 
-def omit_legacy_scheduler_deadline(metadata: dict[str, Any]) -> None:
-    scheduler = metadata.get("scheduler")
-    if isinstance(scheduler, dict):
-        current_scheduler = dict(scheduler)
-        current_scheduler.pop("deadline", None)
-        metadata["scheduler"] = current_scheduler
-
-
 def normalize_metadata(raw: Any, *, validate: Callable[..., None], profile: str = "strict", bookkeeping: bool = False) -> dict[str, Any]:
     if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
         raise SystemExit(
@@ -78,10 +70,7 @@ def normalize_metadata(raw: Any, *, validate: Callable[..., None], profile: str 
         validate(raw, profile=profile)
     except (ValueError, TypeError) as error:
         raise SystemExit(f"kanban.json schema validation failed: {error}") from error
-    metadata = dict(raw)
-    if not bookkeeping:
-        omit_legacy_scheduler_deadline(metadata)
-    return metadata
+    return dict(raw)
 
 
 def pull_request_identity(pull_request: dict[str, Any]) -> tuple[int, str | None]:
