@@ -77,8 +77,8 @@ impl DutySession {
         self.started.insert(session_id.into());
     }
 
-    pub(super) fn known(&self) -> BTreeSet<String> {
-        self.seen.clone()
+    pub(super) fn told(&self) -> BTreeSet<(String, i64)> {
+        self.told.clone()
     }
 
     fn observe(&mut self, items: &[OpenItem]) -> Vec<OpenItem> {
@@ -537,14 +537,14 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         Trigger::SessionLeft {
             workspace,
             epic,
-            known,
+            told,
         } => {
             let Some(since) = duty::on_since(&workspace, &epic) else {
                 return;
             };
             if work::open_items(Path::new(&workspace), &epic, since)
                 .iter()
-                .any(|item| !known.contains(&item.task))
+                .any(|item| !told.contains(&(item.task.clone(), item.closed_at_ms)))
             {
                 run(&workspace, &epic);
             }

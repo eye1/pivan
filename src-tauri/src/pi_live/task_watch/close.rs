@@ -406,21 +406,18 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
 
 pub(crate) fn confirm_removed(mut handle: PiRpcSessionHandle, sid: &str) {
     let pending = handle.task_watch.pending_close.take();
-    let left = pending
+    let itself = pending
         .as_ref()
-        .and_then(|pending| match &pending.closer {
-            Closer::Itself { leave } => Some(leave),
-            Closer::Helper { .. } => None,
-        })
-        .zip(handle.task_watch.duty.as_deref())
-        .map(|(leave, duty)| {
-            let mut known = duty.known();
-            known.extend(leave.iter().cloned());
-            crate::duty::Trigger::SessionLeft {
-                workspace: duty.workspace().into(),
-                epic: duty.epic().into(),
-                known,
-            }
+        .is_some_and(|pending| matches!(pending.closer, Closer::Itself { .. }));
+    let left = handle
+        .task_watch
+        .duty
+        .as_deref()
+        .filter(|_| itself)
+        .map(|duty| crate::duty::Trigger::SessionLeft {
+            workspace: duty.workspace().into(),
+            epic: duty.epic().into(),
+            told: duty.told(),
         });
     drop(handle);
     if let Some(left) = left {

@@ -22,7 +22,7 @@ pub(crate) enum Trigger {
     SessionLeft {
         workspace: String,
         epic: String,
-        known: BTreeSet<String>,
+        told: BTreeSet<(String, i64)>,
     },
 }
 

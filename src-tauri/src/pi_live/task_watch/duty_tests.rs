@@ -402,3 +402,25 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     assert!(route(&world).unwrap_err().contains("Duty is off"));
     spawn("reviewer").unwrap();
 }
+
+#[test]
+fn closing_itself_asks_again_only_for_work_it_never_heard_of() {
+    let _env = env_guard();
+    let mut world = World::new();
+    world.duty();
+    let told = world.on("duty", |handle| {
+        handle.task_watch.duty.as_ref().unwrap().told()
+    });
+    drop(world.handles().remove("duty"));
+    let left = |told| Trigger::SessionLeft {
+        workspace: world.name.clone(),
+        epic: EPIC.into(),
+        told,
+    };
+    super::handle_trigger(world.app.handle(), &world.state.0, left(told.clone()));
+    assert!(duty::slots().requested(&world.name).is_empty());
+    let earlier_finish = told.into_iter().map(|(task, at)| (task, at - 1)).collect();
+    super::handle_trigger(world.app.handle(), &world.state.0, left(earlier_finish));
+    assert_eq!(duty::slots().requested(&world.name).len(), 1);
+    duty::set_switch(&world.name, EPIC, false).unwrap();
+}
