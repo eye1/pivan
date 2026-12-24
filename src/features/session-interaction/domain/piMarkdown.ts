@@ -143,23 +143,20 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
       needsYouStart = nextLine;
     }
   }
-  const blockEnd = needsYouStart > changeSizeEnd ? needsYouStart : nextLine;
   const changeSizes =
+    needsYouStart < 0 &&
     changeSizeEnd > changeSizeStart &&
-    lines.slice(changeSizeEnd + 1, blockEnd).every((line) => !line.trim())
+    lines.slice(changeSizeEnd + 1, nextLine).every((line) => !line.trim())
       ? parseHandoffChangeSizes(lines.slice(changeSizeStart + 1, changeSizeEnd).join("\n"))
       : null;
-  const contentEnd = changeSizes ? changeSizeStart : nextLine;
   return {
     text: lines
-      .slice(start + 1, needsYouStart < 0 ? contentEnd : Math.min(needsYouStart, contentEnd))
+      .slice(
+        start + 1,
+        needsYouStart < 0 ? (changeSizes ? changeSizeStart : nextLine) : needsYouStart,
+      )
       .join("\n"),
-    needsYou:
-      needsYouStart < 0
-        ? ""
-        : lines
-            .slice(needsYouStart + 1, contentEnd < needsYouStart ? nextLine : contentEnd)
-            .join("\n"),
+    needsYou: needsYouStart < 0 ? "" : lines.slice(needsYouStart + 1, nextLine).join("\n"),
     embeddedChangeSizes: changeSizes,
     done,
     defaultOpen,

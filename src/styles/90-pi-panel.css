@@ -1432,6 +1432,10 @@
   margin-top: 4px;
 }
 
+.pi-handoff-change-size:not(:last-child) {
+  margin-bottom: 12px;
+}
+
 .pi-entry-markdown .pi-handoff-change-size > h4 {
   color: inherit;
   font-size: 11px;
