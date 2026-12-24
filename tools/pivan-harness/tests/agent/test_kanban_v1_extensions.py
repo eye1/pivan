@@ -8,7 +8,7 @@ import pytest
 
 from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
-from kanban_schema import validate
+from kanban_schema import kanban_requires_hosted_ci_gate, validate
 from kanban_schema_runtime import validate as validate_runtime
 from kanban_schema import ValidationError, VALIDATION_PROFILES
 from test_rh_kanban_json_validate import ROOT
@@ -225,3 +225,13 @@ def test_extension_record_cannot_bypass_competing_writer(completion_task, tmp_pa
     assert result.returncode != 0
     assert lock_clock_waits(clock) == [locks.COMMAND]
     assert snapshot(task) == before
+
+
+@pytest.mark.parametrize("record,held", [
+    ({}, False), ({"stopConditions": ["Hosted CI Gate"]}, True),
+    ({"guardrails": [{"label": "hosted-ci", "status": "pending"}]}, True),
+    ({"guardrails": [{"label": "hosted-ci", "status": "skipped"}]}, False),
+    ({"guardrails": [{"label": "hosted-ci", "status": "not-required"}]}, False),
+])
+def test_hosted_ci_gate_values(record, held):
+    assert kanban_requires_hosted_ci_gate(record) is held

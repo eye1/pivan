@@ -55,7 +55,6 @@ COMMANDS = {
     "task-ci-wait": "agent/rh-task-ci-wait.py",
     "task-source-setup": "agent/rh-task-source-setup.py",
     "task-base-sync": "agent/rh-task-base-sync.py",
-    "task-base-recover": "agent/rh-task-base-recover.py",
     "task-scratch": "agent/rh-task-scratch.py",
     "window-capture": "agent/rh-window-capture.py",
     "task-retention": "agent/rh-task-retention.py",
@@ -101,7 +100,6 @@ HELP_GROUPS = (
     ("Source and PR delivery", (
         ("task-source-setup", "Create the task's source worktree and record it in Kanban (one-step setup)."),
         ("task-base-sync", "Sync a clean task worktree with its saved origin base."),
-        ("task-base-recover", "Inspect a retained workspace recovery attempt (read-only)."),
         ("task-pr", "Open a PR with a task reference, inspect PRs or register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),

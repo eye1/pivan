@@ -346,8 +346,7 @@ def test_cli_doc_lists_every_dispatched_command():
 
 HELP_FLAGS = {"workspace-publish": "--observe --resume", "task-pr-merge": "--skip-main-sync --head",
               "task-reopen": "--reason --item --dry-run --json", "kanban-transition": "--bookkeeping",
-              "task-base-sync": "--repo --branch --json --dry-run",
-              "task-base-recover": "--branch --replacement --commit --inspect --json"}
+              "task-base-sync": "--repo --branch --json --dry-run"}
 
 
 def test_every_named_command_help_works_anywhere_and_names_the_public_command(tmp_path):

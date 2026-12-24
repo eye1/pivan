@@ -14,11 +14,11 @@ Options:
                                E0005-pivan, epics/... or an absolute epic/task path.
   --repair-generated-progress  Repair derived summaries, then validate strictly.
   --local-check-noise-policy   Apply local-check warning policy to Kanban validation.
+  --show-out-of-scope-warnings Show individual warnings outside the audit scope.
 
-Without --scope, CHANGED_EPICS then CHANGED_DIRS select touched epic audits;
-GitHub Actions may discover scope from Git changes. Otherwise audits are workspace-wide.
+Without --scope, audits are workspace-wide.
 Core validation always checks the full workspace; scope does not limit it.
-Repair retains existing generated-file restrictions and CI write-back admission.
+Repair may change only generated summary files.
 Help takes precedence over all other arguments, including repair.'
       exit 0
       ;;
@@ -26,7 +26,7 @@ Help takes precedence over all other arguments, including repair.'
 done
 
 ROOT="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
-RUNTIME_ROOT="${PIVAN_HARNESS_RUNTIME_ROOT:-$ROOT/scripts}"
+RUNTIME_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$ROOT"
 
 AUDIT_SCOPE=()
@@ -35,24 +35,6 @@ REPAIR_GENERATED_PROGRESS=0
 REPAIRED_GENERATED_PROGRESS=0
 LOCAL_CHECK_NOISE_POLICY=0
 SHOW_OUT_OF_SCOPE_WARNINGS=0
-
-add_scope_value() {
-  value="$1"
-  [ -n "$value" ] || return 0
-  case "$value" in
-    epics/E[0-9][0-9][0-9][0-9]-*)
-      value="${value#epics/}"
-      value="${value%%/*}"
-      ;;
-    E[0-9][0-9][0-9][0-9]-*)
-      value="${value%%/*}"
-      ;;
-    *)
-      return 0
-      ;;
-  esac
-  AUDIT_SCOPE+=("$value")
-}
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -111,89 +93,6 @@ $resolved_scope
 SCOPES
 fi
 
-if [ "$SCOPE_MODE" -eq 0 ] && [ -n "${CHANGED_EPICS:-}" ]; then
-  SCOPE_MODE=1
-  for value in $CHANGED_EPICS; do
-    add_scope_value "$value"
-  done
-fi
-
-if [ "$SCOPE_MODE" -eq 0 ] && [ -n "${CHANGED_DIRS:-}" ]; then
-  SCOPE_MODE=1
-  for value in $CHANGED_DIRS; do
-    add_scope_value "$value"
-  done
-fi
-
-if [ "$SCOPE_MODE" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  scope_file=$(mktemp "${TMPDIR:-/tmp}/pivan-changed-epics.XXXXXX")
-  if python3 - <<'PY' > "$scope_file"
-import json
-import os
-import re
-import subprocess
-import sys
-from pathlib import Path
-
-
-def git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-
-def zero_sha(value: str) -> bool:
-    return bool(re.fullmatch(r"0+", value or ""))
-
-
-def event_before() -> str:
-    for key in ("GITHUB_EVENT_BEFORE", "GITHUB_BEFORE"):
-        if os.environ.get(key):
-            return os.environ[key]
-    event_path = os.environ.get("GITHUB_EVENT_PATH")
-    if event_path:
-        try:
-            return str(json.loads(Path(event_path).read_text()).get("before") or "")
-        except (OSError, json.JSONDecodeError):
-            return ""
-    return ""
-
-
-after = os.environ.get("GITHUB_SHA", "HEAD")
-ref = os.environ.get("GITHUB_REF", "")
-files: list[str] = []
-
-if ref and ref != "refs/heads/main":
-    subprocess.run(["git", "fetch", "--no-tags", "origin", "main:refs/remotes/origin/main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    merge_base = git("merge-base", "origin/main", after)
-    if merge_base.returncode != 0:
-        sys.exit(1)
-    diff = git("diff", "--name-only", merge_base.stdout.strip(), after)
-    if diff.returncode != 0:
-        sys.exit(1)
-    files = [line for line in diff.stdout.splitlines() if line]
-else:
-    before = event_before()
-    if not before or zero_sha(before):
-        sys.exit(1)
-    if git("cat-file", "-e", f"{before}^{{commit}}").returncode != 0:
-        sys.exit(1)
-    diff = git("diff", "--name-only", before, after)
-    if diff.returncode != 0:
-        sys.exit(1)
-    files = [line for line in diff.stdout.splitlines() if line]
-
-scopes = sorted({"/".join(path.split("/")[:2]) for path in files if re.match(r"^epics/E\d{4}-[^/]+/", path)})
-for scope in scopes:
-    print(scope)
-PY
-  then
-    SCOPE_MODE=1
-    while IFS= read -r value; do
-      add_scope_value "$value"
-    done < "$scope_file"
-  fi
-  rm -f "$scope_file"
-fi
-
 index_audit() {
   if [ "$REPAIR_GENERATED_PROGRESS" -eq 1 ]; then
     python3 "$RUNTIME_ROOT/agent/rh-index-audit.py" --strict-active-progress "$@"
@@ -226,16 +125,6 @@ repair_index_audit() {
   fi
 }
 
-generated_progress_writeback_allowed() {
-  if [ "${RH_GENERATED_PROGRESS_WRITEBACK:-}" = "1" ]; then
-    return 0
-  fi
-  if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
-    return 0
-  fi
-  return 1
-}
-
 is_generated_progress_file() {
   case "$1" in
     README.md|epics/E[0-9][0-9][0-9][0-9]-*/INDEX.md|epics/E[0-9][0-9][0-9][0-9]-*/epic.md)
@@ -265,26 +154,6 @@ EOF
   [ "$bad" -eq 0 ]
 }
 
-print_generated_progress_fallback() {
-  echo "Generated progress repair changed derived summary files, but CI write-back is not enabled for this context." >&2
-  echo "Repair locally with:" >&2
-  if [ "$SCOPE_MODE" -eq 1 ]; then
-    if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
-      printf '  pivan-harness validate-harness --repair-generated-progress --scope' >&2
-      for value in "${AUDIT_SCOPE[@]}"; do
-        printf ' %s' "$value" >&2
-      done
-      printf '\n' >&2
-    else
-      echo "  pivan-harness validate-harness --repair-generated-progress --scope" >&2
-    fi
-  else
-    echo "  pivan-harness validate-harness --repair-generated-progress" >&2
-  fi
-  echo "Changed generated files:" >&2
-  git diff --name-only >&2 || true
-}
-
 printf 'Workspace: %s\n' "$ROOT"
 set +e
 run_index_audit
@@ -301,10 +170,6 @@ if [ "$audit_status" -ne 0 ]; then
   repair_index_audit
   REPAIRED_GENERATED_PROGRESS=1
   validate_generated_progress_diff "$pre_repair_diff"
-  if ! generated_progress_writeback_allowed; then
-    print_generated_progress_fallback
-    exit 1
-  fi
   run_index_audit
 fi
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import datetime
 import re
 from typing import Any
@@ -501,68 +500,6 @@ def _validate_remote_ci_history(
 
 def display_lane(value: str) -> str:
     return "Implementation" if value == "Coding" else (value or "missing")
-
-
-SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
-PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
-ACTIONS_RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
-
-
-@dataclass(frozen=True)
-class CheckRunRef:
-    name: str
-    run_id: str | None = None
-    conclusion: str | None = None
-
-
-@dataclass
-class PrState:
-    number: str | None = None
-    state: str | None = None
-    merged: bool | None = None
-    body: str = ""
-    url: str = ""
-    checks_failed: list[str] = field(default_factory=list)
-    checks_pending: list[str] = field(default_factory=list)
-    failed_check_runs: list[CheckRunRef] = field(default_factory=list)
-    pending_check_runs: list[CheckRunRef] = field(default_factory=list)
-
-
-def parse_actions_run_id(value):
-    match = ACTIONS_RUN_RE.search(str(value or ""))
-    return match.group(1) if match else None
-
-
-def parse_pr_item(item: dict[str, Any]) -> PrState:
-    pr = PrState(
-        number=str(item.get("number")) if item.get("number") is not None else None,
-        state=str(item.get("state")) if item.get("state") is not None else None,
-        merged=item.get("merged") if isinstance(item.get("merged"), bool) else None,
-        body=str(item.get("body") or ""),
-        url=str(item.get("url") or ""),
-    )
-    if pr.merged is None:
-        if item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid") or pr.state == "MERGED":
-            pr.merged = True
-        elif pr.state == "OPEN":
-            pr.merged = False
-    checks = item.get("statusCheckRollup") or item.get("checks") or []
-    if isinstance(checks, dict):
-        checks = checks.get("nodes", [])
-    for check in checks if isinstance(checks, list) else []:
-        if not isinstance(check, dict):
-            continue
-        name = str(check.get("name") or check.get("context") or check.get("workflowName") or "check")
-        conclusion = str(check.get("conclusion") or "").lower()
-        status = str(check.get("status") or check.get("state") or "").lower()
-        run_id = parse_actions_run_id(check.get("detailsUrl") or check.get("detailsURL") or check.get("url"))
-        if conclusion and conclusion not in SUCCESSFUL_CHECK_CONCLUSIONS:
-            pr.checks_failed.append(name)
-            pr.failed_check_runs.append(CheckRunRef(name, run_id, conclusion))
-        elif status in PENDING_CHECK_STATUSES or not conclusion:
-            pr.checks_pending.append(name)
-            pr.pending_check_runs.append(CheckRunRef(name, run_id))
-    return pr
 
 
 def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:

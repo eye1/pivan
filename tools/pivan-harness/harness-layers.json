@@ -24,7 +24,6 @@
         "rh-kanban-classification-values",
         "rh-kanban-json-validate",
         "rh-kanban-remote-ci",
-        "rh-kanban-terminal-state",
         "rh-lock",
         "rh-models",
         "rh-pi-session-friction-scan",
@@ -34,7 +33,6 @@
         "rh-storage-remove",
         "rh-storage-report",
         "rh-sync-progress",
-        "rh-task-base-recover",
         "rh-task-base-sync",
         "rh-task-ci-wait",
         "rh-task-create-name",
@@ -210,7 +208,6 @@
         "atomic_write",
         "git_mutation_lock",
         "task_resource_fence",
-        "task_base_recovery_record",
         "task_scratch",
         "scratch_filesystem",
         "scratch_image_files",
@@ -221,7 +218,6 @@
         "task_completion",
         "llm_turn_session",
         "checklist_items",
-        "terminal_gate_facts",
         "task_stub_files",
         "workspace_publish_files",
         "trace_files"
@@ -418,7 +414,7 @@
       "name": "task-source-use-cases",
       "layer": "application",
       "role": "Sequence source allocation, safe integration of the saved base and inspection of historical recovery attempts.",
-      "modules": ["source_setup", "task_base_sync", "task_base_recovery"]
+      "modules": ["source_setup", "task_base_sync"]
     },
     {
       "name": "ci-use-cases",
@@ -454,10 +450,10 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17591, "reason": "Route the duty run-facts read and decline operations beside read-only idle handoff inspection."},
+    {"module": "app_interface", "bytes": 17464, "reason": "Route the duty run-facts read and decline operations beside read-only idle handoff inspection."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6343, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
-    {"module": "cli", "bytes": 27304, "reason": "Show the last Git recording failure in doctor output even after the store recovers."},
+    {"module": "cli", "bytes": 27153, "reason": "Show the last Git recording failure in doctor output even after the store recovers."},
     {"module": "rh-duty", "bytes": 2343, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
@@ -475,7 +471,6 @@
     {"module": "rh-kanban-classification-values", "bytes": 4330, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-kanban-json-validate", "bytes": 3241, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-kanban-remote-ci", "bytes": 3851, "reason": "Only arguments, output and exit mapping remain in the shell."},
-    {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-lock", "bytes": 4191, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-models", "bytes": 1389, "reason": "Model discovery help refers to direct Create override refs."},
     {"module": "rh-pi-session-friction-scan", "bytes": 5518, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
@@ -486,7 +481,6 @@
     {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-session-epic", "bytes": 1311, "reason": "Thin epic selection and outcome shell over the live session channel."},
     {"module": "rh-sync-progress", "bytes": 1536, "reason": "Route task-directory and legacy selector arguments; exact targeting and verification live outside the shell."},
-    {"module": "rh-task-base-recover", "bytes": 2650, "reason": "Accept legacy selectors and report retained recovery effects without replay."},
     {"module": "rh-task-base-sync", "bytes": 2553, "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},

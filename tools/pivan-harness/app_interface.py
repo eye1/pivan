@@ -248,8 +248,6 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
             previous_env, previous_cwd = os.environ.copy(), Path.cwd()
             try:
                 with execution_environment(workspace, version) as env:
-                    for key in ("CHANGED_EPICS", "CHANGED_DIRS", "GITHUB_ACTIONS"):
-                        env.pop(key, None)
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
