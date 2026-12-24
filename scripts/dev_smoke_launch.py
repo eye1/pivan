@@ -330,7 +330,7 @@ def wait_probe(probe: subprocess.Popen, deadline: float, check_launch) -> int:
     while probe.poll() is None:
         check_launch()
         if time.monotonic() > deadline:
-            raise RuntimeError("readiness deadline exceeded; see readiness.log")
+            raise RuntimeError("readiness deadline exceeded")
         time.sleep(0.1)
     return probe.returncode
 
