@@ -10,7 +10,7 @@ from task_watch import TEXT_LIMIT, request, request_selection_message
 ACTIONS = {
     "task-subscribe": ("subscribe", "Watch a task for session idle events in this conversation."),
     "task-unsubscribe": ("unsubscribe", "Stop watching a task from this conversation."),
-    "task-subscriptions": ("list", "List watched tasks (including stale paths) and delegated creator request IDs."),
+    "task-subscriptions": ("list", "List watched tasks, stale ones too, creator request IDs and if Duty is on."),
     "task-message": ("message", "Send a decision with Coordinator mode on. Queued is not delivered: prompt (idle) or steer (busy)."),
 }
 

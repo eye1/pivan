@@ -100,7 +100,7 @@ Use `pivan-harness <command> --help` for options.
 | `task-create-session` | Request a background guided Create session from the live GUI.     |
 | `task-subscribe`      | Watch a task for idle events.                                     |
 | `task-unsubscribe`    | Stop watching a task.                                             |
-| `task-subscriptions`  | List conversation watches and epics with Duty on.                 |
+| `task-subscriptions`  | List conversation watches and whether Duty is on.                 |
 | `task-message`        | Message [one live task session or delegated creator](session-event-workflows.md#watch-a-task-and-message-its-session).              |
 | `notify`              | [Ask for attention](session-event-workflows.md#needs-you-notifications) with a macOS notification. |
 | `session-epic`        | [Attach an epic assistant](session-event-workflows.md#attach-an-epic-assistant-to-its-epic) started without an epic. |
