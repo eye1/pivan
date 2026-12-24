@@ -360,7 +360,8 @@ def _blank_friction_fields() -> dict[str, str]:
 
 
 def parse_friction_entries(path: Path, workspace_root: Path, text: str,
-                           snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[FrictionEntry]:
+                           snippet_chars: int = DEFAULT_SNIPPET_CHARS, *,
+                           strict_lines: bool = False) -> list[FrictionEntry]:
     ref = friction_ref_from_path(path, workspace_root)
     entries: list[FrictionEntry] = []
     timestamp = ""
@@ -394,7 +395,7 @@ def parse_friction_entries(path: Path, workspace_root: Path, text: str,
         entries.append(entry)
         fields = _blank_friction_fields()
 
-    for line in text.splitlines():
+    for line in text.split("\n") if strict_lines else text.splitlines():
         heading = FRICTION_HEADING_RE.match(line.strip())
         if heading:
             flush()
@@ -581,6 +582,7 @@ class AggregateSummary:
     friction_types: dict[str, int] = field(default_factory=dict)
     friction_layers: dict[str, int] = field(default_factory=dict)
     recent_friction_entries: list[dict[str, str]] = field(default_factory=list)
+    recent_requested: bool = False
 
 
 def session_public_dict(session: SessionSummary) -> dict[str, Any]:
@@ -714,6 +716,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
 
 def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
     data = asdict(summary)
+    data.pop("recent_requested")
     for optional in ("thinking_signals", "friction_types", "friction_layers", "recent_friction_entries"):
         if not data.get(optional):
             data.pop(optional, None)
@@ -772,8 +775,8 @@ def render_text(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"    - [{item['category']}] {item['snippet']}")
         lines.append("")
-    if summary.recent_friction_entries:
-        lines.append(f"Recent friction entries (newest {len(summary.recent_friction_entries)}):")
+    if summary.recent_requested or summary.recent_friction_entries:
+        lines.append(f"Recent unprocessed friction entries (newest {len(summary.recent_friction_entries)}):")
         for entry in summary.recent_friction_entries:
             lines.append(
                 f"  - {entry['timestamp']} {entry['task_id'] or '?'} [{entry['scope'] or '?'} / "
@@ -784,7 +787,7 @@ def render_text(summary: AggregateSummary) -> str:
             )
             lines.append(f"      file: {entry['file']}")
         lines.append("")
-    if summary.friction_entries and not summary.recent_friction_entries:
+    if summary.friction_entries and not (summary.recent_requested or summary.recent_friction_entries):
         lines.append("Friction files:")
         lines.append("  Categories:")
         for cat, count in sorted(summary.friction_categories.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -898,8 +901,8 @@ def render_markdown(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"- **{item['category']}** — {item['snippet']}")
         lines.append("")
-    if summary.recent_friction_entries:
-        lines.append(f"## Recent friction entries (newest {len(summary.recent_friction_entries)})")
+    if summary.recent_requested or summary.recent_friction_entries:
+        lines.append(f"## Recent unprocessed friction entries (newest {len(summary.recent_friction_entries)})")
         lines.append("")
         lines.append(f"Across {summary.friction_files_scanned} friction files with {summary.friction_entries} entries.")
         lines.append("")
@@ -919,7 +922,7 @@ def render_markdown(summary: AggregateSummary) -> str:
             ]
             lines.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
         lines.append("")
-    if summary.friction_entries and not summary.recent_friction_entries:
+    if summary.friction_entries and not (summary.recent_requested or summary.recent_friction_entries):
         lines.append("## Friction files")
         lines.append("")
         lines.append("### Friction categories")

@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-friction-files", action="store_true",
                         help="Do not scan task-local friction.md files.")
     parser.add_argument("--recent-entries", type=int, default=0,
-                        help="List the N newest friction entries across all files (newest first) in place of "
+                        help="List the N newest unprocessed dated friction entries across all files in place of "
                              "the per-file friction listing; counts are unchanged (default: 0, off).")
     parser.add_argument("--version", action="version", version="rh-pi-session-friction-scan.py 2.0 scan-only")
     args = parser.parse_args(argv)
