@@ -882,7 +882,11 @@ fn test_shared_migrated_v1_timing_fixture_wire_parity_and_input_bytes() {
         let content = record.to_string();
         fs::write(task.join("checklist.md"), "## Status: ✅ Done").unwrap();
         fs::write(task.join("kanban.json"), &content).unwrap();
-        fs::write(task.join("trace.md"), "### 2026-10-28 19:00 — Bookkeeping\n- No lifecycle change.\n").unwrap();
+        fs::write(
+            task.join("trace.md"),
+            "### 2026-10-28 19:00 — Bookkeeping\n- No lifecycle change.\n",
+        )
+        .unwrap();
         let before: Vec<_> = ["checklist.md", "kanban.json", "trace.md"]
             .iter()
             .map(|name| fs::read(task.join(name)).unwrap())

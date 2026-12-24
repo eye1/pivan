@@ -637,7 +637,10 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         let before = catalog.files.clone();
         let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
         let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
-        assert_eq!(task["completedAt"], serde_json::json!(done.map(|_| expected)));
+        assert_eq!(
+            task["completedAt"],
+            serde_json::json!(done.map(|_| expected))
+        );
         assert_eq!(task["terminalAt"], expected);
         assert_eq!(
             task["kanban"]["implementationStartedAt"],
