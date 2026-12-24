@@ -1,6 +1,6 @@
 use super::{
-    close, delivery, diagnostic, store, task_reference, Binding, EventLoopEmitter,
-    PiRpcSessionHandle, Role, Sessions,
+    close, delivery, diagnostic, permission::Caller, store, task_reference, Binding,
+    EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::{identity, Notification};
 use pivan_domain::{pi_live::task_watch::delivery::Queued, task_authority::StartSelection};
@@ -68,7 +68,7 @@ enum Request {
     },
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Message {
     task: Option<String>,
@@ -83,6 +83,7 @@ pub(super) struct Route {
     pub(super) target: String,
     pub(super) key: &'static str,
     pub(super) reference: String,
+    pub(super) duty: bool,
 }
 
 impl Route {
@@ -109,19 +110,9 @@ enum FollowUp {
         run_id: u64,
         action: super::duty::RunAction,
     },
-    Unlocked(Unlocked),
-}
-
-enum Unlocked {
     DutyRead(Option<Vec<String>>),
     SessionEpic(String),
-    Switch(Box<(super::selection::Attempt, Message, StartSelection)>),
-}
-
-impl std::fmt::Debug for Unlocked {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Unlocked")
-    }
+    Switch(Box<Message>, StartSelection),
 }
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
@@ -325,7 +316,8 @@ fn drain<R: Runtime>(
                 });
                 continue;
             }
-            Some(FollowUp::Unlocked(_)) | None => {}
+            Some(FollowUp::DutyRead(_) | FollowUp::SessionEpic(_) | FollowUp::Switch(..))
+            | None => {}
         }
         write_json(&outcome, &body)?;
     }
@@ -362,17 +354,25 @@ fn process<R: Runtime>(
         return Err("The calling conversation's workspace is no longer active".into());
     }
     let (receipt, follow_up) = apply(&mut handles, &emitter.sid, &binding, request)?;
-    drop(handles);
     match follow_up {
-        Some(FollowUp::Unlocked(Unlocked::DutyRead(leave))) => {
+        Some(FollowUp::DutyRead(leave)) => {
+            drop(handles);
             duty_read(state, &emitter.sid, &binding, leave)
         }
-        Some(FollowUp::Unlocked(Unlocked::SessionEpic(epic_id))) => {
+        Some(FollowUp::SessionEpic(epic_id)) => {
+            drop(handles);
             let receipt = super::session_epic::attach(state, emitter, &binding, &epic_id)?;
             Ok((receipt, None))
         }
-        Some(FollowUp::Unlocked(Unlocked::Switch(switch))) => {
-            let (attempt, message, selection) = *switch;
+        Some(FollowUp::Switch(message, selection)) => {
+            let attempt = super::selection::Attempt::reserve(
+                &mut handles,
+                &emitter.sid,
+                binding,
+                &message,
+                &selection,
+            )?;
+            drop(handles);
             Ok((attempt.run(state, emitter, &message, &selection), None))
         }
         follow_up => Ok((receipt, follow_up)),
@@ -486,17 +486,19 @@ fn apply(
                 role,
             };
             match close::prepare(handles, sid, binding, target) {
-                Ok(offer) => return Ok((Value::Null, Some(FollowUp::Close(offer)))),
+                Ok(offer) => return Ok(later(FollowUp::Close(offer))),
                 Err(reason) => close::refused(None, &reason),
             }
         }
-        Request::DutyList => return Ok(unlocked(Unlocked::DutyRead(None))),
-        Request::DutyClose { leave } => return Ok(unlocked(Unlocked::DutyRead(Some(leave)))),
+        Request::DutyList => return Ok(later(FollowUp::DutyRead(None))),
+        Request::DutyClose { leave } => return Ok(later(FollowUp::DutyRead(Some(leave)))),
         Request::DutyRepair { run_id } => {
-            return Ok(decide(run_id, super::duty::RunAction::Repair));
+            let action = super::duty::RunAction::Repair;
+            return Ok(later(FollowUp::Run { run_id, action }));
         }
         Request::DutyDecline { run_id, reason } => {
-            return Ok(decide(run_id, super::duty::RunAction::Decline(reason)));
+            let action = super::duty::RunAction::Decline(reason);
+            return Ok(later(FollowUp::Run { run_id, action }));
         }
         Request::Notify {
             task,
@@ -506,20 +508,12 @@ fn apply(
             let target =
                 notification_target(handles, sid, binding, task.as_deref(), session.as_deref())?;
             let notice = crate::needs_you::Notification::new(target, &text)?;
-            return Ok((Value::Null, Some(FollowUp::Notify(notice))));
+            return Ok(later(FollowUp::Notify(notice)));
         }
-        Request::SessionEpic { epic_id } => return Ok(unlocked(Unlocked::SessionEpic(epic_id))),
+        Request::SessionEpic { epic_id } => return Ok(later(FollowUp::SessionEpic(epic_id))),
         Request::Message(message) => {
             if let Some(selection) = message.selection.clone() {
-                let attempt = super::selection::Attempt::reserve(
-                    handles,
-                    sid,
-                    binding.clone(),
-                    &message,
-                    &selection,
-                )?;
-                let switch = Box::new((attempt, message, selection));
-                return Ok(unlocked(Unlocked::Switch(switch)));
+                return Ok(later(FollowUp::Switch(Box::new(message), selection)));
             }
             if message.coordinator_grant_id.is_some() {
                 return Err(
@@ -527,16 +521,13 @@ fn apply(
                 );
             }
             let route = message.route(handles, sid, binding)?;
-            let duty = handles
-                .get(sid)
-                .is_some_and(|handle| handle.task_watch.duty.is_some());
             let handle = handles
                 .get_mut(&route.target)
                 .ok_or("Target session no longer live")?;
             if !handle.task_watch.enqueue(Queued::Message {
                 sender: sid.to_owned(),
                 text: message.text,
-                duty,
+                duty: route.duty,
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
@@ -547,12 +538,8 @@ fn apply(
     Ok((result, None))
 }
 
-fn unlocked(work: Unlocked) -> (Value, Option<FollowUp>) {
-    (Value::Null, Some(FollowUp::Unlocked(work)))
-}
-
-fn decide(run_id: u64, action: super::duty::RunAction) -> (Value, Option<FollowUp>) {
-    (Value::Null, Some(FollowUp::Run { run_id, action }))
+fn later(follow_up: FollowUp) -> (Value, Option<FollowUp>) {
+    (Value::Null, Some(follow_up))
 }
 
 fn notification_target(
@@ -594,16 +581,9 @@ impl Message {
         sid: &str,
         binding: &Binding,
     ) -> Result<Route, String> {
-        let caller = handles.get(sid);
-        let duty = caller.and_then(|handle| handle.task_watch.duty.as_deref());
-        let grant = caller
-            .and_then(|handle| handle.task_watch.authority())
-            .ok_or(if duty.is_some() {
-                "Duty is off for this epic or this session was stopped. No message was sent."
-            } else {
-                "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent."
-            })?;
-        if self.selection.is_some() && self.coordinator_grant_id.as_deref() != Some(&grant.grant_id)
+        let caller = Caller::sending(handles.get(sid))?;
+        if self.selection.is_some()
+            && self.coordinator_grant_id.as_deref() != Some(&caller.grant.grant_id)
         {
             return Err(
                 "Model and thinking choices require the current Coordinator mode grant".into(),
@@ -612,66 +592,23 @@ impl Message {
         if self.text.trim().is_empty() || self.text.len() > TEXT_LIMIT {
             return Err("Supply nonblank message text (maximum 8192 UTF-8 bytes) on stdin".into());
         }
-        let (target, key, reference) =
-            match (self.task.as_deref(), self.creator_request_id.as_deref()) {
-                (Some(task), None) => {
-                    let task = task_reference(Path::new(&binding.workspace), task, true)?;
-                    let target = match duty {
-                        Some(duty) => on_task(handles, binding, &task, self.role, None, |id| {
-                            duty.started(id)
-                        })?,
-                        None => task_target(handles, binding, &task, self.role, None)?,
-                    };
-                    (target, "task", task)
-                }
-                (None, Some(request)) => (
-                    creator_target(handles, caller, binding, request, self.role)?,
-                    "creatorRequestId",
-                    request.to_owned(),
-                ),
-                _ => return Err("Supply exactly one task path or creator request ID".into()),
-            };
-        if duty.is_some_and(|duty| !duty.started(target)) {
-            return Err(
-                "A duty session only messages sessions it started. No message was sent.".into(),
-            );
-        }
-        if let Some(path) = caller.and_then(|handle| handle.task_path.as_deref()) {
-            crate::task_start::check_worker_controls(path)?;
-        }
-        if let Some(path) = handles
-            .get(target)
-            .and_then(|handle| handle.task_path.as_deref())
-        {
-            crate::task_start::check_worker_controls(path)?;
+        let (target, key, reference) = caller.message_target(
+            handles,
+            binding,
+            self.task.as_deref(),
+            self.creator_request_id.as_deref(),
+            self.role,
+        )?;
+        for handle in [sid, target].into_iter().filter_map(|id| handles.get(id)) {
+            close::worker_controls(handle)?;
         }
         Ok(Route {
             target: target.to_owned(),
             key,
             reference,
+            duty: caller.duty.is_some(),
         })
     }
-}
-
-pub(super) fn task_target<'a>(
-    handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
-    binding: &Binding,
-    task: &str,
-    role: Option<Role>,
-    recorded_worker_history: Option<&str>,
-) -> Result<&'a str, String> {
-    let (subscribed, created) = super::coordinator::scope(binding, task)?;
-    if !(subscribed || created) {
-        return Err("Task is outside this coordinator's created or subscribed tasks".into());
-    }
-    on_task(
-        handles,
-        binding,
-        task,
-        role,
-        recorded_worker_history,
-        |_| true,
-    )
 }
 
 pub(super) fn on_task<'a>(
@@ -705,49 +642,6 @@ pub(super) fn on_task<'a>(
         }),
         role,
     )
-}
-
-pub(super) fn creator_target<'a>(
-    handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
-    caller: Option<&PiRpcSessionHandle>,
-    binding: &Binding,
-    request: &str,
-    role: Option<Role>,
-) -> Result<&'a str, String> {
-    if !pivan_domain::task_authority::creation::valid_id(request) {
-        return Err("Invalid creator request ID".into());
-    }
-    let unavailable = || {
-        "No live session for that watched creator request; use the task path after publication"
-            .to_owned()
-    };
-    if matches!(role, Some(Role::Implementation | Role::Review))
-        || !caller
-            .and_then(|handle| handle.start_channel.as_ref())
-            .is_some_and(|channel| {
-                channel
-                    .lock()
-                    .is_ok_and(|origin| origin.creator_message_allowed(request))
-            })
-    {
-        return Err(unavailable());
-    }
-    let id = format!("guided-create-task-request-{request}");
-    let (id, creator) = handles.get_key_value(&id).ok_or_else(unavailable)?;
-    let target = creator
-        .task_watch
-        .binding()
-        .filter(|target| target.workspace == binding.workspace)
-        .filter(|_| creator.task_path.is_none() && creator.watch_role() == Role::Planning)
-        .filter(|_| creator.task_watch.creator_request_id.as_deref() == Some(request))
-        .ok_or_else(unavailable)?;
-    let watched = store::read(&binding.store, &binding.workspace, |w| {
-        w.creator_watch(&target.transcript) == Some((request, binding.transcript.as_str()))
-    })?;
-    if !watched {
-        return Err(unavailable());
-    }
-    Ok(id)
 }
 
 fn select_target<'a>(

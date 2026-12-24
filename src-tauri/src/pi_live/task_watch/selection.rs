@@ -81,7 +81,6 @@ pub(super) struct Attempt {
     token: Uuid,
     caller: String,
     caller_binding: Binding,
-    duty: bool,
     route: Route,
     target_binding: Binding,
     pid: u32,
@@ -130,9 +129,6 @@ impl Attempt {
             return Err("Supply a valid provider/model or Pi thinking level".into());
         }
         let route = message.route(handles, caller, &caller_binding)?;
-        let duty = handles
-            .get(caller)
-            .is_some_and(|handle| handle.task_watch.duty.is_some());
         let handle = handles
             .get_mut(&route.target)
             .ok_or("Target session no longer live")?;
@@ -158,7 +154,6 @@ impl Attempt {
             token,
             caller: caller.into(),
             caller_binding,
-            duty,
             route,
             target_binding,
             pid: handle.child_pid,
@@ -383,7 +378,7 @@ impl Attempt {
         if !handle.task_watch.enqueue(Queued::Message {
             sender: self.caller.clone(),
             text: message.text.clone(),
-            duty: self.duty,
+            duty: self.route.duty,
         }) {
             return Err("The target inbox filled before the message could be queued".into());
         }
@@ -473,7 +468,7 @@ impl Attempt {
                     .map_or_else(|| "settings unavailable".into(), Settings::label);
                 let notice = format!(
                     "{} {}: {status} — {detail}; message withheld.",
-                    if self.duty {
+                    if self.route.duty {
                         "Duty session"
                     } else {
                         "Coordinator"
@@ -489,7 +484,7 @@ impl Attempt {
     }
 
     fn sender_kind(&self) -> &'static str {
-        if self.duty {
+        if self.route.duty {
             "duty session"
         } else {
             "coordinator"
@@ -507,7 +502,11 @@ impl Attempt {
         let before = crate::workspace_ops::read_workspace_file(path.clone())?;
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M");
         let separator = if before.ends_with('\n') { "\n" } else { "\n\n" };
-        let heading = if self.duty { "Duty" } else { "Coordinator" };
+        let heading = if self.route.duty {
+            "Duty"
+        } else {
+            "Coordinator"
+        };
         let after = format!("{before}{separator}### {now} — {heading} selection\n\n- {notice}\n");
         crate::workspace_ops::write_workspace_file(path, after, Some(before))
     }

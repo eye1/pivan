@@ -901,7 +901,7 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     }
     set_grant(&state);
     let handles = state.0.lock().unwrap();
-    let target = |role| task_target(&handles, &binding, task, role, None).map(str::to_owned);
+    let target = |role| on_task(&handles, &binding, task, role, None, |_| true).map(str::to_owned);
     assert_eq!(target(Some(Role::Review)).unwrap(), "reviewer");
     assert_eq!(target(Some(Role::Implementation)).unwrap(), "worker");
     assert!(target(None)
