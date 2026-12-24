@@ -15,7 +15,7 @@ from retention_workspace import git, retention
 import source_worktree_destructive as destructive
 import source_worktree_lifecycle as legacy
 from task_resource_fence import admission, maintenance
-from task_stub_git import managed_creation_mutation, run_command
+from task_stub_git import CreationMutationBusy, managed_creation_mutation, run_command
 from functools import partial
 from task_worktree_owner import registration, NAME
 
@@ -629,8 +629,9 @@ def test_incident_absent_marker_excludes_late_holder_through_token_and_effect(re
     marker = resources[3] / '.git' / name
     assert not marker.exists()
     probes = []
+    busy = CreationMutationBusy if name == 'pivan-creation-mutation.lock' else BlockingIOError
     def probe():
-        with pytest.raises((BlockingIOError, RuntimeError), match='busy|temporarily unavailable|would block'):
+        with pytest.raises(busy):
             with incident_owner(resources[3], name):
                 pytest.fail('producer entered a protected operation')
         probes.append(True)
