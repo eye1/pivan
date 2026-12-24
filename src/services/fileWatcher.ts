@@ -30,6 +30,10 @@ export interface FileWatcherHandlers {
   failed?(payload: NativeFileWatchPayload): void;
 }
 
+export function subscribeWorkspaceFileChanges(handle: FileWatcherHandlers["fileChanged"]) {
+  return listen<NativeFileWatchPayload>("file-changed", (event) => handle(event.payload));
+}
+
 export async function subscribeFileWatcher(handlers: FileWatcherHandlers): Promise<() => void> {
   const subscriptions: UnlistenFn[] = [];
   let disposed = false;

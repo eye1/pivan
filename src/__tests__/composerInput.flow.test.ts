@@ -182,14 +182,37 @@ it.each([false, true])(
 
 it.each([
   ["disabled", { canSend: false }, "answer"],
-  ["running", { isRunning: true }, "answer"],
+  ["confirming while running", { isRunning: true, confirmation: true }, "answer"],
   ["compacting", { isCompacting: true }, "answer"],
   ["blank", {}, "  "],
 ] as const)("doesn't hand off questionnaire attachments when %s", (_, status, message) => {
-  const submit = vi.fn();
-  sendComposerQuestionnaire(message, { ...ready, ...status }, submit);
-  expect(submit).not.toHaveBeenCalled();
+  const ports = { prompt: vi.fn(), queue: vi.fn(), take: vi.fn() };
+  expect(sendComposerQuestionnaire(message, { ...ready, ...status }, images, ports)).toBe(false);
+  expect(ports.prompt).not.toHaveBeenCalled();
+  expect(ports.queue).not.toHaveBeenCalled();
+  expect(ports.take).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  "reports existing queue admission for an ordinary running answer (%s)",
+  (accepted) => {
+    const ports = { prompt: vi.fn(), queue: vi.fn().mockReturnValue(accepted), take: vi.fn() };
+    expect(
+      sendComposerQuestionnaire(
+        " answer ",
+        { ...ready, isRunning: true },
+        [...images, { id: "file" }],
+        ports,
+      ),
+    ).toBe(accepted);
+    expect(ports.queue).toHaveBeenCalledExactlyOnceWith("answer", "followUp", images, {
+      preserveDraft: true,
+    });
+    expect(ports.prompt).not.toHaveBeenCalled();
+    if (accepted) expect(ports.take).toHaveBeenCalledExactlyOnceWith(images);
+    else expect(ports.take).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["resolve", "reject"] as const)(
   "submits literal questionnaire text and releases only the captured images after %s",
@@ -232,9 +255,15 @@ it.each(["resolve", "reject"] as const)(
         },
       );
     let sent: Promise<void> | undefined;
-    sendComposerQuestionnaire(" /answer ", ready, (text) => {
-      sent = submit(text);
-    });
+    expect(
+      sendComposerQuestionnaire(" /answer ", ready, images, {
+        prompt: (text) => {
+          sent = submit(text);
+        },
+        queue: vi.fn(),
+        take: vi.fn(),
+      }),
+    ).toBe(true);
     expect(clearAttachments).toHaveBeenCalledBefore(onPromptSubmit);
     expect(onPromptSubmit).toHaveBeenCalledBefore(record);
     expect(record).toHaveBeenCalledBefore(send);

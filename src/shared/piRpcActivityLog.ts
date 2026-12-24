@@ -152,7 +152,11 @@ function compactHydrationFields(entry: PiRpcActivityEntry) {
   return { ...(hydrateRef ? { hydrateRef } : {}), ...(origin ? { origin } : {}) };
 }
 
-function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
+function compactActivityEntry(
+  entry: PiRpcActivityEntry,
+  containsQuestionnaire = false,
+  questionnaireAnswer = false,
+): PiRpcActivityEntry {
   if (entry.type === "compact") return entry;
   switch (entry.type) {
     case "text":
@@ -161,6 +165,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         id: `text:${entry.traceId ?? entry.ts}`,
         traceId: entry.traceId,
         title: "Assistant",
+        ...(containsQuestionnaire ? { containsQuestionnaire: true } : {}),
         assistantMessage: entry.assistantMessage,
         ...(hasAssistantLineBreak(entry.delta) ? { hasLineBreak: true } : {}),
         detail: textSummary(entry.delta),
@@ -255,6 +260,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         traceId: entry.traceId,
         title: "User",
         operatorKey: operatorKey(entry),
+        ...(questionnaireAnswer ? { questionnaireAnswer: true } : {}),
         ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
@@ -397,7 +403,16 @@ function attachHydrateRef(
   return entry;
 }
 
-function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
+interface ActivityCompactionOptions {
+  keepFull?: ReadonlySet<number>;
+  questionnaireIndexes?: { has(index: number): boolean };
+  questionnaireAnswerIndexes?: ReadonlySet<number>;
+}
+
+function compactHistoricalActivity(
+  log: PiRpcActivityEntry[],
+  { keepFull, questionnaireIndexes, questionnaireAnswerIndexes }: ActivityCompactionOptions = {},
+): PiRpcActivityEntry[] {
   let recentEntriesSeenFromNewest = 0;
   let diffEntriesSeenFromNewest = 0;
   let retainedFullBodyChars = 0;
@@ -433,11 +448,22 @@ function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntr
     }
   }
 
-  return log.map((entry, index) => (keepRaw[index] ? entry : compactActivityEntry(entry)));
+  return log.map((entry, index) =>
+    keepRaw[index] || keepFull?.has(index)
+      ? entry
+      : compactActivityEntry(
+          entry,
+          questionnaireIndexes?.has(index),
+          questionnaireAnswerIndexes?.has(index),
+        ),
+  );
 }
 
-export function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
-  return compactHistoricalActivity(log);
+export function trimAndCompactActivity(
+  log: PiRpcActivityEntry[],
+  options?: ActivityCompactionOptions,
+): PiRpcActivityEntry[] {
+  return compactHistoricalActivity(log, options);
 }
 
 export function restoreHydrateRefsFromDurableActivity(

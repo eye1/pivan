@@ -24,6 +24,7 @@ const {
   mockRecordLocalCiHistoryError,
   mockRequestCiMonitorRun,
   mockRefreshOpenCleanTabs,
+  mockWasRecentlySaved,
   mockRefreshWorkspaceSummary,
   mockEnsureDirectoryLoaded,
 } = vi.hoisted(() => ({
@@ -53,6 +54,7 @@ const {
   mockRecordLocalCiHistoryError: vi.fn(() => Promise.resolve()),
   mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
   mockRefreshOpenCleanTabs: vi.fn((payload) => ({ type: "tabs/refreshOpenClean", payload })),
+  mockWasRecentlySaved: vi.fn<(path: string) => boolean>(() => false),
   mockRefreshWorkspaceSummary: vi.fn((payload: unknown) => ({
     type: "workspace/refreshWatchedSummary",
     payload,
@@ -73,7 +75,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("../features/editor/saveEcho", () => ({
-  wasRecentlySaved: () => false,
+  wasRecentlySaved: mockWasRecentlySaved,
 }));
 
 vi.mock("../services/ciMonitor", () => ({
@@ -623,6 +625,41 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(440);
     expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  it("refreshes only the chosen brief on removal and editor echoes, without rereading the editor", async () => {
+    const path = "/ws/epics/E0007-demo/briefs/chosen.md";
+    const other = "/ws/epics/E0007-demo/briefs/other.md";
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, () =>
+      state({
+        tabs: { byId: { current: { kind: "project-file", path } } },
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7, 8] },
+        sessions: { byId: { 8: { cockpitBrief: { path } } } },
+      }),
+    );
+    try {
+      handlers["file-changed"]?.({ payload: { path: other, kind: "modified" } });
+      handlers["file-changed"]?.({ payload: { path, kind: "deleted" } });
+      await vi.advanceTimersByTimeAsync(60);
+      expect(mockRefreshLiveCockpitContent).toHaveBeenCalledExactlyOnceWith({
+        sessionId: 8,
+        filePaths: [path],
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      mockRefreshLiveCockpitContent.mockClear();
+      mockRefreshOpenCleanTabs.mockClear();
+      mockWasRecentlySaved.mockReturnValueOnce(true);
+      handlers["file-changed"]?.({ payload: { path, kind: "modified" } });
+      await vi.advanceTimersByTimeAsync(60);
+      expect(mockRefreshLiveCockpitContent).toHaveBeenCalledExactlyOnceWith({
+        sessionId: 8,
+        filePaths: [path],
+      });
+      expect(mockRefreshOpenCleanTabs).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
   });
 
   it("refreshes a path-matched non-live guided Create session without retargeting the live session", async () => {

@@ -1,5 +1,5 @@
-import { trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { compactSessionActivity } from "./openQuestionnaire";
 
 type AssistantEntry = Extract<PiRpcActivityEntry, { type: "text" | "thinking" | "compact" }>;
 interface FinalMessage {
@@ -165,5 +165,5 @@ export function finalizeAssistantMessage(
       return [entry];
     })
     .concat(appended);
-  return appended.length ? trimAndCompactActivity(result) : result;
+  return appended.length ? compactSessionActivity(result) : result;
 }

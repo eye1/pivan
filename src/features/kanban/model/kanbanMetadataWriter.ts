@@ -134,6 +134,9 @@ function recordWorkerObservation(
   request: EffectiveSchedulerRequest,
 ) {
   const previous = metadata.scheduler;
+  const sameWorker = previous?.runId === request.runId && previous?.attempt === request.attempt;
+  const sessionPath =
+    request.piSessionPath ?? (sameWorker ? previous?.piSessionPath : null) ?? null;
   if (
     previous?.runId &&
     (previous.runId !== request.runId ||
@@ -148,7 +151,10 @@ function recordWorkerObservation(
   }
   metadata.scheduler = {
     ...previous,
-    sessionCostUsd: previous?.sessionCostUsd ?? null,
+    sessionCostUsd:
+      sessionPath && sessionPath === previous?.piSessionPath
+        ? (previous.sessionCostUsd ?? null)
+        : null,
     runState: request.runState,
     runId: request.runId,
     attempt: request.attempt,
@@ -157,7 +163,7 @@ function recordWorkerObservation(
     version: request.version ?? null,
     piSession: request.piSession ?? null,
     piSessionName: request.piSessionName ?? previous?.piSessionName ?? null,
-    piSessionPath: request.piSessionPath ?? previous?.piSessionPath ?? null,
+    piSessionPath: sessionPath,
     continuationOf: request.continuationOf ?? previous?.continuationOf ?? null,
     executionModel: normalizeSingleLine(request.executionModel) || null,
     started: toKanbanTimestamp(timestamp),

@@ -10,7 +10,7 @@ import {
   getKanbanLaneTitle,
   type KanbanCard,
 } from "./kanbanBoard";
-import { formatSchedulerSessionCost } from "./kanbanScheduler";
+import type { TaskSessionDetails, TaskSessionKind } from "../../../shared/kanban";
 import {
   deriveTaskExecutionTimeDurationMs,
   formatTaskDetailsExecutionTime,
@@ -26,25 +26,15 @@ function projectTaskBrief({ task, metadata, laneId }: KanbanCard) {
   return {
     text: deriveTaskBrief(task, metadata),
     classified: Boolean(classification),
-    secondRowStart: classification ? "Execution" : "Impl. Cost",
+    secondRowStart: classification ? "Execution" : "Lane",
     fields: [
       { label: "Status", value: metadataText(task.statusText, "unknown") },
       { label: "Progress", value: `${task.progressPercent ?? 0}%` },
       { label: "Lane", value: getKanbanLaneTitle(laneId) },
       {
-        label: "Planning cost",
-        value: formatSchedulerSessionCost(metadata?.planningSessionCostUsd),
-      },
-      {
-        label: "Impl. Cost",
-        value: formatSchedulerSessionCost(metadata?.scheduler?.sessionCostUsd),
-      },
-      {
         label: "Execution",
         value: formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task)),
       },
-      { label: "Planner model", value: formatTaskModel(metadata?.plannerModel) },
-      { label: "Execution model", value: formatTaskModel(metadata?.scheduler?.executionModel) },
       ...(classification
         ? [
             { label: "Type", value: classification.workType },
@@ -52,6 +42,49 @@ function projectTaskBrief({ task, metadata, laneId }: KanbanCard) {
           ]
         : []),
     ],
+  };
+}
+
+const sessionKindLabel: Record<TaskSessionKind, string> = {
+  planning: "Planning",
+  implementation: "Implementation",
+  review: "Review",
+  followUpFixes: "Follow-up fixes",
+};
+
+const reviewedLabel: Record<TaskSessionDetails["reviewed"], string> = {
+  yes: "Yes",
+  no: "No",
+  notNeeded: "Not needed",
+  unknown: "Unknown",
+};
+
+function formatSessionCost(known: number | null, incomplete: boolean) {
+  if (known === null) return incomplete ? "Unknown" : "—";
+  const small = known > 0 && known < 0.01;
+  const cost = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: small ? 4 : 2,
+    maximumFractionDigits: small ? 6 : 2,
+  }).format(known);
+  return incomplete ? `${cost} + unknown` : cost;
+}
+
+export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionDetails) {
+  const known = rows.flatMap(({ knownCostUsd }) => (knownCostUsd === null ? [] : [knownCostUsd]));
+  return {
+    total: formatSessionCost(
+      known.length ? known.reduce((sum, amount) => sum + amount, 0) : null,
+      rows.some(({ incomplete }) => incomplete),
+    ),
+    reviewed: reviewedLabel[reviewed],
+    extraFixes: extraFixes ? "Yes" : "No",
+    rows: rows.map(({ kind, model, knownCostUsd, incomplete }) => ({
+      kind: sessionKindLabel[kind],
+      model: formatTaskModel(model),
+      cost: formatSessionCost(knownCostUsd, incomplete),
+    })),
   };
 }
 

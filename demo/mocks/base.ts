@@ -1,6 +1,7 @@
-import type { DemoMock, DemoCommandMock, DemoEventStep } from "../../src/demo/mockFormat";
+import type { DemoMock, DemoCommandMock } from "../../src/demo/mockFormat";
+import { liveSessionScript } from "./support/liveSessionScript.ts";
 import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../../src/types";
-import type { KanbanMetadata } from "../../src/shared/kanban";
+import type { KanbanMetadata, TaskSessionDetails } from "../../src/shared/kanban";
 import type { PiRpcActivityEntry } from "../../src/shared/piActivity";
 import type { PiResponseMeasurement } from "../../src/shared/piResponseMeasurement";
 import type {
@@ -1060,41 +1061,25 @@ const PI_CHANNELS = [
   "publication-available",
 ].map((name) => `pi-rpc:${name}`);
 
-function liveScript(now: number): DemoEventStep[] {
-  const sessionId = "demo-session-maps";
-  const say = (delta: string, delayMs: number): DemoEventStep => ({
-    channel: "pi-rpc:text",
-    payload: { sessionId, delta },
-    delayMs,
-  });
-  void now;
-  return [
-    { channel: "pi-rpc:agent-start", payload: { sessionId } },
-    {
-      channel: "pi-rpc:tool-use",
-      payload: {
-        sessionId,
-        id: "tu-live-1",
-        name: "bash",
-        input: { command: "npm test -- map/badge" },
-      },
-      delayMs: 300,
-    },
-    {
-      channel: "pi-rpc:tool-result",
-      payload: {
-        sessionId,
-        toolUseId: "tu-live-1",
-        content: "Test Files  1 passed (1)\n     Tests  6 passed (6)",
-        isError: false,
-        durationMs: 2_100,
-      },
-      delayMs: 900,
-    },
-    say("The offline badge now shows ", 300),
-    say("“Downloaded 2 days ago” ", 250),
-    say("in the map corner. Starting the airplane-mode smoke next.", 250),
-  ];
+function taskSessions(task: Fictional): TaskSessionDetails {
+  const rows: TaskSessionDetails["rows"] = [];
+  if (task.planningCostUsd !== undefined) {
+    rows.push({
+      kind: "planning",
+      model: PLANNER,
+      knownCostUsd: task.planningCostUsd,
+      incomplete: false,
+    });
+  }
+  if (task.session || task.costUsd !== undefined) {
+    rows.push({
+      kind: "implementation",
+      model: PLANNER,
+      knownCostUsd: task.costUsd ?? null,
+      incomplete: task.costUsd === undefined,
+    });
+  }
+  return { rows, reviewed: "no", extraFixes: false };
 }
 
 export default function baseMock(now: number): DemoMock {
@@ -1123,6 +1108,14 @@ export default function baseMock(now: number): DemoMock {
       check_workspace_template_drift: value(drift),
       read_workspace_directory: value([]),
       read_workspace_file: documents(),
+      read_task_sessions: {
+        cases: EPICS.flatMap((epic) =>
+          epic.tasks.map((task) => ({
+            match: { taskPath: taskPath(epic, task) },
+            value: taskSessions(task),
+          })),
+        ),
+      },
       set_file_watcher_interests: value({ previewOnlyFiles: [], rejectedWorkspaceFiles: [] }),
       frontend_recovery_begin: value(bootstrap),
       frontend_recovery_inventory: value(inventory),
@@ -1203,6 +1196,6 @@ export default function baseMock(now: number): DemoMock {
       "show-about",
       "pi-auth-event",
     ],
-    scripts: { "live-session": liveScript(now) },
+    scripts: { "live-session": liveSessionScript() },
   };
 }

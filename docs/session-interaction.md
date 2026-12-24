@@ -54,8 +54,7 @@ as ordinary prompts.
 
 Ordinary assistant history without an accepted protocol-type literal or a backslash
 returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
-inline/fenced questionnaires and surrounding
-text keep the original decoder. This avoids repeatedly constructing and discarding
+inline/fenced questionnaires and surrounding text keep the original decoder. This avoids repeatedly constructing and discarding
 non-questionnaire JSON objects as history is rendered; it adds no text cache or
 history truncation. Synthetic JavaScriptCore cost controls are not a production
 retainer census or proof that the background-memory termination is fixed.
@@ -64,9 +63,11 @@ retainer census or proof that the background-memory termination is fixed.
 
 Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
 
-**Submission.** Every question needs an answer, and nonblank text while Other is active. Submission sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label. An [attributed coordinator answer](session-event-workflows.md#coordinator-mode) marks the pending questionnaire answered rather than inviting a duplicate submission.
+**Open question.** When the latest unanswered questionnaire is entirely above the visible feed, **Open question** above the message box jumps to it, focuses the form and pauses follow until you return to the bottom. Dismiss hides just the reminder for that question in the open session. A newer form replaces it. Submitting the form, a matching `Questionnaire answers:` or confirmation message in the transcript, or an [attributed coordinator answer](session-event-workflows.md#coordinator-mode) also removes the reminder. An ordinary reply does not. Reopening derives the reminder from the loaded transcript (up to 400 entries); dismissal and local submission state are not saved.
 
-**Additional comments.** Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including legacy `repohub-questionnaire` blocks and native fallback widgets; no payload flag is needed. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. Commentary shares the session/instance draft lifetime: retained across tab/session switches, cleared on manual/stale/container collapse or session close, never persisted across app restarts. Confirmation questionnaires keep their separate confirm-or-comment behavior and do not display this field.
+**Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label. A coordinator answer marks the corresponding form answered rather than inviting a duplicate submission.
+
+**Additional comments.** Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including native fallback widgets; no payload flag is needed. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. All questionnaire drafts are retained across tab/session switches and cleared on session close or restart. The latest unanswered form stays full as the feed grows and its draft survives manual collapse. Other forms keep the usual manual, container and age-based collapse and draft clearing. Confirmation questionnaires keep their separate confirm-or-comment behavior and do not display this field.
 
 **Multi-select.** Questions are single-choice (radios) by default. A question accepts several answers only with an explicit boolean `"multiSelect": true`; strings, other truthy values and prompt wording never enable it, and confirmation questionnaires ignore it. Multi-select questions render independent checkboxes with a "Select all that apply" hint, may combine listed choices with Other, still require at least one selection, and require nonblank text while Other is checked. Unchecking Other keeps its text in the draft but never sends it. Multi-select drafts live in `QuestionnaireDraft.multiAnswersByQuestionId` beside the scalar `answersByQuestionId` and share its session/instance lifetime. The answers message lists a multi-select question as a bullet followed by one nested `  - user selected: <label> [<value>]` or `  - user wrote: <text>` line per active answer: listed choices in payload order, then Other. Single-choice lines are unchanged.
 
@@ -107,10 +108,17 @@ While a turn runs, the operator can queue **one** message for that session, with
 Option+Enter queues **steering** (delivered after the current tool calls, before the next
 model call). The same two actions are visible as **Queue** and **Steer** buttons, and the
 placeholder names both shortcuts. They replace Send only while a turn runs and the session
-is not compacting; idle and compacting bars keep Send alone. Idle sends, Shift+Enter,
-slash commands, questionnaire answers and compaction are unchanged; slash commands and
-questionnaire answers stay refused while a turn runs, and a slash command with pasted
-images shows the existing "Remove pasted image attachments…" error.
+is not compacting; idle and compacting bars keep Send alone. Slash commands remain
+unavailable during a turn, and a slash command with pasted images shows the existing
+"Remove pasted image attachments…" error.
+
+**Queue answers to Pi** sends an ordinary questionnaire as a follow-up, using the
+same single queue and the same staged images as an idle answer. It leaves unrelated
+composer text and non-image files alone. If submission is refused, the form stays
+editable with its draft intact. After admission the form stays submitted; cancellation
+or transport rejection returns its text and images to the composer for editing or
+resending. Confirmation forms, including their comment action, are disabled while a
+turn runs.
 
 - **Transport.** `piRpcSendInput` passes an optional `streamingBehavior` (`"steer"` or
   `"followUp"`) to `pi_rpc_send_input`, which writes it on the `prompt` command only when

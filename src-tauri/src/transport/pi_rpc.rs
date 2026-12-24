@@ -235,6 +235,18 @@ pub(crate) fn pi_rpc_build_kanban_session_path(
 }
 
 #[tauri::command]
+pub(crate) async fn read_task_sessions(
+    task_path: String,
+) -> Result<pivan_domain::task::session_details::TaskSessionDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = current_workspace_root()?;
+        pi_rpc_ops::task_sessions::read(&workspace, std::path::Path::new(&task_path))
+    })
+    .await
+    .map_err(|error| format!("Task sessions reader failed: {error}"))?
+}
+
+#[tauri::command]
 pub(crate) async fn pi_rpc_get_available_models_snapshot<R: Runtime>(
     app: AppHandle<R>,
     preparation: Option<pi_rpc_ops::model_catalog::Request>,

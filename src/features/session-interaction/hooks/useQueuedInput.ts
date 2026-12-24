@@ -77,7 +77,12 @@ export function useQueuedInput({
   );
 
   const queueMessage = useCallback(
-    (text: string, mode: QueuedInputMode, attachments: readonly ComposerAttachment[] = []) =>
+    (
+      text: string,
+      mode: QueuedInputMode,
+      attachments: readonly ComposerAttachment[] = [],
+      { preserveDraft = false } = {},
+    ) =>
       requestQueuedInput(
         { occupied: Boolean(queuedInput), text, mode, attachments },
         {
@@ -85,7 +90,9 @@ export function useQueuedInput({
           notice: setNotice,
           hold: held.hold,
           record: (input) => dispatch(queuedInputRequested({ sessionId, ...input })),
-          clearDraft: () => setInputText(""),
+          clearDraft: () => {
+            if (!preserveDraft) setInputText("");
+          },
           send: (text, images, id, mode, attachmentIds) =>
             attachmentIds
               ? piRpcSendInput(sessionId, text, images, true, id, mode, attachmentIds)
