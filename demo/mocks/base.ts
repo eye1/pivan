@@ -312,7 +312,6 @@ function taskSummary(
     path: taskPath(epic, task),
     hasChecklist: true,
     hasTechSpec: Boolean(task.hoursOfWork),
-    unprocessedFrictionCount: null,
     statusText: task.status,
     progressText: `${task.progress}%`,
     progressPercent: task.progress,
