@@ -311,8 +311,8 @@
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
     "src/__tests__/GuidedImplementationOverrides.test.tsx": {
-      "bytes": 9604,
-      "reason": "Verify that neither role's defaults are changed by one-off guided overrides, after selecting Create task explicitly."
+      "bytes": 9649,
+      "reason": "Verify that one-off guided overrides leave all three default pairs unchanged."
     },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6447,
@@ -502,8 +502,8 @@
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6387,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 17048,
     "src/__tests__/sessionThinkingIsolation.test.tsx": {
-      "bytes": 6391,
-      "reason": "Verify that edits to both default pairs leave connected session state and indicators unchanged."
+      "bytes": 6434,
+      "reason": "Include the unset Epic assistant pair in the live-session isolation check."
     },
     "src/__tests__/startupWorkspaceDrift.test.tsx": 4890,
     "src/__tests__/storageCleanupAction.test.tsx": 9228,
@@ -526,8 +526,8 @@
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 2244,
     "src/__tests__/uiPrefsSlice.test.ts": {
-      "bytes": 26876,
-      "reason": "Cover two-pair migration, partial and malformed values, explicit off, and reset across reload."
+      "bytes": 26931,
+      "reason": "Cover partial and malformed values, explicit off, reset across reload, and the unset Epic assistant pair on upgrade."
     },
     "src/__tests__/useAppLifecycle.test.tsx": 5490,
     "src/__tests__/useCiFailureMonitor.test.tsx": 9631,

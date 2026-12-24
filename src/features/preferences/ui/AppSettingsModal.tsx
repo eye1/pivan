@@ -33,7 +33,11 @@ import {
 import { AiSessionDefaultGroups } from "./AiSessionDefaultGroups";
 import { formatPiModelLabel } from "../../../shared/piModel";
 
-const aiSessionDefaultLabel = { planner: "Planner", implementation: "Implementation" };
+const aiSessionDefaultLabel = {
+  planner: "Planner",
+  implementation: "Implementation",
+  epic: "Epic assistant",
+};
 
 type DefaultsPicker = { role: AiSessionDefaultRole } & (
   { kind: "model" | "thinking-loading" } | { kind: "thinking"; levels: readonly string[] }
@@ -50,7 +54,7 @@ export function AppSettingsModal({
   const restoreOpenSessions = useAppSelector(selectRestoreOpenSessions);
   const showKanbanStartApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
   const defaults = useAppSelector(selectAiSessionDefaults);
-  const { planner, implementation } = defaults;
+  const { planner, implementation, epic } = defaults;
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
@@ -81,7 +85,7 @@ export function AppSettingsModal({
     return () => {
       pickerIntent.current += 1;
     };
-  }, [planner.model, implementation.model, whenReady]);
+  }, [planner.model, implementation.model, epic.model, whenReady]);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(() => {

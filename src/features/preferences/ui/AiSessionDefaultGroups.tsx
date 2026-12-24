@@ -3,7 +3,12 @@ import { formatPiModelLabel } from "../../../shared/piModel";
 import { formatPiThinkingLevelLabel } from "../../../shared/piThinkingLevel";
 import type { AiSessionDefaultRole, AiSessionDefaults } from "../../../store/slices/uiPrefsSlice";
 
-const roles = ["planner", "implementation"] as const;
+const roles = ["planner", "implementation", "epic"] as const;
+const descriptions: Record<AiSessionDefaultRole, string> = {
+  planner: "Plain sessions, Create task and side sessions.",
+  implementation: "Kanban task workers, including automatic starts.",
+  epic: "New epic assistants, with any template.",
+};
 const fields = ["model", "thinking"] as const;
 type DefaultField = (typeof fields)[number];
 
@@ -37,11 +42,7 @@ export function AiSessionDefaultGroups({
             <h4 id={headingId} className="app-setting-label">
               {label}
             </h4>
-            <p className="app-setting-description">
-              {role === "planner"
-                ? "New AI sessions, Epic assistants, Create task and side sessions."
-                : "Kanban task workers, including automatic starts."}
-            </p>
+            <p className="app-setting-description">{descriptions[role]}</p>
             {fields.map((field) => {
               const isModel = field === "model";
               const fieldLabel = isModel ? "Model" : "Thinking level";

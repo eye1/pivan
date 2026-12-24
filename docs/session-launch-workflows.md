@@ -241,12 +241,13 @@ publish session, prompt and warning facts without taking focus.
 
 ## Launch preference precedence
 
-When no explicit per-launch choice is set, ordinary and Epic assistant sessions, guided
+Explicit per-launch choices win field by field. Otherwise, plain sessions, guided
 Create (foreground or delegated), and side sessions such as template review and stand-alone
-repair use **Planner**. The Kanban worker path uses **Implementation** for manual and
-automatic Start, including guided autostart, successors and Remote CI Repair that creates
-and starts a task. Each field falls back independently; an unset field leaves Pi's choice
-in effect. See [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults)
+repair use **Planner**. All new epic assistants use **Epic assistant**, regardless of
+template or whether an epic is selected. Kanban workers use **Implementation** for
+manual and automatic Start, including guided autostart, successors and Remote CI Repair
+that creates and starts a task. An unset field leaves Pi's choice in effect, not another
+role's default. See [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults)
 for persistence.
 
 Create task keeps planning and implementation override controls independent. Optional
@@ -298,7 +299,7 @@ an unassociated result with diagnostic fallback; catalog errors still fail.
 
 ## Resume restoration and picker
 
-Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies defaults only where restoration is absent/unusable, model before capability-verified thinking. Managed task Resume uses Implementation. For exact-file Resume and in-panel switching, only the target history's validated native `task` type selects Implementation; missing, other, or unusable identity uses Planner. Labels, the current panel's role, and inferred task associations do not supply a default role. Startup reopen reuses these paths. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
+Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies defaults only where restoration is absent/unusable, model before capability-verified thinking. Managed task Resume uses Implementation. For exact-file Resume and in-panel switching, the target history's validated native `task` type selects Implementation and `epic` selects Epic assistant; missing, other, or unusable identity uses Planner. Labels, the current panel's role, and inferred task associations do not supply a default role. Startup reopen reuses these paths. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
 **Resume epic scope.** The compact Epic chooser lists **All** followed by the workspace epics. It starts from the existing remembered New AI Session epic resolver, or **All** when none is valid. **All** includes every local history regardless of epic or workspace association; a real epic matches validated saved association in the selected canonical workspace. Choosing a real epic in this chooser writes the shared remembered New AI Session epic, so Create task and Epic assistant follow it too; choosing **All** narrows only the open dialog and never changes that remembered epic. Neither choice assigns launch context. Scope and literal search intersect before paging. Workspace/scope changes immediately hide old results and revoke selection/cursors and pending resolver handoff; unavailable epics fall back to All. Native grouping inventories optional sidecars once and validates bounded current headers only for relevant candidates, using existing exact identity, legacy precedence and diagnostic fallback. It never guesses from titles or hydrates message bodies.
 
@@ -352,7 +353,7 @@ With **Reopen AI sessions on launch** on (the default, App Settings → AI sessi
 
 ## Preference sampling compatibility
 
-The ordinary shell render captures both pairs for its launch/restore callbacks; in-panel switch captures them at the selection gesture. Guided and worker defaults are sampled at the existing per-field configuration boundaries. Guided thinking warning labels use only explicit model
+The ordinary shell render captures the defaults for its launch/restore callbacks; in-panel switch captures them at the selection gesture. Guided and worker defaults are sampled at the existing per-field configuration boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are
 intentional compatibility, not a generic all-purpose launcher abstraction.
 

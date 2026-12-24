@@ -48,7 +48,11 @@ import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSe
 import { formatError } from "../../../lib/format";
 import { epicAssistantLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
-import { isPiSessionDisplayType, validatedResumeGrouping } from "../../../shared/piSessionIdentity";
+import {
+  isPiSessionDisplayType,
+  validatedResumeGrouping,
+  type PiSessionLaunchIdentity,
+} from "../../../shared/piSessionIdentity";
 import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 import {
   RESUME_CONTINUE_INPUT,
@@ -61,6 +65,10 @@ let piTabCounter = 0;
 export function generateDefaultSessionName() {
   piTabCounter += 1;
   return `Pi ${piTabCounter}`;
+}
+
+function defaultsForFreshSession(defaults: AiSessionDefaults, identity?: PiSessionLaunchIdentity) {
+  return identity?.role === "epic" ? defaults.epic : defaults.planner;
 }
 
 export interface OrdinarySessionBindings {
@@ -116,8 +124,8 @@ export function openOrdinaryPiSession(
     (resumeSession || openResumePicker
       ? undefined
       : { role: "other" as const, epicId: shellContext?.epicId });
-  const plannerDefaults = aiSessionDefaults.planner;
-  let resumeDefaults = plannerDefaults;
+  const freshDefaults = defaultsForFreshSession(aiSessionDefaults, launchIdentity);
+  let resumeDefaults = aiSessionDefaults.planner;
   let savedSettings: SavedSessionSettings | undefined;
   let resumedEntries: Awaited<ReturnType<typeof piRpcLoadSessionActivity>>["entries"] = [];
   const responseReadiness = createLaunchLifetime();
@@ -208,8 +216,8 @@ export function openOrdinaryPiSession(
           {
             sessionId: sid,
             overrides,
-            defaultModel: () => plannerDefaults.model,
-            defaultThinking: () => plannerDefaults.thinking,
+            defaultModel: () => freshDefaults.model,
+            defaultThinking: () => freshDefaults.thinking,
             includeDefaultModelLabel: true,
           },
           launchPreferenceCapabilities(isCurrent),

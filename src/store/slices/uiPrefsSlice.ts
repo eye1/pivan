@@ -96,7 +96,7 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
   return { workspaceRoot: value.workspaceRoot, epicId: value.epicId };
 }
 
-export type AiSessionDefaultRole = "planner" | "implementation";
+export type AiSessionDefaultRole = "planner" | "implementation" | "epic";
 interface AiSessionDefaultPair {
   model: DefaultPiModel | null;
   thinking: DefaultPiThinkingLevel;
@@ -218,7 +218,11 @@ function loadAiSessionDefaults(): AiSessionDefaults {
       model: decodeDefaultModel(decodePreference<unknown>(model, null)),
       thinking: normalizeThinkingLevel(decodePreference<unknown>(thinking, null)),
     };
-    const migrated = { planner: legacy, implementation: { ...legacy } };
+    const migrated: AiSessionDefaults = {
+      planner: legacy,
+      implementation: { ...legacy },
+      epic: { model: null, thinking: null },
+    };
     if (model !== null || thinking !== null) persistPref(AI_SESSION_DEFAULTS_KEY, migrated);
     return migrated;
   }
@@ -226,6 +230,7 @@ function loadAiSessionDefaults(): AiSessionDefaults {
   return {
     planner: decodeDefaultPair(value?.planner),
     implementation: decodeDefaultPair(value?.implementation),
+    epic: decodeDefaultPair(value?.epic),
   };
 }
 

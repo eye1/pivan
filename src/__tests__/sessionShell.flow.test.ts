@@ -44,9 +44,11 @@ const resumeSession = { id: "saved", path, label: "Saved", timestamp: "" };
 const chosenTask = { sessionId: "chosen", label: "Chosen task", cockpitSessionId: 3 };
 const plannerModel = { provider: "fixture", id: "planner" };
 const workerModel = { provider: "fixture", id: "worker" };
+const epicModel = { provider: "fixture", id: "epic-assistant" };
 const roleDefaults = {
   planner: { model: plannerModel, thinking: "low" },
   implementation: { model: workerModel, thinking: "high" },
+  epic: { model: epicModel, thinking: "medium" },
 };
 
 beforeEach(() => {
@@ -408,6 +410,21 @@ describe("ordinary session assembly", () => {
     },
   );
 
+  it("uses the Epic assistant pair for a fresh launch with no epic or overrides", async () => {
+    const { actions, lifetimes } = setup();
+    models.mockResolvedValue({ models: [plannerModel, epicModel] });
+    vi.mocked(rpc.piRpcGetAvailableThinkingLevels).mockResolvedValue({ levels: ["low", "medium"] });
+    const sid = actions.open(
+      { launchIdentity: { role: "epic" } },
+      { aiSessionDefaults: roleDefaults },
+    )!;
+    await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
+    expect(ack.mock.calls.slice(1).map(([, json]) => JSON.parse(json))).toEqual([
+      { type: "set_model", provider: "fixture", modelId: "epic-assistant" },
+      { type: "set_thinking_level", level: "medium" },
+    ]);
+  });
+
   it.each(["plain", "epic", "picker", "selected"] as const)(
     "assembles only %s startup effects",
     async (mode) => {
@@ -436,6 +453,10 @@ describe("ordinary session assembly", () => {
           JSON.stringify({ type: "set_session_name", name: "Repair" }),
           ["set_session_name"],
         );
+        expect(ack.mock.calls.slice(1).map(([, json]) => JSON.parse(json))).toEqual([
+          { type: "set_model", provider: "openai", modelId: "gpt-5" },
+          { type: "set_thinking_level", level: "high" },
+        ]);
         expect(send).toHaveBeenCalledExactlyOnceWith(sid, "repair");
         expect(ack.mock.invocationCallOrder.at(-1)!).toBeLessThan(send.mock.invocationCallOrder[0]);
       } else {
@@ -516,6 +537,15 @@ describe("ordinary session assembly", () => {
       expected: roleDefaults.implementation,
     },
     {
+      name: "exact epic assistant with no epic",
+      role: "epic",
+      workspaceRoot: home,
+      epicId: null,
+      returnedPath: path,
+      saved: false,
+      expected: roleDefaults.epic,
+    },
+    {
       name: "exact ordinary",
       role: "other",
       workspaceRoot: home,
@@ -580,7 +610,7 @@ describe("ordinary session assembly", () => {
         savedSettings: saved ? original : undefined,
         savedEpicGrouping: { workspaceRoot, epicId, displayType: role },
       });
-      models.mockResolvedValue({ models: [plannerModel, workerModel] });
+      models.mockResolvedValue({ models: [plannerModel, workerModel, epicModel] });
       vi.mocked(piAuthListProviders).mockResolvedValue({
         providers: [
           {
@@ -604,7 +634,7 @@ describe("ordinary session assembly", () => {
           success: true,
           data:
             command.type === "get_available_thinking_levels"
-              ? { levels: ["off", "low", "high"] }
+              ? { levels: ["off", "low", "medium", "high"] }
               : { ...runtime },
         };
       });
