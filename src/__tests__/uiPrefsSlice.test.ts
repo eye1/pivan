@@ -363,59 +363,7 @@ describe("AI session defaults storage", () => {
   const model = { provider: "openai", id: "gpt-5" };
   const unset = { model: null, thinking: null };
 
-  it.each([
-    { description: "no prior settings", oldModel: null, oldThinking: null, pair: unset },
-    {
-      description: "model and explicit off",
-      oldModel: model,
-      oldThinking: "off",
-      pair: { model, thinking: "off" },
-    },
-    {
-      description: "only the model",
-      oldModel: model,
-      oldThinking: null,
-      pair: { model, thinking: null },
-    },
-    {
-      description: "only usable thinking",
-      oldModel: { provider: " " },
-      oldThinking: "high",
-      pair: { model: null, thinking: "high" },
-    },
-  ])("initializes defaults with $description", ({ oldModel, oldThinking, pair }) => {
-    if (oldModel !== null) storage["pivan.default-pi-model"] = JSON.stringify(oldModel);
-    if (oldThinking !== null)
-      storage["pivan.default-pi-thinking-level"] = JSON.stringify(oldThinking);
-    expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
-      planner: pair,
-      implementation: pair,
-      epic: unset,
-    });
-  });
-
-  it("does not re-seed cleared values from legacy on reload", () => {
-    storage["pivan.default-pi-model"] = JSON.stringify(model);
-    storage["pivan.default-pi-thinking-level"] = '"off"';
-    let state = uiPrefsSlice.getInitialState();
-    expect(storage["pivan.ai-session-defaults"]).toBe(JSON.stringify(state.aiSessionDefaults));
-    state = reducer(
-      state,
-      actions.aiSessionDefaultChanged({ role: "planner", field: "model", value: null }),
-    );
-    reducer(
-      state,
-      actions.aiSessionDefaultChanged({ role: "implementation", field: "thinking", value: null }),
-    );
-    expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
-      planner: { model: null, thinking: "off" },
-      implementation: { model, thinking: null },
-      epic: unset,
-    });
-  });
-
-  it("falls back per invalid field in a new record without reviving legacy settings", () => {
-    storage["pivan.default-pi-model"] = JSON.stringify(model);
+  it("falls back per invalid field in a saved record", () => {
     storage["pivan.ai-session-defaults"] = JSON.stringify({
       planner: { model: {}, thinking: "off" },
       implementation: { model, thinking: 1 },

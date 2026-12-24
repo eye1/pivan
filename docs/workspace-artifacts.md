@@ -27,9 +27,8 @@ links/provenance there, not duplicated attachments. Epic `content/` remains trac
 reusable cross-task knowledge. Deliberate promotion from artifacts uses a reviewed
 copy and source PR, not mandatory close-time duplication or `git mv` of ignored data.
 
-Task `content/` is a retired destination. Existing bytes and links remain readable
-in Workspace and, when present, the **Legacy content** resource shortcut. Opening,
-selecting, starting or closing a task never migrates/deletes legacy content.
+Task `content/` is not a destination. Opening, selecting, starting or closing a
+task never migrates or deletes files there.
 The [legacy command](cli/storage.md#explicit-local-task-content-commits) is a
 nonzero, no-write retirement response, not persistence success. Close does not
 require legacy attachment commits; independent target, writer/lock,

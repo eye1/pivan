@@ -11,7 +11,6 @@ export type MemoryHistoryChartModel = {
   points: [number, number][];
   backend: [number, number | null][];
   frontend: [number, number | null][];
-  legacy: [number, number | null][];
   latest: [number, number];
   yMin: number;
   yMax: number;
@@ -110,15 +109,11 @@ export function memoryHistoryChartModel(
   const high = Math.max(...values);
   const backend = valid.map(({ collectedAtMs, backendKb }): [number, number | null] => [
     collectedAtMs,
-    backendKb === undefined ? null : backendKb / 1024,
+    backendKb / 1024,
   ]);
   const frontend = valid.map(({ collectedAtMs, frontendKb }): [number, number | null] => [
     collectedAtMs,
-    frontendKb === undefined ? null : frontendKb / 1024,
-  ]);
-  const legacy = valid.map(({ collectedAtMs, valueKb, backendKb }): [number, number | null] => [
-    collectedAtMs,
-    backendKb === undefined ? valueKb / 1024 : null,
+    frontendKb / 1024,
   ]);
   let unit: "MB" | "GB" = "MB";
   let scale = niceScale(0, high, 32, 1);
@@ -148,7 +143,6 @@ export function memoryHistoryChartModel(
     points,
     backend,
     frontend,
-    legacy,
     latest: points[points.length - 1],
     yMin: scale.min,
     yMax: scale.max,

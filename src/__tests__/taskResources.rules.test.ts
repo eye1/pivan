@@ -36,9 +36,8 @@ describe("conservative task resources", () => {
       [
         ["Scratch", "/ws/scratch.noindex/E0001/T0001"],
         ["Artifacts", "/ws/artifacts/E0001/T0001"],
-        ["Legacy content", `${task.path}/content`],
       ].map(([role, path]) => ({
-        id: role === "Legacy content" ? "content" : role.toLowerCase(),
+        id: role.toLowerCase(),
         role,
         path,
         repository: null,
@@ -75,7 +74,7 @@ describe("conservative task resources", () => {
     ];
     for (const candidate of invalid) {
       const rows = projectTaskLocalFolders(candidate.summary, candidate.task);
-      expect(rows).toHaveLength(3);
+      expect(rows).toHaveLength(2);
       expect(
         rows.every((row) => row.path === null && row.reason?.includes("identity unavailable")),
       ).toBe(true);

@@ -56,17 +56,6 @@ describe("questionnaire helpers", () => {
     ).toEqual(parseQuestionnairePayload(tracePayload));
   });
 
-  it("reads legacy questionnaire blocks without using the old type for new prompts", () => {
-    expect(
-      firstProtocolPayload(
-        `~~~json\n${JSON.stringify({
-          type: "repohub-questionnaire",
-          ...tracePayload,
-        })}\n~~~`,
-      ),
-    ).toEqual(parseQuestionnairePayload(tracePayload));
-  });
-
   it.each(["```pivan-questionnaire", "~~~pivan-questionnaire"])(
     "renders a valid protocol payload under the protocol fence label %s after prose",
     (opener) => {
@@ -121,7 +110,7 @@ describe("questionnaire helpers", () => {
     }
   });
 
-  it.each(["pivan-questionnaire", "repohub-questionnaire"])(
+  it.each(["pivan-questionnaire"])(
     "preserves inline, fenced and escaped protocol blocks for %s",
     (type) => {
       const raw = JSON.stringify({ type, ...tracePayload });
