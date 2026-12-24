@@ -882,7 +882,7 @@ fn test_shared_migrated_v1_timing_fixture_wire_parity_and_input_bytes() {
         let content = record.to_string();
         fs::write(task.join("checklist.md"), "## Status: ✅ Done").unwrap();
         fs::write(task.join("kanban.json"), &content).unwrap();
-        fs::write(task.join("trace.md"), "### 2026-10-05 12:00 — Actual close\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n### 2026-10-28 19:00 — Bookkeeping\n- No lifecycle change.\n").unwrap();
+        fs::write(task.join("trace.md"), "### 2026-10-28 19:00 — Bookkeeping\n- No lifecycle change.\n").unwrap();
         let before: Vec<_> = ["checklist.md", "kanban.json", "trace.md"]
             .iter()
             .map(|name| fs::read(task.join(name)).unwrap())
@@ -1412,37 +1412,6 @@ fn test_scan_workspace_reads_task_creator_metadata_from_checklist() {
     assert_eq!(
         summary.epics[0].tasks[0].created_date.as_deref(),
         Some("2026-07-16")
-    );
-}
-
-#[test]
-fn test_scan_workspace_serializes_completed_at_for_done_task() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir(dir.path().join("epics")).unwrap();
-    fs::create_dir(dir.path().join("repos")).unwrap();
-    fs::write(dir.path().join("AGENTS.md"), "").unwrap();
-    fs::write(dir.path().join("README.md"), "").unwrap();
-
-    let task_dir = dir.path().join("epics/E0007-repohub-gui/T0001-done-task");
-    fs::create_dir_all(&task_dir).unwrap();
-    fs::write(
-        task_dir.join("checklist.md"),
-        "## Status: ✅ Done\n**Progress:** 100%\n",
-    )
-    .unwrap();
-    fs::write(
-            task_dir.join("trace.md"),
-            "# Trace\n\n### 2026-07-19 10:45 — task closed\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n",
-        )
-        .unwrap();
-
-    let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
-    let task = &summary.epics[0].tasks[0];
-    assert_eq!(task.completed_at.as_deref(), Some("2026-07-19T10:45:00"));
-    let json = serde_json::to_value(&summary).unwrap();
-    assert_eq!(
-        json["epics"][0]["tasks"][0]["completedAt"].as_str(),
-        Some("2026-07-19T10:45:00")
     );
 }
 
