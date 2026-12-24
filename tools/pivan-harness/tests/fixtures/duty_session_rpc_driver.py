@@ -8,7 +8,8 @@ import threading
 import time
 import uuid
 
-MARKER = "# Disposable duty-session smoke\n"
+# The second marker is the failed-CI scenario, which shares the Repair provider fixture's workspace.
+MARKERS = ("# Disposable duty-session smoke\n", "# Disposable task-created smoke workspace\n")
 MODEL = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000}
 
 
@@ -43,9 +44,9 @@ class Session:
         self.persist({"type": "message", "id": uuid.uuid4().hex, "parentId": None,
                       "timestamp": "2026-12-24T10:00:00Z", "message": message})
 
-    def harness(self, *args, text=None):
+    def harness(self, *args, text=None, timeout=45):
         result = subprocess.run(["pivan-harness", *args], cwd=self.workspace, input=text,
-                                capture_output=True, text=True, timeout=45)
+                                capture_output=True, text=True, timeout=timeout)
         with (self.root / "duty-commands.jsonl").open("a") as log:
             log.write(json.dumps({"args": args, "exit": result.returncode, "output": result.stdout,
                                   "error": result.stderr}) + "\n")
@@ -59,12 +60,40 @@ class Session:
             with friction.open("a") as file:
                 file.write("- Processed: 2026-12-24 · nothing to do: fixture\n")
 
+    def hold(self, name):
+        while (self.root / name).exists():
+            time.sleep(0.2)
+
+    def report(self, text):
+        """Show a step in the transcript while the turn still runs."""
+        message = assistant_message(text)
+        self.emit({"type": "message_start", "message": message})
+        self.emit({"type": "message_end", "message": message})
+        self.say(message)
+
+    def failed_runs(self, runs):
+        """Decline a failed push run, repair and start a failed scheduled one."""
+        for run in runs:
+            label = f"Run {run['runId']}, {run['workflow']} on {run['branch']}"
+            if run["workflow"] == "CI":
+                reason = "A one-off runner timeout; the next run of main needs no change"
+                self.harness("duty", "decline", str(run["runId"]), "--reason", reason)
+                self.report(f"{label}: no repair needed. {reason}.")
+            else:
+                repair = json.loads(self.harness("duty", "repair", str(run["runId"]), timeout=430))
+                started = self.harness("task-start", repair["task"], timeout=120)
+                self.report(f"{label}: repair task {Path(repair['task']).name} created and started. {started}")
+        self.hold("hold-duty-close")
+        return self.harness("duty", "close")
+
     def handle(self, prompt):
         if prompt.startswith("You are the duty session for"):
             self.duty = True
-            while (self.root / "hold-duty").exists():
-                time.sleep(0.2)
-            for item in json.loads(self.harness("duty", "list"))["items"]:
+            self.hold("hold-duty")
+            listed = json.loads(self.harness("duty", "list"))
+            if listed["failedRuns"]:
+                return f"Duty fixture handled the failed runs. {self.failed_runs(listed['failedRuns'])}"
+            for item in listed["items"]:
                 self.harness("task-start", item["path"], "--review", "--stdin", text="Original fixture request.")
             return "Duty fixture started the review."
         if self.duty and prompt.startswith("[Pivan session delivery]"):
@@ -114,7 +143,7 @@ def main():
         print("0.87.1")
         return
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
-    if (workspace / "AGENTS.md").read_text() != MARKER:
+    if (workspace / "AGENTS.md").read_text() not in MARKERS:
         raise ValueError("duty-session fixture requires its disposable workspace")
     args = sys.argv[1:]
     path = (Path(args[args.index("--session") + 1]) if "--session" in args

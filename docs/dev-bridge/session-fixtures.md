@@ -274,3 +274,12 @@ the item, launches a reviewer, records the marks and closes itself; results are 
 the duty session open for a capture, then delete it. No provider is contacted.
 A successful self-close can stop the fixture before it logs the response, so
 confirm it by **Open** becoming empty while the app is still running.
+
+For failed CI use `--rpc-fixture duty-failed-ci` on the
+[Repair fixture's](git-ci-fixtures.md#deterministic-owning-remote-ci-repair)
+prepared workspace (`task_created_rpc_driver.py --prepare`) and turn **Duty** on
+for `E9999`. Its provider runs on real time and `provider.json` beside the
+scenario selects the runs: a new `nightly` ID with a current `nightlyAt` is
+repaired and started, a new `ci` ID with a current `ciAt` is declined. Remote CI
+picks a change up at its next check, at most three minutes later.
+`hold-duty-close` keeps the session open after it acted.

@@ -19,8 +19,8 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
 from dev_smoke_listeners import listener_cwd, listener_owner
-from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
-                                   git_preflight, rpc_fixture_driver)
+from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, REPAIR_PROVIDER_FIXTURES,
+                                   RPC_FIXTURES, git_preflight, rpc_fixture_driver)
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
@@ -730,12 +730,13 @@ def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Pat
     if receipt["gitComparisonFixture"]:
         install_comparison_provider(run, fixture, env)
     harness = receipt.get("harness")
-    repair_fixture = receipt["rpcFixture"] == "remote-ci-repair"
+    repair_fixture = receipt["rpcFixture"] in REPAIR_PROVIDER_FIXTURES
     if harness is not None:
         install_source_harness(run, harness, env, repair_fixture=repair_fixture, branch_health_fixture=receipt["branchHealthFixture"])
     if fresh and repair_fixture:
         subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
-                        "--environment", str(run), str(fixture)], check=True, env=env, cwd=REPO)
+                        "--environment", str(run), str(fixture),
+                        *(["--live"] if receipt["rpcFixture"] == "duty-failed-ci" else [])], check=True, env=env, cwd=REPO)
     if rpc_driver is not None:
         adapter = run / "bin/pi"
         adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
@@ -927,7 +928,7 @@ def relaunch_admitted(args, root: Path, run: Path, previous: dict, evidence_root
         require_saved_path(mock_file)
     if args.git_comparison_fixture:
         require_saved_path(fixture / ".comparison-provider.json")
-    if args.rpc_fixture == "remote-ci-repair":
+    if args.rpc_fixture in REPAIR_PROVIDER_FIXTURES:
         source_provider_fixture("remote_ci_repair_app.py")
         try:
             require_saved_path(run / "core/package.json")
