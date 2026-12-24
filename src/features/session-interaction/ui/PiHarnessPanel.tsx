@@ -587,6 +587,9 @@ export function PiHarnessPanel({
                 className="modal-input pi-question-input"
                 type="text"
                 placeholder="Type your answer..."
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") return;
                   if (e.key === "Enter") handleAnswer((e.target as HTMLInputElement).value);

@@ -148,16 +148,15 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(opening?.allowOther).toBe(true);
   });
 
-  it("offers exactly the built-in Guided Create types plus coordinator picks", () => {
+  it("offers exactly the built-in Guided Create types", () => {
     const questions = setupQuestionnaire(
       bundledPrompt("improvement-coordinator-assistant").content,
     );
     const types = questions.find(({ id }) => id === "taskTypes");
     expect(types?.multiSelect).toBe(true);
     expect(types?.allowOther).not.toBe(true);
-    expect(types?.options).toEqual([
-      { value: "coordinator-picks", label: "Coordinator picks" },
-      ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
-    ]);
+    expect(types?.options).toEqual(
+      GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
+    );
   });
 });

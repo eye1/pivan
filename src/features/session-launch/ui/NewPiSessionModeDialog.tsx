@@ -411,6 +411,9 @@ export function NewPiSessionModeDialog({
             <input
               type="text"
               className="modal-input"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={sessionName}
               onChange={(event) => setSessionName(event.target.value)}
               disabled={starting}

@@ -487,6 +487,7 @@ export function Sidebar({
                             placeholder="Search workspace filenames"
                             aria-label="Search filenames"
                             autoCorrect="off"
+                            autoCapitalize="off"
                             autoComplete="off"
                             spellCheck={false}
                           />
