@@ -83,17 +83,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if mode == 'unready':
             self.send_response(504); self.end_headers(); return
         if request['type'] == 'get-about-info':
-            attempts = run / 'about-attempts'
-            attempt = int(attempts.read_text()) + 1 if attempts.exists() else 1
-            attempts.write_text(str(attempt))
-            err = f'command fixture-{attempt} timed out after 10000ms'
+            wait_ms = request.get('responseTimeoutMs', 10000)
+            with (run / 'about-requests').open('a') as requests:
+                requests.write(f'{wait_ms}\n')
             if mode == 'stall-about':
                 time.sleep(60)
                 return
-            if mode == 'unanswered-about' or (mode == 'late-about' and attempt == 1):
-                self.send_response(504); self.end_headers(); self.wfile.write(json.dumps({'error': err}).encode()); return
+            if mode == 'late-about' and wait_ms <= 10000:
+                self.send_response(504); self.end_headers(); return
             if mode == 'refuse-about':
-                self.send_response(409); self.end_headers(); self.wfile.write(json.dumps({'error': err + ' ' + 'x' * 10000}).encode()); return
+                self.send_response(409); self.end_headers(); self.wfile.write(b'{"error":"fixture refusal ' + b'x' * 10000 + b'"}'); return
         selection = json.loads((pathlib.Path(os.environ['HOME']) / 'Library/Application Support/com.pivan.app/workspace.json').read_text())
         about = dict(workspaceRoot=selection['workspaceRoot'], devInstanceId=os.environ['PIVAN_DEV_INSTANCE_ID'], devPort=os.environ['PIVAN_DEV_PORT'], devBridgePort=os.environ['PIVAN_DEV_BRIDGE_PORT'], buildMode='development', pid=os.getpid())
         if mode == 'wrong': about['workspaceRoot'] = '/wrong-workspace'
@@ -164,8 +163,7 @@ class SmokeLaunchTests(unittest.TestCase):
         for name in ("README.md", "AGENTS.md"):
             (self.fixture / name).write_text("disposable fixture\n")
         for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py",
-                     "scripts/dev_smoke_about.py", "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_smoke_listeners.py",
-                     "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
+                     "scripts/dev_smoke_rpc_fixture.py", "scripts/dev_smoke_listeners.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh",
                      "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh"):
             shutil.copy2(SOURCE / name, self.repo / name)
         self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
@@ -439,7 +437,7 @@ else:
 
     def diagnostics(self, run):
         sections = []
-        for name in ('receipt.json', 'launch.log', 'readiness.log', 'supervisor.log', 'about-failure.log'):
+        for name in ('receipt.json', 'launch.log', 'readiness.log', 'supervisor.log'):
             path = run / name
             if path.is_file():
                 with path.open('rb') as stream:
@@ -1667,71 +1665,45 @@ if __name__ == "__main__":'''))
                 self.assertEqual(receipt['status'], 'failed')
                 self.assertIn('stopped', receipt['cleanup'])
                 self.assertIn(expected, receipt['error'])
-                self.assertIn('about-failure.log', receipt['error'])
-                self.assertEqual((run / 'about-attempts').read_text(), '1')
+                self.assertEqual(len((run / 'about-requests').read_text().split()), 1)
 
-    def test_about_timeout_then_matching_answer_is_ready(self):
-        result = self.start(mode='late-about')
+    def test_about_answer_later_than_the_bridge_default_is_ready_from_one_request(self):
+        result = self.start(mode='late-about', timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         run = self.scratch / 'one'
-        self.assertEqual(launcher.read_receipt(run)['status'], 'ready')
-        self.assertEqual((run / 'about-attempts').read_text(), '2')
-        self.assertIn('About matched after 2 attempts', (run / 'readiness.log').read_text())
-        self.assertIn('command fixture-1 timed out after 10000ms', (run / 'about-failure.log').read_text())
+        self.assertEqual(len((run / 'about-requests').read_text().split()), 1)
+        self.assertIn('About answered in', (run / 'readiness.log').read_text())
         self.assert_stop_succeeds(run)
 
-    def test_about_refusal_does_not_retry_and_relaunch_archives_bounded_evidence(self):
+    def test_about_refusal_fails_at_once_and_keeps_a_bounded_reason(self):
         result = self.start(mode='refuse-about')
         self.assertNotEqual(result.returncode, 0, result.stderr)
         run = self.scratch / 'one'
         receipt = launcher.read_receipt(run)
-        self.assertEqual(receipt['status'], 'failed')
         self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
-        self.assertIn('HTTP 409', receipt['error'])
-        self.assertIn('about-failure.log', receipt['error'])
-        self.assertEqual((run / 'about-attempts').read_text(), '1')
-        diagnostic = (run / 'about-failure.log').read_bytes()
-        self.assertIn(b'command fixture-1 timed out after 10000ms', diagnostic)
-        self.assertIn(b'[truncated]', diagnostic)
-        self.assertLess(len(diagnostic), 4500)
-        self.wait_for_supervisor_settlement(run)
-        (self.repo / 'mode').write_text('ready')
-        ready = self.relaunch()
-        self.assertEqual(ready.returncode, 0, ready.stderr)
-        previous = Path(launcher.read_receipt(run)['previousReceipt'])
-        self.assertEqual(json.loads(previous.read_text()), receipt)
-        self.assertEqual(previous.with_name('about-failure.log').read_bytes(), diagnostic)
-        self.assertFalse((run / 'about-failure.log').exists())
-        self.assert_stop_succeeds(run)
+        self.assertIn('bridge request exited 22; see readiness.log', receipt['error'])
+        self.assertEqual(len((run / 'about-requests').read_text().split()), 1)
+        log = (run / 'readiness.log').read_text()
+        self.assertIn('fixture refusal', log)
+        self.assertNotIn('x' * 5000, log)
 
-    def test_about_keeps_last_response_when_readiness_deadline_expires(self):
-        result = self.start(mode='unanswered-about', timeout=5)
-        self.assertNotEqual(result.returncode, 0, result.stderr)
-        run = self.scratch / 'one'
-        receipt = launcher.read_receipt(run)
-        self.assertEqual(receipt['status'], 'failed')
-        self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
-        self.assertIn('readiness deadline exceeded', receipt['error'])
-        self.assertIn('about-failure.log', receipt['error'])
-        attempts = int((run / 'about-attempts').read_text())
-        self.assertGreater(attempts, 1)
-        diagnostic = (run / 'about-failure.log').read_text()
-        if 'HTTP 504' in receipt['error']:
-            self.assertIn(f'command fixture-{attempts} timed out after 10000ms', diagnostic)
-        else:
-            self.assertIn('request subprocess timed out', receipt['error'])
-            self.assertTrue(diagnostic.startswith((f'Attempt {attempts}:', f'Attempt {attempts + 1}:')), diagnostic)
-        self.assertNotIn('command fixture-1 timed out after 10000ms', diagnostic)
-
-    def test_stalled_about_subprocess_ends_at_the_readiness_deadline(self):
+    def test_unanswered_about_ends_at_the_readiness_deadline(self):
         result = self.start(mode='stall-about', timeout=5)
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        run = self.scratch / 'one'
-        receipt = launcher.read_receipt(run)
-        self.assertEqual(receipt['status'], 'failed')
+        receipt = launcher.read_receipt(self.scratch / 'one')
         self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
-        self.assertIn('readiness deadline exceeded: request subprocess timed out; see about-failure.log', receipt['error'])
-        self.assertEqual((run / 'about-attempts').read_text(), '1')
+        self.assertIn('readiness deadline exceeded', receipt['error'])
+
+    def test_stop_ends_a_pending_about_wait(self):
+        run = self.scratch / 'one'
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.start, mode='stall-about', timeout=60)
+            limit = time.monotonic() + 30
+            while not (run / 'about-requests').exists() and time.monotonic() < limit:
+                time.sleep(0.05)
+            self.invoke('stop', '--run-dir', str(run))
+            self.assertNotEqual(pending.result(timeout=30).returncode, 0)
+        self.assertIn('stop requested before readiness', launcher.read_receipt(run)['error'])
 
     def test_healthy_backend_without_frontend_is_not_ready(self):
         result = self.start(mode='unready')

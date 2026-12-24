@@ -13,7 +13,7 @@
     },
     {
       "path": "scripts/dev_smoke_launch.py",
-      "bytes": 52433,
+      "bytes": 54374,
       "reason": "Existing smoke launcher owns checkout identity, launch preparation and process lifecycle; its child environment keeps a disposable app off the shared lid-sleep switch."
     },
     {
