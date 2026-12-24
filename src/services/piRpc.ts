@@ -11,7 +11,11 @@ import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
-export type PiOperatorDelegation = { revision: string; enabled: boolean };
+export type PiOperatorDelegation = {
+  revision: string;
+  enabled: boolean;
+  duty?: { workspaceRoot: string; epicId: string; on: boolean; stopped: boolean };
+};
 
 export function piRpcOperatorDelegation(sessionId: string, change?: PiOperatorDelegation) {
   return invoke<PiOperatorDelegation | null>("pi_rpc_operator_delegation", {
@@ -68,6 +72,7 @@ export function piRpcStartSession(
     repairStartKey?: string;
     taskStartClaim?: { sessionId: string; requestId: string };
     creatorClaim?: { sessionId: string; requestId: string };
+    dutyEpicId?: string;
   },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -82,13 +87,15 @@ export function piRpcStartSession(
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||
     options?.creatorClaim ||
-    options?.repairStartKey
+    options?.repairStartKey ||
+    options?.dutyEpicId
       ? {
           startAuthority: {
             successorRequestId: options.successorRequestId,
             repairStartKey: options.repairStartKey,
             taskStartClaim: options.taskStartClaim,
             creatorClaim: options.creatorClaim,
+            dutyEpicId: options.dutyEpicId,
           },
         }
       : {}),

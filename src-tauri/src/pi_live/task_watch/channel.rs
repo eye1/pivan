@@ -37,6 +37,10 @@ enum Request {
     },
     List,
     Delegation,
+    DutyList,
+    DutyClose {
+        leave: Vec<String>,
+    },
     Close {
         task: Option<String>,
         #[serde(rename = "creatorRequestId")]
@@ -211,27 +215,23 @@ pub(in super::super) fn attach<R: Runtime>(
         directory: directory.clone(),
         _watcher: watcher,
     });
-    write_json(
-        &directory.join("capability.json"),
-        &json!({"taskSessionWatch":1}),
-    )?;
-    write_json(
-        &directory.join("creator-message.json"),
-        &json!({"creatorMessage":1}),
-    )?;
-    write_json(
-        &directory.join("message-selection.json"),
-        &json!({"taskMessageSelection":1}),
-    )?;
-    write_json(
-        &directory.join("session-close.json"),
-        &json!({"sessionClose":1}),
-    )?;
-    write_json(
-        &directory.join("session-epic.json"),
-        &json!({"sessionEpic":1}),
-    )?;
-    write_json(&directory.join("notify.json"), &json!({"sessionNotify":1}))
+    announce_capabilities(&directory)
+}
+
+fn announce_capabilities(directory: &Path) -> Result<(), String> {
+    for (name, capability) in [
+        ("capability.json", "taskSessionWatch"),
+        ("creator-message.json", "creatorMessage"),
+        ("message-selection.json", "taskMessageSelection"),
+        ("session-close.json", "sessionClose"),
+        ("session-epic.json", "sessionEpic"),
+        ("duty.json", "dutySession"),
+        ("notify.json", "sessionNotify"),
+    ] {
+        let record = Map::from_iter([(capability.to_owned(), json!(1))]);
+        write_json(&directory.join(name), &Value::Object(record))?;
+    }
+    Ok(())
 }
 
 fn request_id(name: &str) -> Option<&str> {
@@ -324,6 +324,15 @@ fn process<R: Runtime>(
     {
         return Err("The calling conversation's workspace is no longer active".into());
     }
+    if let Request::DutyList = &request {
+        let mut receipt = super::duty::list(&mut handles, &emitter.sid, &binding.store)?;
+        let creators = super::duty::creator_sources(&handles, &emitter.sid);
+        drop(handles);
+        if let Some(fields) = receipt.as_object_mut() {
+            fields.insert("creators".into(), super::duty::creators(creators));
+        }
+        return Ok((receipt, None));
+    }
     if let Request::SessionEpic { epic_id } = &request {
         drop(handles);
         let receipt = super::session_epic::attach(state, emitter, &binding, epic_id)?;
@@ -370,6 +379,9 @@ fn apply(
             if let Some(handle) = handles.get_mut(sid) {
                 handle.task_watch.discard_events(&task);
             }
+            if removed {
+                crate::duty::trigger(crate::duty::Trigger::AllEpics);
+            }
             json!({"status":"ok", "task":task, "removed":removed})
         }
         Request::List => {
@@ -393,8 +405,7 @@ fn apply(
         Request::Delegation => {
             let grant = handles
                 .get(sid)
-                .and_then(|handle| handle.task_watch.coordinator.as_ref())
-                .and_then(super::coordinator::Control::grant);
+                .and_then(|handle| handle.task_watch.authority());
             json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
         }
         Request::Close {
@@ -412,6 +423,11 @@ fn apply(
                 Err(reason) => close::refused(None, &reason),
             }
         }
+        Request::DutyClose { leave } => match close::prepare_leave(handles, sid, binding, leave) {
+            Ok(offer) => return Ok((Value::Null, Some(FollowUp::Close(offer)))),
+            Err(reason) => close::refused(None, &reason),
+        },
+        Request::DutyList => return Err("Duty work is listed outside the session registry".into()),
         Request::Notify {
             task,
             session,
@@ -432,12 +448,16 @@ fn apply(
                 );
             }
             let route = message.route(handles, sid, binding)?;
+            let duty = handles
+                .get(sid)
+                .is_some_and(|handle| handle.task_watch.duty.is_some());
             let handle = handles
                 .get_mut(&route.target)
                 .ok_or("Target session no longer live")?;
             if !handle.task_watch.enqueue(Queued::Message {
                 sender: sid.to_owned(),
                 text: message.text,
+                duty,
             }) {
                 return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
             }
@@ -488,10 +508,14 @@ impl Message {
         binding: &Binding,
     ) -> Result<Route, String> {
         let caller = handles.get(sid);
+        let duty = caller.and_then(|handle| handle.task_watch.duty.as_deref());
         let grant = caller
-            .and_then(|handle| handle.task_watch.coordinator.as_ref())
-            .and_then(super::coordinator::Control::grant)
-            .ok_or("Coordinator mode is off; ask the operator to turn it on in this session. No message was sent.")?;
+            .and_then(|handle| handle.task_watch.authority())
+            .ok_or(if duty.is_some() {
+                "Duty is off for this epic or this session was stopped. No message was sent."
+            } else {
+                "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent."
+            })?;
         if self.selection.is_some() && self.coordinator_grant_id.as_deref() != Some(&grant.grant_id)
         {
             return Err(
@@ -505,11 +529,13 @@ impl Message {
             match (self.task.as_deref(), self.creator_request_id.as_deref()) {
                 (Some(task), None) => {
                     let task = task_reference(Path::new(&binding.workspace), task, true)?;
-                    (
-                        task_target(handles, binding, &task, self.role, None)?,
-                        "task",
-                        task,
-                    )
+                    let target = match duty {
+                        Some(duty) => on_task(handles, binding, &task, self.role, None, |id| {
+                            duty.started(id)
+                        })?,
+                        None => task_target(handles, binding, &task, self.role, None)?,
+                    };
+                    (target, "task", task)
                 }
                 (None, Some(request)) => (
                     creator_target(handles, caller, binding, request, self.role)?,
@@ -518,6 +544,11 @@ impl Message {
                 ),
                 _ => return Err("Supply exactly one task path or creator request ID".into()),
             };
+        if duty.is_some_and(|duty| !duty.started(target)) {
+            return Err(
+                "A duty session only messages sessions it started. No message was sent.".into(),
+            );
+        }
         if let Some(path) = caller.and_then(|handle| handle.task_path.as_deref()) {
             crate::task_start::check_worker_controls(path)?;
         }
@@ -546,11 +577,29 @@ pub(super) fn task_target<'a>(
     if !(subscribed || created) {
         return Err("Task is outside this coordinator's created or subscribed tasks".into());
     }
+    on_task(
+        handles,
+        binding,
+        task,
+        role,
+        recorded_worker_history,
+        |_| true,
+    )
+}
+
+pub(super) fn on_task<'a>(
+    handles: &'a std::collections::HashMap<String, PiRpcSessionHandle>,
+    binding: &Binding,
+    task: &str,
+    role: Option<Role>,
+    recorded_worker_history: Option<&str>,
+    admitted: impl Fn(&str) -> bool,
+) -> Result<&'a str, String> {
     let workspace = Path::new(&binding.workspace);
     select_target(
         handles.iter().filter_map(|(id, handle)| {
             let target = handle.task_watch.binding()?;
-            if target.workspace != binding.workspace {
+            if target.workspace != binding.workspace || !admitted(id) {
                 return None;
             }
             match handle.task_path.as_deref() {

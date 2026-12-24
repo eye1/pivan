@@ -218,7 +218,7 @@ function sameIdentity(a: SessionSemanticIdentity, b: SessionSemanticIdentity) {
   return a.epicId === b.epicId && a.role === b.role && a.taskNumber === b.taskNumber;
 }
 
-const roleRank = { epic: 0, creator: 1, task: 2, reviewer: 3, other: 4 };
+const roleRank = { duty: -1, epic: 0, creator: 1, task: 2, reviewer: 3, other: 4 };
 
 export function reconcilePiSessionPlacement(
   previous: PiSessionPlacementState,

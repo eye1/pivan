@@ -2,6 +2,18 @@
   "schemaVersion": 2,
   "owners": [
     {
+      "capability": "duty",
+      "layer": "outer",
+      "role": "Operator-set Duty switches, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
+      "units": ["src/duty"]
+    },
+    {
+      "capability": "duty",
+      "layer": "domain",
+      "role": "Open-work marks and the duty permission table as pure rules.",
+      "units": ["crates/pivan-domain/src/duty"]
+    },
+    {
       "capability": "native-support",
       "layer": "outer",
       "role": "Leaf mechanisms any native capability may use: app-owned paths, bounded boolean settings, durable whole-file replacement, child cleanup and shared writer locks. References no other native capability.",
@@ -29,33 +41,25 @@
       "capability": "storage-usage",
       "layer": "outer",
       "role": "Bounded allocated-block observation, physical containment, selected-workspace serial worker and owned derived-cache checkpoints; no measured-content mutation or retention authority.",
-      "units": [
-        "src/storage_usage"
-      ]
+      "units": ["src/storage_usage"]
     },
     {
       "capability": "frontend-recovery",
       "layer": "outer",
       "role": "Native-lifetime UI checkpoint and document/workspace lease adapter; no durable storage or execution authority.",
-      "units": [
-        "src/frontend_recovery"
-      ]
+      "units": ["src/frontend_recovery"]
     },
     {
       "capability": "frontend_recovery",
       "layer": "domain",
       "role": "Bounded prior-intent validation and stale-write policy; no runtime or session effects.",
-      "units": [
-        "crates/pivan-domain/src/frontend_recovery"
-      ]
+      "units": ["crates/pivan-domain/src/frontend_recovery"]
     },
     {
       "capability": "quit-confirmation",
       "layer": "outer",
       "role": "Native user-quit interception, confirmation acknowledgement and exit fallback lifetime; programmatic and system exits remain independent.",
-      "units": [
-        "src/quit_confirmation"
-      ]
+      "units": ["src/quit_confirmation"]
     },
     {
       "capability": "needs-you",
@@ -79,17 +83,13 @@
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
-      "units": [
-        "src/native_edit_menu"
-      ]
+      "units": ["src/native_edit_menu"]
     },
     {
       "capability": "bundled-skills",
       "layer": "outer",
       "role": "Embedded native resource assets, immutable readable generation materialization, coordinated strict cache retention and finite read-only preview checks; no workspace mutation, provider or session authority.",
-      "units": [
-        "src/bundled_skills"
-      ]
+      "units": ["src/bundled_skills"]
     },
     {
       "capability": "ci-maintenance",
@@ -107,62 +107,43 @@
       "capability": "ci_monitor",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/ci_monitor"
-      ]
+      "units": ["crates/pivan-application/src/ci_monitor"]
     },
     {
       "capability": "ci_monitor",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/ci_monitor"
-      ]
+      "units": ["crates/pivan-domain/src/ci_monitor"]
     },
     {
       "capability": "composition",
       "layer": "outer",
       "role": "Tauri registration, transport, managed-state/startup wiring and native test isolation; no domain policy.",
-      "units": [
-        "src/lib",
-        "src/main",
-        "src/single_instance",
-        "src/transport"
-      ]
+      "units": ["src/lib", "src/main", "src/single_instance", "src/transport"]
     },
     {
       "capability": "composition",
       "layer": "test",
       "role": "Native test isolation and shared fixtures; no domain policy.",
-      "units": [
-        "src/test_support"
-      ]
+      "units": ["src/test_support"]
     },
     {
       "capability": "core-composition",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/lib"
-      ]
+      "units": ["crates/pivan-application/src/lib"]
     },
     {
       "capability": "core-composition",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/lib"
-      ]
+      "units": ["crates/pivan-domain/src/lib"]
     },
     {
       "capability": "git",
       "layer": "outer",
       "role": "Fresh Git/path observations, fixed mutations and image decoding; core owns inspection/sync policy.",
-      "units": [
-        "src/git_background",
-        "src/git_image",
-        "src/git_ops"
-      ]
+      "units": ["src/git_background", "src/git_image", "src/git_ops"]
     },
     {
       "capability": "git_inspection",
@@ -177,42 +158,31 @@
       "capability": "git_inspection",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/git_comparison",
-        "crates/pivan-domain/src/git_inspection"
-      ]
+      "units": ["crates/pivan-domain/src/git_comparison", "crates/pivan-domain/src/git_inspection"]
     },
     {
       "capability": "git_sync",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/git_sync"
-      ]
+      "units": ["crates/pivan-application/src/git_sync"]
     },
     {
       "capability": "git_sync",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/git_sync"
-      ]
+      "units": ["crates/pivan-domain/src/git_sync"]
     },
     {
       "capability": "local_ci_history",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/local_ci_history"
-      ]
+      "units": ["crates/pivan-application/src/local_ci_history"]
     },
     {
       "capability": "local_ci_history",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/local_ci_history"
-      ]
+      "units": ["crates/pivan-domain/src/local_ci_history"]
     },
     {
       "capability": "native-platform",
@@ -236,17 +206,13 @@
       "capability": "native_diagnostics",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/native_diagnostics"
-      ]
+      "units": ["crates/pivan-domain/src/native_diagnostics"]
     },
     {
       "capability": "pi-auth",
       "layer": "outer",
       "role": "Pi helper, operation registry/process and transient Tauri auth delivery; no chat authority.",
-      "units": [
-        "src/pi_auth_ops"
-      ]
+      "units": ["src/pi_auth_ops"]
     },
     {
       "capability": "pi-history",
@@ -264,33 +230,25 @@
       "capability": "pi_auth",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/pi_auth"
-      ]
+      "units": ["crates/pivan-application/src/pi_auth"]
     },
     {
       "capability": "pi_auth",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/pi_auth"
-      ]
+      "units": ["crates/pivan-domain/src/pi_auth"]
     },
     {
       "capability": "pi_history",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/pi_history"
-      ]
+      "units": ["crates/pivan-application/src/pi_history"]
     },
     {
       "capability": "pi_history",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/pi_history"
-      ]
+      "units": ["crates/pivan-domain/src/pi_history"]
     },
     {
       "capability": "session_idle",
@@ -302,17 +260,13 @@
       "capability": "pi_live",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/pi_live"
-      ]
+      "units": ["crates/pivan-application/src/pi_live"]
     },
     {
       "capability": "pi_live",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/pi_live"
-      ]
+      "units": ["crates/pivan-domain/src/pi_live"]
     },
     {
       "capability": "readiness",
@@ -337,158 +291,115 @@
       "capability": "readiness",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/readiness"
-      ]
+      "units": ["crates/pivan-application/src/readiness"]
     },
     {
       "capability": "readiness",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/readiness"
-      ]
+      "units": ["crates/pivan-domain/src/readiness"]
     },
     {
       "capability": "remote_ci",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/remote_ci"
-      ]
+      "units": ["crates/pivan-application/src/remote_ci"]
     },
     {
       "capability": "remote_ci",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/remote_ci"
-      ]
+      "units": ["crates/pivan-domain/src/remote_ci"]
     },
     {
       "capability": "source-browser",
       "layer": "outer",
       "role": "On-demand canonical filesystem and default-app adapter, without watch/sync authority.",
-      "units": [
-        "src/source_browser_ops"
-      ]
+      "units": ["src/source_browser_ops"]
     },
     {
       "capability": "source_browser",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/source_browser"
-      ]
+      "units": ["crates/pivan-application/src/source_browser"]
     },
     {
       "capability": "source_browser",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/source_browser"
-      ]
+      "units": ["crates/pivan-domain/src/source_browser"]
     },
     {
       "capability": "task",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/task"
-      ]
+      "units": ["crates/pivan-domain/src/task"]
     },
     {
       "capability": "task-authority",
       "layer": "outer",
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
-      "units": [
-        "src/kanban_start",
-        "src/task_created",
-        "src/task_start",
-        "src/task_successor"
-      ]
+      "units": ["src/kanban_start", "src/task_created", "src/task_start", "src/task_successor"]
     },
     {
       "capability": "task-authority",
       "layer": "test",
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
-      "units": [
-        "src/task_start_tests",
-        "src/task_successor_tests"
-      ]
+      "units": ["src/task_start_tests", "src/task_successor_tests"]
     },
     {
       "capability": "task-metadata",
       "layer": "outer",
       "role": "Canonical runtime observations and retained native parser tests; domain owns lexical identity.",
-      "units": [
-        "src/task_identity"
-      ]
+      "units": ["src/task_identity"]
     },
     {
       "capability": "task-metadata",
       "layer": "test",
       "role": "Canonical runtime observations and retained native parser tests; domain owns lexical identity.",
-      "units": [
-        "src/coverage_metadata_tests",
-        "src/task_metadata"
-      ]
+      "units": ["src/coverage_metadata_tests", "src/task_metadata"]
     },
     {
       "capability": "task_authority",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/task_authority"
-      ]
+      "units": ["crates/pivan-application/src/task_authority"]
     },
     {
       "capability": "task_authority",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/task_authority"
-      ]
+      "units": ["crates/pivan-domain/src/task_authority"]
     },
     {
       "capability": "task_retention",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/task_retention"
-      ]
+      "units": ["crates/pivan-application/src/task_retention"]
     },
     {
       "capability": "task_retention",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/task_retention"
-      ]
+      "units": ["crates/pivan-domain/src/task_retention"]
     },
     {
       "capability": "watching",
       "layer": "outer",
       "role": "Explicit native subscription planning/registration, stat, callback lifetime and Tauri event delivery.",
-      "units": [
-        "src/file_watcher"
-      ]
+      "units": ["src/file_watcher"]
     },
     {
       "capability": "watching",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/watching"
-      ]
+      "units": ["crates/pivan-application/src/watching"]
     },
     {
       "capability": "watching",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/watching"
-      ]
+      "units": ["crates/pivan-domain/src/watching"]
     },
     {
       "capability": "workspace",
@@ -507,44 +418,42 @@
       "capability": "workspace",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "units": [
-        "crates/pivan-application/src/workspace"
-      ]
+      "units": ["crates/pivan-application/src/workspace"]
     },
     {
       "capability": "workspace",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "units": [
-        "crates/pivan-domain/src/workspace"
-      ]
+      "units": ["crates/pivan-domain/src/workspace"]
     },
     {
       "capability": "task-start-commands",
       "layer": "outer",
       "role": "Task-start Tauri command adapter: observes registry channels and delegates to native task-start authority. Never referenced by Pi startup or by that authority.",
-      "units": [
-        "src/task_start_ops"
-      ]
+      "units": ["src/task_start_ops"]
     },
     {
       "capability": "resource-admission",
       "layer": "outer",
       "role": "Native admission fence held across filesystem/Git/session operations. A shared primitive; it references no other native capability.",
-      "units": [
-        "src/task_resource_fence"
-      ]
+      "units": ["src/task_resource_fence"]
     },
     {
       "capability": "dev-bridge",
       "layer": "outer",
       "role": "Loopback development bridge transport: bounded request/result correlation. No generic production invocation.",
-      "units": [
-        "src/dev_bridge"
-      ]
+      "units": ["src/dev_bridge"]
     }
   ],
   "nativeOpsEdges": {
+    "src/pi_live/task_watch/duty.rs": {
+      "pi_rpc_ops": "Read the managed session registry that holds the live duty session.",
+      "workspace_ops": "Fresh selected-root observation before acting on a duty trigger."
+    },
+    "src/transport/duty_switch.rs": {
+      "pi_rpc_ops": "Static Tauri composition/delegation to the live duty owner.",
+      "workspace_ops": "Require the caller's workspace to still be selected."
+    },
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
@@ -723,7 +632,8 @@
       "outer:task-authority": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:task-start-commands": "Static registration of the task-start command adapter; composition is its only caller.",
       "outer:watching": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
-      "outer:workspace": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
+      "outer:workspace": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:duty": "Register the Duty commands and start-up reconsideration; the permission stays with pi-live."
     },
     "outer:git": {
       "outer:native-platform": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git.",
@@ -753,7 +663,8 @@
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
       "outer:task-authority": "Native session lifetime provisions/invalidates receipt, start-claim and successor channels and inherits the origin storage lease (T1020 seam); no command transport, cached consent or registry back-edge.",
       "outer:task-metadata": "Fresh runtime observations shared by native catalog and channel adapters.",
-      "outer:workspace": "Fresh selected-root observation, or the expected-content append of a coordinator selection outcome to the bound task trace; no cached authorization."
+      "outer:workspace": "Fresh selected-root observation, or the expected-content append of a coordinator selection outcome to the bound task trace; no cached authorization.",
+      "outer:duty": "Read the Duty switch, open work and the one-per-epic slot for the live duty session's permission."
     },
     "outer:readiness": {
       "outer:resource-admission": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here.",
@@ -776,13 +687,21 @@
     },
     "outer:watching": {
       "outer:git": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks.",
-      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization.",
+      "outer:duty": "Hint that a task file changed; Duty decides whether work opened."
     },
     "outer:workspace": {
       "outer:bundled-skills": "Read the current compiled Markdown inventory for the finite built-in browser; no materialization or filesystem capability.",
       "outer:frontend-recovery": "Invalidate native-lifetime checkpoint scope at the authoritative workspace change, including A-B-A.",
       "outer:readiness": "Managed Git/gh command and child environment selection; policy remains helper-owned.",
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation."
+    },
+    "outer:duty": {
+      "outer:pi-history": "Resolve an epic folder by ID; no history or session mutation."
+    },
+    "domain:duty": {
+      "domain:task": "Lifecycle, friction and fence rules that define open duty work.",
+      "domain:session_idle": "Session roles in the duty close rule."
     }
   }
 }

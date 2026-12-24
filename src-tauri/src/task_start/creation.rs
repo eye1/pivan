@@ -100,6 +100,22 @@ impl Channel {
             .then_some(!request.no_subscribe)
     }
 
+    pub(crate) fn creators_in(&self, epic: &str) -> Vec<(String, String)> {
+        self.creation
+            .attempts
+            .values()
+            .filter(|(request, _)| request.input.epic_id == epic)
+            .filter_map(|(request, result)| {
+                let brief = request
+                    .input
+                    .brief
+                    .clone()
+                    .unwrap_or_else(|| request.input.idea.chars().take(300).collect());
+                Some((result["creatorSessionId"].as_str()?.to_owned(), brief))
+            })
+            .collect()
+    }
+
     pub(crate) fn creator_message_allowed(&self, id: &str) -> bool {
         !self.flags.invalidated
             && self

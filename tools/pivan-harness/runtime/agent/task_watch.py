@@ -18,6 +18,10 @@ CAPABILITIES = {
               "Task session closing needs a matching app/runtime upgrade."),
     "session-epic": ("session-epic.json", {"sessionEpic": 1},
                      "Attaching a session to its epic needs a matching app/runtime upgrade."),
+    "duty-list": ("duty.json", {"dutySession": 1},
+                  "Duty commands need a matching app/runtime upgrade."),
+    "duty-close": ("duty.json", {"dutySession": 1},
+                   "Duty commands need a matching app/runtime upgrade."),
 }
 
 
@@ -65,7 +69,7 @@ def require_capability(directory, name, record, refusal):
 
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
-    closing = payload.get("action") == "close"
+    closing = payload.get("action") in ("close", "duty-close")
     notifying = payload.get("action") == "notify"
     attaching = payload.get("action") == "session-epic"
     if payload.get("action") in CAPABILITIES:

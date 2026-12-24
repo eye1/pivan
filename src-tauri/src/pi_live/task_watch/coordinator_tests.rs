@@ -144,6 +144,7 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
             store: workspace.join("watch.json"),
         },
         control: Some(control),
+        duty: None,
         origin_task: None,
         sessions: Vec::new(),
     };
@@ -223,6 +224,7 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
             store: workspace.join("watch.json"),
         },
         control: Some(control.clone()),
+        duty: None,
         origin_task: None,
         sessions: Vec::new(),
     };
@@ -322,6 +324,7 @@ impl ReviewWorld {
                 store: workspace.join("watch.json"),
             },
             control: Some(control),
+            duty: None,
             origin_task: None,
             sessions: Vec::new(),
         };

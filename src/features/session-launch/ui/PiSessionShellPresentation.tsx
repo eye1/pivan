@@ -307,6 +307,10 @@ const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: st
     label: "Reviewer",
     path: "M5 1.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M7.5 7.5 11 11",
   },
+  duty: {
+    label: "Duty",
+    path: "M6 1 10.5 2.8v3C10.5 8.5 8.5 10.3 6 11 3.5 10.3 1.5 8.5 1.5 5.8v-3z",
+  },
   other: {
     label: "AI session",
     path: "M1.5 2.5h9v6h-5l-2.5 2v-2h-1.5z",
@@ -430,6 +434,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
       </button>
       <div className="pi-session-tab-subtitle">
         <SidebarSessionTypeIcon role={tab.displayRole} />
+        {tab.displayRole === "duty" ? <span className="pi-session-tab-role-tag">Duty</span> : null}
         <span className="pi-session-tab-status-dot" aria-hidden="true" />
         <span
           id={statusId}

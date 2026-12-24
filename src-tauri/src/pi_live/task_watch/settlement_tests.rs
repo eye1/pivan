@@ -199,5 +199,6 @@ fn message() -> Vec<Queued> {
     vec![Queued::Message {
         sender: "caller".into(),
         text: "Finalize".into(),
+        duty: false,
     }]
 }

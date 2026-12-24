@@ -1,5 +1,8 @@
 use super::{turn::Input, IdleEvent};
-use crate::pi_history::delivery::{SessionDelivery, SessionInput, SESSION_DELIVERY_HEADER};
+use crate::pi_history::delivery::{
+    SessionDelivery, SessionInput, APP_NOTICE_HEADER, COORDINATOR_DECISION, DUTY_DECISION,
+    SESSION_DELIVERY_HEADER,
+};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -8,7 +11,12 @@ mod tests;
 
 pub enum Queued {
     Event(Box<IdleEvent>),
-    Message { sender: String, text: String },
+    Message {
+        sender: String,
+        text: String,
+        duty: bool,
+    },
+    Notice(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,7 +56,7 @@ pub fn cleared_steer_notice(entries: &[Queued]) -> String {
         .iter()
         .filter_map(|entry| match entry {
             Queued::Message { sender, .. } => Some(sender.as_str()),
-            Queued::Event(_) => None,
+            Queued::Event(_) | Queued::Notice(_) => None,
         })
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -67,7 +75,7 @@ pub fn render_delivery(
         .iter()
         .chain(entries.iter().filter_map(|entry| match entry {
             Queued::Event(event) => Some(event.as_ref()),
-            _ => None,
+            Queued::Message { .. } | Queued::Notice(_) => None,
         }))
         .collect();
     events.sort_by(|first, second| first.time.cmp(&second.time));
@@ -93,14 +101,29 @@ pub fn render_delivery(
         inputs.push(SessionInput::from_event(event, envelope));
     }
     for entry in entries {
-        if let Queued::Message { sender, text } = entry {
-            let raw = serde_json::json!({"text": text}).to_string();
-            writeln!(
-                prompt,
-                "\nOperator decision via coordinator {sender}:\n{raw}"
-            )
-            .map_err(|_| "Cannot render the task session message")?;
-            inputs.push(SessionInput::from_message(sender, true, text.clone(), raw));
+        match entry {
+            Queued::Message { sender, text, duty } => {
+                let raw = serde_json::json!({"text": text}).to_string();
+                let source = if *duty {
+                    DUTY_DECISION
+                } else {
+                    COORDINATOR_DECISION
+                };
+                writeln!(prompt, "\n{source}{sender}:\n{raw}")
+                    .map_err(|_| "Cannot render the task session message")?;
+                let input = SessionInput::from_message(sender, true, text.clone(), raw);
+                inputs.push(if *duty { input.into_duty() } else { input });
+            }
+            Queued::Notice(text) => {
+                let raw = serde_json::json!({"text": text}).to_string();
+                writeln!(prompt, "\n{APP_NOTICE_HEADER}\n{raw}")
+                    .map_err(|_| "Cannot render the app notice")?;
+                inputs.push(SessionInput::Notice {
+                    text: text.clone(),
+                    raw,
+                });
+            }
+            Queued::Event(_) => {}
         }
     }
     Ok((prompt, SessionDelivery { inputs }))

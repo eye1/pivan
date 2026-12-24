@@ -11,6 +11,7 @@ mod coverage_metadata_tests;
 mod dev_bridge;
 mod dev_process_ops;
 mod diagnostic_probe;
+mod duty;
 mod epic_task_template_ops;
 mod exec_env;
 mod file_watcher;
@@ -103,7 +104,9 @@ fn start_workspace_runtime(
     app.state::<storage_usage::StorageUsageState>()
         .select(workspace_root.to_path_buf())?;
     app.state::<file_watcher::FileWatcherState>()
-        .start_or_replace(workspace_root.to_path_buf(), app.clone())
+        .start_or_replace(workspace_root.to_path_buf(), app.clone())?;
+    duty::trigger(duty::Trigger::AllEpics);
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -111,7 +114,7 @@ fn start_workspace_runtime(
 fn register_invoke_handlers(
     builder: tauri::Builder<tauri::Wry>,
 ) -> tauri::Builder<tauri::Wry> {
-    use transport::{ci_monitor, git, pi_rpc, workspace, workspace_entries, workspace_files};
+    use transport::{ci_monitor, duty_switch, git, pi_rpc, workspace, workspace_entries, workspace_files};
 
     builder.invoke_handler(tauri::generate_handler![
         transport::complete_dev_bridge_command, transport::resolve_quit_confirmation, transport::dev_request_quit,
@@ -174,6 +177,8 @@ fn register_invoke_handlers(
         pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_operator_delegation,
         pi_rpc::pi_rpc_resolve_session_path, pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
+        duty_switch::duty_view, duty_switch::duty_set_switch, duty_switch::duty_start_now,
+        duty_switch::duty_take_launches, duty_switch::duty_launch_failed,
         transport::frontend_recovery_attach, pi_rpc::pi_rpc_load_session_activity,
         pi_rpc::pi_rpc_hydrate_activity_entry, pi_rpc::pi_rpc_close_session,
         append_state_log_line,
@@ -286,6 +291,7 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());
     pi_rpc_ops::task_watch::relations::install(app.handle().clone());
+    pi_rpc_ops::task_watch::duty::install(app.handle().clone());
     claude_code_subscription::initialize();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {

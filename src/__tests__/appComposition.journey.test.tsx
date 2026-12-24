@@ -78,6 +78,9 @@ function configureNative(
         return undefined;
       case "scan_current_workspace":
         return workspace;
+      case "duty_view":
+      case "duty_take_launches":
+        return [];
       case "check_workspace_template_drift":
         expect(args).toEqual({ workspacePath: workspace.root });
         return {

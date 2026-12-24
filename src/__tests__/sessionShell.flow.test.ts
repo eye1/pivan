@@ -410,15 +410,16 @@ describe("ordinary session assembly", () => {
     },
   );
 
-  it("uses the Epic assistant pair for a fresh launch with no epic or overrides", async () => {
+  it.each([
+    [{ role: "epic" as const }, {}],
+    [{ role: "duty" as const, epicId: "E0007" }, { dutyEpicId: "E0007" }],
+  ])("uses the Epic assistant pair for a fresh %o launch", async (launchIdentity, claim) => {
     const { actions, lifetimes } = setup();
     models.mockResolvedValue({ models: [plannerModel, epicModel] });
     vi.mocked(rpc.piRpcGetAvailableThinkingLevels).mockResolvedValue({ levels: ["low", "medium"] });
-    const sid = actions.open(
-      { launchIdentity: { role: "epic" } },
-      { aiSessionDefaults: roleDefaults },
-    )!;
+    const sid = actions.open({ launchIdentity }, { aiSessionDefaults: roleDefaults })!;
     await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
+    expect(start.mock.calls[0]?.[2]).toMatchObject({ displayType: launchIdentity.role, ...claim });
     expect(ack.mock.calls.slice(1).map(([, json]) => JSON.parse(json))).toEqual([
       { type: "set_model", provider: "fixture", modelId: "epic-assistant" },
       { type: "set_thinking_level", level: "medium" },

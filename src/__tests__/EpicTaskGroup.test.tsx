@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
 import { makeTaskSummary } from "./factories/index";
 import type { EpicSummary } from "../types";
@@ -48,6 +48,10 @@ function makeEpic(overrides: Partial<EpicSummary> = {}): EpicSummary {
 const mockOnToggleEpic = vi.fn();
 const mockOnOpenFile = vi.fn().mockResolvedValue(undefined);
 
+function dutySwitches(on: boolean) {
+  return { isOn: () => on, note: () => null, toggle: vi.fn(), startNow: vi.fn() };
+}
+
 function renderGroup(overrides: Partial<Parameters<typeof EpicTaskGroup>[0]> = {}) {
   return render(
     <EpicTaskGroup
@@ -56,6 +60,7 @@ function renderGroup(overrides: Partial<Parameters<typeof EpicTaskGroup>[0]> = {
       selectedEpicId={null}
       onToggleEpic={mockOnToggleEpic}
       onOpenFile={mockOnOpenFile}
+      duty={dutySwitches(false)}
       {...overrides}
     />,
   );
@@ -69,6 +74,26 @@ describe("EpicTaskGroup", () => {
   it("returns null when epics array is empty", () => {
     const { container } = renderGroup({ epics: [] });
     expect(container.firstChild).toBeNull();
+  });
+
+  it("marks a collapsed epic only while Duty is on", () => {
+    renderGroup();
+    expect(screen.queryByText("duty")).toBeNull();
+    renderGroup({ duty: dutySwitches(true) });
+    expect(screen.getByText("duty")).toBeDefined();
+  });
+
+  it("offers Start now only while Duty is on", () => {
+    const off = renderGroup({ selectedEpicId: "E0001" });
+    expect(screen.getByRole("button", { name: "Duty", pressed: false })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Start now" })).toBeNull();
+    off.unmount();
+    const duty = dutySwitches(true);
+    renderGroup({ selectedEpicId: "E0001", duty });
+    fireEvent.click(screen.getByRole("button", { name: "Start now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duty", pressed: true }));
+    expect(duty.startNow).toHaveBeenCalledWith("E0001");
+    expect(duty.toggle).toHaveBeenCalledWith("E0001");
   });
 
   it("renders section title", () => {
