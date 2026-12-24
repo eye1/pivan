@@ -5,7 +5,7 @@ import type { OpenTab } from "../../../shared/editorTabs";
 import type { TaskSummary } from "../../../types";
 import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
 import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
-import { parseFrictionDocument } from "../domain/friction-parser";
+import { countUnprocessedFrictionEntries, parseFrictionDocument } from "../domain/friction-parser";
 import type { CockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 
 export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
@@ -185,7 +185,13 @@ export function TaskCockpitFrictionTab({
         }}
         className="task-cockpit-friction-preview task-cockpit-entry-preview"
         overviewLabel="Friction"
-        entryLabel="Friction entry"
+        extraOverviewCount={{
+          label: "Unprocessed",
+          value: countUnprocessedFrictionEntries(friction.entries),
+        }}
+        entryLabel={(entry) =>
+          friction.entries[entry.sourceIndex].processed ? "Processed" : "Unprocessed"
+        }
         renderEntryAction={
           proposalAction
             ? (entry) => (

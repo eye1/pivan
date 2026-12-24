@@ -41,7 +41,6 @@
     {"path": ".git/index", "class": "other"},
     {"path": ".agents/skills/demo/SKILL.md", "class": "other"},
     {"path": "scripts/run.py", "class": "other"},
-    {"path": ".pivan/task-id-associations.json", "class": "other"},
     {"path": ".pivan/task-successors/owner.lock", "class": "other"},
     {"path": ".pivan/kanban-start-claims/E0001--T0001", "class": "other"},
     {"path": "repos/pivan/README.md", "class": "other"},

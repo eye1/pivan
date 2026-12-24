@@ -6,6 +6,21 @@ const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
   review: "Reviewer",
 };
 
+function eventTaskLabel({ task, taskId }: Pick<PiSessionDeliveryEvent, "task" | "taskId">) {
+  return task ? taskId || "Task" : "Delegated creator";
+}
+
+function eventBadge({ endedWith }: Pick<PiSessionDeliveryEvent, "endedWith">) {
+  return endedWith === "error" ? "Error" : endedWith === "stop" ? "Stop" : null;
+}
+
+export function presentEventTurn(events: PiSessionDeliveryEvent[]) {
+  return {
+    tasks: [...new Set(events.map(eventTaskLabel))].join(", "),
+    badges: [...new Set(events.map(eventBadge).filter((badge) => badge !== null))],
+  };
+}
+
 export function presentSessionDeliveryEvent(
   event: Pick<
     PiSessionDeliveryEvent,
@@ -13,9 +28,9 @@ export function presentSessionDeliveryEvent(
   >,
 ) {
   const time = new Date(event.time);
-  const badge = event.endedWith === "error" ? "Error" : event.endedWith === "stop" ? "Stop" : null;
+  const badge = eventBadge(event);
   return {
-    taskLabel: event.task ? event.taskId || "Task" : "Delegated creator",
+    taskLabel: eventTaskLabel(event),
     role: roleLabels[event.role],
     lane: event.lane || "No lane",
     ending: event.endedWith || "Unknown ending",

@@ -42,8 +42,7 @@ const entry = (path: string): FileTreeEntry => ({
 });
 let files: Map<string, string>;
 let summary = makeWorkspaceSummary();
-let historicalTaskPaths: Record<string, string> = {};
-const associationsPath = "/ws/.pivan/task-id-associations.json";
+const epicPath = "/ws/epics/E0001-example/epic.md";
 let stop: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -55,14 +54,13 @@ beforeEach(() => {
     [checkout + "/keep.txt", "untouched"],
   ]);
   summary = makeWorkspaceSummary();
-  historicalTaskPaths = {};
   vi.mocked(invoke)
     .mockReset()
     .mockImplementation(async (command, args) => {
       const input = args as Record<string, unknown>;
       if (command === "scan_current_workspace") return summary;
       if (command === "refresh_workspace_summary_paths") {
-        expect(args).toEqual({ workspaceRoot: "/ws", paths: [associationsPath] });
+        expect(args).toEqual({ workspaceRoot: "/ws", paths: [epicPath] });
         return {
           root: "/ws",
           epics: [],
@@ -72,7 +70,6 @@ beforeEach(() => {
           epicOrder: null,
           taskOrders: {},
           repos: null,
-          historicalTaskPaths,
         } satisfies WorkspaceSummaryPatch;
       }
       if (command === "read_workspace_directory")
@@ -152,10 +149,9 @@ it("protects connected browse, mutation/cancel, watcher facts and workspace-gene
 
   stop = await startFileWatcherListener(store.dispatch, store.getState);
   const before = store.getState();
-  historicalTaskPaths = { "epics/E0001-example/T001-old": "epics/E0001-example/T0001-old" };
-  handlers.get("file-changed")!({ payload: { path: associationsPath, kind: "modified" } });
+  handlers.get("file-changed")!({ payload: { path: epicPath, kind: "modified" } });
   await vi.advanceTimersByTimeAsync(300);
-  expect(store.getState().workspace.summary?.historicalTaskPaths).toEqual(historicalTaskPaths);
+  expect(invoke).toHaveBeenCalledWith("refresh_workspace_summary_paths", expect.anything());
   expect(store.getState().workspace.summary?.currentUser).toBe(
     before.workspace.summary?.currentUser,
   );
@@ -177,8 +173,7 @@ it("protects connected browse, mutation/cancel, watcher facts and workspace-gene
   );
 
   const publishedSummary = store.getState().workspace.summary;
-  historicalTaskPaths = {};
-  handlers.get("file-changed")!({ payload: { path: associationsPath, kind: "modified" } });
+  handlers.get("file-changed")!({ payload: { path: epicPath, kind: "modified" } });
   stop();
   stop = undefined;
   await vi.advanceTimersByTimeAsync(2000);

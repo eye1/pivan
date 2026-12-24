@@ -3,6 +3,7 @@ export interface FrictionEntry {
   body: string;
   scope: string | null;
   routedTo: string | null;
+  processed: boolean;
 }
 
 export function parseFrictionDocument(content: string | null): {
@@ -41,13 +42,15 @@ export function parseFrictionDocument(content: string | null): {
     }
     if (/^### \d{4}-\d{2}-\d{2} \d{2}:\d{2} — \S.*$/.test(line)) {
       finishEntry();
-      current = { heading: line, body: "", scope: null, routedTo: null };
+      current = { heading: line, body: "", scope: null, routedTo: null, processed: false };
       entries.push(current);
     } else {
       (current ? body : intro).push(line);
       if (current && line.startsWith("- Scope: ")) current.scope = line.slice("- Scope: ".length);
       if (current && line.startsWith("- Routed to: "))
         current.routedTo = line.slice("- Routed to: ".length);
+      if (current && line.startsWith("- Processed: ") && line.slice("- Processed: ".length).trim())
+        current.processed = true;
     }
   }
   finishEntry();
@@ -58,6 +61,6 @@ export function parseFrictionEntries(content: string | null): FrictionEntry[] {
   return parseFrictionDocument(content).entries;
 }
 
-export function countFrictionEntries(content: string | null): number {
-  return parseFrictionEntries(content).length;
+export function countUnprocessedFrictionEntries(entries: FrictionEntry[]): number {
+  return entries.filter((entry) => !entry.processed).length;
 }

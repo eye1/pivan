@@ -12,7 +12,6 @@ struct RefreshPlan {
     epic_topology: bool,
     epics: BTreeMap<PathBuf, EpicRefresh>,
     repos: bool,
-    historical_paths: bool,
 }
 
 #[derive(Default)]
@@ -35,10 +34,6 @@ impl RefreshPlan {
                 }
                 match relative.to_str()? {
                     "README.md" | ".pivan/task-successors/ledger.json" => continue,
-                    ".pivan/task-id-associations.json" => {
-                        plan.historical_paths = true;
-                        continue;
-                    }
                     "epics" => {
                         plan.epic_topology = true;
                         continue;
@@ -114,10 +109,6 @@ impl SummaryCache {
             repos: plan
                 .repos
                 .then(|| scan_repos(catalog, repositories_root))
-                .transpose()?,
-            historical_task_paths: plan
-                .historical_paths
-                .then(|| catalog.historical_paths(&self.root))
                 .transpose()?,
         };
         if plan.epic_topology {

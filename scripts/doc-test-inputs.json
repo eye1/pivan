@@ -83,7 +83,7 @@
     {"path": "src-tauri/harness-skills/package.json", "domains": ["node"], "reader": "src/__tests__/scaffoldAgents.repo.test.ts"},
     {"path": "src-tauri/src/bundled_skills.rs", "domains": ["node"], "reader": "src/__tests__/scaffoldAgents.repo.test.ts"},
     {"path": "src-tauri/workspace-scaffold/scaffold-ownership.json", "domains": ["node"], "reader": "src/__tests__/scaffoldAgents.repo.test.ts"},
-    {"path": "tools/pivan-harness/tests/fixtures/task-id-contract-v1.json", "domains": ["node"], "reader": "src/__tests__/taskIdentityMigration.rules.test.ts"},
+    {"path": "tools/pivan-harness/tests/fixtures/task-id-contract-v1.json", "domains": ["node"], "reader": "src/__tests__/taskIdentity.rules.test.ts"},
     {"path": "tools/pivan-harness/tests/fixtures/task-successor-v1.json", "domains": ["node"], "reader": "src/__tests__/taskSuccessorThunks.flow.test.ts"},
     {"path": "src/__tests__/fixtures/task-run-legacy.json", "domains": ["harness"], "reader": "tools/pivan-harness/tests/agent/test_rh_kanban_json_validate.py"},
     {"path": "rust-toolchain.toml", "domains": ["harness"], "reader": "tools/pivan-harness/tests/ci/test_harness_workflow.py"},

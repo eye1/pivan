@@ -1,5 +1,6 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
+import { planEventTurns } from "./eventTurnPlan";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
 import { parsePivanQuestionnaireMessageParts } from "./questionnaire";
 import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
@@ -90,12 +91,20 @@ function buildActivityFeedExpansionPlan(
       visibleNonUserIndexes.push(i);
     }
   }
+  const { turns, foldedIndexes } = planEventTurns(activityLog, protocolPartsByIndex, isRunning);
   return {
     completedActivityIndex,
     streamingIndexes,
     protocolPartsByIndex,
     coordinatorAnswered,
-    recentAssistantIndexes: new Set(completedAssistantIndexes.slice(-COMPLETED_ASSISTANT_WINDOW)),
+    turns,
+    foldedIndexes,
+    detailAssistantIndexes: new Set(completedAssistantIndexes.slice(-COMPLETED_ASSISTANT_WINDOW)),
+    recentAssistantIndexes: new Set(
+      completedAssistantIndexes
+        .filter((index) => !foldedIndexes.has(index))
+        .slice(-COMPLETED_ASSISTANT_WINDOW),
+    ),
     recentVisibleNonUserIndexes: new Set(
       visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
     ),
@@ -294,6 +303,9 @@ export function buildActivityFeedPresentationPlan(
     protocolPartsByIndex,
     coordinatorAnswered,
     recentAssistantIndexes,
+    detailAssistantIndexes,
+    turns,
+    foldedIndexes,
     recentVisibleNonUserIndexes,
   } = buildActivityFeedExpansionPlan(activityLog, renderPlan, isRunning, hideThinking);
   const rows: ActivityFeedRow[] = [];
@@ -376,7 +388,7 @@ export function buildActivityFeedPresentationPlan(
     const renderMarkdown =
       entry.type === "thinking"
         ? index === completedActivityIndex
-        : recentAssistantIndexes.has(index);
+        : (foldedIndexes.has(index) ? detailAssistantIndexes : recentAssistantIndexes).has(index);
     let collapsed: boolean;
     if (entry.type === "tool-result") {
       collapsed = true;
@@ -398,7 +410,33 @@ export function buildActivityFeedPresentationPlan(
       isPendingTool: isRunning && entry.type === "tool-use",
     });
   }
-  return { rows, collapsedQuestionnaireKeys };
+  return { rows: groupEventTurnRows(rows, turns), collapsedQuestionnaireKeys };
+}
+
+type EventTurnRow = Omit<ReturnType<typeof planEventTurns>["turns"][number], "start" | "end"> & {
+  kind: "event-turn";
+  index: number;
+  entries: ActivityFeedRow[];
+};
+
+function groupEventTurnRows(
+  rows: ActivityFeedRow[],
+  turns: ReturnType<typeof planEventTurns>["turns"],
+) {
+  if (!turns.length) return rows;
+  const grouped: Array<ActivityFeedRow | EventTurnRow> = [];
+  let rowIndex = 0;
+  for (const { start, end, ...turn } of turns) {
+    while (rowIndex < rows.length && rows[rowIndex].index < start) {
+      grouped.push(rows[rowIndex++]);
+    }
+    const entries: ActivityFeedRow[] = [];
+    while (rowIndex < rows.length && rows[rowIndex].index < end) {
+      entries.push(rows[rowIndex++]);
+    }
+    grouped.push({ kind: "event-turn", index: start, ...turn, entries });
+  }
+  return grouped.concat(rows.slice(rowIndex));
 }
 
 export function questionnaireProtocolInstanceKey(

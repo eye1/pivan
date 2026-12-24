@@ -298,7 +298,8 @@ availability. Assigned sessions show the full rail except four conditional tabs:
   screenshots. A source known to be empty hides its tab. While a source is unknown
   (loading, hidden document, listing error) its tab stays available only if it is the
   selected one, so a viewing operator is never ejected and a loading rail does not
-  flicker the tab in.
+  flicker the tab in. Friction’s tab badge counts only unprocessed entries; the view
+  keeps all entries, labels their state and renders the outcome in the entry body.
 - **Git** appears once the task records at least one repository feature branch
   (`taskHasRecordedFeatureBranch`): recorded presence only, not proof that a checkout
   or comparison is ready.

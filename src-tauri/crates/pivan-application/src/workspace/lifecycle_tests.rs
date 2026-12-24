@@ -65,7 +65,6 @@ impl Selection for Fixture {
             epics: vec![],
             repos: vec![],
             repositories_root: String::new(),
-            historical_task_paths: Default::default(),
             current_user: pivan_domain::workspace::WorkspaceCurrentUser {
                 name: None,
                 error: None,

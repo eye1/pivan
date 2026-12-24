@@ -59,7 +59,7 @@ def test_unsafe_ids_refused_without_task_mutation(tmp_path, ids, domain):
     else:
         (epic / "INDEX.md").write_text("".join(f"| {task_id} | old |\n" for task_id in ids))
     before = sorted(epic.iterdir())
-    action = "Duplicate task IDs found" if len(set(ids)) != len(ids) else "migration required"
+    action = "Duplicate task IDs found" if len(set(ids)) != len(ids) else "T0001–T9999"
     with pytest.raises(ReservationError, match=action):
         reserve(epic, "new-task", workspace=tmp_path)
     assert sorted(epic.iterdir()) == before

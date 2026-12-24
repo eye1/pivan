@@ -73,7 +73,6 @@ fn retained_receipt_projects_identity_without_rewriting_publication() {
     git(&["config", "user.name", "Fixture"]);
     git(&["config", "user.email", "fixture@example.test"]);
     let old = "epics/E0001-example/T001-example";
-    let new = "epics/E0001-example/T0001-example";
     fs::create_dir_all(workspace.join(old)).unwrap();
     fs::write(
         workspace.join(old).join("checklist.md"),
@@ -106,32 +105,8 @@ fn retained_receipt_projects_identity_without_rewriting_publication() {
     };
     assert_eq!(
         channel.validate(&receipt, &workspace).err(),
-        Some("task-id-migration-required")
+        Some("invalid-task-id")
     );
-    fs::rename(workspace.join(old), workspace.join(new)).unwrap();
-    fs::create_dir_all(workspace.join(".pivan")).unwrap();
-    fs::write(
-        workspace.join(pivan_domain::task::identity::ASSOCIATIONS_FILE),
-        serde_json::json!({"schemaVersion": 1, "paths": {old: new}}).to_string(),
-    )
-    .unwrap();
-    let projected = channel.validate(&receipt, &workspace).unwrap();
-    assert_eq!(projected.task_id, "T0001");
-    assert_eq!(projected.task_path, new);
-    assert_eq!(projected.commit, receipt.commit);
-    assert_eq!(receipt.task_id, "T001");
-    assert_eq!(receipt.task_path, old);
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(&workspace)
-        .args([
-            "cat-file",
-            "-e",
-            &format!("{}:{new}/checklist.md", receipt.commit),
-        ])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
 }
 #[test]
 fn channel_is_guided_scoped_and_resumes_only_exact_registered_path() {

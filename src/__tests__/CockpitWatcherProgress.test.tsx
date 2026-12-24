@@ -99,7 +99,6 @@ it.each([
             epicOrder: null,
             taskOrders: {},
             repos: null,
-            historicalTaskPaths: null,
           } satisfies WorkspaceSummaryPatch;
         }
         if (command === "request_ci_monitor_run") return undefined;

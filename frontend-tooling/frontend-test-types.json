@@ -287,7 +287,7 @@
     },
     "src/__tests__/CockpitSessionUsage.component.test.tsx": 9334,
     "src/__tests__/CockpitToolInspection.test.tsx": 17485,
-    "src/__tests__/CockpitWatcherProgress.test.tsx": 8162,
+    "src/__tests__/CockpitWatcherProgress.test.tsx": 8123,
     "src/__tests__/CockpitWorkflowStory.test.tsx": 6726,
     "src/__tests__/CompactReadRows.test.tsx": 7061,
     "src/__tests__/CopyableStatusTooltip.test.tsx": 15574,
@@ -303,7 +303,10 @@
     "src/__tests__/FileContextMenu.test.tsx": 1572,
     "src/__tests__/FileSearchResults.test.tsx": 3877,
     "src/__tests__/FilterableSingleSelectField.test.tsx": 6316,
-    "src/__tests__/FrictionPresentation.test.tsx": 9621,
+    "src/__tests__/FrictionPresentation.test.tsx": {
+      "bytes": 9983,
+      "reason": "Check per-entry state, aggregate unprocessed count and the rendered outcome link."
+    },
     "src/__tests__/GeneralToolInspection.test.tsx": {
       "bytes": 14579,
       "reason": "Keep real output and compact inspection fixtures qualifying as Indicators cutoffs change."
@@ -669,7 +672,10 @@
     "src/__tests__/factories/shellParserClock.ts": 599,
     "src/__tests__/factories/store.ts": 2311,
     "src/__tests__/factories/tab.ts": 1774,
-    "src/__tests__/factories/task.ts": 703,
+    "src/__tests__/factories/task.ts": {
+      "bytes": 709,
+      "reason": "Name the shared fixture count for the unprocessed entries it represents."
+    },
     "src/__tests__/factories/taskCockpit.tsx": 1863,
     "src/__tests__/factories/taskResources.ts": 1062,
     "src/__tests__/factories/toolBoundaryLocations.ts": 819,

@@ -84,7 +84,7 @@ A feature's current state and next steps go in its `briefs/<feature>.md`, rewrit
 
 When the operator asks for a review of named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from the workspace `coordinator-defaults.md` when it names one. This needs no Coordinator mode, and no coverage policy applies: a trivial task is reviewed if asked. Report the verdicts, close each reviewer once its verdict is reported (without Coordinator mode, tell the operator its tab can be closed), and ask before reopening anything.
 
-When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded evidence and treat its output as candidates, not findings. Group supported findings by cause and link existing owners instead of duplicating work.
+When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded evidence and treat its output as candidates, not findings. Group supported findings by cause and link existing owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 
 ## Repository catalog CI targets
 
