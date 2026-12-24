@@ -673,6 +673,61 @@ button.task-inline-link {
   background: #26282c;
 }
 
+.epic-brief-document-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 8px;
+  font-size: 12px;
+}
+
+.epic-brief-document-header > span,
+.epic-brief-picker select {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.epic-brief-picker {
+  display: inline-grid;
+  position: relative;
+  min-width: 0;
+}
+
+.epic-brief-picker::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 4px) 9px auto auto;
+  width: 5px;
+  height: 5px;
+  border: solid var(--text-main);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.epic-brief-picker select {
+  appearance: none;
+  border: 1px solid var(--text-muted);
+  border-radius: 6px;
+  padding: 4px 22px 4px 8px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  color-scheme: dark;
+  font: inherit;
+}
+
+.epic-brief-document-header > button {
+  flex: none;
+  border-color: var(--text-muted);
+}
+
+.epic-brief-document-header :is(select, button):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
 .task-cockpit-details-pane {
   flex: 1;
   min-height: 0;

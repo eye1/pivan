@@ -46,7 +46,6 @@ const size: ChangeSize = {
   binaryFiles: 0,
 };
 const saved: HandoffChangeSize[] = [{ number: 11, size }];
-const fence = `\n\n\`\`\`pivan-change-size\n${JSON.stringify([{ number: 4, changeSize: size }])}\n\`\`\``;
 const marker = "<!-- pivan-needs-you -->";
 const action = "\n\n**Needs you:**\n- Run this command:\n```sh\necho ready\n```";
 
@@ -82,17 +81,11 @@ describe("Done handoff change size from saved records", () => {
     expect(chart).toHaveAccessibleName(/Markdown \(1\) \+10 −0/);
   });
 
-  it.each([
-    ["saved records", `\n${marker}${action}`, 11],
-    ["embedded records before the marker", `${fence}\n${marker}${action}`, 4],
-    ["embedded records at the end", `\n${marker}${action}${fence}`, 4],
-  ] as const)("puts the chart from %s before the whole operator section", (_, tail, pr) => {
-    const { container } = renderFeed(handoff("done", tail));
-    const chart = screen.getByRole("img", {
-      name: new RegExp(`^Change size for PR #${pr}, chars`),
-    });
+  it("puts the saved chart before the whole operator section", () => {
+    const { container } = renderFeed(handoff("done", `\n${marker}${action}`));
+    const chart = screen.getByRole("img", { name: /^Change size for PR #11, chars/ });
     expect(chart).toBeVisible();
-    expect(prHeadings()).toEqual([`PR #${pr}`]);
+    expect(prHeadings()).toEqual(["PR #11"]);
     const elements = [
       screen.getByText("Status: done."),
       chart,

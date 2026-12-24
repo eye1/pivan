@@ -22,6 +22,7 @@ export interface PiActivityRangeState {
 export function resetActivityIdentity(session: PiRpcSessionState) {
   session.activityIdentityGeneration = (session.activityIdentityGeneration ?? 0) + 1;
   session.activityRange = undefined;
+  session.briefAccesses = undefined;
   session.activityLiveEnd = undefined;
   session.activityBoundarySequence = 0;
   session.activityHistoryRequest = undefined;

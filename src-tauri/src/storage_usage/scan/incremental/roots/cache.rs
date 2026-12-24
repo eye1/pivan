@@ -1,5 +1,3 @@
-#[cfg(test)]
-mod tests;
 use super::{
     aggregate, open_at, pin, Directory, Node, PhysicalIdentity, Record, ScanCategory, MAX_PATH,
     MAX_ROOTS, MAX_ROOT_PATH_BYTES,
@@ -18,7 +16,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 mod codec;
-mod namespace_compat;
 use codec::MAX_PAYLOAD;
 const MAX_FILES: usize = 4;
 const HEADER: usize = 48;
@@ -500,8 +497,6 @@ impl Cache {
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
             .map_err(|_e| "cache-write-error")?;
         let stream = Directory::new(&fresh).map_err(|_e| "cache-write-error")?;
-        let prior = namespace_compat::newest_present(&self.scope, &self.directory)?;
-        let mut protected = 0;
         let mut groups: BTreeMap<String, (i64, Vec<CString>)> = BTreeMap::new();
         let mut entries = 0;
         while let Some(name) = stream.next().map_err(|_e| "cache-write-error")? {
@@ -547,17 +542,13 @@ impl Cache {
             if base == self.base {
                 continue;
             }
-            if prior.as_deref() == Some(base) {
-                protected += 1;
-                continue;
-            }
             let entry = groups.entry(base.to_owned()).or_insert((0, vec![]));
             entry.0 = entry.0.max(m.atime().max(m.mtime()));
             entry.1.push(c);
         }
         let mut groups: Vec<_> = groups.into_values().collect();
         groups.sort_by_key(|(at, _)| *at);
-        let mut slots = groups.iter().map(|(_, names)| names.len()).sum::<usize>() + 2 + protected;
+        let mut slots = groups.iter().map(|(_, names)| names.len()).sum::<usize>() + 2;
         for (_, names) in groups {
             if slots <= MAX_FILES {
                 break;

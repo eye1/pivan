@@ -83,9 +83,16 @@ pub fn load_session_activity(
                     "operatorKey":entry.get("operatorKey"), "hydrateRef":entry.get("hydrateRef")})
             }).collect()
     };
-    Ok(
-        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "operatorEntries": operator_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
-    )
+    let brief_accesses =
+        serde_json::json!(pivan_domain::pi_history::briefs::brief_accesses(&entries));
+    Ok(serde_json::json!({
+        "sessionPath": path.to_string_lossy(),
+        "entries": bounded_session_activity_entries(entries, max_entries),
+        "operatorEntries": operator_entries,
+        "activityRange": activity_range,
+        "briefAccesses": brief_accesses,
+        "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries),
+    }))
 }
 
 pub fn hydrate_session_activity_entry(
