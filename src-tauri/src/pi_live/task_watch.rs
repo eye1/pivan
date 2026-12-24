@@ -30,6 +30,8 @@ mod delivery;
 pub(crate) mod duty;
 #[path = "task_watch/notice.rs"]
 mod notice;
+#[path = "task_watch/permission.rs"]
+pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
 pub(crate) mod relations;
 #[path = "task_watch/selection.rs"]
