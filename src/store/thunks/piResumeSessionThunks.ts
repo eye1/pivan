@@ -64,6 +64,7 @@ export function publishResumedSessionHistory({
       entries: [...(history.operatorEntries ?? []), ...history.entries],
       sessionPath: history.sessionPath,
       activityRange: history.activityRange,
+      briefAccesses: history.briefAccesses,
       requestId: token,
     }),
   );

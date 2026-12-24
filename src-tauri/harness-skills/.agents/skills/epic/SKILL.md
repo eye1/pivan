@@ -41,7 +41,7 @@ A new epic, or a feature larger than one task, is shaped with the operator befor
 3. Agree what is left out.
 4. Once the epic is settled, write a one-page brief at `briefs/<feature>.md` in the epic: goal, decisions, left out, stages and open questions.
 5. Turn only the first stage into tasks.
-6. Keep the brief current, so the session can be compacted or replaced at any time.
+6. Keep the brief current, so the session can be compacted or replaced at any time; read and edit it with the file tools so it appears in Cockpit.
 
 ## Create a new epic
 

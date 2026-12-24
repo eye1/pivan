@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { hasAssistantLineBreak } from "../../../shared/piRpcActivityLog";
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
 
@@ -71,7 +72,17 @@ export function planEventTurns(
     for (let i = start + 1; i < end; i += 1) {
       const entry = log[i];
       const kind = entryType(entry);
-      if (isAssistantText(entry)) lastText = i;
+      if (isAssistantText(entry)) {
+        lastText = i;
+        if (
+          (entry.type === "text" &&
+            (!running || isFinalizedAssistantEntry(entry)) &&
+            hasAssistantLineBreak(entry.delta)) ||
+          (entry.type === "compact" && entry.hasLineBreak)
+        ) {
+          visibleIndexes.add(i);
+        }
+      }
       if (questionnaireTextIndexes.has(i) || isQuestionnaireTool(entry)) {
         hasQuestionnaire = true;
         visibleIndexes.add(i);
@@ -96,7 +107,7 @@ export function planEventTurns(
         entry.type === "text" &&
         isFinalizedAssistantEntry(entry) &&
         !questionnaireTextIndexes.has(lastText) &&
-        !/[\r\n\u2028\u2029]/.test(text)
+        !hasAssistantLineBreak(text)
       ) {
         inlineReply = text;
       } else {
