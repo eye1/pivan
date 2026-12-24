@@ -245,7 +245,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 15099,
+      "bytes": 15096,
       "reason": "Register native commands and compose app startup and actual-exit hooks; policy, persistence and platform effects remain in their owners. Register the Remote CI decision read; policy stays in its owner."
     }
   ]

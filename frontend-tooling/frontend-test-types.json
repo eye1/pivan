@@ -293,10 +293,7 @@
     "src/__tests__/DiffFileListItem.test.tsx": 3879,
     "src/__tests__/DiffRepoGroup.test.tsx": 20921,
     "src/__tests__/EntryModals.test.tsx": 5351,
-    "src/__tests__/EpicTaskGroup.test.tsx": {
-      "bytes": 8485,
-      "reason": "Prove the epic row's Duty switch, Start now and collapsed tag in both switch states."
-    },
+    "src/__tests__/EpicTaskGroup.test.tsx": 7423,
     "src/__tests__/EpicTaskTemplates.test.tsx": {
       "bytes": 11932,
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
@@ -458,8 +455,8 @@
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 13288,
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 22067,
-      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state, and only reads the Duty switches."
+      "bytes": 22046,
+      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {
       "bytes": 10419,
@@ -676,8 +673,8 @@
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
     "src/__tests__/factories/settingsNative.ts": {
-      "bytes": 1733,
-      "reason": "Adds the Web Inspector status read the Settings modal now issues on open."
+      "bytes": 1751,
+      "reason": "Adds the Duty setting read the Settings modal now issues on open."
     },
     "src/__tests__/factories/shellParserClock.ts": 599,
     "src/__tests__/factories/store.ts": 2311,

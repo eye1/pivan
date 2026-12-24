@@ -7,7 +7,7 @@ type Key = (String, String);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Slot {
-    Requested { select: bool },
+    Requested,
     Held,
 }
 
@@ -35,44 +35,39 @@ impl Slots {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub(crate) fn request(&self, workspace: &str, epic: &str, select: bool) -> bool {
-        let mut slots = self.lock();
-        let slot = slots
+    pub(crate) fn request(&self, workspace: &str, epic: &str) -> bool {
+        *self
+            .lock()
             .entry((workspace.into(), epic.into()))
-            .or_insert(Slot::Requested { select });
-        match slot {
-            Slot::Requested { select: chosen } => {
-                *chosen |= select;
-                true
-            }
-            Slot::Held => false,
-        }
+            .or_insert(Slot::Requested)
+            == Slot::Requested
     }
 
-    pub(crate) fn requested(&self, workspace: &str) -> Vec<(String, bool)> {
+    pub(crate) fn requested(&self, workspace: &str) -> Vec<String> {
         self.lock()
             .iter()
-            .filter(|((root, _), _)| root == workspace)
-            .filter_map(|((_, epic), slot)| match slot {
-                Slot::Requested { select } => Some((epic.clone(), *select)),
-                Slot::Held => None,
-            })
+            .filter(|((root, _), slot)| root == workspace && **slot == Slot::Requested)
+            .map(|((_, epic), _)| epic.clone())
             .collect()
     }
 
     pub(crate) fn withdraw(&self, workspace: &str, epic: &str) {
         let key = (workspace.into(), epic.into());
         let mut slots = self.lock();
-        if matches!(slots.get(&key), Some(Slot::Requested { .. })) {
+        if slots.get(&key) == Some(&Slot::Requested) {
             slots.remove(&key);
         }
+    }
+
+    pub(crate) fn withdraw_all(&self) {
+        self.lock().retain(|_, slot| *slot == Slot::Held);
     }
 
     pub(crate) fn admit(self: &Arc<Self>, workspace: &str, epic: &str) -> Result<Lease, String> {
         let mut slots = self.lock();
         let key = (workspace.to_owned(), epic.to_owned());
         match slots.get(&key) {
-            Some(Slot::Requested { .. }) => {
+            Some(Slot::Requested) => {
                 slots.insert(key, Slot::Held);
                 Ok(Lease {
                     slots: self.clone(),

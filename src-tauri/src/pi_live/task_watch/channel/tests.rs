@@ -102,18 +102,17 @@ fn set_grant(state: &RpcGlobalState) {
 }
 
 #[test]
-fn lists_this_conversations_watches_and_this_workspaces_enabled_duty_epics() {
+fn lists_this_conversations_watches_and_whether_duty_is_on_here() {
     let _env = crate::test_support::env_guard();
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().canonicalize().unwrap();
     let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
     let world = crate::test_support::task_world::TaskWorld::new(&workspace);
     world.task("E0001-demo", "T0001-one", "🟡 In progress");
-    world.epic("E0002-demo");
     let other = tempfile::tempdir().unwrap();
     let other_path = other.path().canonicalize().unwrap();
     crate::test_support::task_world::TaskWorld::new(&other_path).epic("E0003-other");
-    crate::duty::set_switch(other_path.to_str().unwrap(), "E0003", true).unwrap();
+    crate::duty::open_workspace(other_path.to_str().unwrap()).unwrap();
     let binding = Binding {
         workspace: workspace.to_str().unwrap().into(),
         transcript: "/caller.jsonl".into(),
@@ -150,12 +149,11 @@ fn lists_this_conversations_watches_and_this_workspaces_enabled_duty_epics() {
             .unwrap()
             .0
     };
-    assert_eq!(list()["dutyEpics"], json!([]));
-    crate::duty::set_switch(&binding.workspace, "E0002", true).unwrap();
-    crate::duty::set_switch(&binding.workspace, "E0001", true).unwrap();
+    assert_eq!(list()["dutyOn"], false);
+    crate::duty::open_workspace(&binding.workspace).unwrap();
     assert_eq!(
         list(),
-        json!({"status":"ok", "dutyEpics":["E0001","E0002"], "subscriptions":[
+        json!({"status":"ok", "dutyOn":true, "subscriptions":[
             {"task":task,"stale":false,"creator":false},
             {"task":stale,"stale":true,"creator":false},
             {"creatorRequestId":request,"creator":true}
@@ -165,10 +163,10 @@ fn lists_this_conversations_watches_and_this_workspaces_enabled_duty_epics() {
         w.bind_creator("/creator", task, "published")
     })
     .unwrap();
-    crate::duty::set_switch(&binding.workspace, "E0001", false).unwrap();
+    crate::duty::set_enabled(Some(&binding.workspace), false).unwrap();
     let updated = list();
     assert_eq!(updated["subscriptions"].as_array().unwrap().len(), 2);
-    assert_eq!(updated["dutyEpics"], json!(["E0002"]));
+    assert_eq!(updated["dutyOn"], false);
 }
 
 #[test]

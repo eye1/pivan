@@ -34,7 +34,7 @@ impl World {
         TaskWorld::new(&workspace).task("E0001-demo", "T0001-one", "✅ Done");
         let isolated = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
         let name = workspace.to_str().unwrap().to_owned();
-        duty::set_switch(&name, EPIC, true).unwrap();
+        duty::open_workspace(&name).unwrap();
         let world = Self {
             _root: root,
             _isolated: isolated,
@@ -103,7 +103,7 @@ impl World {
     }
 
     fn evaluate(&self) -> Reconsidered {
-        let since = duty::on_since(&self.name, EPIC).unwrap();
+        let since = duty::on_since(&self.name).unwrap();
         let items = work::open_items(&self.workspace, EPIC, since);
         evaluate(
             &mut self.handles(),
@@ -115,7 +115,6 @@ impl World {
                 items,
                 runs: Vec::new(),
             },
-            false,
         )
     }
 
@@ -130,7 +129,6 @@ impl World {
                 items: Vec::new(),
                 runs,
             },
-            false,
         )
     }
 
@@ -138,9 +136,13 @@ impl World {
         assert!(matches!(self.evaluate(), Reconsidered::Requested));
         let lease = self.slots.admit(&self.name, EPIC).unwrap();
         self.session("duty", false);
-        let since = duty::on_since(&self.name, EPIC).unwrap();
+        let since = duty::on_since(&self.name).unwrap();
         let items = work::open_items(&self.workspace, EPIC, since);
         attach(&mut self.handles(), "duty", lease, items, Vec::new());
+    }
+
+    fn switch(&self, on: bool) {
+        duty::set_enabled(Some(&self.name), on).unwrap();
     }
 
     fn coordinator(&mut self) {
@@ -231,7 +233,7 @@ fn one_duty_session_per_epic_hears_of_each_new_item_once() {
     assert!(matches!(world.evaluate(), Reconsidered::Requested));
     let lease = world.slots.admit(&world.name, EPIC).unwrap();
     assert!(world.slots.admit(&world.name, EPIC).is_err());
-    assert!(matches!(world.evaluate(), Reconsidered::Starting));
+    assert!(matches!(world.evaluate(), Reconsidered::Nothing));
     drop(lease);
     world.duty();
     for _ in 0..2 {
@@ -294,10 +296,10 @@ fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unst
     world.check("review").unwrap();
     assert!(world.check("start").is_err());
     assert!(world.check("resume").is_err());
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    world.switch(false);
     assert!(authority(&world).is_none());
     assert!(world.check("review").is_err());
-    duty::set_switch(&world.name, EPIC, true).unwrap();
+    world.switch(true);
     assert!(authority(&world).is_some());
     world.status("🟡 In progress");
     world.check("start").unwrap();
@@ -308,8 +310,8 @@ fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unst
     assert!(authority(&world).is_none());
     assert!(world.check("start").is_err());
     assert!(world.leave(&[]).unwrap_err().contains("operator"));
-    duty::set_switch(&world.name, EPIC, false).unwrap();
-    duty::set_switch(&world.name, EPIC, true).unwrap();
+    world.switch(false);
+    world.switch(true);
     assert!(authority(&world).is_none());
 }
 
@@ -354,22 +356,26 @@ fn closes_itself_only_when_nothing_is_left_and_no_helper_is_open() {
         .unwrap_err()
         .contains("reviewer"));
     drop(world.handles().remove("reviewer"));
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    world.switch(false);
     world.leave(&[]).unwrap();
     drop(world.handles().remove("duty"));
-    assert!(world.slots.request(&world.name, EPIC, false));
+    assert!(world.slots.request(&world.name, EPIC));
 }
 
 #[test]
 fn a_task_finished_while_the_app_was_closed_is_requested_at_start() {
     let _env = env_guard();
     let world = World::new();
+    let other = "epics/E0002-other/T0001-one";
+    TaskWorld::new(&world.workspace).task("E0002-other", "T0001-one", "✅ Done");
+    fs::copy(
+        world.workspace.join(TASK).join("checklist.md"),
+        world.workspace.join(other).join("checklist.md"),
+    )
+    .unwrap();
     super::handle_trigger(world.app.handle(), &world.state.0, Trigger::AllEpics);
-    assert_eq!(
-        duty::slots().requested(&world.name),
-        [(EPIC.to_owned(), false)]
-    );
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    assert_eq!(duty::slots().requested(&world.name), [EPIC, "E0002"]);
+    world.switch(false);
     assert!(duty::slots().requested(&world.name).is_empty());
 }
 
@@ -380,7 +386,7 @@ fn lists_open_items_with_their_sessions() {
     world.duty();
     world.session("worker", true);
     let store = world.store();
-    let listed = list(&mut world.handles(), "duty", &store, Ok(Vec::new())).unwrap();
+    let listed = list(&mut world.handles(), "duty", &store, Default::default()).unwrap();
     assert_eq!(listed["epic"], EPIC);
     assert_eq!(listed["on"], true);
     assert_eq!(listed["items"][0]["task"], TASK);
@@ -389,7 +395,7 @@ fn lists_open_items_with_their_sessions() {
         listed["items"][0]["sessions"],
         json!([{"sessionId":"worker","role":"implementation"}])
     );
-    assert!(list(&mut world.handles(), "worker", &store, Ok(Vec::new())).is_err());
+    assert!(list(&mut world.handles(), "worker", &store, Default::default()).is_err());
 }
 
 #[test]
@@ -416,7 +422,7 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     let task = world.workspace.join(TASK);
     let spawn = |caller: &str| check_spawn(&world.handles(), caller, task.to_str().unwrap(), true);
     spawn("duty").unwrap();
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    world.switch(false);
     assert!(spawn("duty").is_err());
     assert!(route(&world).unwrap_err().contains("Duty is off"));
     spawn("reviewer").unwrap();
@@ -442,7 +448,7 @@ fn closing_itself_asks_again_only_for_work_it_never_heard_of() {
     let earlier_finish = told.into_iter().map(|(task, at)| (task, at - 1)).collect();
     super::handle_trigger(world.app.handle(), &world.state.0, left(earlier_finish));
     assert_eq!(duty::slots().requested(&world.name).len(), 1);
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    world.switch(false);
 }
 
 fn failed_run(run_id: u64) -> FailedRun {
@@ -541,7 +547,7 @@ print(json.dumps({"version": 1, "id": request["id"], "operation": request["opera
 }
 
 #[test]
-fn unreadable_run_facts_surface_on_start_now_and_retry_at_the_next_check() {
+fn unreadable_run_facts_are_reported_and_retried_at_the_next_check() {
     let _env = env_guard();
     let world = World::new();
     world.status("🟡 Not started");
@@ -576,26 +582,16 @@ fn unreadable_run_facts_surface_on_start_now_and_retry_at_the_next_check() {
     let handle = |trigger| super::handle_trigger(world.app.handle(), &world.state.0, trigger);
     handle(observe().expect("new failed run"));
     assert!(duty::slots().requested(&world.name).is_empty());
-    let start_now = reconsider(world.app.handle(), &world.state.0, &world.name, EPIC, true);
+    let (_, error) = runs::items(&world.name, EPIC);
+    assert!(error.is_some_and(|error| error.contains("broken catalog fixture")));
 
     fs::remove_file(broken).unwrap();
     if let Some(retry) = observe() {
         handle(retry);
     }
-    let requested = duty::slots().requested(&world.name);
-    let repeated = observe().is_some();
-    duty::set_switch(&world.name, EPIC, false).unwrap();
-    assert_eq!(
-        (
-            start_now
-                .as_ref()
-                .is_err_and(|error| error.contains("broken catalog fixture")),
-            requested,
-            repeated
-        ),
-        (true, vec![(EPIC.to_owned(), false)], false),
-        "Start now returned {start_now:?}"
-    );
+    assert_eq!(duty::slots().requested(&world.name), [EPIC]);
+    assert!(observe().is_none());
+    world.switch(false);
 }
 
 #[test]
@@ -620,9 +616,6 @@ fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
         runs: [failed_run(101).key()].into(),
     };
     super::handle_trigger(world.app.handle(), &world.state.0, new);
-    assert_eq!(
-        duty::slots().requested(&world.name),
-        [(EPIC.to_owned(), false)]
-    );
-    duty::set_switch(&world.name, EPIC, false).unwrap();
+    assert_eq!(duty::slots().requested(&world.name), [EPIC]);
+    world.switch(false);
 }

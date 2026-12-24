@@ -169,12 +169,15 @@ pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
     epic_folder(workspace, epic).is_some()
 }
 
-pub(crate) fn epic_folder(workspace: &Path, epic: &str) -> Option<PathBuf> {
-    let valid = epic.len() == 5
+pub(crate) fn valid_epic_id(epic: &str) -> bool {
+    epic.len() == 5
         && epic
             .strip_prefix('E')
-            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()));
-    if !valid {
+            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
+}
+
+pub(crate) fn epic_folder(workspace: &Path, epic: &str) -> Option<PathBuf> {
+    if !valid_epic_id(epic) {
         return None;
     }
     let prefix = format!("{epic}-");

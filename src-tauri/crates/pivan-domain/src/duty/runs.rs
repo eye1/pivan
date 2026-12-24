@@ -30,10 +30,9 @@ impl FailedRun {
         (self.repository.clone(), self.run_id, self.attempt)
     }
 
-    fn failed_at_ms(&self) -> Option<i64> {
+    pub fn failed_after(&self, since_ms: i64) -> bool {
         chrono::DateTime::parse_from_rfc3339(&self.failed_at)
-            .ok()
-            .map(|at| at.timestamp_millis())
+            .is_ok_and(|at| at.timestamp_millis() > since_ms)
     }
 
     pub fn locator(&self) -> Value {
@@ -217,63 +216,84 @@ pub struct RunItem {
     pub task: Option<String>,
 }
 
-pub fn responsible<'a>(
-    on: &'a BTreeMap<String, i64>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EpicStanding {
+    pub id: String,
+    pub finished: bool,
+    pub tasks: usize,
+}
+
+pub fn owner_order(epics: &[EpicStanding]) -> Vec<&str> {
+    let mut open: Vec<_> = epics.iter().filter(|epic| !epic.finished).collect();
+    open.sort_by(|a, b| b.tasks.cmp(&a.tasks).then_with(|| a.id.cmp(&b.id)));
+    open.into_iter().map(|epic| epic.id.as_str()).collect()
+}
+
+fn owner<'a>(
+    order: &[&'a str],
     facts: &RunFacts,
     repository: &str,
-) -> Option<&'a str> {
-    on.iter()
-        .filter(|(epic, _)| {
-            facts.epics.get(*epic).is_some_and(|listed| {
-                listed
+) -> Result<Option<&'a str>, String> {
+    for epic in order {
+        match facts.epics.get(*epic) {
+            Some(listed) if listed.error.is_none() => {
+                if listed
                     .repositories
                     .iter()
                     .any(|name| name.eq_ignore_ascii_case(repository))
-            })
-        })
-        .min_by_key(|(epic, since)| (**since, *epic))
-        .map(|(epic, _)| epic.as_str())
-}
-
-pub fn run_items(
-    on: &BTreeMap<String, i64>,
-    facts: &RunFacts,
-    runs: &[FailedRun],
-    epic: &str,
-) -> Result<Vec<RunItem>, String> {
-    for name in on.keys() {
-        match facts.epics.get(name) {
-            Some(EpicRepositories { error: None, .. }) => {}
+                {
+                    return Ok(Some(epic));
+                }
+            }
             listed => {
                 let reason = listed.and_then(|listed| listed.error.as_deref());
                 return Err(format!(
-                    "Cannot read the repository catalog of {name}: {}. No failed run is a duty item until it can be read",
+                    "Cannot read the repository catalog of {epic}: {}. A failed run it could own is no duty item until it can be read",
                     reason.unwrap_or("no result")
                 ));
             }
         }
     }
-    let Some(since) = on.get(epic) else {
-        return Ok(Vec::new());
-    };
-    let mut items: Vec<_> = runs
+    Ok(None)
+}
+
+#[derive(Debug, Default)]
+pub struct RunWork {
+    pub items: BTreeMap<String, Vec<RunItem>>,
+    pub unowned: BTreeSet<RunKey>,
+    pub error: Option<String>,
+}
+
+pub fn run_items(order: &[&str], facts: &RunFacts, runs: &[FailedRun], since_ms: i64) -> RunWork {
+    let mut runs: Vec<_> = runs
         .iter()
-        .filter(|run| responsible(on, facts, &run.repository) == Some(epic))
-        .filter(|run| run.failed_at_ms().is_some_and(|at| at > *since))
-        .filter_map(|run| {
-            let fact = facts.about(run)?;
-            if fact.declined.is_some() || fact.repair.as_ref().is_some_and(|repair| !repair.open) {
-                return None;
-            }
-            Some(RunItem {
-                run: run.clone(),
-                task: fact
-                    .repair
-                    .as_ref()
-                    .and_then(|repair| repair.task_path.clone()),
-            })
-        })
+        .filter(|run| run.failed_after(since_ms))
         .collect();
-    items.sort_by(|a, b| (&a.run.failed_at, a.run.run_id).cmp(&(&b.run.failed_at, b.run.run_id)));
-    Ok(items)
+    runs.sort_by(|a, b| (&a.failed_at, a.run_id).cmp(&(&b.failed_at, b.run_id)));
+    let mut work = RunWork::default();
+    for run in runs {
+        let epic = match owner(order, facts, &run.repository) {
+            Ok(Some(epic)) => epic,
+            Ok(None) => continue,
+            Err(error) => {
+                work.unowned.insert(run.key());
+                work.error = Some(error);
+                continue;
+            }
+        };
+        let Some(fact) = facts.about(run) else {
+            continue;
+        };
+        if fact.declined.is_some() || fact.repair.as_ref().is_some_and(|repair| !repair.open) {
+            continue;
+        }
+        work.items.entry(epic.into()).or_default().push(RunItem {
+            run: run.clone(),
+            task: fact
+                .repair
+                .as_ref()
+                .and_then(|repair| repair.task_path.clone()),
+        });
+    }
+    work
 }

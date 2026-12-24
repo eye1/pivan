@@ -226,7 +226,7 @@ pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, e
 pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: &str) {
     let duty_lease = startup.duty.take();
     let duty_items = duty_lease.as_ref().map(|lease| {
-        crate::duty::on_since(&lease.workspace, &lease.epic).map_or_else(Vec::new, |since| {
+        crate::duty::on_since(&lease.workspace).map_or_else(Vec::new, |since| {
             crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
         })
     });

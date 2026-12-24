@@ -402,7 +402,7 @@ fn duty_read(
     };
     let scope = super::duty::scope(&*lock()?, sid);
     let failed = scope.map_or_else(
-        || Ok(Vec::new()),
+        || (Vec::new(), None),
         |(workspace, epic)| crate::duty::runs::items(&workspace, &epic),
     );
     let mut handles = lock()?;
@@ -415,10 +415,10 @@ fn duty_read(
         }
         return Ok((receipt, None));
     };
-    let failed = failed.unwrap_or_else(|error| {
+    let (failed, error) = failed;
+    if let Some(error) = error {
         eprintln!("[duty] {error}");
-        Vec::new()
-    });
+    }
     Ok(
         match close::prepare_leave(&mut handles, sid, binding, leave, failed) {
             Ok(offer) => (Value::Null, Some(FollowUp::Close(offer))),
@@ -452,10 +452,8 @@ fn list_subscriptions(binding: &Binding) -> Result<Value, String> {
             )
             .collect::<Vec<_>>()
     })?;
-    let duty_epics: Vec<_> = crate::duty::read_enabled_epics(&binding.workspace)?
-        .into_keys()
-        .collect();
-    Ok(json!({"status":"ok", "subscriptions":subscriptions, "dutyEpics":duty_epics}))
+    let duty_on = crate::duty::on_since(&binding.workspace).is_some();
+    Ok(json!({"status":"ok", "subscriptions":subscriptions, "dutyOn":duty_on}))
 }
 
 fn apply(

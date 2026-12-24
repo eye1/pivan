@@ -5,7 +5,7 @@ import {
   piRpcOperatorDelegation,
   type PiOperatorDelegation,
 } from "../../../services/piRpc";
-import { listenDutyChanged, setDutySwitch } from "../../../services/duty";
+import { listenDutyChanged } from "../../../services/duty";
 
 export function OperatorDelegationControl({ sessionId }: { sessionId: string }) {
   const [view, setView] = useState<PiOperatorDelegation | null>(null);
@@ -13,9 +13,10 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(0);
   const duty = view?.duty;
+  const onDuty = duty !== undefined;
 
   useEffect(() => {
-    if (!duty?.epicId) return;
+    if (!onDuty) return;
     let live = true;
     let dispose: (() => void) | undefined;
     void listenDutyChanged(() => setQuery((value) => value + 1))
@@ -30,7 +31,7 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
       live = false;
       dispose?.();
     };
-  }, [duty?.epicId]);
+  }, [onDuty]);
 
   useEffect(() => {
     let live = true;
@@ -78,34 +79,12 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
     }
   }
 
-  async function toggleDuty() {
-    if (!duty || duty.stopped) return;
-    setError(null);
-    try {
-      await setDutySwitch(duty.workspaceRoot, duty.epicId, !duty.on);
-    } catch (reason) {
-      setError(formatError(reason, "change Duty"));
-    }
-  }
+  const dutyEnded = duty?.stopped ? "Duty stopped" : duty?.on === false ? "Duty off" : null;
 
   return (
     <>
       {duty ? (
-        <button
-          className="session-state-control"
-          type="button"
-          aria-label="Duty"
-          aria-pressed={duty.on && !duty.stopped}
-          aria-disabled={duty.stopped}
-          title={
-            duty.stopped
-              ? "Stopped. Close this session so Duty can start a new one."
-              : `Duty is ${duty.on ? "on" : "off"} for ${duty.epicId}. Click to turn it ${duty.on ? "off" : "on"}.`
-          }
-          onClick={() => void toggleDuty()}
-        >
-          Duty <span aria-hidden="true">{duty.on && !duty.stopped ? "✓" : "○"}</span>
-        </button>
+        dutyEnded && <span role="status">{dutyEnded}</span>
       ) : view ? (
         <button
           className="session-state-control"

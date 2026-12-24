@@ -1,7 +1,7 @@
-use super::{enabled_epics, read_enabled_epics, trigger, Trigger};
+use super::{on_since, read_on_since, trigger, work, Trigger};
 use crate::app_operations::{self, Operation};
 use pivan_domain::duty::runs::{
-    known_runs, new_runs, run_items, FailedRun, RunFacts, RunItem, RunKey,
+    known_runs, new_runs, owner_order, run_items, FailedRun, RunFacts, RunItem, RunKey, RunWork,
 };
 use pivan_domain::remote_ci::RemoteCiMonitorSnapshot;
 use serde::Serialize;
@@ -53,13 +53,9 @@ fn known(workspace: &str) -> Vec<FailedRun> {
         .unwrap_or_default()
 }
 
-pub(crate) fn facts<'a>(
-    workspace: &str,
-    epics: impl IntoIterator<Item = &'a String>,
-    runs: &[FailedRun],
-) -> Result<RunFacts, String> {
+fn facts(workspace: &str, epics: &[&str], runs: &[FailedRun]) -> Result<RunFacts, String> {
     let query = json!({
-        "epics": epics.into_iter().collect::<Vec<_>>(),
+        "epics": epics,
         "runs": runs.iter().map(|run| json!({
             "repository": run.repository, "runId": run.run_id, "attempt": run.attempt,
         })).collect::<Vec<_>>(),
@@ -69,37 +65,73 @@ pub(crate) fn facts<'a>(
     serde_json::from_value(result).map_err(|error| format!("Invalid run facts: {error}"))
 }
 
-pub(crate) fn items(workspace: &str, epic: &str) -> Result<Vec<RunItem>, String> {
-    let on = enabled_epics(workspace);
-    let runs = known(workspace);
-    if !on.contains_key(epic) || runs.is_empty() {
-        return Ok(Vec::new());
+fn read_work(workspace: &str, runs: &[FailedRun], since: i64) -> Result<RunWork, String> {
+    let runs: Vec<_> = runs
+        .iter()
+        .filter(|run| run.failed_after(since))
+        .cloned()
+        .collect();
+    if runs.is_empty() {
+        return Ok(RunWork::default());
     }
-    run_items(&on, &facts(workspace, on.keys(), &runs)?, &runs, epic)
+    let epics = work::epics(Path::new(workspace));
+    let order = owner_order(&epics);
+    let facts = facts(workspace, &order, &runs)?;
+    Ok(run_items(&order, &facts, &runs, since))
+}
+
+pub(crate) fn by_epic(workspace: &str, since: i64) -> BTreeMap<String, Vec<RunItem>> {
+    match read_work(workspace, &known(workspace), since) {
+        Ok(work) => {
+            if let Some(error) = work.error {
+                eprintln!("[duty] {error}");
+            }
+            work.items
+        }
+        Err(error) => {
+            eprintln!("[duty] {error}");
+            BTreeMap::new()
+        }
+    }
+}
+
+pub(crate) fn items(workspace: &str, epic: &str) -> (Vec<RunItem>, Option<String>) {
+    let Some(since) = on_since(workspace) else {
+        return (Vec::new(), None);
+    };
+    match read_work(workspace, &known(workspace), since) {
+        Ok(mut work) => (work.items.remove(epic).unwrap_or_default(), work.error),
+        Err(error) => (Vec::new(), Some(error)),
+    }
 }
 
 pub(crate) fn items_or_report(workspace: &str, epic: &str) -> Vec<RunItem> {
-    items(workspace, epic).unwrap_or_else(|error| {
+    let (items, error) = items(workspace, epic);
+    if let Some(error) = error {
         eprintln!("[duty] {error}");
-        Vec::new()
-    })
+    }
+    items
 }
 
 pub(crate) fn take_new_work(
     workspace: &str,
     keys: &BTreeSet<RunKey>,
 ) -> Result<BTreeMap<String, Vec<RunItem>>, String> {
-    let on = read_enabled_epics(workspace)?;
+    let since = read_on_since(workspace)?;
     let runs = known(workspace);
-    let mut work = BTreeMap::new();
-    if !on.is_empty() && !runs.is_empty() {
-        let facts = facts(workspace, on.keys(), &runs)?;
-        for epic in on.keys() {
-            work.insert(epic.clone(), run_items(&on, &facts, &runs, epic)?);
-        }
+    let RunWork {
+        mut items,
+        unowned,
+        error,
+    } = match since {
+        Some(since) => read_work(workspace, &runs, since)?,
+        None => RunWork::default(),
+    };
+    if read_on_since(workspace)? != since {
+        return Err("The Duty setting changed while reading failed runs".into());
     }
-    if read_enabled_epics(workspace)? != on {
-        return Err("Duty switches changed while reading failed runs".into());
+    if let Some(error) = error {
+        eprintln!("[duty] {error}");
     }
     let mut memory = memory();
     let Some(observed) = memory.get_mut(workspace) else {
@@ -108,37 +140,14 @@ pub(crate) fn take_new_work(
     let claimed: BTreeSet<_> = runs
         .iter()
         .map(FailedRun::key)
-        .filter(|key| keys.contains(key) && observed.pending.remove(key))
+        .filter(|key| keys.contains(key) && !unowned.contains(key) && observed.pending.remove(key))
         .collect();
     let current: BTreeSet<_> = observed.latest.iter().map(FailedRun::key).collect();
-    work.retain(|_, items| {
+    items.retain(|_, items| {
         items.retain(|item| current.contains(&item.run.key()));
         items.iter().any(|item| claimed.contains(&item.run.key()))
     });
-    Ok(work)
-}
-
-pub(crate) fn heirs(workspace: &str, left: &str, since: i64) -> Result<Vec<String>, String> {
-    let on = enabled_epics(workspace);
-    let runs = known(workspace);
-    if on.is_empty() || runs.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut before = on.clone();
-    before.insert(left.to_owned(), since);
-    let facts = facts(workspace, before.keys(), &runs)?;
-    let held: BTreeSet<_> = run_items(&before, &facts, &runs, left)?
-        .iter()
-        .map(|item| item.run.key())
-        .collect();
-    let mut heirs = Vec::new();
-    for epic in on.keys() {
-        let items = run_items(&on, &facts, &runs, epic)?;
-        if items.iter().any(|item| held.contains(&item.run.key())) {
-            heirs.push(epic.clone());
-        }
-    }
-    Ok(heirs)
+    Ok(items)
 }
 
 #[derive(Serialize)]
@@ -155,7 +164,7 @@ pub(crate) fn decisions(workspace: &str) -> Result<Vec<Decision>, String> {
     if runs.is_empty() {
         return Ok(Vec::new());
     }
-    Ok(facts(workspace, [], &runs)?
+    Ok(facts(workspace, &[], &runs)?
         .runs
         .into_iter()
         .filter_map(|fact| {

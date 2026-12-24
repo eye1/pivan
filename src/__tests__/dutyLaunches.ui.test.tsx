@@ -53,7 +53,7 @@ it("coalesces repeated requests until the duty launch settles and reports real r
   await waitFor(() => expect(duty.takeDutyLaunches).toHaveBeenCalledWith("/ws"));
   expect(openPiSession).not.toHaveBeenCalled();
 
-  vi.mocked(duty.takeDutyLaunches).mockResolvedValue([{ epicId: "E0007", select: false }]);
+  vi.mocked(duty.takeDutyLaunches).mockResolvedValue(["E0007"]);
   requested();
   await waitFor(() => expect(openPiSession).toHaveBeenCalledOnce());
   const options = openPiSession.mock.calls[0]![0]!;
@@ -63,8 +63,6 @@ it("coalesces repeated requests until the duty launch settles and reports real r
     launchIdentity: { role: "duty", epicId: "E0007" },
     backgroundStartLabel: "Starting duty session for E0007",
   });
-  expect(options.showCockpit).toBeUndefined();
-
   await act(async () => requested());
   expect(openPiSession).toHaveBeenCalledOnce();
   expect(duty.reportDutyLaunchFailed).not.toHaveBeenCalled();

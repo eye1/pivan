@@ -213,3 +213,36 @@ it("renders the workspace source switch with the saved per-root choice and a rec
   await waitFor(() => expect(toggle()).toBeEnabled());
   expect(toggle()).not.toBeChecked();
 });
+
+it("shows Duty on by default, saves the choice and says why an unreadable setting is off", async () => {
+  const saved: unknown[] = [];
+  invoke.mockImplementation(
+    fakeSettingsNative({
+      set_duty: ({ enabled }) => {
+        saved.push(enabled);
+        return enabled;
+      },
+    }),
+  );
+  await renderSettings(createTestStore());
+  const duty = () => aiSessions().getByRole("checkbox", { name: "Duty" });
+  await waitFor(() => expect(duty()).toBeChecked());
+  expect(duty()).toHaveAccessibleDescription(/Starts short AI sessions by itself/);
+  fireEvent.click(duty());
+  await waitFor(() => expect(duty()).not.toBeChecked());
+  expect(duty()).toBeEnabled();
+  expect(saved).toEqual([false]);
+
+  cleanup();
+  invoke.mockImplementation(
+    fakeSettingsNative({
+      get_duty: () => {
+        throw "Invalid Duty setting";
+      },
+    }),
+  );
+  await renderSettings(createTestStore());
+  expect(await screen.findByText("Duty is off: Invalid Duty setting")).toBeVisible();
+  expect(duty()).not.toBeChecked();
+  expect(duty()).toBeDisabled();
+});

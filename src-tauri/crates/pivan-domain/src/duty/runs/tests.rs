@@ -91,12 +91,6 @@ fn a_newer_run_replaces_a_failed_one_and_a_refused_read_keeps_it() {
     assert!(observe(&known, &health(&[], None, "active")).is_empty());
 }
 
-fn switches(rows: &[(&str, i64)]) -> BTreeMap<String, i64> {
-    rows.iter()
-        .map(|(epic, since)| ((*epic).into(), *since))
-        .collect()
-}
-
 fn facts(listing: &[&str]) -> RunFacts {
     RunFacts {
         epics: listing
@@ -119,57 +113,79 @@ fn facts(listing: &[&str]) -> RunFacts {
     }
 }
 
+fn unlisted(mut facts: RunFacts, epic: &str, error: Option<&str>) -> RunFacts {
+    let listed = EpicRepositories {
+        repositories: Vec::new(),
+        error: error.map(str::to_owned),
+    };
+    facts.epics.insert(epic.into(), listed);
+    facts
+}
+
 fn known() -> Vec<FailedRun> {
     observe(&[], &health(&[row(1, 10, "failed", AT)], None, "active"))
 }
 
-fn items(on: &BTreeMap<String, i64>, facts: &RunFacts, epic: &str) -> Vec<u64> {
-    run_items(on, facts, &known(), epic)
-        .unwrap()
-        .iter()
-        .map(|item| item.run.run_id)
-        .collect()
+fn owned(work: &RunWork) -> Vec<&str> {
+    work.items.keys().map(String::as_str).collect()
 }
 
-fn at(text: &str) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(text)
-        .unwrap()
-        .timestamp_millis()
-}
-
-#[test]
-fn the_epic_on_longest_is_responsible_and_a_switch_off_hands_over() {
-    let facts = facts(&["E0001", "E0005"]);
-    let early = at("2026-12-01T08:00:00Z");
-    let later = at("2026-12-01T09:00:00Z");
-    let both = switches(&[("E0001", later), ("E0005", early)]);
-    assert!(items(&both, &facts, "E0001").is_empty());
-    assert_eq!(items(&both, &facts, "E0005"), [10]);
-    let tie = switches(&[("E0001", early), ("E0005", early)]);
-    assert_eq!(items(&tie, &facts, "E0001"), [10]);
-
-    assert_eq!(items(&switches(&[("E0001", later)]), &facts, "E0001"), [10]);
-    let after = switches(&[("E0001", at("2026-12-01T11:00:00Z"))]);
-    assert!(items(&after, &facts, "E0001").is_empty());
-
-    let unlisted = facts_without_listing(&["E0001"]);
-    assert!(items(&switches(&[("E0001", early)]), &unlisted, "E0001").is_empty());
-}
-
-fn facts_without_listing(epics: &[&str]) -> RunFacts {
-    let mut facts = facts(&[]);
-    for epic in epics {
-        facts
-            .epics
-            .insert((*epic).into(), EpicRepositories::default());
+fn standing(id: &str, finished: bool, tasks: usize) -> EpicStanding {
+    EpicStanding {
+        id: id.into(),
+        finished,
+        tasks,
     }
-    facts
 }
 
 #[test]
-fn repair_tasks_and_declines_close_an_item_and_an_unreadable_catalog_yields_none() {
-    let on = switches(&[("E0001", at("2026-12-01T08:00:00Z"))]);
-    let mut facts = facts(&["E0001"]);
+fn the_unfinished_epic_with_the_most_tasks_owns_a_run_lowest_id_on_a_tie() {
+    let epics = [
+        standing("E0001", false, 2),
+        standing("E0003", true, 9),
+        standing("E0005", false, 7),
+        standing("E0002", false, 7),
+    ];
+    let order = owner_order(&epics);
+    assert_eq!(order, ["E0002", "E0005", "E0001"]);
+
+    let all = facts(&["E0001", "E0005"]);
+    let all = unlisted(all, "E0002", None);
+    assert_eq!(owned(&run_items(&order, &all, &known(), 0)), ["E0005"]);
+    let none = unlisted(
+        unlisted(unlisted(facts(&[]), "E0001", None), "E0002", None),
+        "E0005",
+        None,
+    );
+    let work = run_items(&order, &none, &known(), 0);
+    assert!(owned(&work).is_empty() && work.error.is_none());
+}
+
+#[test]
+fn an_unreadable_catalog_blocks_only_an_owner_it_could_change() {
+    let order = ["E0005", "E0001"];
+    let below = unlisted(facts(&["E0005"]), "E0001", Some("broken"));
+    let work = run_items(&order, &below, &known(), 0);
+    assert_eq!(owned(&work), ["E0005"]);
+    assert!(work.unowned.is_empty() && work.error.is_none());
+
+    let above = unlisted(facts(&["E0001"]), "E0005", Some("broken"));
+    let work = run_items(&order, &above, &known(), 0);
+    assert!(owned(&work).is_empty());
+    assert_eq!(work.unowned, [known()[0].key()].into());
+    assert!(work.error.unwrap().contains("E0005"));
+}
+
+#[test]
+fn a_run_from_before_the_cut_off_and_a_closed_one_are_no_items() {
+    let order = ["E0001"];
+    let at = chrono::DateTime::parse_from_rfc3339(AT)
+        .unwrap()
+        .timestamp_millis();
+    let mut facts = facts(&order);
+    let items = |facts: &RunFacts, since| run_items(&order, facts, &known(), since).items;
+    assert_eq!(items(&facts, at - 1).len(), 1);
+    assert!(items(&facts, at).is_empty());
     let owner = |open| {
         Some(RepairOwner {
             task_path: Some("/w/epics/E0001-a/T0002-repair".into()),
@@ -177,25 +193,10 @@ fn repair_tasks_and_declines_close_an_item_and_an_unreadable_catalog_yields_none
         })
     };
     facts.runs[0].repair = owner(false);
-    assert!(items(&on, &facts, "E0001").is_empty());
+    assert!(items(&facts, 0).is_empty());
     facts.runs[0].repair = owner(true);
-    let unstarted = run_items(&on, &facts, &known(), "E0001").unwrap();
-    assert!(unstarted[0].task.is_some());
+    assert!(items(&facts, 0)["E0001"][0].task.is_some());
     facts.runs[0].repair = None;
     facts.runs[0].declined = Some("Fixed on main".into());
-    assert!(items(&on, &facts, "E0001").is_empty());
-
-    facts.runs[0].declined = None;
-    facts.epics.insert(
-        "E0002".into(),
-        EpicRepositories {
-            repositories: Vec::new(),
-            error: Some("invalid repository catalog".into()),
-        },
-    );
-    assert_eq!(items(&on, &facts, "E0001"), [10], "E0002 has Duty off");
-    let with_broken = switches(&[("E0001", 0), ("E0002", 0)]);
-    assert!(run_items(&with_broken, &facts, &known(), "E0001")
-        .unwrap_err()
-        .contains("E0002"));
+    assert!(items(&facts, 0).is_empty());
 }

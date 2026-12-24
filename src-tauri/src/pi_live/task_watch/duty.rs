@@ -65,7 +65,7 @@ impl DutySession {
     }
 
     pub(super) fn since(&self) -> Option<i64> {
-        duty::on_since(self.workspace(), self.epic())
+        duty::on_since(self.workspace())
     }
 
     pub(super) fn stopped(&self) -> bool {
@@ -202,15 +202,14 @@ pub(super) fn snapshot(handles: &Handles, session_id: &str) -> Option<Snapshot> 
 impl Snapshot {
     pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
         if !self.active {
-            return Err("Duty is off for this epic or this session was stopped".into());
+            return Err("Duty is off or this session was stopped".into());
         }
         let workspace = Path::new(&self.workspace);
         let task = task_reference(workspace, task, true)?;
         if work::epic_of(&task) != Some(self.epic.as_str()) {
             return Err(format!("Task {task} is outside this duty session's epic"));
         }
-        let since =
-            duty::on_since(&self.workspace, &self.epic).ok_or("Duty is off for this epic")?;
+        let since = duty::on_since(&self.workspace).ok_or("Duty is off")?;
         let item = if work::item(workspace, &task, since).is_some() {
             ItemState::Current
         } else if self.seen.contains(&task) {
@@ -251,7 +250,6 @@ pub(crate) fn check_spawn(
 
 pub(super) enum Reconsidered {
     Nothing,
-    Starting,
     Requested,
     Live { session_id: String, notified: bool },
 }
@@ -268,7 +266,6 @@ pub(super) fn evaluate(
     workspace: &str,
     epic: &str,
     work: Work,
-    select: bool,
 ) -> Reconsidered {
     let Work { items, runs } = work;
     let items = unwatched(handles, store, workspace, items);
@@ -298,12 +295,10 @@ pub(super) fn evaluate(
             notified,
         };
     }
-    if items.is_empty() && runs.is_empty() {
-        Reconsidered::Nothing
-    } else if slots.request(workspace, epic, select) {
+    if (!items.is_empty() || !runs.is_empty()) && slots.request(workspace, epic) {
         Reconsidered::Requested
     } else {
-        Reconsidered::Starting
+        Reconsidered::Nothing
     }
 }
 
@@ -345,7 +340,7 @@ pub(super) fn list(
     handles: &mut Handles,
     sid: &str,
     store: &Path,
-    runs: Result<Vec<RunItem>, String>,
+    (runs, runs_error): (Vec<RunItem>, Option<String>),
 ) -> Result<Value, String> {
     let duty = handles
         .get(sid)
@@ -372,11 +367,7 @@ pub(super) fn list(
             })
         })
         .collect();
-    let (runs, runs_error) = match runs {
-        Ok(runs) if on => (runs, None),
-        Ok(_) => (Vec::new(), None),
-        Err(error) => (Vec::new(), Some(error)),
-    };
+    let runs = if on { runs } else { Vec::new() };
     if let Some(duty) = handles
         .get_mut(sid)
         .and_then(|handle| handle.task_watch.duty.as_mut())
@@ -403,7 +394,7 @@ fn active(handles: &Handles, sid: &str) -> Result<(String, String), String> {
         .and_then(|handle| handle.task_watch.duty.as_deref())
         .ok_or("Only a duty session can decide about a failed run")?;
     if duty.grant().is_none() {
-        return Err("Duty is off for this epic or this session was stopped".into());
+        return Err("Duty is off or this session was stopped".into());
     }
     Ok((duty.workspace().into(), duty.epic().into()))
 }
@@ -434,11 +425,14 @@ pub(super) fn decide_run<R: Runtime>(
         active(&handles, sid)
     };
     let (workspace, epic) = current()?;
-    let item = runs::items(&workspace, &epic)?
+    let (items, error) = runs::items(&workspace, &epic);
+    let item = items
         .into_iter()
         .find(|item| item.run.run_id == run_id)
         .ok_or_else(|| {
-            format!("Run {run_id} is not an open duty item of {epic}; see `duty list`")
+            error.unwrap_or_else(|| {
+                format!("Run {run_id} is not an open duty item of {epic}; see `duty list`")
+            })
         })?;
     current()?;
     let receipt = match action {
@@ -607,36 +601,18 @@ pub(super) fn attach(
     }
 }
 
-pub(crate) fn reconsider<R: Runtime>(
+fn reconsider<R: Runtime>(
     app: &AppHandle<R>,
     state: &Sessions,
     workspace: &str,
     epic: &str,
-    select: bool,
-) -> Result<Value, String> {
-    reconsider_with_runs(app, state, workspace, epic, select, || {
-        if select {
-            runs::items(workspace, epic)
-        } else {
-            Ok(runs::items_or_report(workspace, epic))
-        }
-    })
-}
-
-fn reconsider_with_runs<R: Runtime>(
-    app: &AppHandle<R>,
-    state: &Sessions,
-    workspace: &str,
-    epic: &str,
-    select: bool,
-    failed_runs: impl FnOnce() -> Result<Vec<RunItem>, String>,
-) -> Result<Value, String> {
+    runs: Vec<RunItem>,
+) -> Result<(), String> {
     if crate::workspace_ops::current_workspace_root()?.as_os_str() != workspace {
         return Err("The workspace is no longer active".into());
     }
-    let since = duty::on_since(workspace, epic).ok_or("Duty is off for this epic")?;
+    let since = duty::on_since(workspace).ok_or("Duty is off")?;
     let items = work::open_items(Path::new(workspace), epic, since);
-    let failed = failed_runs()?;
     let store = store::path()?;
     let outcome = {
         let mut handles = state
@@ -648,36 +624,26 @@ fn reconsider_with_runs<R: Runtime>(
             &store,
             workspace,
             epic,
-            Work {
-                items,
-                runs: failed,
-            },
-            select,
+            Work { items, runs },
         )
     };
-    Ok(match outcome {
+    match outcome {
         Reconsidered::Requested => {
             if let Err(error) = app.emit("pivan:duty-launch-requested", ()) {
                 eprintln!("[duty] Could not request a launch: {error}");
             }
-            json!({"status":"requested"})
         }
         Reconsidered::Live {
             session_id,
-            notified,
-        } => {
-            if notified {
-                super::delivery::schedule(
-                    state,
-                    &EventLoopEmitter::new(app.clone(), session_id.clone(), 0),
-                    &session_id,
-                );
-            }
-            json!({"status":"live", "sessionId":session_id})
-        }
-        Reconsidered::Starting => json!({"status":"starting"}),
-        Reconsidered::Nothing => json!({"status":"no-work"}),
-    })
+            notified: true,
+        } => super::delivery::schedule(
+            state,
+            &EventLoopEmitter::new(app.clone(), session_id.clone(), 0),
+            &session_id,
+        ),
+        Reconsidered::Live { .. } | Reconsidered::Nothing => {}
+    }
+    Ok(())
 }
 
 pub(crate) fn install<R: Runtime>(app: AppHandle<R>) {
@@ -691,8 +657,8 @@ pub(crate) fn install<R: Runtime>(app: AppHandle<R>) {
 }
 
 fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Trigger) {
-    let run = |workspace: &str, epic: &str| {
-        if let Err(error) = reconsider(app, state, workspace, epic, false) {
+    let run = |workspace: &str, epic: &str, runs: Vec<RunItem>| {
+        if let Err(error) = reconsider(app, state, workspace, epic, runs) {
             eprintln!("[duty] Could not reconsider {epic}: {error}");
         }
     };
@@ -705,8 +671,13 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         Trigger::DecisionsChanged => decisions_changed(app),
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
-            for epic in duty::enabled_epics(&workspace).keys() {
-                run(&workspace, epic);
+            let Some(since) = duty::on_since(&workspace) else {
+                return;
+            };
+            let mut failed = runs::by_epic(&workspace, since);
+            for epic in work::epics(Path::new(&workspace)) {
+                let runs = failed.remove(&epic.id).unwrap_or_default();
+                run(&workspace, &epic.id, runs);
             }
         }
         Trigger::TaskChanged { workspace, path } => {
@@ -725,10 +696,10 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             let Some(epic) = work::epic_of(&task) else {
                 return;
             };
-            if duty::on_since(workspace, epic)
+            if duty::on_since(workspace)
                 .is_some_and(|since| work::item(Path::new(workspace), &task, since).is_some())
             {
-                run(workspace, epic);
+                run(workspace, epic, runs::items_or_report(workspace, epic));
             }
         }
         Trigger::RunsFailed {
@@ -737,46 +708,31 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         } => match runs::take_new_work(&workspace, &new) {
             Ok(work) => {
                 for (epic, runs) in work {
-                    if let Err(error) =
-                        reconsider_with_runs(app, state, &workspace, &epic, false, || Ok(runs))
-                    {
-                        eprintln!("[duty] Could not reconsider {epic}: {error}");
-                    }
+                    run(&workspace, &epic, runs);
                 }
             }
             Err(error) => eprintln!("[duty] {error}"),
         },
-        Trigger::SwitchedOff {
-            workspace,
-            epic,
-            since,
-        } => reconsider_each(&workspace, runs::heirs(&workspace, &epic, since), &run),
         Trigger::SessionLeft {
             workspace,
             epic,
             told,
             told_runs,
         } => {
-            let Some(since) = duty::on_since(&workspace, &epic) else {
+            let Some(since) = duty::on_since(&workspace) else {
                 return;
             };
+            let failed = runs::items_or_report(&workspace, &epic);
             if work::open_items(Path::new(&workspace), &epic, since)
                 .iter()
                 .any(|item| !told.contains(&(item.task.clone(), item.closed_at_ms)))
-                || runs::items_or_report(&workspace, &epic)
+                || failed
                     .iter()
                     .any(|item| !told_runs.contains(&item.run.key()))
             {
-                run(&workspace, &epic);
+                run(&workspace, &epic, failed);
             }
         }
-    }
-}
-
-fn reconsider_each(workspace: &str, epics: Result<Vec<String>, String>, run: &impl Fn(&str, &str)) {
-    match epics {
-        Ok(epics) => epics.iter().for_each(|epic| run(workspace, epic)),
-        Err(error) => eprintln!("[duty] {error}"),
     }
 }
 
