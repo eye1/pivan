@@ -158,12 +158,6 @@ export function PiHarnessPanel({
   const [dismissedQuestions, setDismissedQuestions] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [sentQuestionnaires, setSentQuestionnaires] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const markQuestionnaireSent = useCallback((key: string) => {
-    setSentQuestionnaires((previous) => new Set(previous).add(key));
-  }, []);
   const dismissQuestionnaire = useCallback((key: string) => {
     setDismissedQuestions((previous) => new Set(previous).add(key));
     inputRef.current?.focus({ preventScroll: true });
@@ -556,8 +550,8 @@ export function PiHarnessPanel({
     submitQuestionnaireRef.current = isActive ? handleQuestionnaireAnswers : null;
   }, [handleQuestionnaireAnswers, isActive]);
   const submitFromTranscript = useCallback(
-    (message: string, confirmation?: boolean) =>
-      submitQuestionnaireRef.current?.(message, confirmation) ?? false,
+    (message: string, instanceKey: string, confirmation: boolean) =>
+      submitQuestionnaireRef.current?.(message, instanceKey, confirmation) ?? false,
     [],
   );
 
@@ -669,8 +663,7 @@ export function PiHarnessPanel({
           onReleaseCompactEntry: handleReleaseCompactEntry,
           canHydrateCompactEntry,
           questionnaireDrafts,
-          sentQuestionnaires,
-          onQuestionnaireSent: markQuestionnaireSent,
+          queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
           onQuestionnaireDraftChange,
           onClearQuestionnaireDraft,
         }}

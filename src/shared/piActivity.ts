@@ -66,6 +66,7 @@ export type PiRpcHydratableActivityEntry =
       traceId?: string;
       text: string;
       imageCount?: number;
+      questionnaireAnswerKey?: string;
       ts: number;
       hydrateRef?: PiRpcActivityHydrateRef;
       operatorKey?: string;
@@ -169,7 +170,7 @@ export type PiRpcActivityEntry =
       delivery?: import("./piSessionDelivery").PiSessionDelivery;
       debugOnly?: boolean;
       operatorKey?: string;
-      questionnaireAnswer?: true;
+      questionnaireAnswerKey?: string;
       containsQuestionnaire?: true;
       initialPrompt?: PiInitialPromptContext;
       ts: number;

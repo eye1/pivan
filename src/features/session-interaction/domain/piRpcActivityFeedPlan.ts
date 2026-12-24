@@ -256,11 +256,8 @@ export function buildActivityFeedPresentationPlan(
   renderPlan: ActivityFeedRenderPlan,
   isRunning: boolean,
   hideThinking = false,
-  sentQuestionnaireKeys?: ReadonlySet<string>,
 ) {
-  const { openQuestion: candidate, partsByIndex, answersByKey } = planQuestionnaires(activityLog);
-  const openQuestion =
-    candidate && !sentQuestionnaireKeys?.has(candidate.key) ? candidate : undefined;
+  const { openQuestion, partsByIndex, answersByKey } = planQuestionnaires(activityLog);
   const {
     completedActivityIndex,
     streamingIndexes,

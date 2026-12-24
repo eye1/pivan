@@ -9,11 +9,10 @@ interface ActivityFeedInput {
   activityLog: PiRpcActivityEntry[];
   isRunning: boolean;
   hideThinking?: boolean;
-  sentQuestionnaires?: ReadonlySet<string>;
 }
 
 export function useActivityFeedPlan(
-  { activityLog, isRunning, hideThinking, sentQuestionnaires }: ActivityFeedInput,
+  { activityLog, isRunning, hideThinking }: ActivityFeedInput,
   suppliedPlan?: ReturnType<typeof buildActivityFeedPresentationPlan>,
 ) {
   return useMemo(
@@ -24,8 +23,7 @@ export function useActivityFeedPlan(
         buildActivityFeedRenderPlan(activityLog),
         isRunning,
         hideThinking,
-        sentQuestionnaires,
       ),
-    [activityLog, isRunning, hideThinking, sentQuestionnaires, suppliedPlan],
+    [activityLog, isRunning, hideThinking, suppliedPlan],
   );
 }

@@ -25,9 +25,12 @@ export interface ActivityQuestionnaireProps extends QuestionnaireLinkProps {
   openQuestionnaireKey?: string;
   openQuestionnaireRef?: Ref<HTMLDetailsElement>;
   answersByKey?: ReadonlyMap<string, "operator" | "coordinator">;
-  sentQuestionnaires?: ReadonlySet<string>;
-  onQuestionnaireSent?: (instanceKey: string) => void;
-  onSubmitQuestionnaireAnswers?: (message: string, confirmation?: boolean) => boolean;
+  queuedQuestionnaireKey?: string;
+  onSubmitQuestionnaireAnswers?: (
+    message: string,
+    instanceKey: string,
+    confirmation: boolean,
+  ) => boolean;
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
@@ -48,8 +51,7 @@ function QuestionnaireBody({
   payload,
   isRunning,
   answersByKey,
-  sentQuestionnaires,
-  onQuestionnaireSent,
+  queuedQuestionnaireKey,
   onSubmitQuestionnaireAnswers,
   questionnaireDrafts,
   onQuestionnaireDraftChange,
@@ -61,13 +63,12 @@ function QuestionnaireBody({
   payload: QuestionnairePayload | null;
 } & ActivityQuestionnaireProps) {
   const answerSource = answersByKey?.get(instanceKey);
-  function submit(message: string) {
-    const accepted = payload?.confirmation
-      ? onSubmitQuestionnaireAnswers?.(message, true)
-      : onSubmitQuestionnaireAnswers?.(message);
-    if (accepted) onQuestionnaireSent?.(instanceKey);
-    return accepted === true;
-  }
+  const submission =
+    answerSource === "operator"
+      ? "sent"
+      : queuedQuestionnaireKey === instanceKey
+        ? "queued"
+        : undefined;
   return (
     <div className="pi-entry-body pi-tool-body">
       {answerSource === "coordinator" ? (
@@ -76,9 +77,13 @@ function QuestionnaireBody({
         <QuestionnaireToolWidget
           input={input}
           isRunning={isRunning}
-          alreadyAnswered={answerSource === "operator" || sentQuestionnaires?.has(instanceKey)}
+          submission={submission}
           showHeader={false}
-          onSubmitAnswers={onSubmitQuestionnaireAnswers ? submit : undefined}
+          onSubmitAnswers={
+            onSubmitQuestionnaireAnswers &&
+            ((message) =>
+              onSubmitQuestionnaireAnswers(message, instanceKey, Boolean(payload?.confirmation)))
+          }
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
           draft={

@@ -155,7 +155,7 @@ function compactHydrationFields(entry: PiRpcActivityEntry) {
 function compactActivityEntry(
   entry: PiRpcActivityEntry,
   containsQuestionnaire = false,
-  questionnaireAnswer = false,
+  questionnaireAnswerKey?: string,
 ): PiRpcActivityEntry {
   if (entry.type === "compact") return entry;
   switch (entry.type) {
@@ -260,7 +260,7 @@ function compactActivityEntry(
         traceId: entry.traceId,
         title: "User",
         operatorKey: operatorKey(entry),
-        ...(questionnaireAnswer ? { questionnaireAnswer: true } : {}),
+        questionnaireAnswerKey: entry.questionnaireAnswerKey ?? questionnaireAnswerKey,
         ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
@@ -406,12 +406,12 @@ function attachHydrateRef(
 interface ActivityCompactionOptions {
   keepFull?: ReadonlySet<number>;
   questionnaireIndexes?: { has(index: number): boolean };
-  questionnaireAnswerIndexes?: ReadonlySet<number>;
+  questionnaireAnswerKeys?: ReadonlyMap<number, string>;
 }
 
 function compactHistoricalActivity(
   log: PiRpcActivityEntry[],
-  { keepFull, questionnaireIndexes, questionnaireAnswerIndexes }: ActivityCompactionOptions = {},
+  { keepFull, questionnaireIndexes, questionnaireAnswerKeys }: ActivityCompactionOptions = {},
 ): PiRpcActivityEntry[] {
   let recentEntriesSeenFromNewest = 0;
   let diffEntriesSeenFromNewest = 0;
@@ -454,7 +454,7 @@ function compactHistoricalActivity(
       : compactActivityEntry(
           entry,
           questionnaireIndexes?.has(index),
-          questionnaireAnswerIndexes?.has(index),
+          questionnaireAnswerKeys?.get(index),
         ),
   );
 }

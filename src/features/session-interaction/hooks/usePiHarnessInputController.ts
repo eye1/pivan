@@ -221,7 +221,7 @@ export function usePiHarnessInputController({
   );
 
   const submitPrompt = useCallback(
-    (text: string, attachments: ComposerAttachment[]) => {
+    (text: string, attachments: ComposerAttachment[], questionnaireAnswerKey?: string) => {
       void submitComposerPrompt(
         { sessionId, text, attachments },
         {
@@ -229,7 +229,7 @@ export function usePiHarnessInputController({
           beforeSubmit: onPromptSubmit,
           newRequestId: () => crypto.randomUUID(),
           record: (text, requestId, imageCount) => {
-            dispatch(userInputSent({ sessionId, text, ...(imageCount ? { imageCount } : {}) }));
+            dispatch(userInputSent({ sessionId, text, questionnaireAnswerKey, imageCount }));
             dispatch(promptSubmitted({ sessionId, requestId }));
           },
           send: piRpcSendInput,
@@ -259,25 +259,19 @@ export function usePiHarnessInputController({
 
   const { queueMessage, cancelQueued } = queue;
 
-  const handleQuestionnaireAnswers = useCallback(
-    (message: string, confirmation?: boolean) =>
-      sendComposerQuestionnaire(
-        message,
-        { canSend: canSend && !isPreparing(), isRunning, isCompacting, confirmation },
-        pendingAttachments.current,
-        { prompt: submitPrompt, queue: queueMessage, take },
-      ),
-    [
-      canSend,
-      isRunning,
-      isCompacting,
-      isPreparing,
-      pendingAttachments,
-      queueMessage,
-      submitPrompt,
-      take,
-    ],
-  );
+  function handleQuestionnaireAnswers(
+    message: string,
+    questionnaireAnswerKey: string,
+    confirmation: boolean,
+  ) {
+    if (isPreparing()) return false;
+    return sendComposerQuestionnaire(
+      message,
+      { canSend, isRunning, isCompacting, confirmation, questionnaireAnswerKey },
+      pendingAttachments.current,
+      { prompt: submitPrompt, queue: queueMessage, take },
+    );
+  }
 
   const handleSend = useCallback(
     (forceText?: string, queueMode: QueuedInputMode = "followUp") => {

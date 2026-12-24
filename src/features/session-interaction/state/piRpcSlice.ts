@@ -77,7 +77,10 @@ import {
 import type { PiBriefAccess, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
-type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
+type UserInputPayload = Pick<
+  Extract<PiRpcActivityEntry, { type: "user-input" }>,
+  "text" | "imageCount" | "questionnaireAnswerKey"
+> & { sessionId: string };
 
 export type PiRpcSessionState = ContextFacts &
   PiTimingState &

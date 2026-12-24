@@ -37,8 +37,7 @@ export const ActivityFeed = React.memo(function ActivityFeed({
   onOpenMarkdownLink,
   resolveFileReference,
   onSubmitQuestionnaireAnswers,
-  sentQuestionnaires,
-  onQuestionnaireSent,
+  queuedQuestionnaireKey,
   onHydrateCompactEntry,
   onReleaseCompactEntry,
   canHydrateCompactEntry,
@@ -47,7 +46,7 @@ export const ActivityFeed = React.memo(function ActivityFeed({
   onClearQuestionnaireDraft,
 }: ActivityFeedProps & { plan?: ReturnType<typeof useActivityFeedPlan> }) {
   const { rows, collapsedQuestionnaireKeys, openQuestion, answersByKey } = useActivityFeedPlan(
-    { activityLog, isRunning, hideThinking, sentQuestionnaires },
+    { activityLog, isRunning, hideThinking },
     plan,
   );
   const collapsedQuestionnaireKeySignature = collapsedQuestionnaireKeys.join("\u0000");
@@ -72,8 +71,7 @@ export const ActivityFeed = React.memo(function ActivityFeed({
     openQuestionnaireRef,
     answersByKey,
     onSubmitQuestionnaireAnswers,
-    sentQuestionnaires,
-    onQuestionnaireSent,
+    queuedQuestionnaireKey,
     questionnaireDrafts,
     onQuestionnaireDraftChange,
     onClearQuestionnaireDraft,
