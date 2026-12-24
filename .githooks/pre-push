@@ -69,6 +69,12 @@ case " $checks " in
 esac
 case " $checks " in
   *' node '*)
+    if command -v node >/dev/null 2>&1 && node -e 'require.resolve("typescript")' >/dev/null 2>&1; then
+      node scripts/check_frontend_decisions.mjs || status=1
+      node scripts/check_frontend_test_types.mjs || status=1
+    else
+      printf '%s\n' 'Skipping frontend size records: Node or the frontend dependencies are not installed. Run npm ci --no-audit --no-fund (see docs/contributor-setup.md#prepare-a-checkout).' >&2
+    fi
     if command -v npx >/dev/null 2>&1 && [ -x node_modules/.bin/knip ] && node -e '
       const installed = require("./node_modules/knip/package.json").version;
       const locked = require("./package-lock.json").packages["node_modules/knip"].version;

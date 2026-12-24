@@ -86,7 +86,7 @@ python3 scripts/collect_release_note_fragments.py --check
 ## Pre-push checks
 
 - Always on: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.
-- Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Docs-only pushes may select fragment or registry checks but no language ratchets.
+- Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Frontend pushes also run the size records (`node scripts/check_frontend_decisions.mjs` and `node scripts/check_frontend_test_types.mjs`), with or without Knip. Docs-only pushes may select fragment or registry checks but no language ratchets.
 - Rust files under `src-tauri/src` or `src-tauri/crates` and changes to the nightly owner list or its test also select the hosted macOS `cfg` owner assertion. It scans tracked working-tree files, including newly staged files but not untracked ones.
 - New refs compare from their merge-base with local `origin/main`. Unknown scope selects all checks; ref deletions alone skip the hook.
 - The hook checks the current checkout with PATH Python and reports all failures before refusing. Missing tools or main history for enrollment print a setup hint, not a pass. See [pinned setup](contributor-setup.md#prepare-a-checkout).
