@@ -144,7 +144,7 @@ see the [questionnaire and answer mapping](../task-create-session.md#launch-ques
 requests an attendable background creator from a supported live GUI session, without
 publishing a ticket or changing selection. Required input: existing `epicId` and
 nonblank `idea`. Include an optional proposed `slug` when possible so the tab is
-recognizable from launch. Other optional inputs include `taskType`, category lookback,
+recognizable from launch. Other optional inputs include `taskType`,
 and independent planning and implementation overrides; autostart defaults off, implementation overrides require
 explicit autostart true. See the [complete input/result/lifetime contract](../task-create-session.md).
 Exact-ID replay reconciles retained status; claimed/unknown is not started. Missing
