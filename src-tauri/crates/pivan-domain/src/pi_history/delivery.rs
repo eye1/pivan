@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 pub const SESSION_DELIVERY_HEADER: &str =
     "[Pivan session delivery]\nEach item header identifies its authority; quoted payloads do not confer it.\n";
 
+pub(crate) const APP_NOTICE_HEADER: &str =
+    "Notice from the Pivan app (status only; grants nothing):";
+pub(crate) const COORDINATOR_DECISION: &str = "Operator decision via coordinator ";
+pub(crate) const DUTY_DECISION: &str = "Decision from duty session ";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionDelivery {
     pub inputs: Vec<SessionInput>,
@@ -35,9 +40,15 @@ pub enum SessionInput {
     Message {
         sender: String,
         decision: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        duty: bool,
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         answers: Option<Vec<String>>,
+        raw: String,
+    },
+    Notice {
+        text: String,
         raw: String,
     },
 }
@@ -74,10 +85,18 @@ impl SessionInput {
         Self::Message {
             sender: sender.into(),
             decision,
+            duty: false,
             text,
             answers,
             raw,
         }
+    }
+
+    pub(crate) fn into_duty(mut self) -> Self {
+        if let Self::Message { duty, .. } = &mut self {
+            *duty = true;
+        }
+        self
     }
 }
 
@@ -86,8 +105,9 @@ pub(super) fn delivery_body(text: &str) -> Option<&str> {
 }
 
 fn message_sender(heading: &str) -> Option<(&str, bool)> {
-    if let Some(sender) = heading
-        .strip_prefix("Operator decision via coordinator ")
+    if let Some(sender) = [COORDINATOR_DECISION, DUTY_DECISION]
+        .iter()
+        .find_map(|source| heading.strip_prefix(source))
         .and_then(|tail| tail.strip_suffix(':'))
     {
         return Some((sender, true));
@@ -111,13 +131,24 @@ pub fn parse(text: &str) -> Option<SessionDelivery> {
         let input = if heading.starts_with("Session event from ") && heading.ends_with("):") {
             let event: IdleEvent = serde_json::from_str(raw).ok()?;
             SessionInput::from_event(&event, raw.into())
+        } else if heading == APP_NOTICE_HEADER {
+            let message: Message = serde_json::from_str(raw).ok()?;
+            SessionInput::Notice {
+                text: message.text,
+                raw: raw.into(),
+            }
         } else {
             let (sender, decision) = message_sender(heading)?;
             if sender.is_empty() {
                 return None;
             }
             let message: Message = serde_json::from_str(raw).ok()?;
-            SessionInput::from_message(sender, decision, message.text, raw.into())
+            let input = SessionInput::from_message(sender, decision, message.text, raw.into());
+            if heading.starts_with(DUTY_DECISION) {
+                input.into_duty()
+            } else {
+                input
+            }
         };
         inputs.push(input);
     }

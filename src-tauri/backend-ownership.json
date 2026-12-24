@@ -2,6 +2,22 @@
   "schemaVersion": 2,
   "owners": [
     {
+      "capability": "duty",
+      "layer": "outer",
+      "role": "Operator-set Duty switches, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
+      "units": [
+        "src/duty"
+      ]
+    },
+    {
+      "capability": "duty",
+      "layer": "domain",
+      "role": "Open-work marks and the duty permission table as pure rules.",
+      "units": [
+        "crates/pivan-domain/src/duty"
+      ]
+    },
+    {
       "capability": "native-support",
       "layer": "outer",
       "role": "Leaf mechanisms any native capability may use: app-owned paths, bounded boolean settings, durable whole-file replacement, child cleanup and shared writer locks. References no other native capability.",
@@ -545,6 +561,14 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/pi_live/task_watch/duty.rs": {
+      "pi_rpc_ops": "Read the managed session registry that holds the live duty session.",
+      "workspace_ops": "Fresh selected-root observation before acting on a duty trigger."
+    },
+    "src/transport/duty_switch.rs": {
+      "pi_rpc_ops": "Static Tauri composition/delegation to the live duty owner.",
+      "workspace_ops": "Require the caller's workspace to still be selected."
+    },
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
@@ -667,6 +691,13 @@
     }
   },
   "capabilityEdges": {
+    "domain:duty": {
+      "domain:task": "Lifecycle, friction and fence rules that define open duty work.",
+      "domain:session_idle": "Session roles in the duty close rule."
+    },
+    "outer:duty": {
+      "outer:pi-history": "Resolve an epic folder by ID; no history or session mutation."
+    },
     "application:ci_monitor": {
       "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
     },
@@ -705,6 +736,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observations; no cached authorization or scheduler effects."
     },
     "outer:composition": {
+      "outer:duty": "Register the Duty commands and start-up reconsideration; the permission stays with pi-live.",
       "outer:ci-maintenance": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:dev-bridge": "lib.rs starts the loopback development bridge during setup and transport completes its correlated command results; composition is the bridge's only caller.",
       "outer:frontend-recovery": "Delegate typed native-lifetime checkpoint operations and scope revalidation.",
@@ -745,6 +777,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },
     "outer:pi-live": {
+      "outer:duty": "Read the Duty switch, open work and the one-per-epic slot for the live duty session's permission.",
       "outer:keep-awake": "Publish typed live work and terminal observations without exposing the registry or permitting sleep, notification or session effects in the stream callback.",
       "outer:needs-you": "A live session channel supplies one validated notification target and reason; delivery grants no session or task authority.",
       "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",
@@ -775,6 +808,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },
     "outer:watching": {
+      "outer:duty": "Hint that a task file changed; Duty decides whether work opened.",
       "outer:git": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks.",
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },

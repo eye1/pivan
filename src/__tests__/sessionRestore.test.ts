@@ -55,6 +55,7 @@ describe("remembered session derivation", () => {
         runId: "run-1",
         status: "running",
       }),
+      fact({ sessionId: "d", path: "/h/d.jsonl", role: "duty" }),
     ]);
     expect(entries.map((e) => [e.kind, e.status])).toEqual([
       ["ordinary", "running"],

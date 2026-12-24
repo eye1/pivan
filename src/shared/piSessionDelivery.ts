@@ -19,11 +19,18 @@ export interface PiSessionDeliveryMessage {
   kind: "message";
   sender: string;
   decision: boolean;
+  duty?: boolean;
   text: string;
   answers?: string[];
   raw: string;
 }
 
+export interface PiSessionDeliveryNotice {
+  kind: "notice";
+  text: string;
+  raw: string;
+}
+
 export interface PiSessionDelivery {
-  inputs: Array<PiSessionDeliveryEvent | PiSessionDeliveryMessage>;
+  inputs: Array<PiSessionDeliveryEvent | PiSessionDeliveryMessage | PiSessionDeliveryNotice>;
 }

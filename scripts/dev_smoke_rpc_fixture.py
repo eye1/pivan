@@ -15,6 +15,7 @@ RPC_FIXTURES = {
     "remote-ci-repair": ("task_ready_rpc_driver.py", TASK_MARKER),
     "task-start-selection": ("task_successor_rpc_driver.py", TASK_MARKER),
     "questionnaire-link": ("questionnaire_link_rpc_driver.py", "# Disposable questionnaire-link smoke\n"),
+    "duty-session": ("duty_session_rpc_driver.py", "# Disposable duty-session smoke\n"),
 }
 GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "remote-ci-repair", "task-create-session"})
 GIT_ADAPTER_WAIT = 5

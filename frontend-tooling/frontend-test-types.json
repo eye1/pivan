@@ -252,8 +252,8 @@
     "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
     "src/__tests__/App.test.tsx": {
-      "bytes": 18293,
-      "reason": "The isolated App suite stubs the notification navigation child because it replaces the actual session-shell provider; the composition journey exercises the real wiring."
+      "bytes": 18520,
+      "reason": "The isolated App suite stubs the notification navigation child because it replaces the actual session-shell provider; the composition journey exercises the real wiring. Duty launch joins the gated background jobs."
     },
     "src/__tests__/BackgroundTaskStartsIndicator.test.tsx": 2639,
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
@@ -293,7 +293,10 @@
     "src/__tests__/DiffFileListItem.test.tsx": 3879,
     "src/__tests__/DiffRepoGroup.test.tsx": 20921,
     "src/__tests__/EntryModals.test.tsx": 5351,
-    "src/__tests__/EpicTaskGroup.test.tsx": 7423,
+    "src/__tests__/EpicTaskGroup.test.tsx": {
+      "bytes": 8485,
+      "reason": "Prove the epic row's Duty switch, Start now and collapsed tag in both switch states."
+    },
     "src/__tests__/EpicTaskTemplates.test.tsx": {
       "bytes": 11932,
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
@@ -455,8 +458,8 @@
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
     "src/__tests__/editorDocumentStory.test.tsx": 13288,
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 22046,
-      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
+      "bytes": 22067,
+      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state, and only reads the Duty switches."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {
       "bytes": 10419,
@@ -610,8 +613,8 @@
     "src/__tests__/schedulerObservations.test.ts": 13145,
     "src/__tests__/serviceInvokeWrappers.test.ts": 23297,
     "src/__tests__/sessionRestore.test.ts": {
-      "bytes": 15516,
-      "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history"
+      "bytes": 15582,
+      "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history A duty session is never remembered for restore on launch."
     },
     "src/__tests__/sessionShellLifetime.test.ts": 4747,
     "src/__tests__/sessionTimingService.test.ts": 1046,

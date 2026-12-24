@@ -224,6 +224,9 @@ vi.mock("../features/kanban/events/useTaskSuccessors", () => ({ useTaskSuccessor
 vi.mock("../features/session-launch/hooks/useCreatorRequests", () => ({
   useCreatorRequests: vi.fn(),
 }));
+vi.mock("../features/session-launch/hooks/useDutyLaunches", () => ({
+  useDutyLaunches: vi.fn(),
+}));
 afterEach(() => vi.unstubAllEnvs());
 
 vi.mock("../hooks/usePanelResize", () => ({
@@ -288,6 +291,7 @@ describe("App", () => {
       const { useTaskSuccessors } = await import("../features/kanban/events/useTaskSuccessors");
       const { useCreatorRequests } =
         await import("../features/session-launch/hooks/useCreatorRequests");
+      const { useDutyLaunches } = await import("../features/session-launch/hooks/useDutyLaunches");
       const view = render(<App />);
       for (const hook of [
         useCiFailureMonitor,
@@ -295,6 +299,7 @@ describe("App", () => {
         useTaskRetention,
         useTaskSuccessors,
         useCreatorRequests,
+        useDutyLaunches,
       ]) {
         expect(hook).toHaveBeenLastCalledWith(enabled);
       }

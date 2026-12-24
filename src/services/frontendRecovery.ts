@@ -51,6 +51,7 @@ export interface RecoverySession {
   sessionId: string;
   cockpitSessionId: number;
   context: PiRpcShellContext | null;
+  dutyEpicId?: string | null;
 }
 export interface RecoveryAttachment {
   toolBoundaryGuardEnabled?: boolean | null;

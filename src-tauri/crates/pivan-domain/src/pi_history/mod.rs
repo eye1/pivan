@@ -22,6 +22,7 @@ pub enum PiSessionDisplayType {
     Creator,
     Task,
     Reviewer,
+    Duty,
     Other,
 }
 

@@ -23,7 +23,7 @@ export function resumeDefaultsForHistory(
   const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspace);
   if (history.sessionPath === targetPath) {
     if (grouping?.displayType === "task") return defaults.implementation;
-    if (grouping?.displayType === "epic") return defaults.epic;
+    if (grouping?.displayType === "epic" || grouping?.displayType === "duty") return defaults.epic;
   }
   return defaults.planner;
 }

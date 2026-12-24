@@ -37,11 +37,13 @@ fn delivery_prompt_and_live_inputs_round_trip_in_display_order() {
         Queued::Message {
             sender: "31".into(),
             text: "Keep the agreed scope.".into(),
+            duty: false,
         },
         Queued::Event(Box::new(earlier)),
         Queued::Message {
             sender: "32".into(),
             text: "Questionnaire answers:\n- Scope: minimal".into(),
+            duty: false,
         },
     ];
     let (prompt, display) = render_delivery(&entries, &[later]).unwrap();

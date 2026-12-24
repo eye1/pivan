@@ -81,6 +81,7 @@ pub(super) struct Attempt {
     token: Uuid,
     caller: String,
     caller_binding: Binding,
+    duty: bool,
     route: Route,
     target_binding: Binding,
     pid: u32,
@@ -129,6 +130,9 @@ impl Attempt {
             return Err("Supply a valid provider/model or Pi thinking level".into());
         }
         let route = message.route(handles, caller, &caller_binding)?;
+        let duty = handles
+            .get(caller)
+            .is_some_and(|handle| handle.task_watch.duty.is_some());
         let handle = handles
             .get_mut(&route.target)
             .ok_or("Target session no longer live")?;
@@ -154,6 +158,7 @@ impl Attempt {
             token,
             caller: caller.into(),
             caller_binding,
+            duty,
             route,
             target_binding,
             pid: handle.child_pid,
@@ -378,6 +383,7 @@ impl Attempt {
         if !handle.task_watch.enqueue(Queued::Message {
             sender: self.caller.clone(),
             text: message.text.clone(),
+            duty: self.duty,
         }) {
             return Err("The target inbox filled before the message could be queued".into());
         }
@@ -443,13 +449,14 @@ impl Attempt {
                 (
                     Value::Object(receipt),
                     Some(format!(
-                        "{} {} by coordinator {}; message queued.",
+                        "{} {} by {} {}; message queued.",
                         if actual.model == prior.model {
                             "Settings confirmed for"
                         } else {
                             "Model switched to"
                         },
                         actual.label(),
+                        self.sender_kind(),
                         self.caller
                     )),
                 )
@@ -465,7 +472,12 @@ impl Attempt {
                     .as_ref()
                     .map_or_else(|| "settings unavailable".into(), Settings::label);
                 let notice = format!(
-                    "Coordinator {}: {status} — {detail}; message withheld.",
+                    "{} {}: {status} — {detail}; message withheld.",
+                    if self.duty {
+                        "Duty session"
+                    } else {
+                        "Coordinator"
+                    },
                     self.caller
                 );
                 let receipt = json!({"status":"rejected", "delivery":"withheld", "selectionStatus":status,
@@ -473,6 +485,14 @@ impl Attempt {
                     "sessionId":self.route.target,(key):self.route.reference});
                 (receipt, Some(notice))
             }
+        }
+    }
+
+    fn sender_kind(&self) -> &'static str {
+        if self.duty {
+            "duty session"
+        } else {
+            "coordinator"
         }
     }
 
@@ -487,7 +507,8 @@ impl Attempt {
         let before = crate::workspace_ops::read_workspace_file(path.clone())?;
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M");
         let separator = if before.ends_with('\n') { "\n" } else { "\n\n" };
-        let after = format!("{before}{separator}### {now} — Coordinator selection\n\n- {notice}\n");
+        let heading = if self.duty { "Duty" } else { "Coordinator" };
+        let after = format!("{before}{separator}### {now} — {heading} selection\n\n- {notice}\n");
         crate::workspace_ops::write_workspace_file(path, after, Some(before))
     }
 }

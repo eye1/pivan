@@ -35,6 +35,7 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         DisplayType::Creator,
         DisplayType::Task,
         DisplayType::Reviewer,
+        DisplayType::Duty,
         DisplayType::Other,
     ] {
         let (_dir, workspace, path, root) = fixture();

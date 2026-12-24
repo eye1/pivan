@@ -55,6 +55,22 @@
   padding: 0 4px 4px;
 }
 
+.epic-duty-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 6px;
+}
+
+.epic-duty-controls .epic-duty-note {
+  font-size: 11px;
+}
+
+.epic-button-meta .epic-duty-tag {
+  margin-left: auto;
+}
+
 .task-inline-link {
   color: var(--text-soft);
   font-size: 11px;
