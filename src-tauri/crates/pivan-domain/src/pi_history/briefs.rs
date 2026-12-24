@@ -28,14 +28,16 @@ pub fn brief_tool_path(name: &str, input: &Value, cwd: Option<&Path>) -> Option<
     if !path.is_absolute() {
         return None;
     }
-    let mut resolved = PathBuf::from("/");
+    let mut resolved = PathBuf::new();
     for component in path.components() {
         match component {
-            Component::Normal(part) => resolved.push(part),
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                resolved.push(component.as_os_str());
+            }
             Component::ParentDir => {
                 resolved.pop();
             }
-            _ => {}
+            Component::CurDir => {}
         }
     }
     brief_path(&resolved).then_some(resolved)
