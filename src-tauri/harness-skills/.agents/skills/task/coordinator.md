@@ -6,15 +6,27 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-Read the workspace `coordinator-defaults.md` if present and treat its entries as answers already given; an explicit run instruction wins. Use its escalation path and check models against `pivan-harness models`. If the file is absent, settle the run as usual.
+Agree on goal and exclusions, reuse stated decisions, and record the settled run in the epic trace. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
-Agree on goal and exclusions, planning and implementation models, an optional escalation model, how to handle friction and extra stop conditions. Use live model refs (`pivan-harness models`). The [Coordinator launch prompt](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-assistant.md) owns the first-reply form. Reuse stated decisions; clarify missing ones before acting and record the answers in the epic trace. Ask the operator to enable the grant if they want delegated decisions and it is off.
+### Workspace defaults
+
+Read `coordinator-defaults.md` at the workspace root. Its entries are answers already given, wherever they appear in the file. Treat explicit run instructions as overrides for this run only unless the operator asks to save them. Before acting, use the [shared setup questions](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-setup.md) for a missing file or only its missing parts, even without a launch template. If the operator declines, leave the file alone and settle the run with them as usual.
+
+Keep the file short. It holds planning and implementation models by difficulty, the model escalation path (or none), review coverage and models, friction handling including whether follow-up tickets autostart, and whether publishing this file is preapproved. Honor other existing workspace choices. Check model refs against `pivan-harness models`; if one is unavailable, say so and use the next available model on its path if set. Without a review coverage choice, review all but trivial tasks and releases.
+
+Write only the agreed defaults and preserve settled entries. Record negative answers too, including “ask before publishing,” so they aren't asked again as setup choices. With explicit approval for this file, use [`pivan-harness workspace-publish`](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) for this file only and report what changed. Without approval, keep it local and say so; an uncommitted edit to the tracked file can stop source setup for tasks that change the workspace.
 
 ## Plan in waves
 
 Run as many independent tasks at once as makes sense given dependencies, overlapping files and CI load, including other active tasks targeting the same repository. Honor any limit the operator states for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring the same area, and start dependent work after its prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
 
 ## Create and review tasks
+
+Judge difficulty at creation and name it in the brief. If unsure, choose Normal.
+
+- **Trivial:** Mechanical or single-file changes, docs wording, or follow-ups with a settled recipe.
+- **Normal:** Ordinary feature, fix or refactor within one area.
+- **Hard:** Cross-cutting or native work, concurrency, security, data migration, an unfamiliar platform, or a task that already failed once.
 
 Delegate with `pivan-harness task-create-session --input <JSON-file>` and its live help. Supply the epic, agreed `planningOverrides` and `implementationOverrides`, autostart choice, a short slug and an outcome-focused brief. In `idea`, describe:
 
@@ -37,7 +49,7 @@ Compare a published plan with what the operator asked, before Start or at once i
 
 ## Watch, nudge and escalate
 
-Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. When a worker stalls for a trivial reason, **nudge once** with a concrete next step. If it stalls again, switch to the agreed escalation model if set; don't raise thinking first.
+Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch this run's tasks. Retain watches until the run ends so a Done worker can report later findings; then unsubscribe. Read the actual reply on each `session.idle`. Answer questions in scope, resolve a real blocker if you can, and otherwise park the affected action. **Nudge a stalled or off-track planner or worker once** with a concrete next step. The session has failed if that nudge doesn't move it on: it repeats the same error, stalls or produces wrong work. Switch to the next model on its agreed path if set and record the switch in the epic trace; don't raise thinking first.
 
 - **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Use `--creator <requestId>` in place of the task target before publication. If Pi does not confirm the requested settings, the text is withheld even when read-back says `switched`; interpret the receipt and do not replay automatically.
 - **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. An uncertain, unknown or claimed Start requires reconciliation, not a retry.
@@ -53,11 +65,11 @@ Once a task's worker has started, check whenever you next look at the task: afte
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix.
 
-When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence, recurrence and overlap with open tasks or the epic roadmap. Group findings from one cause, and follow the run's approved friction choice: delegate with the agreed autostart, propose for approval, or leave to the Friction wrench. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
+When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Verify evidence and recurrence, and route a finding first to a running task changing the same code. Group remaining findings into one ticket per cause when the run's approved friction choice calls for intake. Name a real owner once known and record triage in the epic trace. A record-only sweep never authorizes intake.
 
 ### Have merged work reviewed
 
-Do not read diffs yourself. Launch a [reviewer](review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request. `coordinator-defaults.md` says which tasks are reviewed and by which model; pass that model explicitly. Without a policy there, review all but trivial tasks and releases.
+Do not read diffs yourself. Launch a [reviewer](review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request. Pass the agreed review model explicitly; it must not be the model that built the task.
 
 For the findings you accept, close the original worker, reopen the task with them as its items and start a fresh worker; record why you reject a finding in the task's trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal and ask the operator if it would change. Close the reviewer (`task-session-close <task> --role review`) as soon as you have processed its verdict, which stays in the task's trace. One that stalls gets one nudge, then is skipped. Judge the follow-up PR from its handoff and size; launch a new review only when the fix is itself large or risky. Before a release, list unreviewed merged work; this does not block it.
 

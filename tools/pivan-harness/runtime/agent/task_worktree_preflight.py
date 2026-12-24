@@ -17,6 +17,7 @@ TASK_STATE = re.compile(
     r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/T(?!0000)[0-9]{4}-[a-z0-9-]+/"
     r"(?:checklist\.md|plan\.md|trace\.md|tech-spec\.md|friction\.md|kanban\.json|\.lock)"
 )
+EPIC_TRACE = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/trace\.md")
 EPIC_BRIEF = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/briefs/[^/]+\.md")
 EPIC_SUMMARY = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/(?:INDEX|epic)\.md")
 OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer")
@@ -75,9 +76,8 @@ def regular_path(repo: Path, name: str) -> bool:
                                   for index in range(1, len(parts) + 1))
 
 
-def existing_packet(repo: Path, directory: str, git_probe) -> bool:
-    checklist = directory + "/checklist.md"
-    return regular_path(repo, checklist) and git_probe(repo, "ls-tree", "HEAD", "--", checklist).startswith(b"100644 ")
+def committed_regular_path(repo: Path, name: str, git_probe) -> bool:
+    return regular_path(repo, name) and git_probe(repo, "ls-tree", "HEAD", "--", name).startswith(b"100644 ")
 
 
 def summary_pattern(name: str) -> bytes:
@@ -102,7 +102,7 @@ def generated_only(repo: Path, name: str, git_probe) -> bool:
     return bool(generated_bytes(head)) and remainder(head) == remainder(index) == remainder(working)
 
 
-def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git):
+def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git, include_epic_trace=False):
     workspace = regular_path(repo, "AGENTS.md") and (repo / "epics").is_dir()
     for operation in OPERATIONS:
         path = Path(os.fsdecode(git_probe(repo, "rev-parse", "--git-path", operation)).strip())
@@ -123,8 +123,12 @@ def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git):
             category = "unsafe-path"
         elif set(status) - set(" MA") or len(paths) != 1:
             category = "tracked-unclassified"
-        elif workspace and TASK_STATE.fullmatch(name) and existing_packet(repo, name.rsplit("/", 1)[0], git_probe):
+        elif (workspace and TASK_STATE.fullmatch(name)
+              and committed_regular_path(repo, name.rsplit("/", 1)[0] + "/checklist.md", git_probe)):
             category = "task-state"
+        elif (include_epic_trace and workspace and EPIC_TRACE.fullmatch(name) and regular_path(repo, name)
+              and committed_regular_path(repo, name.rsplit("/", 1)[0] + "/epic.md", git_probe)):
+            category = "epic-trace"
         elif workspace and EPIC_BRIEF.fullmatch(name) and regular_path(repo, name):
             category = "epic-brief"
         elif workspace and (name == "README.md" or EPIC_SUMMARY.fullmatch(name)) and generated_only(repo, name, git_probe):
@@ -137,7 +141,7 @@ def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git):
 def preflight(args) -> str:
     repo = Path(args.primary)
     check_write_paths(repo, Path(args.target), [Path(root) for root in args.write_root])
-    entries = list(classify(repo))
+    entries = list(classify(repo, include_epic_trace=True))
     if not entries:
         return "clean"
     counts = Counter(category for category, _, _ in entries)

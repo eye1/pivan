@@ -30,14 +30,6 @@ function setupQuestionnaire(content: string) {
   return forms![0]!.payload.questions;
 }
 
-const commonSetupQuestionIds = [
-  "planningModel",
-  "implementationModel",
-  "escalationModel",
-  "friction",
-  "stopConditions",
-];
-
 describe("buildWorkspaceEpicAssistantPrompt", () => {
   it("renders the selected epic context", async () => {
     const text = await prompt();
@@ -125,7 +117,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       ["taskTypes", "focus"],
     ],
   ] as const)(
-    "appends %s with one setup example and the shared first-reply rules",
+    "appends %s with only its run questions and the shared setup guidance",
     async (assistantTemplate, name, promptId, scopeQuestionIds) => {
       const asset = bundledPrompt(promptId);
       const text = await buildWorkspaceEpicAssistantPrompt({
@@ -142,10 +134,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       const guidance = added.match(/````text\n([\s\S]*)\n````\n$/)?.[1];
       expect(guidance).toBeDefined();
       expect(guidance).toContain(bundledPrompt("coordinator-setup").content.trimEnd());
-      expect(setupQuestionnaire(guidance!).map(({ id }) => id)).toEqual([
-        ...scopeQuestionIds,
-        ...commonSetupQuestionIds,
-      ]);
+      expect(setupQuestionnaire(guidance!).map(({ id }) => id)).toEqual(scopeQuestionIds);
     },
   );
 
