@@ -250,3 +250,13 @@ publishing `task-created` fixture or temporarily instrument it for capture-only
 checks. Use synthetic inputs only; captures remain local scratch, never uploads.
 This fixture proves dispatch/settlement and absence of operational effects, not
 creator behavior, image decoding or actual implementation autostart.
+
+## Duty session
+
+Use `--source-harness --rpc-fixture duty-session` with fixture AGENTS.md exactly
+`# Disposable duty-session smoke`, an epic `E0001-<slug>` and a task in it. Turn
+**Duty** on in the Epics list, then save the task's checklist as Done with a
+current **Closed at**. The offline fixture runs the real duty commands: it lists
+the item, launches a reviewer, records the marks and closes itself; results are in
+`duty-commands.jsonl` beside the fixture folder. Create `hold-duty` there to keep
+the duty session open for a capture, then delete it. No provider is contacted.

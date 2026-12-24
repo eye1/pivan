@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+MARKER = "# Disposable duty-session smoke\n"
+MODEL = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000}
+
+
+def assistant_message(text):
+    usage = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+             "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+    return {"role": "assistant", "content": [{"type": "text", "text": text}], "api": "fixture", "provider": "fixture",
+            "model": "smoke", "stopReason": "stop", "timestamp": int(time.time() * 1000), "usage": usage}
+
+
+class Session:
+    def __init__(self, workspace, path):
+        self.workspace = workspace
+        self.root = workspace.parent
+        self.path = path
+        self.lock = threading.Lock()
+        self.duty = False
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.persist({"type": "session", "version": 3, "id": str(uuid.uuid4()),
+                          "timestamp": "2026-12-24T10:00:00Z", "cwd": str(workspace)})
+
+    def persist(self, entry):
+        with self.path.open("a") as file:
+            file.write(json.dumps(entry) + "\n")
+
+    def emit(self, event):
+        with self.lock:
+            print(json.dumps(event), flush=True)
+
+    def say(self, message):
+        self.persist({"type": "message", "id": uuid.uuid4().hex, "parentId": None,
+                      "timestamp": "2026-12-24T10:00:00Z", "message": message})
+
+    def harness(self, *args, text=None):
+        result = subprocess.run(["pivan-harness", *args], cwd=self.workspace, input=text,
+                                capture_output=True, text=True, timeout=45)
+        with (self.root / "duty-commands.jsonl").open("a") as log:
+            log.write(json.dumps({"args": args, "exit": result.returncode, "output": result.stdout,
+                                  "error": result.stderr}) + "\n")
+        return result.stdout
+
+    def decide(self, task):
+        self.harness("trace", "append", str(task / "trace.md"), "--note", "Review decided",
+                     "--bullet", "Kept (fixture duty session).")
+        friction = task / "friction.md"
+        if friction.exists() and "- Processed: " not in friction.read_text():
+            with friction.open("a") as file:
+                file.write("- Processed: 2026-12-24 · nothing to do: fixture\n")
+
+    def handle(self, prompt):
+        if prompt.startswith("You are the duty session for"):
+            self.duty = True
+            while (self.root / "hold-duty").exists():
+                time.sleep(0.2)
+            for item in json.loads(self.harness("duty", "list"))["items"]:
+                self.harness("task-start", item["path"], "--review", "--stdin", text="Original fixture request.")
+            return "Duty fixture started the review."
+        if self.duty and prompt.startswith("[Pivan session delivery]"):
+            for item in json.loads(self.harness("duty", "list"))["items"]:
+                self.harness("task-session-close", item["path"], "--role", "review")
+                self.decide(Path(item["path"]))
+            self.harness("duty", "close")
+            return "Duty fixture finished."
+        lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
+        if lines:
+            self.harness("trace", "append", str(Path(lines[0].removeprefix("Task path: ")) / "trace.md"),
+                         "--note", "Review", "--bullet", "Verdict: Keep (fixture reviewer).")
+            return "Verdict: Keep (fixture reviewer)."
+        return "Fixture reply."
+
+    def turn(self, prompt):
+        self.emit({"type": "agent_start"})
+        user = {"role": "user", "content": [{"type": "text", "text": prompt}], "timestamp": int(time.time() * 1000)}
+        self.emit({"type": "message_start", "message": user})
+        self.say(user)
+        try:
+            text = self.handle(prompt)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            text = f"Fixture failed: {error}"
+        message = assistant_message(text)
+        self.emit({"type": "message_end", "message": message})
+        self.say(message)
+        self.emit({"type": "agent_end", "messages": []})
+        self.emit({"type": "agent_settled"})
+
+    def data(self, kind):
+        identity = {"sessionId": self.path.stem, "sessionFile": str(self.path)}
+        if kind == "get_state":
+            return {**identity, "isStreaming": False, "isCompacting": False, "pendingMessageCount": 0,
+                    "model": MODEL, "thinkingLevel": "off"}
+        if kind == "get_session_stats":
+            return {**identity, "cost": 0, "assistantMessages": 0,
+                    "tokens": {"input": 0, "cacheRead": 0, "cacheWrite": 0}}
+        return {"get_available_models": {"models": [MODEL]}, "get_available_thinking_levels": {"levels": ["off"]},
+                "get_commands": {"commands": []}, "get_messages": {"messages": []},
+                "get_entries": {"entries": [], "leafId": None}}.get(kind, {})
+
+
+def main():
+    if "--version" in sys.argv:
+        print("0.87.1")
+        return
+    workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
+    if (workspace / "AGENTS.md").read_text() != MARKER:
+        raise ValueError("duty-session fixture requires its disposable workspace")
+    args = sys.argv[1:]
+    path = (Path(args[args.index("--session") + 1]) if "--session" in args
+            else Path.home() / ".pi/agent/sessions" / f"{uuid.uuid4()}.jsonl")
+    session = Session(workspace, path)
+    for line in sys.stdin:
+        request = json.loads(line)
+        kind = request.get("type")
+        session.emit({"type": "response", "command": kind, "id": request.get("id"), "success": True,
+                      "data": session.data(kind)})
+        if kind == "prompt":
+            threading.Thread(target=session.turn, args=(request.get("message", ""),), daemon=True).start()
+
+
+if __name__ == "__main__":
+    main()
