@@ -402,7 +402,10 @@
     "src/__tests__/Sidebar.test.tsx": 23330,
     "src/__tests__/SidebarDiffOpen.test.tsx": 3761,
     "src/__tests__/SmokeGallery.test.tsx": 9941,
-    "src/__tests__/SmokeScreenshotList.test.tsx": 11295,
+    "src/__tests__/SmokeScreenshotList.test.tsx": {
+      "bytes": 11387,
+      "reason": "Update the Friction badge fixture and accessible name alongside Smoke regression coverage."
+    },
     "src/__tests__/SmokeScreenshots.test.tsx": 13867,
     "src/__tests__/SmokeSessionRecall.test.tsx": 7761,
     "src/__tests__/SourcesInitialVisit.test.tsx": 5885,
@@ -416,13 +419,19 @@
     },
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6018,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
-    "src/__tests__/TaskCockpitFriction.test.tsx": 11651,
+    "src/__tests__/TaskCockpitFriction.test.tsx": {
+      "bytes": 11956,
+      "reason": "Exercise processed badge updates through the connected artifact refresh path."
+    },
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2107,
     "src/__tests__/TaskCockpitGitEligibility.test.tsx": 8226,
     "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": 6783,
     "src/__tests__/TaskCockpitHeader.test.tsx": 9488,
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
-    "src/__tests__/TaskCockpitTabs.test.tsx": 20205,
+    "src/__tests__/TaskCockpitTabs.test.tsx": {
+      "bytes": 20724,
+      "reason": "Exercise the processed Friction badge and its accessible name in the existing tab suite."
+    },
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": 5035,
     "src/__tests__/TaskResources.component.test.tsx": 20043,
     "src/__tests__/ThinkingFallbackLaunch.test.tsx": 6197,
@@ -534,7 +543,7 @@
       "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."
     },
     "src/__tests__/taskChainStart.test.tsx": 3837,
-    "src/__tests__/taskGitComparisons.test.tsx": 51363,
+    "src/__tests__/taskGitComparisons.test.tsx": 51361,
     "src/__tests__/taskGitInventory.test.tsx": 17005,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
     "src/__tests__/taskHandoff.test.tsx": {

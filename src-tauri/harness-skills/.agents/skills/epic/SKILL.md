@@ -78,7 +78,7 @@ Append only:
 
 Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
-A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. Other work gets a short brief only when there is state worth keeping; routine work its tasks record needs none.
+A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
 
 ## Reviews on request
 
