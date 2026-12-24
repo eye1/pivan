@@ -109,8 +109,18 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
             let _reaped = self.0.wait();
         }
     }
+    let without_cargo_lease = |program: &str| {
+        let mut command = Command::new("/bin/sh");
+        command.args([
+            "-c",
+            r#"exec 9<&-; exec "$@""#,
+            "retention-fixture",
+            program,
+        ]);
+        command
+    };
     let _live = OwnedChild(
-        Command::new("/bin/sleep")
+        without_cargo_lease("/bin/sleep")
             .arg("120")
             .current_dir(before["paths"]["live"].as_str().unwrap())
             .spawn()
@@ -118,7 +128,7 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
     );
     use std::io::{BufRead, BufReader};
     let mut lease = OwnedChild(
-            Command::new("python3")
+            without_cargo_lease("python3")
                 .args(["-c", "import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDONLY); fcntl.flock(fd,fcntl.LOCK_SH); os.chdir(sys.argv[2]); f=open('evidence.txt'); print('ready',flush=True); time.sleep(120)"])
                 .arg(&workspace)
                 .arg(before["paths"]["scratch-expired"].as_str().unwrap())
