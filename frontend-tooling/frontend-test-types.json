@@ -515,8 +515,14 @@
     },
     "src/__tests__/startupWorkspaceDrift.test.tsx": 4890,
     "src/__tests__/storageCleanupAction.test.tsx": 9222,
-    "src/__tests__/storageEstimateDiagnostics.test.tsx": 6931,
-    "src/__tests__/storageLifecycleContracts.test.tsx": 8644,
+    "src/__tests__/storageEstimateDiagnostics.test.tsx": {
+      "bytes": 7745,
+      "reason": "Verify workspace-wide capacity copy and that the utilization line stays inside the existing disclosure across refreshes."
+    },
+    "src/__tests__/storageLifecycleContracts.test.tsx": {
+      "bytes": 8645,
+      "reason": "Probe just above the new shared-identity ceiling to retain the transport refusal invariant."
+    },
     "src/__tests__/storageUsage.test.tsx": {
       "bytes": 36361,
       "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."

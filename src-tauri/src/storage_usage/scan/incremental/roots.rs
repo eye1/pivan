@@ -3,8 +3,9 @@ use super::{
     ScanCategory, Session, Units, MAX_BYTES, MAX_FRAMES, MAX_PATH,
 };
 use accounting::{
-    aggregate, aggregate_allocations, Membership, Sample, MAX_IDENTITIES, MAX_ROOTS,
-    MAX_ROOT_PATH_BYTES,
+    aggregate, aggregate_allocations, committed_limit, Membership, Sample, DIRECTORIES_FULL,
+    MAX_IDENTITIES, MAX_ROOTS, MAX_ROOT_PATH_BYTES, SHARED_IDENTITIES_FULL,
+    SHARED_MEMBERSHIPS_FULL,
 };
 pub(super) use accounting::{
     DirectoryIndex, DirectorySet, SharedMap, SharedRecognition, MAX_DIRECTORY_IDS,
@@ -76,6 +77,9 @@ enum RootFailure {
     CacheInvalid = 11,
     RepeatedIoError = 12,
     RepeatedFilesystemChanged = 13,
+    DirectoryIdentitiesFull = 14,
+    SharedIdentitiesFull = 15,
+    SharedMembershipsFull = 16,
 }
 impl RootFailure {
     fn from_reason(reason: &str) -> Self {
@@ -90,6 +94,9 @@ impl RootFailure {
             "numeric-overflow" => Self::NumericOverflow,
             "catalog-error" => Self::CatalogError,
             "cache-invalid" => Self::CacheInvalid,
+            DIRECTORIES_FULL => Self::DirectoryIdentitiesFull,
+            SHARED_IDENTITIES_FULL => Self::SharedIdentitiesFull,
+            SHARED_MEMBERSHIPS_FULL => Self::SharedMembershipsFull,
             _ => Self::UnsafeOrUnreadable,
         }
     }
@@ -118,6 +125,9 @@ impl RootFailure {
             Self::NumericOverflow => "numeric-overflow",
             Self::CatalogError => "catalog-error",
             Self::CacheInvalid => "cache-invalid",
+            Self::DirectoryIdentitiesFull => DIRECTORIES_FULL,
+            Self::SharedIdentitiesFull => SHARED_IDENTITIES_FULL,
+            Self::SharedMembershipsFull => SHARED_MEMBERSHIPS_FULL,
         }
     }
 }
@@ -198,7 +208,8 @@ impl Record {
         let delay = if matches!(
             failure,
             RootFailure::ResourceBound | RootFailure::DepthBound | RootFailure::NumericOverflow
-        ) {
+        ) || committed_limit(reason)
+        {
             self.policy.age()
         } else {
             300_000
@@ -213,6 +224,12 @@ impl Record {
         self.last_attempt = Some(now);
         self.retry_at = Some(now.saturating_add(delay));
         self.retry_mono = Some(mono + policy::millis(delay));
+    }
+    fn fail_commit(&mut self, reason: &str, now: i64, mono: Instant) {
+        self.fail(reason, now, mono);
+        self.failure_stage = Some("commit");
+        self.resource_limit =
+            (reason == "resource-bound" || committed_limit(reason)).then_some("accounting");
     }
     fn selectable(&self, now: i64, mono: Instant) -> bool {
         let retry_due = self.retry_at.is_none_or(|at| {
@@ -232,6 +249,33 @@ struct Walking {
     clock_changed: bool,
     identity: Node,
     content_revision: u64,
+}
+impl Walking {
+    fn sample(&self, now: i64, churn: bool) -> Sample {
+        Sample {
+            shallow: None,
+            identity: self.identity,
+            start: self.start.min(now),
+            end: self.end.max(now),
+            sequence: 0,
+            clock_changed: self.clock_changed,
+            non_shared_sample_bytes: ByCategory::from_fn(|i| {
+                self.walker.rows[i].allocated_bytes.unwrap_or(0)
+            }),
+            shared: self
+                .walker
+                .shared
+                .values()
+                .map(|s| Membership {
+                    node: s.node,
+                    category: s.owner,
+                    uncertain: s.uncertain,
+                })
+                .collect(),
+            directories: vec![],
+            churn,
+        }
+    }
 }
 #[derive(Default)]
 pub(in super::super::super) struct RootSession {

@@ -1,7 +1,7 @@
 mod report;
 
 use super::super::{ByCategory, Category, Cycle, ScanBinding, ScanCategory, MAX_FRAMES, MAX_PATH};
-use super::accounting::{Membership, MAX_DIRECTORY_IDS, MAX_IDENTITIES};
+use super::accounting::{committed_limit, MAX_DIRECTORY_IDS, MAX_IDENTITIES};
 use super::catalog::Catalog;
 use super::policy::Life;
 use super::{
@@ -308,10 +308,19 @@ impl RootSession {
                         }
                     }
                     if let Some((desc, sample)) = event.sample {
-                        if let Err(e) = self.commit(&desc.key(), sample, event_at, monotonic()) {
-                            vars.cause = e;
-                            vars.failure = true;
-                            catalog_reason = Some(e);
+                        let key = desc.key();
+                        let at = monotonic();
+                        if let Err(e) = self.commit(&key, sample, event_at, at) {
+                            if let Some(record) =
+                                self.records.get_mut(&key).filter(|_| committed_limit(e))
+                            {
+                                record.fail_commit(e, event_at, at);
+                                self.checkpoint_dirty = true;
+                            } else {
+                                vars.cause = e;
+                                vars.failure = true;
+                                catalog_reason = Some(e);
+                            }
                         }
                     }
                 }
@@ -576,26 +585,8 @@ impl RootSession {
                 });
             let sample = Sample {
                 shallow,
-                identity: walk.identity,
-                start: walk.start.min(sampled_at),
-                end: walk.end.max(sampled_at),
-                sequence: 0,
-                clock_changed: walk.clock_changed,
-                non_shared_sample_bytes: ByCategory::from_fn(|i| {
-                    walk.walker.rows[i].allocated_bytes.unwrap_or(0)
-                }),
-                shared: walk
-                    .walker
-                    .shared
-                    .values()
-                    .map(|s| Membership {
-                        node: s.node,
-                        category: s.owner,
-                        uncertain: s.uncertain,
-                    })
-                    .collect(),
                 directories: walk.walker.directories.iter().copied().collect(),
-                churn: result.churn_observed,
+                ..walk.sample(sampled_at, result.churn_observed)
             };
             if let Err(e) = self.commit(key, sample, sampled_at, monotonic()) {
                 if e == "root-missing" {
@@ -605,9 +596,7 @@ impl RootSession {
                     return;
                 }
                 if let Some(r) = self.records.get_mut(key) {
-                    r.fail(e, now, monotonic());
-                    r.failure_stage = Some("commit");
-                    r.resource_limit = (e == "resource-bound").then_some("accounting");
+                    r.fail_commit(e, now, monotonic());
                 }
                 state.failed_keys.insert(key.to_owned());
             } else {

@@ -8,9 +8,19 @@ use std::sync::Arc;
 
 pub(super) const MAX_ROOTS: usize = 4096;
 pub(super) const MAX_ROOT_PATH_BYTES: usize = 2 * 1024 * 1024;
-pub(super) const MAX_MEMBERSHIPS: usize = 131_072;
-pub(super) const MAX_IDENTITIES: usize = 65_536;
+pub(super) const MAX_MEMBERSHIPS: usize = 524_288;
+pub(super) const MAX_IDENTITIES: usize = 262_144;
 pub(in super::super) const MAX_DIRECTORY_IDS: usize = 1_048_576;
+pub(super) const DIRECTORIES_FULL: &str = "directory-identities-full";
+pub(super) const SHARED_IDENTITIES_FULL: &str = "shared-identities-full";
+pub(super) const SHARED_MEMBERSHIPS_FULL: &str = "shared-memberships-full";
+
+pub(super) fn committed_limit(reason: &str) -> bool {
+    matches!(
+        reason,
+        DIRECTORIES_FULL | SHARED_IDENTITIES_FULL | SHARED_MEMBERSHIPS_FULL
+    )
+}
 
 #[derive(Default)]
 pub(in super::super) struct DirectorySet {
@@ -66,6 +76,9 @@ struct DirectoryOwner {
     staged: bool,
 }
 impl DirectoryIndex {
+    pub(super) fn committed_count(&self) -> usize {
+        self.committed
+    }
     pub(in super::super) fn stage(
         &mut self,
         key: &Arc<str>,
@@ -129,7 +142,7 @@ impl DirectoryIndex {
             .saturating_add(new.len())
             > MAX_DIRECTORY_IDS
         {
-            return Err("resource-bound");
+            return Err(DIRECTORIES_FULL);
         }
         if new.iter().any(|id| {
             self.owners
@@ -204,6 +217,16 @@ struct SharedRefs {
     staged: usize,
 }
 impl SharedRecognition {
+    pub(super) fn committed_counts(&self) -> (usize, usize) {
+        self.refs
+            .values()
+            .fold((0, 0), |(identities, memberships), refs| {
+                (
+                    identities + usize::from(refs.committed > 0),
+                    memberships + refs.committed,
+                )
+            })
+    }
     fn stage(&mut self, id: (u64, u64)) -> Result<(), &'static str> {
         if self.staged_memberships >= MAX_IDENTITIES {
             return Err("resource-bound");
@@ -422,7 +445,7 @@ pub(super) fn aggregate<'a>(
     let mut directories = HashSet::new();
     aggregate_allocations(samples, |sample| {
         if sample.directories.len() > MAX_DIRECTORY_IDS - directories.len() {
-            return Err("resource-bound");
+            return Err(DIRECTORIES_FULL);
         }
         directories
             .try_reserve(sample.directories.len())
@@ -455,11 +478,11 @@ pub(super) fn aggregate_allocations<'a>(
         for membership in &sample.shared {
             memberships += 1;
             if memberships > MAX_MEMBERSHIPS {
-                return Err("resource-bound");
+                return Err(SHARED_MEMBERSHIPS_FULL);
             }
             let node = membership.node;
             if !ledger.contains_key(&node.identity()) && ledger.len() >= MAX_IDENTITIES {
-                return Err("resource-bound");
+                return Err(SHARED_IDENTITIES_FULL);
             }
             let entry = ledger.entry(node.identity()).or_insert(Attribution {
                 owner: (membership.category, key),

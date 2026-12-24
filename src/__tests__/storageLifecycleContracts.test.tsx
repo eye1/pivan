@@ -178,7 +178,7 @@ it("accepts the coordinated 10M contract but preserves legacy bounds and strict 
   const variants: unknown[] = [];
   for (const change of [
     { steps: 10_000_001 },
-    { sharedInodes: 65_537 },
+    { sharedInodes: 262_145 },
     { coveredSteps: 32_000_001 },
     { sampling: undefined },
     { refresh: undefined },

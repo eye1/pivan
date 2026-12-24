@@ -1,12 +1,30 @@
 import { invoke } from "./nativeTransport";
 import {
   STORAGE_CACHE_ERRORS,
+  STORAGE_CAPACITY_CAUSES,
+  STORAGE_CAPACITY_KEYS,
   STORAGE_RESOURCE_LIMITS,
   type JobObservation,
 } from "../shared/schedulerObservations";
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function storageCapacity(value: unknown): boolean {
+  return (
+    record(value) &&
+    STORAGE_CAPACITY_KEYS.every((key) => {
+      const count = value[key];
+      return (
+        record(count) &&
+        Number.isSafeInteger(count.used) &&
+        Number.isSafeInteger(count.limit) &&
+        Number(count.used) >= 0 &&
+        Number(count.limit) > 0 &&
+        Number(count.used) <= Number(count.limit)
+      );
+    })
+  );
 }
 function refreshDetail(value: unknown): boolean {
   return (
@@ -26,6 +44,7 @@ function refreshDetail(value: unknown): boolean {
       (key) =>
         Number.isSafeInteger(value[key]) && Number(value[key]) >= 0 && Number(value[key]) <= 4096,
     ) &&
+    (value.capacity === undefined || storageCapacity(value.capacity)) &&
     Number(value.warned) <= Number(value.failed) &&
     Number(value.pending) + Number(value.failed) <= Number(value.discovered) &&
     (value.warningCause === undefined ||
@@ -92,6 +111,7 @@ function storageDetail(value: unknown): boolean {
       "folder-count-bound",
       "task-index-bound",
       "cache-invalid",
+      ...STORAGE_CAPACITY_CAUSES,
     ].includes(String(value.cause)) &&
     ["steps", "coveredSteps", "sharedInodes", "unresolvedShared"].every(
       (key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0,
@@ -105,7 +125,7 @@ function storageDetail(value: unknown): boolean {
           ? 500_000
           : 10_000_000) &&
     Number(value.coveredSteps) <= 32_000_000 &&
-    Number(value.sharedInodes) <= (value.refresh === undefined ? 262_144 : 65_536) &&
+    Number(value.sharedInodes) <= 262_144 &&
     Number(value.unresolvedShared) <= Number(value.sharedInodes)
   );
 }

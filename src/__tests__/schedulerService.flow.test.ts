@@ -128,11 +128,18 @@ const refreshFacts = {
   cacheWriteError: true,
   cacheError: "cache-payload-bound",
 };
+const capacity = {
+  folders: { used: 3, limit: 4_096 },
+  directories: { used: 700_000, limit: 1_048_576 },
+  sharedFiles: { used: 262_144, limit: 262_144 },
+  sharedEntries: { used: 400_000, limit: 524_288 },
+};
 it("accepts additive bounded storage diagnostics without changing the raw outcome", async () => {
   const value = storageCell({
     ...storageDetail,
     sampling: "best-effort-v1",
-    refresh: refreshFacts,
+    sharedInodes: 262_144,
+    refresh: { ...refreshFacts, capacity, warningCause: "shared-identities-full" },
   });
   invoke.mockResolvedValue([value]);
   expect(await getSchedulerObservations()).toEqual([value]);
@@ -148,6 +155,9 @@ it.each([
   { warned: 2 },
   { warningCause: "raw/path" },
   { version: 2 },
+  { capacity: { ...capacity, sharedFiles: { used: 262_145, limit: 262_144 } } },
+  { capacity: { ...capacity, sharedEntries: { used: 0, limit: 0 } } },
+  { capacity: { ...capacity, directories: undefined } },
 ])("rejects malformed additive refresh facts: %j", async (override) => {
   invoke.mockResolvedValue([
     storageCell({
@@ -180,7 +190,14 @@ it("keeps distinct maintenance, bootstrap and legacy step admission bounds", asy
 it("bounds storage presentation fixtures, labels synthetic provenance and never seeds production or invokes a job", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", true);
-  for (const scenario of ["reuse", "partial", "warning", "failure", "memory-only"] as const) {
+  for (const scenario of [
+    "reuse",
+    "partial",
+    "warning",
+    "capacity",
+    "failure",
+    "memory-only",
+  ] as const) {
     expect(seedSchedulerSmoke("/storage-fixture", scenario)).toBe(true);
     const fixtures = readFrontendSchedulerObservations().filter(
       (cell) => cell.jobId === "storage-usage",
@@ -193,7 +210,7 @@ it("bounds storage presentation fixtures, labels synthetic provenance and never 
     expect(fixtures[0].latest!.outcome).toBe(
       scenario === "failure"
         ? "failure"
-        : scenario === "partial" || scenario === "warning"
+        : scenario === "partial" || scenario === "warning" || scenario === "capacity"
           ? "incomplete"
           : "success",
     );

@@ -210,18 +210,18 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 22419,
-      "reason": "Classifies persisted repeat failures per folder and commits through the existing directory ownership index without rehashing untouched roots."
+      "bytes": 24131,
+      "reason": "Persist distinct committed-limit failures and share construction of candidate samples between completed and partial root walks."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
-      "bytes": 15771,
-      "reason": "Separates the full untrusted-cache directory check from allocation rollups using already verified live directory ownership."
+      "bytes": 16593,
+      "reason": "Distinguishes aggregate accounting caps from per-walk limits and reports the committed index counts without inspecting cached paths."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 14196,
-      "reason": "Bounds decoding and encoding of the persisted root cache."
+      "bytes": 14365,
+      "reason": "Recognizes the three specific aggregate capacity refusal tags in the bounded persisted root cache."
     },
     {
       "path": "src/task_created.rs",
@@ -235,13 +235,13 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 34951,
-      "reason": "Scanner orchestration, bounded catalog and walk phases stay together; output assembly is separate."
+      "bytes": 34580,
+      "reason": "Scanner orchestration and bounded catalog/walk phases stay together; candidates and reporting use their existing owners."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle/report.rs",
-      "bytes": 16820,
-      "reason": "Tracks the extracted native result assembly and separates coverage, folder warnings and diagnostic sampling."
+      "bytes": 17212,
+      "reason": "Retains committed measurements on speculative capacity pressure and reports committed utilization and the specific capacity warnings."
     },
     {
       "path": "src/lib.rs",

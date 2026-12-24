@@ -1,6 +1,7 @@
 use super::*;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+mod capacity;
 #[cfg(test)]
 mod categories;
 #[cfg(test)]
