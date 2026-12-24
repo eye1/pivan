@@ -22,12 +22,22 @@ export function projectTaskArtifacts(input: {
   const { checklist, trace, friction, plan, techSpec } = input;
   const hasReadableTechSpec = techSpec.content !== null;
   const frictionEntries = parseFrictionEntries(friction.content);
+  const unprocessedFrictionCount = countUnprocessedFrictionEntries(frictionEntries);
+  const frictionTotal = frictionEntries.length;
+  const frictionProcessed = frictionTotal - unprocessedFrictionCount;
   return {
+    frictionBadge:
+      frictionTotal > 0
+        ? {
+            label: `${frictionProcessed}/${frictionTotal}`,
+            description: `${frictionProcessed} of ${frictionTotal} friction entries processed`,
+          }
+        : null,
     checklistProgress:
       checklist.content === null
         ? null
         : summarizeChecklistItems(parseChecklistDocument(checklist.content).phases),
-    unprocessedFrictionCount: countUnprocessedFrictionEntries(frictionEntries),
+    unprocessedFrictionCount,
     frictionContentState: frictionContentState(friction.path, frictionEntries.length),
     hasReadableTechSpec,
     checklistTab: makeTaskArtifactTab(
