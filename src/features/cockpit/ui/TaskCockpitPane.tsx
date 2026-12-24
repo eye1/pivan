@@ -151,7 +151,7 @@ export function TaskCockpitPane() {
   const checklistContent = cockpitChecklist.content;
   const {
     checklistProgress,
-    unprocessedFrictionCount,
+    frictionBadge,
     frictionContentState,
     hasReadableTechSpec,
     checklistTab,
@@ -586,7 +586,7 @@ export function TaskCockpitPane() {
         activeTab={activeCockpitTab}
         hasAssignedTask={Boolean(cockpitTaskPath)}
         tabAvailability={tabAvailability}
-        frictionBadgeCount={unprocessedFrictionCount}
+        frictionBadge={frictionBadge}
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
         gitBadgeCount={gitBadge}

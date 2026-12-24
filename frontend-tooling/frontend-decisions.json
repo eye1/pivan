@@ -46,8 +46,8 @@
     },
     {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
-      "bytes": 6460,
-      "reason": "Holds the cockpit header, measured tab rail and Git count badge projection."
+      "bytes": 6665,
+      "reason": "Renders the projected accessible Friction count beside the existing tab badges and measured rail."
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",
