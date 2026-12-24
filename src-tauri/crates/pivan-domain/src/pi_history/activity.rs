@@ -1,3 +1,4 @@
+use super::briefs::brief_tool_path;
 use super::delivery;
 use super::diff::{diff_payload_from_pi_tool_diff, PiRpcDiffPayload};
 use super::protocol::{
@@ -103,20 +104,34 @@ impl ActivityProjector {
             effects,
         );
         for fields in entries.iter_mut().filter_map(JsonValue::as_object_mut) {
-            if fields.get("type").and_then(JsonValue::as_str) == Some("tool-result")
-                && fields
-                    .get("toolName")
-                    .and_then(JsonValue::as_str)
-                    .is_some_and(|name| name.eq_ignore_ascii_case("read"))
-            {
-                if let Some(path) = fields
-                    .get("toolUseId")
-                    .and_then(JsonValue::as_str)
-                    .and_then(|id| self.tool_calls.get(id))
-                    .and_then(|(_, input)| input_path_at(input, self.read_cwd.as_deref()))
-                {
+            if fields.get("type").and_then(JsonValue::as_str) != Some("tool-result") {
+                continue;
+            }
+            let Some(name) = fields.get("toolName").and_then(JsonValue::as_str) else {
+                continue;
+            };
+            let Some((_, input)) = fields
+                .get("toolUseId")
+                .and_then(JsonValue::as_str)
+                .and_then(|id| self.tool_calls.get(id))
+            else {
+                continue;
+            };
+            let brief = if fields.get("isError").and_then(JsonValue::as_bool) == Some(false) {
+                brief_tool_path(name, input, self.read_cwd.as_deref())
+            } else {
+                None
+            };
+            if name.eq_ignore_ascii_case("read") {
+                if let Some(path) = input_path_at(input, self.read_cwd.as_deref()) {
                     fields.insert("filePath".into(), serde_json::json!(path.to_string_lossy()));
                 }
+            }
+            if let Some(path) = brief {
+                fields.insert(
+                    "briefPath".into(),
+                    serde_json::json!(path.to_string_lossy()),
+                );
             }
         }
         if self.snapshot {

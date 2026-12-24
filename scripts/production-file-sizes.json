@@ -52,11 +52,6 @@
       "reason": "Existing Kanban model handles validation and compatibility for saved card state."
     },
     {
-      "path": "src/features/session-interaction/state/piRpcSlice.ts",
-      "bytes": 33013,
-      "reason": "Existing session reducer handles Pi RPC events and state transitions."
-    },
-    {
       "path": "tools/pivan-harness/managed_tools.py",
       "bytes": 69771,
       "reason": "Existing managed tool adapter resolves tools and coordinates invocation and results."
