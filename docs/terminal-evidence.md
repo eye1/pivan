@@ -19,7 +19,7 @@ apply [task's delivery-before-completion policy](../src-tauri/harness-skills/.ag
 It is not a runtime PR-state admission check, rationale parser, required report or
 automatic post-merge closer.
 
-The internal terminal-state inspection (the `kanban-terminal-state` command is retired) is read-only structural inspection, not admission. Its
+The internal terminal-state inspection is read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
 The finalizer does not call it. Frontend handoff records do not classify prose or
 require PR sentences or selectors. Bounded foreground CI observation and checked

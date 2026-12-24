@@ -116,7 +116,7 @@ def validate_core_harness_files(root: Path) -> list[str]:
 
 
 def validate(root: Path, checklist_rules) -> list[str]:
-    from task_scratch import legacy_scratch_diagnostics
+    from task_scratch import local_scratch_diagnostics
 
     readme = root / "README.md"
     epics = root / "epics"
@@ -163,7 +163,7 @@ def validate(root: Path, checklist_rules) -> list[str]:
         categories: list[str] = []
         for task_dir in task_dirs:
             try:
-                violations.extend(legacy_scratch_diagnostics(task_dir))
+                violations.extend(local_scratch_diagnostics(task_dir))
             except (OSError, ValueError) as exc:
                 violations.append(f"{task_dir}: scratch safety check failed: {exc}")
             checklist = task_checklist(task_dir)

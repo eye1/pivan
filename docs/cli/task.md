@@ -435,7 +435,7 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
-The `task-ready` command is retired and refuses without effects. A creator may use
+A creator may use
 `task-start <task>` for optional early handoff, not to enable autostart. The app’s
 handoff and its read-only `task.ready-verify` operation retain the shared verifier.
 `origin-channel-missing` means the creator
@@ -561,7 +561,7 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-Retired `kanban-terminal-state` inspection is internal and read-only; its strict/soft
+Terminal-state inspection is internal and read-only; its strict/soft
 exit codes and `RESULT` spellings are unchanged. It does not interpret prose, query
 providers or assess reports. Optional reporting APIs retain their wire behavior,
 not lifecycle authority. See [completion authority, independent gates and compatibility](../terminal-evidence.md#attributed-completion).
@@ -596,9 +596,8 @@ what remains; it does not roll back persisted effects. Inspect and resolve the
 failure, then rerun with the same reason and items while the follow-up phase is
 untouched. Keep the task scratch recovery record until the partial is resolved.
 
-## Retired terminal evidence command
+## Earlier terminal evidence files
 
-The `terminal-evidence` command is retired and refuses without effects. Existing
-`terminal-evidence.json` / `terminal-readiness.json` files are plain history that
-nothing reads and completion does not depend on; validation, smoke and delivery
+Existing `terminal-evidence.json` / `terminal-readiness.json` files are plain history
+that nothing reads and completion does not depend on; validation, smoke and delivery
 evidence belong in the task trace and PR.

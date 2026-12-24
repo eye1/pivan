@@ -22,17 +22,15 @@ def init_workspace(root: Path) -> None:
 def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: Path):
     workspace = tmp_path / "workspace"
     init_workspace(workspace)
-    legacy_repo = workspace / "repos/_worktrees/pivan-workspace"
-    registered = legacy_repo / "t0123-active"
-    residual = legacy_repo / "task"
-    legacy_repo.mkdir(parents=True)
+    canonical_repo = tmp_path / "canonical/pivan-workspace"
+    registered = canonical_repo / "t0123-active"
+    residual = canonical_repo / "task"
+    canonical_repo.mkdir(parents=True)
     git(workspace, "worktree", "add", "-b", "task/t0123-active", str(registered), "main")
     task_dir = workspace / "epics/E0001-test/T0123-active/v1"
     write_raw(task_dir / "checklist.md", "## Status: 🟡 In progress\n")
     (task_dir.parent / ".lock").write_text('{"owner":"Pivan Test"}\n')
     residual.mkdir()
-    residual_file = legacy_repo / "orphan.log"
-    residual_file.write_text("preserve for explicit resolution\n")
     (workspace / "untracked-parent-file").write_text("must not leak into residual status\n")
     env = isolated_env({"PIVAN_WORKTREE_ROOT": str(tmp_path / "canonical")})
     result = cli("-E", "-S", SCRIPT, "--json", cwd=workspace, env=env, workspace=workspace)
@@ -47,8 +45,6 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     assert items["task"]["untracked"] == []
     assert items["task"]["bucket"] == "review-unregistered"
     assert items["task"]["reasons"]
-    assert items["orphan.log"]["registered"] is False
-    assert items["orphan.log"]["bucket"] == "review-unregistered"
 
 
 def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tmp_path: Path):

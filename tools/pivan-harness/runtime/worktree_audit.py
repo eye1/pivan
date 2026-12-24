@@ -62,12 +62,10 @@ def add_cleanup_commands(audit: WorktreeAudit, path: Path, workspace: Path) -> N
 
 
 def build_audit(workspace: Path) -> tuple[list[WorktreeAudit], list[Path]]:
-    app_root, legacy_root = canonical_root(), workspace / "repos" / "_worktrees"
+    app_root = canonical_root()
     cwd_map, process_scan_error = probes.process_cwds()
-    roots = probes.worktree_roots(app_root, legacy_root)
     items = [
         audit_worktree(workspace, repo_name, path, cwd_map, process_scan_error)
-        for root in roots
-        for repo_name, path in probes.discover_worktrees(root, legacy_root)
+        for repo_name, path in probes.discover_worktrees(app_root)
     ]
-    return items, roots
+    return items, [app_root]

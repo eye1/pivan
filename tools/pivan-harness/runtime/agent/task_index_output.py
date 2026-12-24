@@ -5,7 +5,6 @@ _NOTICES = {
     "verified": "✅ verified {} checklist.md",
     "task": "  task: {} → {} (checklist.md) | {}",
     "blank-line-repair": "  INDEX.md: repaired blank-line table break",
-    "deprecated-status-removed": "  INDEX.md: removed deprecated epic status line",
     "index-row-inserted": "  INDEX.md: inserted row for {}",
     "index-done": "  INDEX.md ✅",
     "readme-row-inserted": "  README.md: inserted {} row for {}",
