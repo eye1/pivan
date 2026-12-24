@@ -85,5 +85,5 @@ Put a new rule in the cheapest layer that reaches its readers: a rule every sess
 - Each changed passage reads as the current rule, with no delta paragraph and no task ID in rule text.
 - No fact is now stated in two places, and every pointer resolves to a real file and heading.
 - Account for removed content in the PR or trace: it has another live owner, is change history retained by the task/PR/Git, is redundant or is wrong. Do not copy removed prose into an archive as proof; verify that live constraints, rationale, examples, exceptions and compatibility guidance remain complete.
-- When shortening a Pivan prompt or skill, run `python3 scripts/compare_rules.py origin/main HEAD` in its checkout and read each listed sentence. It finds rule words only; still read the diff.
+- When shortening a prompt or skill, read every removed line in the diff and say where each rule now lives or why it is gone.
 - Review changed documents against their budgets without treating size as permission to drop live meaning or create duplicate archives.
