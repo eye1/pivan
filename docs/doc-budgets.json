@@ -46,7 +46,7 @@
     {
       "path": "docs/features.md",
       "section": "## Cockpit",
-      "bytes": 6434,
+      "bytes": 6341,
       "reason": "Split Cockpit features by surface: Overview, Session, Integration and Debug."
     },
     {

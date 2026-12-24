@@ -484,9 +484,9 @@ it.each([
   },
   {
     name: "friction badge",
-    frictionEntryCount: 4,
+    unprocessedFrictionCount: 4,
     wording: "friction · 4",
-    group: "4 friction entries recorded",
+    group: "4 unprocessed friction entries",
   },
 ])("Details wording: $name", ({ wording, group, ...task }) => {
   renderDetails({ card: cardFor(task) });

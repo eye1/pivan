@@ -4,7 +4,7 @@ Read only the section for the flow you are running: creating a task, [where impr
 
 ## Create a new task
 
-Resolve [where improvements belong](#where-improvements-belong) before drafting a ticket from friction or session learnings. When a ticket is warranted, use ordinary intake and leave a complete `🟡 Not started` task. Implementation-session sweeps only record friction; they never create tasks.
+Resolve [where improvements belong](#where-improvements-belong) before drafting a ticket from friction or session learnings. When a ticket is warranted, use ordinary intake and leave a complete `🟡 Not started` task. After publication, [mark source friction](task-state.md#mark-a-friction-entry-processed).
 
 1. **Understand the request.** Establish the outcome from the request and the settled conversation; ask only for missing material context. For engineering work apply [intent-first formation](#intent-first-engineering-formation) first. Never publish a stub from ambiguous intent just because a title can be invented.
 2. **Classify and publish a stub.** Run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type (kind of change) and one area (part of the project affected). Suggestions are optional; use free text when none fits.

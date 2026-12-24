@@ -128,7 +128,7 @@ export function CardSignalBadges({
   const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const prChecks = useAppSelector(selectPullRequestStateChecks);
   const prBadge = closedTaskPullRequestBadge(card.task, prChecks);
-  const frictionCount = card.task.frictionEntryCount ?? 0;
+  const frictionCount = card.task.unprocessedFrictionCount ?? 0;
   const traceability = deriveKanbanSessionTraceability(
     card.task,
     liveCockpitSessionIds,
@@ -169,7 +169,7 @@ export function CardSignalBadges({
       ) : null}
       {shouldShowFrictionBadge(card.task) ? (
         <KanbanBadge
-          label={`${frictionCount} friction ${frictionCount === 1 ? "entry" : "entries"} recorded`}
+          label={`${frictionCount} unprocessed friction ${frictionCount === 1 ? "entry" : "entries"}`}
         >
           friction · {frictionCount}
         </KanbanBadge>
