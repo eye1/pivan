@@ -18,7 +18,6 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
-from dev_smoke_about import ABOUT_FAILURE_LOG, wait_about
 from dev_smoke_listeners import listener_cwd, listener_owner
 from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
                                    git_preflight, rpc_fixture_driver)
@@ -306,6 +305,54 @@ def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
     raise RuntimeError(f"cleanup incomplete; remaining owned PIDs: {remaining}")
 
 
+def checked_about(payload: dict, receipt: dict) -> dict:
+    result = payload.get("result", {})
+    about = result.get("about", {})
+    expected = {
+        "workspaceRoot": receipt["workspace"],
+        "devInstanceId": receipt["instance"],
+        "devPort": str(receipt["ports"][0]),
+        "devBridgePort": str(receipt["ports"][2]),
+        "buildMode": "development",
+    }
+    if payload.get("ok") is not True or result.get("ok") is not True:
+        raise ValueError("bridge identity command did not succeed")
+    for key, value in expected.items():
+        if about.get(key) != value:
+            raise ValueError(f"bridge identity mismatch for {key}: expected {value!r}, got {about.get(key)!r}")
+    pid = about.get("pid")
+    if type(pid) is not int or pid <= 0 or os.getpgid(pid) != os.getpid():
+        raise ValueError("ready app PID is not owned by this supervisor")
+    return about
+
+
+def wait_probe(probe: subprocess.Popen, deadline: float, check_launch) -> int:
+    while probe.poll() is None:
+        check_launch()
+        if time.monotonic() > deadline:
+            raise RuntimeError("readiness deadline exceeded")
+        time.sleep(0.1)
+    return probe.returncode
+
+
+def read_about(bridge, env, receipt, evidence, deadline, health_log, check_launch) -> int:
+    started = time.monotonic()
+    command = {"type": "get-about-info", "responseTimeoutMs": int(max(deadline - started - 1, 1) * 1000)}
+    answer = evidence / "about.json"
+    with answer.open("w") as output:
+        probe = subprocess.Popen(bridge + ["raw", json.dumps(command)], env=env, stdout=output, stderr=health_log)
+    try:
+        if wait_probe(probe, deadline, check_launch):
+            raise RuntimeError(f"bridge request exited {probe.returncode}")
+        pid = checked_about(json.loads(answer.read_text(encoding="utf-8")), receipt)["pid"]
+    except Exception as error:
+        with answer.open("rb") as body:
+            print(f"get-about-info response: {body.read(4096).decode(errors='replace')}", file=health_log)
+        raise RuntimeError(f"get-about-info failed: {error}; see readiness.log") from error
+    print(f"About answered in {time.monotonic() - started:.2f}s", file=health_log, flush=True)
+    return pid
+
+
 def supervise(run: Path, timeout: float, build_fd: int) -> int:
     if build_fd != FD:
         os.dup2(build_fd, FD)
@@ -341,14 +388,9 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
             bridge = ["/bin/bash", str(REPO / "scripts/dev_bridge.sh")]
             health = subprocess.Popen(bridge + ["wait-health", str(int(timeout * 1000))], env=env, stdout=health_log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + timeout + 5
-            while health.poll() is None:
-                check_launch()
-                if time.monotonic() > deadline:
-                    raise RuntimeError("readiness deadline exceeded; see readiness.log")
-                time.sleep(0.1)
-            if health.returncode:
+            if wait_probe(health, deadline, check_launch):
                 raise RuntimeError("bridge/frontend readiness failed; see readiness.log")
-            receipt["appPid"] = wait_about(receipt, evidence, deadline, health_log, check_launch)
+            receipt["appPid"] = read_about(bridge, env, receipt, evidence, deadline, health_log, check_launch)
             if receipt.get("rpcFixture") in GIT_PUBLISHING_RPC_FIXTURES:
                 check_launch()
                 preflight = receipt["gitPreflight"] = git_preflight(run / "home")
@@ -832,7 +874,7 @@ def claim_generation(run: Path, generation: int, evidence: Path) -> Path:
         raise ValueError(f"generation {generation} already claimed for relaunch: {archive}") from error
     names = ["stop"]
     if evidence == run:
-        names.extend(("launch.log", "readiness.log", "supervisor.log", "about.json", ABOUT_FAILURE_LOG))
+        names.extend(("launch.log", "readiness.log", "supervisor.log", "about.json"))
     else:
         evidence.mkdir(mode=0o700)
     for name in names:
