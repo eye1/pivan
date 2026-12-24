@@ -356,3 +356,57 @@ fn closes_after_a_questionnaire_reply_and_confirms_only_after_registry_removal()
             .0
     );
 }
+
+#[test]
+fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
+    let _env = crate::test_support::env_guard();
+    let world = World::new();
+    let _workspace =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
+    let answer = |offer: &Offer| {
+        let reply = Reply {
+            request_id: offer.id.clone(),
+            composer_has_input: false,
+        };
+        assert!(!permits(
+            &mut world.state.0.lock().unwrap(),
+            "worker",
+            &reply
+        ));
+        assert_eq!(
+            offer.result.try_recv().unwrap(),
+            refused(Some("worker"), "Coordinator mode grant changed")
+        );
+    };
+    world.authorize();
+    world.watch();
+    let offer = world.offer().unwrap();
+    world.state.0.lock().unwrap()["caller"]
+        .task_watch
+        .clear_operator_grant();
+    answer(&offer);
+
+    crate::duty::open_workspace(&world.binding.workspace).unwrap();
+    let slots = Arc::<crate::duty::Slots>::default();
+    assert!(slots.request(&world.binding.workspace, "E0001"));
+    let lease = slots.admit(&world.binding.workspace, "E0001").unwrap();
+    let closed_at = chrono::Utc::now() + chrono::Duration::seconds(5);
+    fs::write(
+        world.workspace.join(TASK).join("checklist.md"),
+        format!(
+            "## Status: ✅ Done\n**Closed at:** {}\n",
+            closed_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        ),
+    )
+    .unwrap();
+    super::super::duty::attach(
+        &mut world.state.0.lock().unwrap(),
+        "caller",
+        lease,
+        Vec::new(),
+        Vec::new(),
+    );
+    let offer = world.offer().unwrap();
+    crate::duty::set_enabled(Some(&world.binding.workspace), false).unwrap();
+    answer(&offer);
+}
