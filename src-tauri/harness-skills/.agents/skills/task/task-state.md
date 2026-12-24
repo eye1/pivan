@@ -76,13 +76,13 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 
 Keep an entry to about eight short field lines. State evidence once, and leave out what you did not do (no guard disabled, no path rewritten) unless that is itself the evidence.
 
-Sessions without an active task (epic assistant, operational or analysis sessions) have no friction file and must not create one; a friction scan reads their transcripts instead.
+Sessions without an active task (epic assistant, operational or analysis sessions) have no friction file and must not create one; the friction scanner reads their transcripts instead.
 
 ### Record-only boundary
 
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
+Turning findings into work is a separate, operator-requested step: use the Cockpit friction wrench for one entry, or ask an epic assistant to [review recent friction](../epic/SKILL.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
 
 ## 1. Append `trace.md`
 

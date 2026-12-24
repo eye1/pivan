@@ -82,7 +82,7 @@ def test_invalid_semantic_fields_do_not_echo_input(value, expected):
     {"planningOverrides": {"arbitrary": True}},
     {"planningOverrides": {"model": {"provider": "bad value", "id": "x"}}},
     {"planningOverrides": {"thinkingLevel": []}},
-    {"frictionLookbackSessions": True}, {"taskType": "friction-scan"},
+    {"taskType": 5},
     {"idea": "é" * 12001},
 ])
 def test_additional_invalid_input(extra):

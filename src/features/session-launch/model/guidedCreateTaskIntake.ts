@@ -2,14 +2,11 @@ import { validCreatorSlug } from "../../../lib/piSessionName";
 import type { WorkspaceSummary } from "../../../types";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 
-export const GUIDED_CREATE_TASK_FRICTION_CATEGORY = "friction-scan";
 export const GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY = "epic-retrospective";
-export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
 export const GUIDED_TASK_IMAGE_LIMIT = 8;
 export const GUIDED_TASK_IMAGE_BYTE_LIMIT = 50 * 1024 * 1024;
 
 const GUIDED_CREATE_TASK_CATEGORY_IDS = [
-  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
   GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
   "improve-code-abstraction-refactoring",
   "improve-documentation",
@@ -37,7 +34,6 @@ export type GuidedCreateTaskInput = {
   proposedSlug?: string;
   category: GuidedCreateTaskTemplateId;
   epicTemplate?: EpicTaskTemplate;
-  frictionLookbackSessions?: number;
   epicId: string;
 };
 
@@ -112,14 +108,6 @@ export function validateGuidedCreateTaskIntake(
     errors.push("Select a task type before starting clarification.");
   } else if (intake.epicTemplate) {
     errors.push("Epic template does not match the selected task type.");
-  }
-  if (
-    category === GUIDED_CREATE_TASK_FRICTION_CATEGORY &&
-    !GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.some(
-      (lookback) => lookback === intake.frictionLookbackSessions,
-    )
-  ) {
-    errors.push("Choose a bounded recent-session lookback for the friction scan.");
   }
 
   if (!epicId) {

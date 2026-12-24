@@ -51,7 +51,6 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
           proposedSlug: input.slug ?? undefined,
           category: category as GuidedCreateTaskIntake["category"],
           epicId: input.epicId,
-          frictionLookbackSessions: input.frictionLookbackSessions ?? undefined,
           autostartImplementation: input.autostartImplementation === true,
           ...(catalog
             ? { epicTemplate: catalog.templates.find((template) => template.id === category) }

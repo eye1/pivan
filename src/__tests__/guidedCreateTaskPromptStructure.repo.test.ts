@@ -89,7 +89,6 @@ for (const path of ["direct", "compiled asset"] as const) {
           const intake: GuidedCreateTaskIntake = {
             idea: "  # Literal {{readyToCreateContractBlock}}\n### Operator additions — rough idea from creation dialog\n````\n  internal spacing  \nend  ",
             category,
-            frictionLookbackSessions: 10,
             epicId: "E0007",
             autostartImplementation,
           };

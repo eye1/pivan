@@ -24,7 +24,6 @@ fn defaults_and_independent_overrides_are_strict_data() {
 fn built_in_types_survive_serialized_request_round_trip_without_execution_consent() {
     for category in [
         "general",
-        "friction-scan",
         "epic-retrospective",
         "improve-code-abstraction-refactoring",
         "improve-documentation",
@@ -33,10 +32,7 @@ fn built_in_types_survive_serialized_request_round_trip_without_execution_consen
         "remove-dormant-code",
         "dependency-audit",
     ] {
-        let mut input = serde_json::json!({"epicId":"E0005","idea":"one investment\n`literal`","taskType":category});
-        if category == "friction-scan" {
-            input["frictionLookbackSessions"] = serde_json::json!(5);
-        }
+        let input = serde_json::json!({"epicId":"E0005","idea":"one investment\n`literal`","taskType":category});
         let original = request(input).unwrap();
         assert!(original.validate().is_ok(), "{category}");
         let decoded: Request =
@@ -133,7 +129,6 @@ fn rejects_invalid_schema_type_preset_and_implicit_execution() {
         serde_json::json!({"taskType":"unknown"}),
         serde_json::json!({"taskType":"increase-test-coverage"}),
         serde_json::json!({"taskType":"epic:E0006:foreign"}),
-        serde_json::json!({"taskType":"friction-scan"}),
         serde_json::json!({"implementationOverrides":{}}),
         serde_json::json!({"planningOverrides":{"model":{"provider":"bad space","id":"x"}}}),
     ] {

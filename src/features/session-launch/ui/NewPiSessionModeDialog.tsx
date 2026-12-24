@@ -4,7 +4,6 @@ import type { RootState } from "../../../store/store";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
 import type { PiSessionTabInfo } from "../domain/shellModel";
 import {
-  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
   roughIdeaOptional,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskTemplateId,
@@ -123,7 +122,6 @@ export function NewPiSessionModeDialog({
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
     useState<GuidedCreateTaskTemplateId>("general");
-  const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [selectedTemplate, setSelectedTemplate] = useState<EpicTaskTemplate>();
   const templates = useEpicTaskTemplates(
     workspaceRoot,
@@ -218,10 +216,6 @@ export function NewPiSessionModeDialog({
       autostartImplementation,
       category: createTaskCategory,
       epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
-      frictionLookbackSessions:
-        createTaskCategory === GUIDED_CREATE_TASK_FRICTION_CATEGORY
-          ? frictionLookbackSessions
-          : undefined,
       epicId: existingEpicId,
     }),
     [
@@ -231,7 +225,6 @@ export function NewPiSessionModeDialog({
       existingEpicId,
       createTaskIdea,
       images.images,
-      frictionLookbackSessions,
     ],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
@@ -431,7 +424,6 @@ export function NewPiSessionModeDialog({
             taskTypeOptions={taskTypeOptions}
             selectedTaskTypeOption={selectedTaskTypeOption}
             createTaskCategory={createTaskCategory}
-            frictionLookbackSessions={frictionLookbackSessions}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
             roughIdeaOptional={roughIdeaOptional(createTaskIntake, workspace)}
@@ -451,7 +443,6 @@ export function NewPiSessionModeDialog({
                 templates.catalog.templates.find((template) => template.id === category),
               );
             }}
-            onFrictionLookbackSessionsChange={setFrictionLookbackSessions}
             onCreateTaskEpicIdChange={chooseExistingEpic}
             onCreateTaskIdeaChange={setCreateTaskIdea}
             onPickerOpenChange={handleFilterablePickerOpenChange}

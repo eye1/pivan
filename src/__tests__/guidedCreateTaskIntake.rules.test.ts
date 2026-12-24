@@ -13,7 +13,6 @@ const epic = makeEpicSummary();
 const workspace = makeWorkspaceSummary({ epics: [epic] });
 const general = { idea: "Fix the intake flow", category: "general", epicId: epic.id } as const;
 const ideaRequired = "Describe the task idea before starting clarification.";
-const lookbackRequired = "Choose a bounded recent-session lookback for the friction scan.";
 const imageInvalid = "Remove invalid screenshots before starting clarification.";
 const templateUnavailable =
   "Selected epic template is unavailable for this target. Choose a valid task type.";
@@ -78,7 +77,6 @@ describe("Guided Create intake", () => {
   });
 
   it.each([
-    "friction-scan",
     "improve-code-abstraction-refactoring",
     "improve-documentation",
     "improve-architectural-guardrails",
@@ -90,7 +88,6 @@ describe("Guided Create intake", () => {
       ...general,
       idea: " \n\t ",
       category,
-      frictionLookbackSessions: category === "friction-scan" ? 10 : undefined,
     };
     expect(roughIdeaOptional(intake, workspace)).toBe(true);
     expect(validateGuidedCreateTaskIntake(intake, workspace).errors).toEqual([]);
@@ -113,27 +110,6 @@ describe("Guided Create intake", () => {
           workspace,
         ).errors,
       ).toEqual([imageInvalid]);
-    },
-  );
-
-  it.each([
-    { lookback: 5, errors: [] },
-    { lookback: 10, errors: [] },
-    { lookback: 20, errors: [] },
-    { lookback: undefined, errors: [lookbackRequired] },
-    { lookback: 6, errors: [lookbackRequired] },
-    { lookback: 50, errors: [lookbackRequired] },
-  ])(
-    "requires a supported friction lookback ($lookback), with or without text",
-    ({ lookback, errors }) => {
-      for (const idea of ["", "Find recurring friction"]) {
-        expect(
-          validateGuidedCreateTaskIntake(
-            { ...general, category: "friction-scan", frictionLookbackSessions: lookback, idea },
-            workspace,
-          ).errors,
-        ).toEqual(errors);
-      }
     },
   );
 });

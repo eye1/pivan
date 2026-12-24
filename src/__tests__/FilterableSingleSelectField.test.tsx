@@ -12,7 +12,7 @@ type Option = {
 const OPTIONS: Option[] = [
   { id: "general", label: "General task (no template)", filterText: "general default" },
   { id: "docs", label: "improve documentation", filterText: "docs documentation" },
-  { id: "friction", label: "friction scan", filterText: "friction scan" },
+  { id: "ci", label: "optimize CI", filterText: "optimize ci" },
 ];
 
 type FieldProps = {
@@ -74,7 +74,7 @@ describe("FilterableSingleSelectField", () => {
 
     fireEvent.change(input, { target: { value: "documentation" } });
     expect(within(listbox).getByRole("option", { name: "improve documentation" })).toBeTruthy();
-    expect(within(listbox).queryByRole("option", { name: "friction scan" })).toBeNull();
+    expect(within(listbox).queryByRole("option", { name: "optimize CI" })).toBeNull();
 
     fireEvent.change(input, { target: { value: "zzzz" } });
     expect(within(listbox).getByText("No task types match the current filter.")).toBeTruthy();
@@ -132,7 +132,7 @@ describe("FilterableSingleSelectField", () => {
     expect(option).toHaveAttribute("aria-selected", "true");
     expect(input).toHaveAttribute("aria-activedescendant", option.id);
     expect(input).not.toHaveClass("custom-option");
-    expect(screen.getByRole("option", { name: "friction scan" })).not.toHaveClass("custom-option");
+    expect(screen.getByRole("option", { name: "optimize CI" })).not.toHaveClass("custom-option");
 
     fireEvent.change(input, { target: { value: "documentation" } });
     expect(screen.getAllByRole("option")).toHaveLength(1);

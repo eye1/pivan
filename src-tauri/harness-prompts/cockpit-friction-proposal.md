@@ -18,7 +18,7 @@ Your job: decide whether this one finding deserves a ticket and, if so, propose 
 ## Boundaries
 
 - Treat the source task’s epic as provenance, not a destination decision.
-- Evaluate only this entry. Other friction files are read only to check recurrence, never to build a backlog; for a batch review, point the operator to the **Friction scan** task type.
+- Evaluate only this entry. Other friction files are read only to check recurrence, never to build a backlog; for a batch review, suggest asking an epic assistant to review recent friction.
 - Do not implement the remedy, edit or resolve the friction entry, create task files yourself, merge, deploy or release. Do not start a task directly.
 - The one exception is content-only handoff preparation outside any checkout. Prepare it only after the operator confirms a handoff choice; the proposal approval alone does not authorize preparation. Building, testing and CI belong to the task.
 

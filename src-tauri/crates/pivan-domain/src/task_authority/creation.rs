@@ -29,7 +29,6 @@ pub struct Input {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
     pub task_type: Option<String>,
-    pub friction_lookback_sessions: Option<u8>,
     pub planning_overrides: Option<Overrides>,
     #[serde(default)]
     pub autostart_implementation: bool,
@@ -121,7 +120,6 @@ impl Request {
         if !matches!(
             category,
             "general"
-                | "friction-scan"
                 | "epic-retrospective"
                 | "improve-code-abstraction-refactoring"
                 | "improve-documentation"
@@ -139,13 +137,6 @@ impl Request {
             return Err(
                 "Unsupported taskType; choose an existing creator type or epic preset".into(),
             );
-        }
-        if input
-            .friction_lookback_sessions
-            .is_some_and(|n| ![5, 10, 20].contains(&n))
-            || category == "friction-scan" && input.friction_lookback_sessions.is_none()
-        {
-            return Err("friction-scan requires lookback 5, 10 or 20".into());
         }
         if input.implementation_overrides.is_some() && !input.autostart_implementation {
             return Err(

@@ -68,7 +68,7 @@ describe("guided implementation selections", () => {
   it("submits independent choices without persisting them and resets on a fresh dialog", async () => {
     const { onStart, store, rerender, dialog } = setup();
     fireEvent.click(screen.getByLabelText("Task type"));
-    fireEvent.click(screen.getByRole("option", { name: "Friction scan" }));
+    fireEvent.click(screen.getByRole("option", { name: "Optimize CI" }));
     expect(
       group("Implementation autostart overrides").getByRole("button", {
         name: "Choose model override",

@@ -8,7 +8,6 @@ type CreatorInput = {
   brief?: string | null;
   slug?: string | null;
   taskType?: string | null;
-  frictionLookbackSessions?: number | null;
   planningOverrides?: PiSessionOverrides | null;
   autostartImplementation?: boolean;
   implementationOverrides?: PiSessionOverrides | null;

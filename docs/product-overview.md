@@ -37,7 +37,7 @@ The five columns are fixed; project rules and exceptions live in the epic guidan
 
 ## A tour of the app
 
-[Features](features.md) owns the screen-by-screen details. Use the Sidebar to navigate Epics, Files, Diff and AI Sessions. Create can take a rough idea with a planning model and task template (for example a friction scan, docs, CI optimisation or a dependency audit). The board lets you filter and [inspect completion trends](features.md#kanban-board); the Cockpit gathers the current work, and the editor lets you edit files directly. App defaults and cleanup periods live in Settings.
+[Features](features.md) owns the screen-by-screen details. Use the Sidebar to navigate Epics, Files, Diff and AI Sessions. Create can take a rough idea with a planning model and task template (for example docs, CI optimisation or a dependency audit). Ask an [epic assistant](features.md#epic-assistant) to review recent friction. The board lets you filter and [inspect completion trends](features.md#kanban-board); the Cockpit gathers the current work, and the editor lets you edit files directly. App defaults and cleanup periods live in Settings.
 
 ![Four levels of inspection: the board, Task Details, the Cockpit and the session](images/detail-levels.webp)
 

@@ -11,7 +11,6 @@ import {
 import {
   guidedCreateTaskCategoryGuidance,
   guidedCreateTaskCategoryLabel,
-  guidedCreateTaskCategorySpec,
   type GuidedCreateTaskIntake,
 } from "./guidedTaskCreation";
 import { renderGuidedCreateTaskInputContext } from "./guidedCreateTaskPrompt";
@@ -71,12 +70,8 @@ function buildGuidedCreateTaskPromptValues({
   if (!validation.valid) throw new Error(validation.errors.join(" "));
 
   const selectedEpic = selectedEpicForIntake(intake, workspace);
-  const category = guidedCreateTaskCategorySpec(intake.category);
   const templateSummary =
     intake.category === "general" ? "none (general task)" : guidedCreateTaskCategoryLabel(intake);
-  const frictionLookbackLine = category?.requiresFrictionLookback
-    ? `\n- Friction lookback: ${intake.frictionLookbackSessions} recent Pi sessions maximum`
-    : "";
   const targetSummary = existingEpicTargetSummary(selectedEpic, intake.epicId);
 
   const workspaceContext = [
@@ -87,12 +82,11 @@ function buildGuidedCreateTaskPromptValues({
   ].join("\n");
   const categoryGuidance = guidedCreateTaskCategoryGuidance({
     category: intake.category,
-    frictionLookbackSessions: intake.frictionLookbackSessions,
     epicTemplate: intake.epicTemplate,
   });
   const launchContext = [
     `Started: ${now.toISOString()}`,
-    `Task template: ${templateSummary}${frictionLookbackLine}`,
+    `Task template: ${templateSummary}`,
     `Target: ${targetSummary}`,
   ];
   if (intake.proposedSlug)

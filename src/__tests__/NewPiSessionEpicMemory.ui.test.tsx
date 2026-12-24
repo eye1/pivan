@@ -152,7 +152,6 @@ describe("New AI Session epic memory", () => {
     const epic = screen.getByRole("combobox", { name: "Epic" });
     const idea = screen.getByRole("textbox", { name: "Rough idea" });
     const proceed = screen.getByRole("button", { name: "Proceed" });
-    const lookback = "Recent AI session lookback";
     expect(category).toHaveValue("General task (no template)");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.getByRole("group", { name: "Planning session overrides" })).toBeVisible();
@@ -172,7 +171,6 @@ describe("New AI Session epic memory", () => {
       fireEvent.click(option);
       expect(category).toHaveValue(label);
       expect(help).toHaveTextContent(description);
-      expect(screen.queryByLabelText(lookback)).toBeNull();
       expect(proceed).toBeDisabled();
       expect(screen.queryByRole("listbox")).toBeNull();
       fireEvent.click(category);
@@ -189,8 +187,8 @@ describe("New AI Session epic memory", () => {
     fireEvent.change(epic, { target: { value: "repohub" } });
     fireEvent.click(screen.getByRole("option", { name: "E0007 — repohub-gui" }));
     fireEvent.click(category);
-    fireEvent.click(screen.getByRole("option", { name: "Friction scan" }));
-    const fields = [epic, category, help, screen.getByLabelText(lookback), idea];
+    fireEvent.click(screen.getByRole("option", { name: "Optimize CI" }));
+    const fields = [epic, category, help, idea];
     fields.slice(1).forEach((field, index) => {
       expect(
         fields[index].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -217,7 +215,7 @@ describe("New AI Session epic memory", () => {
         mode: "create-task",
         guidedCreateTaskIntake: expect.objectContaining({
           epicId: "E0007",
-          category: "friction-scan",
+          category: "optimize-ci",
           idea: authored,
         }),
       }),
@@ -238,7 +236,6 @@ describe("New AI Session epic memory", () => {
     expect(proceed).toBeDisabled();
     expect(screen.getByText("Select an existing epic.")).toBeVisible();
     chooseEpic("E0002 — second");
-    expect(screen.queryByLabelText("Recent AI session lookback")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Rough idea (optional)" })).toHaveValue("");
     expect(screen.getByText("Follow-up tickets require your agreement.")).toBeVisible();
     fireEvent.click(proceed);
