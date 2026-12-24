@@ -75,6 +75,7 @@ class Session:
             return "Duty fixture finished."
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
         if lines:
+            time.sleep(3)
             self.harness("trace", "append", str(Path(lines[0].removeprefix("Task path: ")) / "trace.md"),
                          "--note", "Review", "--bullet", "Verdict: Keep (fixture reviewer).")
             return "Verdict: Keep (fixture reviewer)."

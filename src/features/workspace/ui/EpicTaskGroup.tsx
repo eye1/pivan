@@ -63,7 +63,7 @@ function EpicDutyControls({ epicId, duty }: { epicId: string; duty: DutySwitches
         </button>
       ) : null}
       {note ? (
-        <span className="tree-meta" role="status">
+        <span className="tree-meta epic-duty-note" role="status">
           {note}
         </span>
       ) : null}
@@ -123,7 +123,7 @@ export function EpicTaskGroup({
                 </span>
                 <span className="task-button-meta epic-button-meta">
                   {selectedEpicId !== epic.id && duty.isOn(epic.id) ? (
-                    <span className="epic-count-tag">duty</span>
+                    <span className="epic-count-tag epic-duty-tag">duty</span>
                   ) : null}
                   {ongoingEpic ? (
                     <span className="epic-count-summary">

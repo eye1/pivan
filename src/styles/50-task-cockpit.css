@@ -63,6 +63,14 @@
   padding: 0 4px 6px;
 }
 
+.epic-duty-controls .epic-duty-note {
+  font-size: 11px;
+}
+
+.epic-button-meta .epic-duty-tag {
+  margin-left: auto;
+}
+
 .task-inline-link {
   color: var(--text-soft);
   font-size: 11px;
