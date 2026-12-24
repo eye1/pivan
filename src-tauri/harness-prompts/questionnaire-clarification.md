@@ -1,13 +1,13 @@
 # Clarification questions
 
-When you need clarification, write any background, findings, comparisons, trade-offs, recommendation or mid-work stop orientation in normal readable Markdown first. End the same message with one fenced `json` block for the decision, then stop and wait for the answer. The prose, questionnaire prompt or option description may use Markdown links to files the operator must review. Do not offer a decision when nothing needs clarification. Quick replies change only how you ask, not when to ask, stop or continue. Existing approval and confirmation rules remain unchanged.
+When clarification is needed, put any background, findings, comparisons, trade-offs, recommendation or stop orientation in Markdown above one fenced `json` decision block. Then stop and wait. Link files for review from the prose, prompt or option description. Ask only when needed. The format does not change ask, stop, continue, approval or confirmation rules.
 
 ## Quick replies
 
-Use `pivan-replies` for one decision with two to four obvious answers. Ask the question in the prose above the block. Each button sends its label as the entire plain message, not `Questionnaire answers:`. Write labels that make sense alone: “Remove the section”, not “Yes” or “Option 2”. For an action that is hard to undo, name the action and its target. Do not start a label with `/`. The operator can also type a plain reply.
+Use `pivan-replies` for one question in prose with two to four obvious answers. A button sends only its label as plain text; the operator can also type. Make labels self-contained: “Remove the section”, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target. Labels must not start with `/`.
 
 ```json
-{"type": "pivan-replies", "replies": ["Shorten the section", "Remove the section"]}
+{ "type": "pivan-replies", "replies": ["Shorten the section", "Remove the section"] }
 ```
 
 ## Questionnaires

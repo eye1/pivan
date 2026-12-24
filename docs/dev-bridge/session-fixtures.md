@@ -53,6 +53,15 @@ Read native and accepted Redux numeric facts, inspect normal and constrained-wid
 Session/Indicators captures (including activity Model wait), and record source and
 receipt identity plus limits. No live app data, provider calls or installed-app effects.
 
+**Quick replies smoke.** In the same fixture, `quick-replies` emits a decision with
+four buttons; `quick-replies-backlog` adds enough output below a fresh decision
+for **Open question** to appear on scrollback. Resize the owned window with
+`set-window-bounds` and check wrapping. Leave an unsent draft, jump to the first
+button, and press it. `requests.jsonl` should show only the selected label, with
+no attachments; the draft stays and the prior buttons are disabled. `Use different
+wording` is a supported typed answer and also retires the buttons. This fixture
+exercises the native RPC path without a provider.
+
 ## Plain session launch focus
 
 With the `pi-measurement` fixture above, create `hold-session-name` beside the

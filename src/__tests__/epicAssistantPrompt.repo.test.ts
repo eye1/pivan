@@ -2,7 +2,7 @@ import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { describe, expect, it, vi } from "vitest";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { GUIDED_CREATE_TASK_CATEGORIES } from "../features/session-launch/prompts/guidedTaskCreation";
-import { parsePivanQuestionnaireMessageParts } from "../features/session-interaction/domain/questionnaire";
+import { parseInteractionMessageParts } from "../features/session-interaction/domain/questionnaire";
 import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { makeEpicSummary, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 
@@ -22,7 +22,7 @@ function prompt() {
 }
 
 function setupQuestionnaire(content: string) {
-  const forms = parsePivanQuestionnaireMessageParts(content)?.filter(
+  const forms = parseInteractionMessageParts(content)?.filter(
     (part) => part.type === "questionnaire",
   );
   expect(forms).toHaveLength(1);

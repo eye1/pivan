@@ -50,20 +50,48 @@ observations without resuming sessions or sending prompts. Explicit repair and o
 Resume retain their independent native gates. Unknown slash commands are sent to Pi
 as ordinary prompts.
 
-## Questionnaire detection allocation cost
+<a id="questionnaire-detection-allocation-cost"></a>
 
-Ordinary assistant history without an accepted protocol-type literal or a backslash
-returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
-inline/fenced questionnaires and surrounding text keep the original decoder. This avoids repeatedly constructing and discarding
-non-questionnaire JSON objects as history is rendered; it adds no text cache or
-history truncation. Synthetic JavaScriptCore cost controls are not a production
-retainer census or proof that the background-memory termination is fixed.
+## Assistant interaction blocks
+
+Only assistant text is parsed. Ordinary history without a supported type literal
+or a backslash skips fence extraction and JSON decoding, without a cache or extra
+history truncation. Inline and fenced questionnaires, escaped JSON keys and type
+values, and surrounding text still use the same decoder.
+
+### Quick replies
+
+A fenced `json` object with exactly `"type": "pivan-replies"` and a `replies`
+array of two to four nonblank strings shows buttons in the block's place. Labels
+are trimmed; a label starting with `/` invalidates the block. Invalid and partial
+blocks render as normal message text. Pressing a button sends only its label as
+ordinary input, with no draft text or attachments. While running it uses the one
+follow-up slot; when unavailable, the buttons stay visible but disabled. A queued
+press is not a recorded answer, and cancellation or rejection uses the normal
+[queued-input return](#queued-operator-input).
+
+Active blocks stay full and visible even in folded event turns. The next recorded
+operator message or attributed coordinator or duty decision retires all earlier
+quick replies; watch events and ordinary direction do not. This is derived from
+transcript order, including after reopening. Native keep-awake and connection
+recovery use the same lightweight assistant-text marker check and lifetime for
+both quick replies and questionnaires; tab-close rules are unchanged.
+
+### Open question
+
+When the newer of the latest unanswered questionnaire and latest active quick
+replies is above the visible feed, **Open question** jumps to it and focuses the
+form or first button. Jumping pauses follow until you return to the bottom. Quick
+replies use the labels joined with `/` as their title; long titles are ellipsized
+with the full title in the tooltip. Dismiss hides only that reminder in the open
+session. The reminder hides while that interaction's reply is queued. A newer
+quick-reply block does not change the questionnaire's answer matching or draft
+protection. Reopening derives the reminder from the loaded transcript (up to 400
+entries); dismissal and queue state are not saved.
 
 ## Questionnaire answers, comments and multi-select
 
 Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
-
-**Open question.** When the latest unanswered questionnaire is entirely above the visible feed, **Open question** above the message box jumps to it, focuses the form and pauses follow until you return to the bottom. Long titles end in an ellipsis; the tooltip shows the full title. Dismiss hides just the reminder for that question in the open session. A newer form replaces it. The reminder also hides while that form's answer is queued or once the transcript records its response. An ordinary reply or an answer to another form does not remove it. Reopening derives the reminder from the loaded transcript (up to 400 entries); dismissal and queue state are not saved.
 
 **Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. Without a recorded form identity, the answer lines must identify one form by its question labels and IDs. The same matching applies to an [attributed coordinator answer](session-event-workflows.md#coordinator-mode). Neither ordinary answers nor replies to other forms settle a confirmation. An answer line includes a bracketed value only when the value differs exactly from the label.
 
@@ -351,9 +379,9 @@ visible errors, never permission to erase the file or report success.
 ## Session interaction ownership
 
 - `features/session-interaction/ui/`: session panel, input/status controls, transcript,
-  questionnaire and picker rendering.
+  questionnaire, quick-reply and picker rendering.
 - `hooks/`: local focus/scroll/history/autocomplete and auth presentation lifetimes.
-- `domain/`: questionnaire protocol, auth provider/prompt model, transcript feed plan,
+- `domain/`: assistant interaction protocols, auth provider/prompt model, transcript feed plan,
   markdown and prompt-history models. No React, Redux, Tauri or platform effects.
 - `application/liveAuth.ts`: live-operation lifetime, subscription/start/cancel ordering,
   and [prompt response settlement](#auth-response-settlement). It does not own form state

@@ -4,7 +4,7 @@ import {
   isEmptyQuestionnaireDraft,
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
-  parsePivanQuestionnaireMessageParts,
+  parseInteractionMessageParts,
 } from "../features/session-interaction/domain/questionnaire";
 
 const tracePayload = {
@@ -23,7 +23,7 @@ const tracePayload = {
 };
 
 function firstProtocolPayload(message: string) {
-  return parsePivanQuestionnaireMessageParts(message)?.find((part) => part.type === "questionnaire")
+  return parseInteractionMessageParts(message)?.find((part) => part.type === "questionnaire")
     ?.payload;
 }
 
@@ -61,7 +61,7 @@ describe("questionnaire helpers", () => {
     (opener) => {
       const raw = JSON.stringify({ type: "pivan-questionnaire", ...tracePayload });
       const fence = opener[0].repeat(3);
-      const parts = parsePivanQuestionnaireMessageParts(
+      const parts = parseInteractionMessageParts(
         `Please answer:\n\n${opener}\n${raw}\n${fence}\nAfter`,
       );
       expect(parts?.map((part) => part.type)).toEqual(["text", "questionnaire", "text"]);
@@ -80,7 +80,7 @@ describe("questionnaire helpers", () => {
       "```pivan-questionnaire\nnot json at all\n```",
       '```pivan-questionnaire\n{"type":"pivan-questionnaire","questions":[]}\n```',
     ]) {
-      expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+      expect(parseInteractionMessageParts(message)).toBeNull();
     }
   });
 
@@ -100,7 +100,7 @@ describe("questionnaire helpers", () => {
     const extractFences = vi.spyOn(String.prototype, "matchAll");
     try {
       for (const message of messages) {
-        expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+        expect(parseInteractionMessageParts(message)).toBeNull();
       }
       expect(extractFences).not.toHaveBeenCalled();
       expect(decode).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe("questionnaire helpers", () => {
 
   it("preserves surrounding text, multiple blocks and irrelevant-marker rejection", () => {
     const raw = JSON.stringify({ type: "pivan-questionnaire", ...tracePayload });
-    const parts = parsePivanQuestionnaireMessageParts(
+    const parts = parseInteractionMessageParts(
       `Before\n~~~json\n${raw}\n~~~\nBetween\n~~~json\n${raw}\n~~~\nAfter`,
     );
     expect(parts?.map((part) => part.type)).toEqual([
@@ -158,7 +158,7 @@ describe("questionnaire helpers", () => {
       '~~~json\n{"type":"pivan-questionnaire",broken}\n~~~',
       '~~~json\n{"ordinary":"escaped\\nvalue"}\n~~~',
     ]) {
-      expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+      expect(parseInteractionMessageParts(message)).toBeNull();
     }
   });
 

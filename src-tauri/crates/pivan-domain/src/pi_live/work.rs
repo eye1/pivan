@@ -13,7 +13,18 @@ pub struct Work {
     requests: Vec<(&'static str, Option<Value>)>,
     turn: Turn,
     stream_settled: bool,
-    questionnaire: bool,
+    operator_reply: bool,
+}
+
+pub fn contains_operator_reply_marker(message: &Value) -> bool {
+    message["role"] == "assistant"
+        && message["content"].as_array().is_some_and(|blocks| {
+            blocks.iter().any(|block| {
+                block["text"].as_str().is_some_and(|text| {
+                    text.contains("pivan-questionnaire") || text.contains("pivan-replies")
+                })
+            })
+        })
 }
 
 fn request_kind(value: Option<&str>) -> Option<&'static str> {
@@ -40,8 +51,8 @@ impl Work {
             || (!self.stream_settled && stream_activity)
     }
 
-    pub fn questionnaire_pending(&self) -> bool {
-        self.questionnaire
+    pub fn operator_reply_pending(&self) -> bool {
+        self.operator_reply
     }
 
     pub fn write_failed(&mut self, value: &Value) {
@@ -61,7 +72,7 @@ impl Work {
         match kind {
             Some("agent_start" | "turn_start") => {
                 if kind == Some("agent_start") && self.turn != Turn::Running {
-                    self.questionnaire = false;
+                    self.operator_reply = false;
                 }
                 self.turn = Turn::Running;
                 self.stream_settled = false;
@@ -79,7 +90,7 @@ impl Work {
                 return true;
             }
             Some("message_end" | "turn_end") => {
-                self.observe_questionnaire(&value["message"]);
+                self.operator_reply |= contains_operator_reply_marker(&value["message"]);
                 return kind == Some("message_end")
                     && value.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
                     && matches!(
@@ -94,7 +105,7 @@ impl Work {
                         .rev()
                         .find(|message| message["role"] == "assistant")
                 }) {
-                    self.observe_questionnaire(message);
+                    self.operator_reply |= contains_operator_reply_marker(message);
                 }
             }
             Some("response") => return self.response(value),
@@ -116,7 +127,7 @@ impl Work {
                 && value.pointer("/data/cancelled").and_then(Value::as_bool) != Some(true) =>
             {
                 self.end();
-                self.questionnaire = false;
+                self.operator_reply = false;
                 return true;
             }
             _ => {}
@@ -143,18 +154,6 @@ impl Work {
                         .pointer("/data/exitCode")
                         .and_then(Value::as_i64)
                         .is_some_and(|code| code != 0)))
-    }
-
-    fn observe_questionnaire(&mut self, message: &Value) {
-        if message["role"] == "assistant" {
-            self.questionnaire |= message["content"].as_array().is_some_and(|blocks| {
-                blocks.iter().any(|block| {
-                    block["text"]
-                        .as_str()
-                        .is_some_and(|text| text.contains("pivan-questionnaire"))
-                })
-            });
-        }
     }
 
     fn end(&mut self) {

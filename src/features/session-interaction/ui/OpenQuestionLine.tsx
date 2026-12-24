@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 
-function visibleDisclosure(target: HTMLDetailsElement): HTMLElement {
+function visibleDisclosure(target: HTMLElement): HTMLElement {
   let visible: HTMLElement = target;
   for (let parent = target.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement && !parent.open) visible = parent;
@@ -27,7 +27,7 @@ export function OpenQuestionLine({
 }: {
   title: string;
   viewport: HTMLElement;
-  target: HTMLDetailsElement;
+  target: HTMLElement;
   onJump: (target: HTMLElement) => void;
   onDismiss: () => void;
 }) {
@@ -61,7 +61,9 @@ export function OpenQuestionLine({
   function jump() {
     expandDisclosures(target, viewport);
     onJump(target);
-    target.querySelector<HTMLElement>(":scope > summary")?.focus({ preventScroll: true });
+    target
+      .querySelector<HTMLElement>(":scope > summary, :scope > button")
+      ?.focus({ preventScroll: true });
   }
 
   const label = `Open question: ${title}`;

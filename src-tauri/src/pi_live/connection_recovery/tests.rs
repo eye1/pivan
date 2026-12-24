@@ -88,11 +88,12 @@ fn question_stop_identity_model_and_manual_input_races_reject_old_effect() {
 }
 
 #[test]
-fn stale_failure_missing_identity_questionnaire_and_queued_activity_never_send() {
+fn stale_failure_missing_identity_operator_questions_and_queued_activity_never_send() {
     for event in [
         json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"ECONNRESET","timestamp":1}}),
         json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"ECONNRESET"}}),
         json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"ECONNRESET","timestamp":u64::MAX,"content":[{"type":"text","text":"{\"type\":\"pivan-questionnaire\"}"}]}}),
+        json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"ECONNRESET","timestamp":u64::MAX,"content":[{"type":"text","text":"```json\n{\"type\":\"pivan-replies\",\"replies\":[\"Shorten it\",\"Remove the section\"]}\n```"}]}}),
     ] {
         let mut live = SessionRecovery::default();
         input(&mut live);

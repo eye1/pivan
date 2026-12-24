@@ -5,6 +5,7 @@ import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import {
   responseMeasurementReceived,
   sessionConnecting,
+  textReceived,
   toolUseEnded,
 } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcResponsePayload } from "../types/piRpc";
@@ -45,15 +46,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function start() {
+function start(isRunning = true) {
   const store = createTestStore({
     piRpc: {
       sessions: {
         s1: {
           sessionId: "s1",
-          status: "running",
+          status: isRunning ? "running" : "idle",
           isConnected: true,
-          isRunning: true,
+          isRunning,
           activityLog: [],
           activeQuestion: null,
           error: null,
@@ -89,6 +90,67 @@ function latestRequest(type: string): string {
   throw new Error(`Expected ${type} for s1`);
 }
 const latestStatsRequest = () => latestRequest("get_session_stats");
+
+it.each([false, true])(
+  "sends one plain quick reply with running=%s and leaves the draft",
+  async (running) => {
+    vi.mocked(invoke).mockClear();
+    const { store } = start(running);
+    await act(async () => {});
+    act(() =>
+      store.dispatch(
+        textReceived({
+          sessionId: "s1",
+          delta:
+            'Which change?\n\n```json\n{"type":"pivan-replies","replies":[" Shorten it ","Remove the section"]}\n```',
+        }),
+      ),
+    );
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Unsent draft" } });
+    const shorten = screen.getByRole("button", { name: "Shorten it" });
+    expect(screen.getByText("Which change?")).toBeVisible();
+    expect(screen.queryByText(/pivan-replies/)).not.toBeInTheDocument();
+    act(() => {
+      shorten.click();
+      screen.getByRole("button", { name: "Remove the section" }).click();
+    });
+    const sends = vi.mocked(invoke).mock.calls.filter(([name]) => name === "pi_rpc_send_input");
+    expect(sends).toEqual([
+      [
+        "pi_rpc_send_input",
+        {
+          sessionId: "s1",
+          message: "Shorten it",
+          images: null,
+          operatorInput: true,
+          requestId: expect.any(String),
+          ...(running ? { streamingBehavior: "followUp" } : {}),
+        },
+      ],
+    ]);
+    expect(shorten).toBeDisabled();
+    expect(input).toHaveValue("Unsent draft");
+
+    const live = () => store.getState().piRpc.sessions.s1;
+    if (!running) {
+      expect(live().activityLog.at(-1)).toMatchObject({ type: "user-input", text: "Shorten it" });
+      return;
+    }
+    expect(live().activityLog).not.toContainEqual(expect.objectContaining({ type: "user-input" }));
+    reply("prompt", { disposition: "queued" }, "s1", live().queuedInput?.requestId);
+    fireEvent.click(screen.getByRole("button", { name: /Edit queued follow-up/ }));
+    reply(
+      "clear_queue",
+      { followUp: ["Shorten it"], steering: [] },
+      "s1",
+      latestRequest("clear_queue"),
+    );
+    expect(shorten).toBeEnabled();
+    expect(input).toHaveValue("Shorten it\n\nUnsent draft");
+    expect(live().activityLog).not.toContainEqual(expect.objectContaining({ type: "user-input" }));
+  },
+);
 
 it("refreshes the busy session picker without replacing its filter or submitting a turn", async () => {
   vi.mocked(invoke).mockClear();

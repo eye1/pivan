@@ -68,6 +68,7 @@ export type QuestionnairePayload = {
 const DEFAULT_CONFIRMATION_MESSAGE = "Confirmation: create the task ticket as drafted.";
 
 const PIVAN_QUESTIONNAIRE_TYPE = "pivan-questionnaire";
+const PIVAN_REPLIES_TYPE = "pivan-replies";
 const CONFIRMATION_STYLE_VALUES = new Set(["confirmation", "confirm", "final-confirmation"]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -182,20 +183,36 @@ type JsonCandidate = {
   jsonText: string;
   start: number;
   end: number;
+  jsonFence?: boolean;
 };
 
-export type PivanQuestionnaireMessagePart =
-  { type: "text"; text: string } | { type: "questionnaire"; payload: QuestionnairePayload };
+type InteractionBlock =
+  { type: "questionnaire"; payload: QuestionnairePayload } | { type: "replies"; labels: string[] };
+
+export type InteractionMessagePart = { type: "text"; text: string } | InteractionBlock;
+
+function parseQuickReplyLabels(value: unknown): string[] | null {
+  const raw = asRecord(value);
+  if (!raw || raw.type !== PIVAN_REPLIES_TYPE || Object.keys(raw).length !== 2) return null;
+  const replies: unknown = raw.replies;
+  if (!Array.isArray(replies) || replies.length < 2 || replies.length > 4) return null;
+  const labels = replies.map(cleanString);
+  if (!labels.every((label): label is string => label !== null && !label.startsWith("/"))) {
+    return null;
+  }
+  return labels;
+}
 
 function jsonCandidatesFromText(text: string): JsonCandidate[] {
   const candidates: JsonCandidate[] = [];
-  const fencePattern = /(?:```|~~~)(?:json|pivan-questionnaire)?\s*([\s\S]*?)(?:```|~~~)/gi;
+  const fencePattern = /(```|~~~)(json|pivan-questionnaire)?\s*([\s\S]*?)(```|~~~)/gi;
   for (const match of text.matchAll(fencePattern)) {
-    if (match.index === undefined || !match[1]?.trim()) continue;
+    if (match.index === undefined || !match[3]?.trim()) continue;
     candidates.push({
-      jsonText: match[1].trim(),
+      jsonText: match[3].trim(),
       start: match.index,
       end: match.index + match[0].length,
+      jsonFence: match[2]?.toLowerCase() === "json" && match[1] === match[4],
     });
   }
   const trimmed = text.trim();
@@ -210,33 +227,40 @@ function jsonCandidatesFromText(text: string): JsonCandidate[] {
   return candidates;
 }
 
-function parsePivanQuestionnaireBlocks(text: string) {
-  return jsonCandidatesFromText(text).flatMap((candidate) => {
-    try {
-      const parsed = JSON.parse(candidate.jsonText) as unknown;
-      const payload = parsePivanQuestionnaireObject(parsed);
-      return payload ? [{ ...candidate, payload }] : [];
-    } catch {
-      return [];
-    }
-  });
-}
-
-export function parsePivanQuestionnaireMessageParts(
-  text: string,
-): PivanQuestionnaireMessagePart[] | null {
-  if (!text.includes(PIVAN_QUESTIONNAIRE_TYPE) && !text.includes("\\")) {
+function parseInteractionBlock({ jsonText, jsonFence }: JsonCandidate): InteractionBlock | null {
+  try {
+    const parsed: unknown = JSON.parse(jsonText);
+    const payload = parsePivanQuestionnaireObject(parsed);
+    if (payload) return { type: "questionnaire", payload };
+    const labels = jsonFence ? parseQuickReplyLabels(parsed) : null;
+    return labels ? { type: "replies", labels } : null;
+  } catch {
     return null;
   }
-  const blocks = parsePivanQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
+}
+
+export function parseInteractionMessageParts(text: string): InteractionMessagePart[] | null {
+  if (
+    !text.includes(PIVAN_QUESTIONNAIRE_TYPE) &&
+    !text.includes(PIVAN_REPLIES_TYPE) &&
+    !text.includes("\\")
+  ) {
+    return null;
+  }
+  const blocks = jsonCandidatesFromText(text)
+    .flatMap((candidate) => {
+      const part = parseInteractionBlock(candidate);
+      return part ? [{ ...candidate, part }] : [];
+    })
+    .sort((a, b) => a.start - b.start);
   if (blocks.length === 0) return null;
 
-  const parts: PivanQuestionnaireMessagePart[] = [];
+  const parts: InteractionMessagePart[] = [];
   let cursor = 0;
   for (const block of blocks) {
     if (block.start < cursor) continue;
     if (block.start > cursor) parts.push({ type: "text", text: text.slice(cursor, block.start) });
-    parts.push({ type: "questionnaire", payload: block.payload });
+    parts.push(block.part);
     cursor = block.end;
   }
   if (cursor < text.length) parts.push({ type: "text", text: text.slice(cursor) });

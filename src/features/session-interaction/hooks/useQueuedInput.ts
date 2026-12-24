@@ -84,7 +84,8 @@ export function useQueuedInput({
       {
         preserveDraft = false,
         questionnaireAnswerKey,
-      }: { preserveDraft?: boolean; questionnaireAnswerKey?: string } = {},
+        quickReplyKey,
+      }: { preserveDraft?: boolean; questionnaireAnswerKey?: string; quickReplyKey?: string } = {},
     ) =>
       requestQueuedInput(
         { occupied: Boolean(queuedInput), text, mode, attachments },
@@ -93,7 +94,9 @@ export function useQueuedInput({
           notice: setNotice,
           hold: held.hold,
           record: (input) =>
-            dispatch(queuedInputRequested({ sessionId, ...input, questionnaireAnswerKey })),
+            dispatch(
+              queuedInputRequested({ sessionId, ...input, questionnaireAnswerKey, quickReplyKey }),
+            ),
           clearDraft: () => {
             if (!preserveDraft) setInputText("");
           },

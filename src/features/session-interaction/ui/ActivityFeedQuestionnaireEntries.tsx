@@ -2,13 +2,11 @@ import type { ReactNode, Ref } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { formatToolResultMeta, getToolDisplayInfo } from "../../../shared/pi";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import {
-  questionnaireProtocolInstanceKey,
-  type QuestionnaireMessageParts,
-} from "../domain/openQuestionnaire";
+import { interactionProtocolKey } from "../domain/openQuestionnaire";
 import {
   createEmptyQuestionnaireDraft,
   parseQuestionnairePayload,
+  type InteractionMessagePart,
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
   type QuestionnairePayload,
@@ -34,6 +32,12 @@ export interface ActivityQuestionnaireProps extends QuestionnaireLinkProps {
   questionnaireDrafts?: QuestionnaireDraftsByInstance;
   onQuestionnaireDraftChange?: (instanceKey: string, draft: QuestionnaireDraft) => void;
   onClearQuestionnaireDraft?: (instanceKey: string) => void;
+}
+
+export interface ActivityQuickReplyProps {
+  openRepliesKey?: string;
+  openRepliesRef?: Ref<HTMLDivElement>;
+  onQuickReply?: (label: string, key: string) => boolean;
 }
 
 function questionnaireSummary(payload: QuestionnairePayload | null, fallback = "") {
@@ -206,33 +210,43 @@ export function QuestionnaireToolPairEntry({
   );
 }
 
-export function QuestionnaireProtocolEntry({
+export function InteractionProtocolEntry({
   entry,
   index,
   protocolParts,
   copyAssistantReply = false,
-  collapseQuestionnaire,
+  collapsed,
   recent,
+  repliesActive,
+  openRepliesKey,
+  openRepliesRef,
+  onQuickReply,
   onInspectMessage,
   ...formProps
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
   index: number;
-  protocolParts: QuestionnaireMessageParts;
+  protocolParts: InteractionMessagePart[];
   copyAssistantReply?: boolean;
-  collapseQuestionnaire: boolean;
+  collapsed: boolean;
   recent: boolean;
+  repliesActive: boolean;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
-} & ActivityQuestionnaireProps) {
+} & ActivityQuestionnaireProps &
+  ActivityQuickReplyProps) {
   const hasNonProtocolText = protocolParts.some(
     (part) => part.type === "text" && part.text.trim().length > 0,
   );
   const forms = protocolParts.flatMap((part, partIndex) =>
     part.type === "questionnaire"
-      ? [{ key: questionnaireProtocolInstanceKey(entry, index, partIndex), payload: part.payload }]
+      ? [{ key: interactionProtocolKey(entry, index, partIndex), payload: part.payload }]
       : [],
   );
-  if (!hasNonProtocolText && forms.length === 1) {
+  if (
+    !hasNonProtocolText &&
+    forms.length === 1 &&
+    !protocolParts.some((part) => part.type === "replies")
+  ) {
     const { key, payload } = forms[0];
     return (
       <QuestionnaireProtocolDetails
@@ -240,7 +254,7 @@ export function QuestionnaireProtocolEntry({
         instanceKey={key}
         payload={payload}
         summaryControl={<MessageTraceControl entry={entry} onInspect={onInspectMessage} />}
-        defaultOpen={!collapseQuestionnaire}
+        defaultOpen={!collapsed}
       />
     );
   }
@@ -251,8 +265,8 @@ export function QuestionnaireProtocolEntry({
     <LazyActivityDetails
       className="pi-entry-collapsible pi-entry-assistant"
       summaryClassName="pi-entry-summary"
-      defaultOpen={!collapseQuestionnaire}
-      lazy={collapseQuestionnaire}
+      defaultOpen={!collapsed}
+      lazy={collapsed}
       onOpenChange={(open) => {
         if (!open) {
           for (const { key } of forms) {
@@ -276,14 +290,35 @@ export function QuestionnaireProtocolEntry({
               key={`text-${partIndex}`}
               text={canCopy ? part.text : visibleText}
               taskHandoff
-              renderMarkdown={canCopy || !collapseQuestionnaire}
+              renderMarkdown={canCopy || !collapsed}
               copyCode={canCopy}
               onOpenMarkdownLink={formProps.onOpenMarkdownLink}
               resolveFileReference={formProps.resolveFileReference}
             />
           ) : null;
         }
-        const key = questionnaireProtocolInstanceKey(entry, index, partIndex);
+        const key = interactionProtocolKey(entry, index, partIndex);
+        if (part.type === "replies") {
+          return (
+            <div
+              className="pi-quick-replies"
+              key={key}
+              ref={key === openRepliesKey ? openRepliesRef : undefined}
+            >
+              {part.labels.map((label, labelIndex) => (
+                <button
+                  key={labelIndex}
+                  type="button"
+                  className="secondary-button compact-button"
+                  disabled={!repliesActive || !onQuickReply}
+                  onClick={() => onQuickReply?.(label, key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          );
+        }
         return (
           <QuestionnaireProtocolDetails
             {...formProps}
