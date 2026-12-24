@@ -1,4 +1,3 @@
-"""Facts about failed protected runs for duty and the Remote CI report, and the decline decision."""
 from __future__ import annotations
 
 import json
@@ -56,7 +55,6 @@ def listed_repositories(workspace, epic):
 
 
 def task_started(path):
-    """A repair task has started once its checklist or board card says so."""
     try:
         checklist = (path / "checklist.md").read_text()
     except OSError:
@@ -72,7 +70,6 @@ def task_started(path):
 
 
 def repair_owner(record):
-    """`open` marks a task created without a start that nobody has started since."""
     state = record["start"].get("state")
     path = Path(record["taskPath"]) if record.get("taskPath") else None
     return {"taskPath": str(path) if path and (path / "checklist.md").is_file() else None,
@@ -111,7 +108,6 @@ def decline(workspace, raw):
     facts = {"scope": protected.SCOPE, "workspace": str(workspace), "workspaceIdentity": protected.identity(workspace),
              **{key: decision[key] for key in ("repository", "repositoryId", "runId", "attempt")}}
     publisher = TaskStubPublication(workspace, runtime_root())
-    # The creation lock of Repair: a decline and a repair task cannot both be recorded.
     with publisher.managed_creation_mutation():
         directory = repair.record_directory(publisher)
         for record in records(directory):

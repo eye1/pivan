@@ -1,6 +1,3 @@
-//! Failed protected-branch runs as duty items: which runs are known, which epic is
-//! responsible and which still wait for a decision.
-
 use crate::remote_ci::{current_context_row, valid_branch_health};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
 
-/// One failed run attempt: repository, run ID, attempt.
 pub type RunKey = (String, u64, u64);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -40,7 +36,6 @@ impl FailedRun {
             .map(|at| at.timestamp_millis())
     }
 
-    /// The exact selection the Repair path inspects.
     pub fn locator(&self) -> Value {
         serde_json::json!({
             "scope": "protected-run-v2",
@@ -94,8 +89,6 @@ fn filled(value: &Value) -> bool {
     value.as_str().is_some_and(|text| !text.is_empty())
 }
 
-/// The failed runs known after one observation. A newer run of a workflow and branch
-/// replaces the older one; a refused or missing read keeps what was known.
 pub fn known_runs(previous: &[FailedRun], raw: &Value) -> Vec<FailedRun> {
     let repositories = match field(raw, "/repositories").as_array() {
         Some(repositories) if valid_branch_health(raw) => repositories,
@@ -168,7 +161,6 @@ pub fn known_runs(previous: &[FailedRun], raw: &Value) -> Vec<FailedRun> {
     runs
 }
 
-/// The run attempts of `next` that were not known before; only these are news.
 pub fn new_runs(previous: &[FailedRun], next: &[FailedRun]) -> BTreeSet<RunKey> {
     let seen: BTreeSet<_> = previous.iter().map(FailedRun::key).collect();
     next.iter()
@@ -188,7 +180,6 @@ pub struct EpicRepositories {
 #[serde(rename_all = "camelCase")]
 pub struct RepairOwner {
     pub task_path: Option<String>,
-    /// Created without a start and not started since.
     pub open: bool,
 }
 
@@ -202,7 +193,6 @@ pub struct RunFact {
     pub declined: Option<String>,
 }
 
-/// What catalogs and repair records say about the known runs.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct RunFacts {
     pub epics: BTreeMap<String, EpicRepositories>,
@@ -224,11 +214,9 @@ impl RunFacts {
 pub struct RunItem {
     #[serde(flatten)]
     pub run: FailedRun,
-    /// The repair task that was created and not started.
     pub task: Option<String>,
 }
 
-/// Of the epics with Duty on that list the repository, the one on longest.
 pub fn responsible<'a>(
     on: &'a BTreeMap<String, i64>,
     facts: &RunFacts,
@@ -247,8 +235,6 @@ pub fn responsible<'a>(
         .map(|(epic, _)| epic.as_str())
 }
 
-/// The open run items of `epic`. An unreadable catalog of any epic on Duty yields none:
-/// none is safer than two responsible epics.
 pub fn run_items(
     on: &BTreeMap<String, i64>,
     facts: &RunFacts,

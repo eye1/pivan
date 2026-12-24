@@ -188,7 +188,6 @@ pub(crate) async fn remote_ci_repair_task(
                     }
                     crate::task_start::capture_repair(&workspace, &result)?;
                 }
-                // A repair task replaces a "no repair needed" line in the report.
                 crate::duty::trigger(crate::duty::Trigger::DecisionsChanged);
                 Ok(result)
             }

@@ -8,6 +8,11 @@
     },
     {
       "flag": "domainInside",
+      "path": "src/app_operations/repair_inspect.rs",
+      "reason": "Harness reply-shape validation of Repair inspection stays at the native process boundary."
+    },
+    {
+      "flag": "domainInside",
       "path": "src/ci_monitor_ops/github.rs",
       "reason": "Parsing gh errors and GitHub pull request URLs interprets provider wire formats."
     },
@@ -119,9 +124,14 @@
   ],
   "sizes": [
     {
+      "path": "src/app_operations/repair_inspect.rs",
+      "bytes": 5814,
+      "reason": "Repair inspection reply checks, moved out of the harness process adapter."
+    },
+    {
       "path": "src/app_operations.rs",
-      "bytes": 33021,
-      "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid. Add the run-facts read and decline operations of duty to the harness process adapter and its reply checks."
+      "bytes": 27316,
+      "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid. Repair inspection reply checks live in their own submodule."
     },
     {
       "path": "src/ci_monitor_ops/github.rs",

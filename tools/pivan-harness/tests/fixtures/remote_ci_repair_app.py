@@ -51,8 +51,6 @@ def environment(run, workspace, live=False):
     root = workspace.parent.parent
     selection = {"sha": sha}
     if live:
-        # Duty counts only runs newer than its switch, so this scenario keeps real time:
-        # an open task keeps the repository monitored and the seeded failure is an hour old.
         selection.update(live=True, nightly=42, nightlyAt=instant(-3600), ci=41, ciAt=instant(-3600))
         build_task(epic / "T0002-open-work", title="Keeps the repository monitored", status="🟡 In progress",
                    creator="Fixture", created_at=instant(-3600), goal="Keep the synthetic repository monitored.",
@@ -88,7 +86,6 @@ def query(workspace, args, timeout=None):
     selected = json.loads((workspace.parent.parent / "provider.json").read_text())
     sha, attempt = selected["sha"], selected.get("attempt", 2)
     prefix = "repos/codexa-fixture/repair-fixture"
-    # A live scenario replaces either workflow's run with a newer failed one.
     ci_run, nightly_run = selected.get("ci", 41), selected.get("nightly", 42)
     def raw(rid):
         nightly = rid == nightly_run

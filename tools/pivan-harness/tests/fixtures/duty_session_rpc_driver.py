@@ -8,7 +8,6 @@ import threading
 import time
 import uuid
 
-# The second marker is the failed-CI scenario, which shares the Repair provider fixture's workspace.
 MARKERS = ("# Disposable duty-session smoke\n", "# Disposable task-created smoke workspace\n")
 MODEL = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000}
 
@@ -65,14 +64,12 @@ class Session:
             time.sleep(0.2)
 
     def report(self, text):
-        """Show a step in the transcript while the turn still runs."""
         message = assistant_message(text)
         self.emit({"type": "message_start", "message": message})
         self.emit({"type": "message_end", "message": message})
         self.say(message)
 
     def failed_runs(self, runs):
-        """Decline a failed push run, repair and start a failed scheduled one."""
         for run in runs:
             label = f"Run {run['runId']}, {run['workflow']} on {run['branch']}"
             if run["workflow"] == "CI":

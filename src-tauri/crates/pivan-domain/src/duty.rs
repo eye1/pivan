@@ -21,6 +21,10 @@ pub struct OpenItem {
     pub unprocessed_friction: u32,
 }
 
+pub fn is_not_started(checklist: &str) -> bool {
+    parse_task_status(checklist).0.as_deref() == Some("🟡 Not started")
+}
+
 pub fn finished_since(checklist: &str, since_ms: i64) -> Option<i64> {
     if !is_successful_done_status(parse_task_status(checklist).0.as_deref()) {
         return None;
@@ -53,7 +57,6 @@ pub struct StartTarget {
     pub item: ItemState,
     pub done: bool,
     pub coordinator_watched: bool,
-    /// The not-started repair task of a failed run this duty session has seen.
     pub unstarted_repair: bool,
 }
 

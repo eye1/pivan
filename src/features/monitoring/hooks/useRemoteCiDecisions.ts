@@ -7,7 +7,6 @@ import type { RemoteCiMonitorSnapshot, RemoteCiRunDecision } from "../../../shar
 
 const NONE: RemoteCiRunDecision[] = [];
 
-/** "No repair needed" reasons, read after each check and as soon as one is recorded. */
 export function useRemoteCiDecisions(
   snapshot: RemoteCiMonitorSnapshot | null,
 ): RemoteCiRunDecision[] {

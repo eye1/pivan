@@ -74,13 +74,8 @@ pub(crate) fn is_done(workspace: &Path, task: &str) -> bool {
 }
 
 pub(crate) fn is_not_started(workspace: &Path, task: &str) -> bool {
-    record(&workspace.join(task), "checklist.md").is_some_and(|checklist| {
-        pivan_domain::task::metadata::is_not_started_status(
-            pivan_domain::task::metadata::parse_task_status(&checklist)
-                .0
-                .as_deref(),
-        )
-    })
+    record(&workspace.join(task), "checklist.md")
+        .is_some_and(|checklist| pivan_domain::duty::is_not_started(&checklist))
 }
 
 pub(crate) fn open_items(workspace: &Path, epic: &str, since_ms: i64) -> Vec<OpenItem> {

@@ -1,6 +1,3 @@
-//! The failed protected runs the Remote CI monitor last saw, and what duty may do with them.
-//! Facts come from a helper process, so never call these under the session registry lock.
-
 use super::{enabled_epics, trigger, Trigger};
 use crate::app_operations::{self, Operation};
 use pivan_domain::duty::runs::{
@@ -23,7 +20,6 @@ fn memory() -> MutexGuard<'static, BTreeMap<String, Vec<FailedRun>>> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Remember one observation. Only a run attempt that was not known before is news.
 pub(crate) fn observe(snapshot: &RemoteCiMonitorSnapshot) {
     let workspace = snapshot.workspace_root.clone();
     let new: BTreeSet<RunKey> = {
@@ -62,7 +58,6 @@ pub(crate) fn facts<'a>(
     serde_json::from_value(result).map_err(|error| format!("Invalid run facts: {error}"))
 }
 
-/// The open run items of one epic.
 pub(crate) fn items(workspace: &str, epic: &str) -> Result<Vec<RunItem>, String> {
     let on = enabled_epics(workspace);
     let runs = known(workspace);
@@ -79,7 +74,6 @@ pub(crate) fn items_or_report(workspace: &str, epic: &str) -> Vec<RunItem> {
     })
 }
 
-/// The epics on Duty that hold one of these run attempts as an open item.
 pub(crate) fn holders(workspace: &str, keys: &BTreeSet<RunKey>) -> Result<Vec<String>, String> {
     let on = enabled_epics(workspace);
     if on.is_empty() {
@@ -97,7 +91,6 @@ pub(crate) fn holders(workspace: &str, keys: &BTreeSet<RunKey>) -> Result<Vec<St
     Ok(epics)
 }
 
-/// The epics that take over an open run from `left`, whose Duty was just switched off.
 pub(crate) fn heirs(workspace: &str, left: &str, since: i64) -> Result<Vec<String>, String> {
     let on = enabled_epics(workspace);
     let runs = known(workspace);
@@ -130,7 +123,6 @@ pub(crate) struct Decision {
     reason: String,
 }
 
-/// The "no repair needed" reasons of the known runs, for the Remote CI report.
 pub(crate) fn decisions(workspace: &str) -> Result<Vec<Decision>, String> {
     let runs = known(workspace);
     if runs.is_empty() {
@@ -162,7 +154,6 @@ pub(crate) fn decline(workspace: &str, run: &FailedRun, reason: &str) -> Result<
     )
 }
 
-/// Create the run's one repair task in `epic` through the Repair path, without a worker.
 pub(crate) fn repair(workspace: &str, epic: &str, run: &FailedRun) -> Result<Value, String> {
     let root = Path::new(workspace);
     let folder = crate::pi_session_grouping::epic_folder(root, epic)

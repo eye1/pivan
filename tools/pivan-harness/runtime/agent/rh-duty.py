@@ -6,7 +6,6 @@ import sys
 
 from task_watch import request
 
-# Repair reads the provider and publishes a task; the app answers when both are done.
 WAIT = {"list": 40, "close": 40, "repair": 420, "decline": 200}
 
 

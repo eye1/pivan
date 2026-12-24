@@ -389,8 +389,6 @@ fn process<R: Runtime>(
     apply(&mut handles, &emitter.sid, &binding, request)
 }
 
-/// Listing and closing a duty session need the failed runs, which a helper process
-/// reads; it runs without the registry lock.
 fn duty_read(
     state: &Sessions,
     sid: &str,

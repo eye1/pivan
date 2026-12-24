@@ -19,8 +19,8 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
 from dev_smoke_listeners import listener_cwd, listener_owner
-from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, REPAIR_PROVIDER_FIXTURES,
-                                   RPC_FIXTURES, git_preflight, rpc_fixture_driver)
+from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
+                                   REPAIR_PROVIDER_FIXTURES, git_preflight, rpc_fixture_driver, seed_repair_workspace)
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
@@ -734,9 +734,7 @@ def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Pat
     if harness is not None:
         install_source_harness(run, harness, env, repair_fixture=repair_fixture, branch_health_fixture=receipt["branchHealthFixture"])
     if fresh and repair_fixture:
-        subprocess.run([str(Path(sys.executable).resolve()), "-B", str(REPO / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"),
-                        "--environment", str(run), str(fixture),
-                        *(["--live"] if receipt["rpcFixture"] == "duty-failed-ci" else [])], check=True, env=env, cwd=REPO)
+        seed_repair_workspace(REPO, run, fixture, receipt["rpcFixture"], env)
     if rpc_driver is not None:
         adapter = run / "bin/pi"
         adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")

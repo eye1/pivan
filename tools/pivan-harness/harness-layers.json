@@ -458,7 +458,7 @@
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6343, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27176, "reason": "Route and name the duty command, including failed-run decisions."},
-    {"module": "rh-duty", "bytes": 2429, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},
+    {"module": "rh-duty", "bytes": 2343, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},

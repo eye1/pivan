@@ -16,7 +16,6 @@ def is_retryable_refusal(record):
 
 
 def is_declined(record):
-    """A "no repair needed" decision. It never owns the run."""
     start = record.get("start")
     facts = record.get("facts")
     return (
@@ -34,7 +33,6 @@ def decline_reason(value):
 
 
 def provider_slug(remote):
-    """The lowercase owner/name of a catalog `remote`, which may carry a visibility word."""
     words = [word for word in remote.replace("`", " ").split() if word not in ("public", "private")]
     if len(words) != 1:
         return None

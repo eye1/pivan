@@ -27,7 +27,6 @@ pub(crate) struct DutySession {
     seen: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
     seen_runs: BTreeSet<RunKey>,
-    /// Task references of not-started repair tasks of runs this session has seen.
     repairs: BTreeSet<String>,
 }
 
@@ -257,7 +256,6 @@ pub(super) enum Reconsidered {
     Live { session_id: String, notified: bool },
 }
 
-/// What duty has to hand in one epic: finished tasks and failed runs.
 pub(super) struct Work {
     pub(super) items: Vec<OpenItem>,
     pub(super) runs: Vec<RunItem>,
@@ -394,7 +392,6 @@ pub(super) fn list(
     Ok(receipt)
 }
 
-/// The workspace and epic of a live duty session.
 pub(super) fn scope(handles: &Handles, sid: &str) -> Option<(String, String)> {
     let duty = handles.get(sid)?.task_watch.duty.as_deref()?;
     Some((duty.workspace().into(), duty.epic().into()))
@@ -423,7 +420,6 @@ pub(super) enum RunAction {
     Decline(String),
 }
 
-/// Runs outside the registry lock: provider reads and Git publication take minutes.
 pub(super) fn decide_run<R: Runtime>(
     app: &AppHandle<R>,
     state: &Sessions,
@@ -444,7 +440,6 @@ pub(super) fn decide_run<R: Runtime>(
         .ok_or_else(|| {
             format!("Run {run_id} is not an open duty item of {epic}; see `duty list`")
         })?;
-    // Duty may have been switched off or stopped while the facts were read.
     current()?;
     let receipt = match action {
         RunAction::Decline(reason) => {

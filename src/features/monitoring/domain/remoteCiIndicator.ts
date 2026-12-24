@@ -23,7 +23,6 @@ type CurrentCiRow = {
     url: string;
     verdict: Outcome["state"];
     repair?: ProtectedRepairRun;
-    /** Why this run attempt needs no repair. */
     declined?: string;
   }>;
 };
