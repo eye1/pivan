@@ -92,7 +92,7 @@ export function TaskCockpitTraceTab({
       return (
         <EmptyState
           title="No epic trace entries yet"
-          body="Operational work, decisions and checkpoints the epic assistant records appear here."
+          body="Decisions and work that no task or brief records appear here."
         />
       );
     }

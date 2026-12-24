@@ -46,7 +46,7 @@
     },
     {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
-      "bytes": 7200,
+      "bytes": 7196,
       "reason": "Holds the cockpit header, measured tab rail and Git count badge projection."
     },
     {

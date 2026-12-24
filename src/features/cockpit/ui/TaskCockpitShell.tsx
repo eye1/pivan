@@ -80,7 +80,7 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
 };
 
 const EPIC_TRACE_TOOLTIP =
-  "Epic’s operational log: work, decisions and checkpoints that no task records.";
+  "Epic’s operational log: decisions and work that no task or brief records.";
 
 function observeCockpitTabLayout(nav: HTMLElement) {
   const rail = nav.firstElementChild;

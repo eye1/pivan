@@ -4,4 +4,4 @@
 - Epic status: {{epicStatus}}
 - When needed, read {{epicPath}}/epic.md and {{reposPath}} (if present).
 - {{epicPath}}/notes.md holds free-form ideas only: read it only when relevant and edit it only when asked.
-- {{epicPath}}/trace.md is this epic's operational log. Outside tasks, record real operational work, operator decisions and status checkpoints there as the `epic` skill → Epic trace says; read it only when needed.
+- {{epicPath}}/trace.md is this epic's operational log. Before recording anything there, follow the `epic` skill → Epic trace; read it only when needed.
