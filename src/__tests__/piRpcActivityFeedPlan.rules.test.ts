@@ -4,6 +4,7 @@ import {
   buildActivityFeedRenderPlan,
 } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import type { PiSessionDeliveryEvent, PiSessionDeliveryMessage } from "../shared/piSessionDelivery";
 
 const status = (text: string): PiRpcActivityEntry => ({ type: "status", status: text, ts: 1 });
@@ -147,6 +148,37 @@ it.each(["live", "history"])(
     expect(closedEntries(short)).toHaveLength(0);
     expect(long.inlineReply).toBeNull();
     expect(closedEntries(long)).toMatchObject([{ index: 18, collapsed: false }]);
+  },
+);
+
+it.each(["live", "history", "compact"])(
+  "keeps every multiline reply below a closed event row before a routine final reply (%s)",
+  (shape) => {
+    const answer = (delta: string, lineNumber: number) =>
+      shape === "live"
+        ? finalized(delta)
+        : { ...text(delta), hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber } };
+    const replies = [
+      answer("T0001 finished.\n\nI approved dropping the retry.", 2),
+      use("record"),
+      result("record"),
+      answer("One-line tool update", 5),
+      answer("A second finding.\r\nThe operator should see it too.", 6),
+    ];
+    const log = [
+      delivery(event("T0001")),
+      ...replies,
+      ...(shape === "compact" ? backlog(200) : []),
+      answer("Trace recorded.", 7),
+    ];
+    const [closed] = openedTurns(shape === "compact" ? trimAndCompactActivity(log) : log);
+    expect(closed.inlineReply).toBe("Trace recorded.");
+    expect(closedEntries(closed).map(({ index }) => index)).toEqual([1, 5]);
+    if (shape !== "compact") {
+      const [running] = openedTurns([...log, text("Still\nstreaming")], true);
+      expect(running).toMatchObject({ running: true, inlineReply: null });
+      expect(closedEntries(running).map(({ index }) => index)).toEqual([1, 5]);
+    }
   },
 );
 
