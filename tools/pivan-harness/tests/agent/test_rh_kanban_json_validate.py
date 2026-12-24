@@ -807,6 +807,33 @@ def task_bytes(task):
     return {name: (task / name).read_bytes() for name in (".lock", "checklist.md", "kanban.json")}
 
 
+@pytest.mark.parametrize("filename, diagnostic", [
+    (None, "R7: Missing '## Goal' section"),
+    ("checklist.md", "Redirected lifecycle input: checklist.md"),
+    ("kanban.json", "Redirected lifecycle input: kanban.json"),
+], ids=["invalid-checklist", "redirected-checklist", "redirected-kanban"])
+def test_pending_lock_refuses_invalid_lifecycle_files_read_only(tmp_path, filename, diagnostic):
+    task = locked_task(tmp_path, canonical(currentLane="Review/PR", substate="Done evidence pending"))
+    if filename is None:
+        checklist = task / "checklist.md"
+        checklist.write_text(checklist.read_text().replace("## Goal\n", "## Wrong heading\n"))
+    else:
+        path = task / filename
+        target = tmp_path / filename
+        path.rename(target)
+        path.symlink_to(target)
+    before = task_bytes(task)
+
+    with pytest.raises(schema.ValidationError, match="unsafe Done evidence pending task lock") as error:
+        validation.run(task / "kanban.json")
+
+    assert diagnostic in str(error.value)
+    assert task_bytes(task) == before
+    if filename is not None:
+        assert path.readlink() == target
+        assert target.read_bytes() == before[filename]
+
+
 def test_pending_lock_checks_the_selected_runtime_verifier(tmp_path, monkeypatch):
     task = locked_task(tmp_path, canonical(substate="Done evidence pending"))
     before = task_bytes(task)

@@ -32,7 +32,6 @@ def parse_checklist_status(path: Path) -> str | None:
 
 
 def verify(kanban_path: Path, checklist_path: Path) -> Result:
-    findings = []
     try:
         if kanban_path.parent != checklist_path.parent or kanban_path.name != "kanban.json" or checklist_path.name != "checklist.md":
             raise ValueError("Lifecycle files must identify the same canonical task")
@@ -47,11 +46,6 @@ def verify(kanban_path: Path, checklist_path: Path) -> Result:
             raise ValueError("; ".join(errors))
     except (OSError, ValueError, TypeError, KeyError) as error:
         return Result("failed", [Finding("failed", str(error))])
-    status = parse_checklist_status(checklist_path)
-    completed = status == "✅ Done"
-    if (raw["currentLane"] == "Done") != completed:
-        findings.append(Finding("warn", "Checklist and Kanban lifecycle differ; reconcile the partial lifecycle write. This is not a test/provider result."))
-    scheduler = raw.get("scheduler") or {}
-    findings.append(Finding("warn", f"Worker observation: {scheduler.get('runState') or 'unknown'}; unchanged by lifecycle inspection."))
+    completed = parse_checklist_status(checklist_path) == "✅ Done"
     pending = str(raw.get("substate") or "").lower() == "done evidence pending"
-    return Result("close-eligible" if completed or pending else "safe-to-continue", findings)
+    return Result("close-eligible" if completed or pending else "safe-to-continue")

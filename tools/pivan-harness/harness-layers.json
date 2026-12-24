@@ -413,7 +413,7 @@
     {
       "name": "task-source-use-cases",
       "layer": "application",
-      "role": "Sequence source allocation, safe integration of the saved base and inspection of historical recovery attempts.",
+      "role": "Sequence source allocation and safe integration of the saved base.",
       "modules": ["source_setup", "task_base_sync"]
     },
     {
