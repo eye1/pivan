@@ -331,7 +331,7 @@
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9540,
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 25068,
-    "src/__tests__/KanbanVelocityDialog.test.tsx": 19924,
+    "src/__tests__/KanbanVelocityDialog.test.tsx": 19776,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
     "src/__tests__/MarkdownPreviewPane.test.tsx": 7311,
     "src/__tests__/MarkdownSearchBar.test.tsx": 5740,
@@ -548,7 +548,7 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 27215,
+      "bytes": 26049,
       "reason": "Verify bounded synthetic chart-hover movement and preserve existing bridge interaction coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,

@@ -56,8 +56,8 @@
     },
     {
       "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
-      "bytes": 16310,
-      "reason": "Holds velocity controls, chart integration and per-epic legend presentation."
+      "bytes": 16479,
+      "reason": "Registers the pie renderer and groups the existing breakdowns for responsive placement without changing Velocity."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",

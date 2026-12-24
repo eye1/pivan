@@ -1,26 +1,20 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { init, type ECharts } from "echarts/core";
 import type { KanbanCompletionBreakdown } from "../model/kanbanCompletionBreakdown";
-import { buildCompletionBreakdownChart } from "../model/kanbanCompletionBreakdownChart";
-import type { KanbanVelocityMode } from "../model/kanbanVelocity";
+import {
+  buildCompletionBreakdownChart,
+  formatCompletionShare,
+} from "../model/kanbanCompletionBreakdownChart";
 
 type Props = {
   title: string;
   headingId: string;
   model: KanbanCompletionBreakdown;
-  mode: KanbanVelocityMode;
   emptyMessage: string;
   children?: ReactNode;
 };
 
-export function KanbanCompletionChart({
-  title,
-  headingId,
-  model,
-  mode,
-  emptyMessage,
-  children,
-}: Props) {
+export function KanbanCompletionChart({ title, headingId, model, emptyMessage, children }: Props) {
   return (
     <section className="kanban-analytics-section" aria-labelledby={headingId}>
       <div className="kanban-analytics-section-header">
@@ -29,46 +23,41 @@ export function KanbanCompletionChart({
       </div>
       {model.total ? (
         <>
-          <CompletionPlot
-            key={`${mode}:${model.buckets[0]?.key}`}
-            title={title}
-            model={model}
-            mode={mode}
-          />
-          <ul
-            className="kanban-velocity-legend kanban-completion-legend"
-            aria-label={`${title} legend`}
-          >
-            {model.legend.map(({ id, label, count, color, members }) => {
-              const chip = (
-                <>
-                  <span className="kanban-velocity-swatch" style={{ background: color }} />
-                  <span>{label}</span>
-                  <strong>{count}</strong>
-                </>
-              );
-              return members ? (
-                <li key={id}>
-                  <details>
-                    <summary className="kanban-velocity-legend-item kanban-completion-other">
-                      {chip}
-                    </summary>
-                    <ul>
-                      {members.map((member, index) => (
-                        <li key={index}>
-                          {member.label}: {member.count}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </li>
-              ) : (
-                <li key={id} className="kanban-velocity-legend-item">
-                  {chip}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="kanban-completion-chart">
+            <CompletionPlot title={title} model={model} />
+            <ul className="kanban-completion-legend" aria-label={`${title} legend`} role="list">
+              {model.legend.map(({ id, label, count, color, members }) => {
+                const values = (
+                  <>
+                    <span className="kanban-velocity-swatch" style={{ background: color }} />
+                    <span className="kanban-completion-label" title={label}>
+                      {label}
+                    </span>
+                    <strong>{count}</strong>
+                    <span>{formatCompletionShare(count, model.total)}</span>
+                  </>
+                );
+                return members ? (
+                  <li key={id}>
+                    <details>
+                      <summary className="kanban-completion-row">{values}</summary>
+                      <ul>
+                        {members.map((member, index) => (
+                          <li key={index}>
+                            {member.label}: {member.count}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                ) : (
+                  <li key={id} className="kanban-completion-row">
+                    {values}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
           <details className="kanban-completion-details">
             <summary>Bucket details</summary>
             <ul>
@@ -98,10 +87,9 @@ export function KanbanCompletionChart({
   );
 }
 
-function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | "mode">) {
+function CompletionPlot({ title, model }: Pick<Props, "title" | "model">) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
-  const pointerValue = useRef<number | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -112,28 +100,7 @@ function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(container);
     window.addEventListener("resize", resize);
-    const move = (event: MouseEvent) => {
-      const rect = container.getBoundingClientRect();
-      const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
-      if (!chart.containPixel({ gridIndex: 0 }, point)) {
-        pointerValue.current = null;
-        chart.dispatchAction({ type: "hideTip" });
-        return;
-      }
-      const values = chart.convertFromPixel({ gridIndex: 0 }, point) as number[];
-      pointerValue.current = values[1];
-      chart.dispatchAction({ type: "hideTip" });
-      chart.dispatchAction({ type: "showTip", x: point[0], y: point[1] });
-    };
-    const leave = () => {
-      pointerValue.current = null;
-      chart.dispatchAction({ type: "hideTip" });
-    };
-    container.addEventListener("mousemove", move);
-    container.addEventListener("mouseleave", leave);
     return () => {
-      container.removeEventListener("mousemove", move);
-      container.removeEventListener("mouseleave", leave);
       observer?.disconnect();
       window.removeEventListener("resize", resize);
       chart.dispose();
@@ -144,23 +111,16 @@ function CompletionPlot({ title, model, mode }: Pick<Props, "title" | "model" | 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    chart.setOption(
-      buildCompletionBreakdownChart(model, mode, () => pointerValue.current),
-      {
-        replaceMerge: ["series"],
-      },
-    );
+    chart.setOption(buildCompletionBreakdownChart(model), true);
     chart.resize();
-  }, [model, mode]);
+  }, [model]);
 
   return (
-    <div className="kanban-velocity-chart kanban-completion-chart">
-      <div
-        ref={containerRef}
-        className="kanban-completion-echarts"
-        role="img"
-        aria-label={`${title} chart`}
-      />
-    </div>
+    <div
+      ref={containerRef}
+      className="kanban-completion-echarts"
+      role="img"
+      aria-label={`${title} pie chart`}
+    />
   );
 }
