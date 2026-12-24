@@ -2,6 +2,7 @@ import { Activity, useState, type ComponentProps } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
+import { compactSessionActivity } from "../features/session-interaction/domain/openQuestionnaire";
 import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
 import {
   activityLoaded,
@@ -16,9 +17,16 @@ import {
   userInputSent,
 } from "../features/session-interaction/state/piRpcSlice";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { PiHarnessTranscript } from "../features/session-interaction/ui/PiHarnessTranscript";
+import { useActivityAutoScroll } from "../features/session-interaction/hooks/useActivityAutoScroll";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
-import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
+import {
+  flushAnimationFrames,
+  installClipboardMock,
+  readAppCssWithImports,
+  renderWithProviders,
+} from "./test-utils";
 
 type FeedProps = Partial<ComponentProps<typeof ActivityFeed>>;
 const feed = (activityLog: PiRpcActivityEntry[], props?: FeedProps) => (
@@ -400,10 +408,13 @@ function questions(source: "native" | "protocol" | "legacy") {
 }
 
 it.each(["native", "protocol"] as const)(
-  "opens and submits aged %s answers via accessible controls",
+  "opens and submits a replaced, aged %s form via accessible controls",
   (source) => {
-    const onSubmitQuestionnaireAnswers = vi.fn();
-    const { container } = show([...questions(source), ...backlog()], {
+    const onSubmitQuestionnaireAnswers = vi
+      .fn<(message: string, confirmation?: boolean) => boolean>()
+      .mockReturnValue(true);
+    const pending = tool("next", "questionnaire", { questions: [scopeQuestion] });
+    const { container } = show([...questions(source), ...backlog(), pending], {
       onSubmitQuestionnaireAnswers,
     });
     const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
@@ -460,7 +471,7 @@ it.each(["native", "protocol"] as const)(
     const log = questions(source);
     const { rerender } = renderWithProviders(feed([...log, structured(false)]));
     expect(screen.getByText(scopeQuestion.prompt)).toBeVisible();
-    rerender(feed([...log, structured(true)]));
+    rerender(feed([...log, user("New conversation, not an answer"), structured(true)]));
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
     expect(screen.getByText("Operator decision", { exact: true })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
@@ -477,7 +488,7 @@ it.each([
   ["legacy", "manual"],
   ["legacy", "stale"],
 ] as const)(
-  "clears separate %s drafts on %s collapse, not on a normal rerender",
+  "keeps the active %s draft through %s collapse without retaining older drafts",
   (source, collapse) => {
     const log = questions(source);
     const clear = vi.fn();
@@ -512,26 +523,107 @@ it.each([
     const outer = container.querySelector<HTMLDetailsElement>(
       source === "legacy" ? "details.pi-entry-assistant" : "details.pi-tool-questionnaire",
     )!;
-    if (collapse === "manual") toggle(outer, false);
-    else rerender(<Controlled entries={[...log, ...backlog()]} />);
-    expect(outer.open).toBe(false);
-    if (source === "protocol") expect(clear).toHaveBeenCalledWith("protocol:0:1:part:0");
-    open(outer);
+    if (collapse === "manual") {
+      toggle(outer, false);
+      expect(outer.open).toBe(false);
+    } else {
+      rerender(
+        <Controlled
+          entries={compactSessionActivity([
+            ...log,
+            ...Array.from({ length: 205 }, (_, i) => ({ ...text(`History ${i}`), ts: i + 10 })),
+          ])}
+        />,
+      );
+      expect(outer.open).toBe(true);
+    }
+    if (!outer.open) open(outer);
     for (const widget of container.querySelectorAll<HTMLDetailsElement>(
       "details.pi-tool-questionnaire",
     )) {
       if (!widget.open) open(widget);
     }
     expect(comments()).toHaveLength(source === "legacy" ? 2 : 1);
-    for (const input of comments()) expect(input).toHaveValue("");
-    if (source === "protocol") expect(otherAnswer()).toHaveValue("");
+    if (source === "legacy") expect(comments()[0]).toHaveValue("");
+    else expect(clear).not.toHaveBeenCalled();
+    expect(comments().at(-1)).toHaveValue(
+      `Instance ${comments().length - 1} context\non two lines`,
+    );
+    if (source === "protocol") expect(otherAnswer()).toHaveValue("Custom answer");
   },
 );
+
+it("jumps and focuses without snapping back, and dismisses a reminder without closing the form", async () => {
+  function Transcript({ log, visible = true }: { log: PiRpcActivityEntry[]; visible?: boolean }) {
+    const scroll = useActivityAutoScroll({ activityVersion: log, enabled: visible });
+    const [dismissedQuestions, dismiss] = useState<ReadonlySet<string>>(() => new Set());
+    return (
+      <PiHarnessTranscript
+        visible={visible}
+        status="connected"
+        hasModels
+        scroll={scroll}
+        feed={{ activityLog: log, isRunning: false }}
+        dismissedQuestions={dismissedQuestions}
+        onDismissQuestion={(key) => dismiss((prev) => new Set(prev).add(key))}
+      />
+    );
+  }
+  const question = text(`Before\n\n${protocol()}`);
+  const log = [question, ...backlog()];
+  const { container, rerender } = renderWithProviders(<Transcript log={log} />);
+  const viewport = container.querySelector<HTMLDivElement>(".pi-activity-feed")!;
+  const form = container.querySelector<HTMLDetailsElement>(".pi-tool-questionnaire")!;
+  let scrollHeight = 1000;
+  Object.defineProperties(viewport, {
+    scrollHeight: { get: () => scrollHeight },
+    clientHeight: { value: 500 },
+  });
+  viewport.getBoundingClientRect = () => new DOMRect(0, 100, 500, 500);
+  form.getBoundingClientRect = () => new DOMRect(0, 120 - viewport.scrollTop, 450, 180);
+  await act(() => flushAnimationFrames());
+  fireEvent.scroll(viewport);
+  const reminder = () =>
+    screen.queryByRole("button", { name: "Open question: Hidden protocol title" });
+  expect(reminder()).toBeVisible();
+  fireEvent.click(reminder()!);
+  expect(viewport.scrollTop).toBe(20);
+  expect(form.querySelector("summary")).toHaveFocus();
+  fireEvent.scroll(viewport);
+  expect(reminder()).toBeNull();
+  scrollHeight = 1250;
+  const updated = [...log, text("Activity arriving after the jump")];
+  rerender(<Transcript log={updated} />);
+  await act(() => flushAnimationFrames());
+  expect(viewport.scrollTop).toBe(20);
+  fireEvent.wheel(viewport, { deltaY: 400 });
+  viewport.scrollTop = 750;
+  fireEvent.scroll(viewport);
+  expect(reminder()).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss open question" }));
+  expect(reminder()).toBeNull();
+  expect(form.open).toBe(true);
+  rerender(
+    <Transcript
+      log={[...updated, text(protocol({ title: "Replacement question" })), ...backlog()]}
+    />,
+  );
+  const replacement = [
+    ...container.querySelectorAll<HTMLDetailsElement>(".pi-tool-questionnaire"),
+  ].at(-1)!;
+  replacement.getBoundingClientRect = () => new DOMRect(0, -300, 450, 180);
+  fireEvent.scroll(viewport);
+  expect(screen.getByRole("button", { name: "Open question: Replacement question" })).toBeVisible();
+  rerender(<Transcript log={updated} visible={false} />);
+  expect(screen.queryByRole("button", { name: /Open question:/ })).toBeNull();
+});
 
 it.each([false, true])(
   "routes confirmation without hiding neighboring Markdown (mixed: %s)",
   (mixed) => {
-    const onSubmitQuestionnaireAnswers = vi.fn();
+    const onSubmitQuestionnaireAnswers = vi
+      .fn<(message: string, confirmation?: boolean) => boolean>()
+      .mockReturnValue(true);
     const confirmMessage = "Confirmation: create the task ticket as drafted.";
     const block = protocol({
       style: "confirmation",
@@ -555,12 +647,14 @@ it.each([false, true])(
       expect(container).toHaveTextContent("After confirmation, create the canonical task files.");
     }
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(confirmMessage);
+    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(confirmMessage, true);
   },
 );
 
 it("renders decoupled Markdown prose above a brief ordinary questionnaire, submits answers and clears when stale", () => {
-  const onSubmitQuestionnaireAnswers = vi.fn();
+  const onSubmitQuestionnaireAnswers = vi
+    .fn<(message: string, confirmation?: boolean) => boolean>()
+    .mockReturnValue(true);
   const clear = vi.fn();
   const block = protocol({
     questions: [
@@ -621,7 +715,11 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
     "Questionnaire answers:\n- Candidates (candidates):\n  - user selected: Legacy helper [legacy-helper]\n\nAdditional comments:\nKeep barrel for one more cycle.",
   );
 
-  rerender(<Controlled entries={[entry, ...backlog()]} />);
+  rerender(
+    <Controlled
+      entries={[entry, user("Questionnaire answers:\n- Candidates: Legacy helper"), ...backlog()]}
+    />,
+  );
   const outer = container.querySelector<HTMLDetailsElement>("details.pi-entry-assistant")!;
   expect(outer.open).toBe(false);
   expect(clear).toHaveBeenCalledWith("protocol:0:1:part:1");
@@ -635,7 +733,9 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
 });
 
 it("renders prose above a protocol-tagged questionnaire fence and submits the existing answers text", () => {
-  const onSubmitQuestionnaireAnswers = vi.fn();
+  const onSubmitQuestionnaireAnswers = vi
+    .fn<(message: string, confirmation?: boolean) => boolean>()
+    .mockReturnValue(true);
   const block = `\`\`\`pivan-questionnaire\n${JSON.stringify({ type: "pivan-questionnaire", questions: [scopeQuestion] })}\n\`\`\``;
   const { container } = show([text(`## Scope check\n\nPick one option below.\n\n${block}`)], {
     onSubmitQuestionnaireAnswers,

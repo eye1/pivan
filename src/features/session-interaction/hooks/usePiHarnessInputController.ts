@@ -243,19 +243,6 @@ export function usePiHarnessInputController({
     [release, take, dispatch, onPromptSubmit, sessionId, surfaceRpcSendFailure],
   );
 
-  const handleQuestionnaireAnswers = useCallback(
-    (message: string) => {
-      if (isPreparing()) return;
-      sendComposerQuestionnaire(message, { canSend, isRunning, isCompacting }, (text) =>
-        submitPrompt(
-          text,
-          pendingAttachments.current.filter((item) => item.mimeType),
-        ),
-      );
-    },
-    [canSend, isRunning, isCompacting, isPreparing, pendingAttachments, submitPrompt],
-  );
-
   const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<ComposerAttachment>>(
     () => ({ restore, release }),
     [restore, release],
@@ -273,6 +260,35 @@ export function usePiHarnessInputController({
   });
 
   const { queueMessage, cancelQueued } = queue;
+
+  const handleQuestionnaireAnswers = useCallback(
+    (message: string, confirmation = false) => {
+      if (isPreparing()) return false;
+      const images = pendingAttachments.current.filter((item) => item.mimeType);
+      return sendComposerQuestionnaire(
+        message,
+        { canSend, isRunning, isCompacting, confirmation },
+        {
+          submit: (text) => submitPrompt(text, images),
+          queueFollowUp: (text) => {
+            if (!queueMessage(text, "followUp", images, { preserveDraft: true })) return false;
+            take(images);
+            return true;
+          },
+        },
+      );
+    },
+    [
+      canSend,
+      isRunning,
+      isCompacting,
+      isPreparing,
+      pendingAttachments,
+      queueMessage,
+      submitPrompt,
+      take,
+    ],
+  );
 
   const handleSend = useCallback(
     (forceText?: string, queueMode: QueuedInputMode = "followUp") => {

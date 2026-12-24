@@ -162,6 +162,8 @@ export type PiRpcActivityEntry =
       delivery?: import("./piSessionDelivery").PiSessionDelivery;
       debugOnly?: boolean;
       operatorKey?: string;
+      questionnaireAnswer?: true;
+      containsQuestionnaire?: true;
       initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;

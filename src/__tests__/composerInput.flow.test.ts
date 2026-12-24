@@ -182,14 +182,35 @@ it.each([false, true])(
 
 it.each([
   ["disabled", { canSend: false }, "answer"],
-  ["running", { isRunning: true }, "answer"],
+  ["confirming while running", { isRunning: true, confirmation: true }, "answer"],
   ["compacting", { isCompacting: true }, "answer"],
   ["blank", {}, "  "],
 ] as const)("doesn't hand off questionnaire attachments when %s", (_, status, message) => {
   const submit = vi.fn();
-  sendComposerQuestionnaire(message, { ...ready, ...status }, submit);
+  const queueFollowUp = vi.fn();
+  expect(
+    sendComposerQuestionnaire(message, { ...ready, ...status }, { submit, queueFollowUp }),
+  ).toBe(false);
   expect(submit).not.toHaveBeenCalled();
+  expect(queueFollowUp).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  "reports existing queue admission for an ordinary running answer (%s)",
+  (accepted) => {
+    const submit = vi.fn();
+    const queueFollowUp = vi.fn().mockReturnValue(accepted);
+    expect(
+      sendComposerQuestionnaire(
+        " answer ",
+        { ...ready, isRunning: true },
+        { submit, queueFollowUp },
+      ),
+    ).toBe(accepted);
+    expect(queueFollowUp).toHaveBeenCalledExactlyOnceWith("answer");
+    expect(submit).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["resolve", "reject"] as const)(
   "submits literal questionnaire text and releases only the captured images after %s",
@@ -232,9 +253,14 @@ it.each(["resolve", "reject"] as const)(
         },
       );
     let sent: Promise<void> | undefined;
-    sendComposerQuestionnaire(" /answer ", ready, (text) => {
-      sent = submit(text);
-    });
+    expect(
+      sendComposerQuestionnaire(" /answer ", ready, {
+        submit: (text) => {
+          sent = submit(text);
+        },
+        queueFollowUp: vi.fn(),
+      }),
+    ).toBe(true);
     expect(clearAttachments).toHaveBeenCalledBefore(onPromptSubmit);
     expect(onPromptSubmit).toHaveBeenCalledBefore(record);
     expect(record).toHaveBeenCalledBefore(send);

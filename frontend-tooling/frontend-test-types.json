@@ -338,7 +338,10 @@
     "src/__tests__/PiAuthDialog.test.tsx": 10634,
     "src/__tests__/PiHarnessInputBar.test.tsx": 11104,
     "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
-    "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": 19472,
+    "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": {
+      "bytes": 21516,
+      "reason": "Exercises questionnaire follow-up admission, occupied-queue refusal, and rejected answer recovery through the connected composer."
+    },
     "src/__tests__/PiMarkdown.test.tsx": {
       "bytes": 13000,
       "reason": "Covers the exact list-fenced clipboard payload, including a short indentation prefix and retained code indentation."
@@ -372,8 +375,8 @@
     "src/__tests__/ProjectTreePanel.test.tsx": 2660,
     "src/__tests__/ProjectTreePanelDirect.test.tsx": 27151,
     "src/__tests__/QuestionnaireToolWidget.test.tsx": {
-      "bytes": 27375,
-      "reason": "Covers autocapitalize, autocorrect, and spellcheck attributes on single-select Other, multi-select Other, ordinary comment, and confirmation comment fields."
+      "bytes": 28574,
+      "reason": "Also checks that a running turn disables both confirmation actions and that submit tests acknowledge admission explicitly."
     },
     "src/__tests__/QuitConfirmation.test.tsx": 5622,
     "src/__tests__/ReadOnlyDiffViewer.test.tsx": 8853,

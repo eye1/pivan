@@ -53,7 +53,7 @@
     },
     {
       "path": "src/features/session-interaction/state/piRpcSlice.ts",
-      "bytes": 33013,
+      "bytes": 32947,
       "reason": "Existing session reducer handles Pi RPC events and state transitions."
     },
     {

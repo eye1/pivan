@@ -95,11 +95,17 @@ export function sendComposerInput<Attachment extends ComposerAttachmentRef>(
 
 export function sendComposerQuestionnaire(
   message: string,
-  availability: ComposerAvailability,
-  submit: (text: string) => void,
-) {
+  availability: ComposerAvailability & { confirmation?: boolean },
+  {
+    submit,
+    queueFollowUp,
+  }: { submit: (text: string) => void; queueFollowUp: (text: string) => boolean },
+): boolean {
   const text = message.trim();
-  if (text && canSubmit(availability) && !availability.isRunning) submit(text);
+  if (!text || !canSubmit(availability)) return false;
+  if (availability.isRunning) return !availability.confirmation && queueFollowUp(text);
+  submit(text);
+  return true;
 }
 
 export function submitComposerPrompt<Attachment extends ComposerAttachmentRef>(

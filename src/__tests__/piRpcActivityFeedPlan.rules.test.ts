@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { compactSessionActivity } from "../features/session-interaction/domain/openQuestionnaire";
+import { operatorInputKey, trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import {
   buildActivityFeedPresentationPlan,
   buildActivityFeedRenderPlan,
@@ -255,7 +257,7 @@ it("shows the last event turn working without hiding a concurrent question, form
   expect(openedTurns(log)[1]).toMatchObject({ running: false, inlineReply: "Second reply" });
 });
 
-it("does not spend visible Markdown slots on folded work, or change the questionnaire age limit", () => {
+it("does not spend visible Markdown slots on folded work, and keeps an open question in the folded turn", () => {
   const log = [
     operator,
     finalized("Operator answer"),
@@ -271,10 +273,10 @@ it("does not spend visible Markdown slots on folded work, or change the question
   const { rows, collapsedQuestionnaireKeys } = present(log);
   expect(rows[1]).toMatchObject({ kind: "entry", renderMarkdown: true, collapsed: false });
   expect(closedEntries(openedTurns(log)[0])).toMatchObject([
-    { kind: "questionnaire-protocol", collapsed: true },
+    { kind: "questionnaire-protocol", collapsed: false },
     { kind: "entry", renderMarkdown: true, collapsed: false },
   ]);
-  expect(collapsedQuestionnaireKeys).toHaveLength(1);
+  expect(collapsedQuestionnaireKeys).toEqual([]);
 });
 
 it.each([
@@ -507,12 +509,77 @@ it("plans stale draft clears for paired/unpaired native tools and each separate 
   expect(aged.rows.slice(0, 3)).toMatchObject([
     { kind: "questionnaire-pair", collapsed: true, instanceKey: "tool:a" },
     { kind: "entry", entry: { id: "b" } },
-    { kind: "questionnaire-protocol", collapsed: true },
+    { kind: "questionnaire-protocol", collapsed: false },
   ]);
-  expect(aged.collapsedQuestionnaireKeys).toEqual([
-    "tool:a",
-    "tool:b",
-    "protocol:3:1:part:1",
-    "protocol:3:1:part:3",
+  expect(aged.openQuestion?.key).toBe("protocol:3:1:part:3");
+  expect(aged.collapsedQuestionnaireKeys).toEqual(["tool:a", "tool:b", "protocol:3:1:part:1"]);
+});
+
+it("retains the native form and its result across both compaction limits until a newer form replaces it", () => {
+  const question = {
+    ...use("q", "questionnaire"),
+    input: { questions: [{ id: "scope", prompt: "Scope?", options: ["A"] }] },
+  };
+  const pair = result("q");
+  const noisy = backlog(240);
+  const log = compactSessionActivity([
+    question,
+    pair,
+    operator,
+    ...noisy,
+    text("x".repeat(1_000_001)),
   ]);
+  expect(log.slice(0, 2)).toEqual([question, pair]);
+  expect(present(log).openQuestion?.key).toBe("tool:q");
+  const replaced = compactSessionActivity([...log, finalized(protocol)]);
+  expect(present(replaced).openQuestion?.payload.title).toBe("Scope");
+  expect(replaced.slice(0, 2).map((entry) => entry.type)).toEqual(["compact", "compact"]);
+});
+
+it.each(["ordinary", "confirmation", "coordinator"] as const)(
+  "recognizes the %s answer even after the answer itself has compacted",
+  (form) => {
+    const confirmation = "Confirm a long, exact instruction: " + "details ".repeat(60).trim();
+    const block =
+      form === "confirmation"
+        ? protocol.replace(
+            '"title":"Scope"',
+            `"title":"Scope","style":"confirmation","confirmMessage":${JSON.stringify(confirmation)}`,
+          )
+        : protocol;
+    const answerText =
+      form === "confirmation" ? confirmation : "Questionnaire answers:\n- Scope: A";
+    const decision = { ...direction, decision: true, text: answerText, answers: ["Scope: A"] };
+    const answer =
+      form === "coordinator"
+        ? delivery(decision)
+        : { ...operator, text: answerText, operatorKey: operatorInputKey(answerText) };
+    const compactAnswer = trimAndCompactActivity([answer, ...backlog(220)])[0];
+    const question = {
+      ...finalized(block),
+      hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: 5 },
+    };
+    expect(present([question, operator]).openQuestion?.index).toBe(0);
+    for (const entry of [answer, compactAnswer]) {
+      const plan = present([question, operator, entry]);
+      expect(plan.openQuestion).toBeUndefined();
+      expect(plan.answersByKey.get("protocol:0:1:part:0")).toBe(
+        form === "coordinator" ? "coordinator" : "operator",
+      );
+    }
+  },
+);
+
+it("does not revive an older form when its answered replacement is compacted by the body budget", () => {
+  const older = finalized(protocol);
+  const larger = finalized(`${protocol}\n\n${"x".repeat(1_000_001)}`);
+  const log = compactSessionActivity([
+    older,
+    larger,
+    { ...operator, text: "Questionnaire answers:\n- Scope: A" },
+  ]);
+  expect(log[0].type).toBe("text");
+  expect(log[1].type).toBe("compact");
+  expect(present(log).openQuestion).toBeUndefined();
+  expect(present([operator, text("No forms")]).openQuestion).toBeUndefined();
 });

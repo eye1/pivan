@@ -67,13 +67,14 @@ import type {
   PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
+import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { finalizeAssistantMessage } from "../domain/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,
   normalizeToolDurationMs,
   restoreHydrateRefsFromDurableActivity,
-  trimAndCompactActivity,
+  operatorInputKey,
 } from "../../../shared/piRpcActivityLog";
 
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
@@ -133,9 +134,6 @@ const initialState: PiRpcState = {
   sessions: {},
 };
 
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
-
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
 const STREAMING_TOOL_OUTPUT_PREVIEW_CHARS = 8_000;
 
@@ -145,7 +143,7 @@ function identifyMessage(
 ): PiRpcActivityEntry {
   if (!isIdentifiableActivityMessage(entry)) return entry;
   if ((entry.type === "user-input" || entry.type === "initial-prompt") && !entry.operatorKey)
-    entry = { ...entry, operatorKey: bytesToHex(sha256(new TextEncoder().encode(entry.text))) };
+    entry = { ...entry, operatorKey: operatorInputKey(entry.text) };
   if (entry.traceId) return entry;
   const sequence = session.nextTraceId ?? 0;
   session.nextTraceId = sequence + 1;
@@ -160,7 +158,7 @@ function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): voi
     entry = { ...entry, traceId: `entry-${sequence}` };
   }
   session.activityLog.push(identifyMessage(session, entry));
-  session.activityLog = trimAndCompactActivity(session.activityLog);
+  session.activityLog = compactSessionActivity(session.activityLog);
 }
 
 export const piRpcSlice = createSlice({
@@ -784,7 +782,7 @@ export const piRpcSlice = createSlice({
           }
         }
       }
-      state.sessions[sid].activityLog = trimAndCompactActivity(
+      state.sessions[sid].activityLog = compactSessionActivity(
         entries.map((entry) => {
           if (
             (entry.type === "tool-result" ||
