@@ -6,7 +6,7 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep each coordinated run's current state and next steps in one `briefs/<feature>.md`, including day-to-day work; use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep each coordinated run's current state and next steps in one `briefs/<feature>.md`, including day-to-day work; use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ### Workspace defaults
 
