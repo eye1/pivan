@@ -344,7 +344,7 @@ pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathB
     let asset = parts.as_path().to_str()?;
     if !asset.starts_with(".agents/skills/")
         || !asset.ends_with(".md")
-        || !(ASSETS.iter().any(|(p, _)| *p == asset) || retention::historical_preview_asset(asset))
+        || !ASSETS.iter().any(|(p, _)| *p == asset)
     {
         return None;
     }

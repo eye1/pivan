@@ -34,30 +34,6 @@ fn saved_notices_follow_conversation_branch_not_physical_history() {
 }
 
 #[test]
-fn legacy_off_notices_still_allow_a_fresh_on_notice() {
-    for status in [
-        "Coordinator mode is off",
-        "Coordinator mode is off (Stop)",
-        "Coordinator mode is off (session closed)",
-        "Coordinator mode is off (conversation reopened)",
-        "Coordinator mode is off (conversation changed)",
-    ] {
-        let mut saved = SavedNotices::default();
-        for content in [
-            Notice::On.render(),
-            format!("{SESSION_DELIVERY_HEADER}\n{ITEM_HEADER}\n{status}: send direction only and refer decisions to the operator."),
-        ] {
-            saved.observe(&serde_json::json!({"type":"message","message":{"role":"user","content":content}}));
-        }
-        assert_eq!(saved.latest(), Some(false), "{status}");
-        assert_eq!(
-            Notice::pending(true, None, saved.latest(), None),
-            Some(Notice::On)
-        );
-    }
-}
-
-#[test]
 fn current_grant_is_compared_to_latest_told_state() {
     let cases = [
         ("never told", false, None, None, None, None),

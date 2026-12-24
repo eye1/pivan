@@ -88,7 +88,7 @@
     {
       "path": "docs/response-measurements.md",
       "section": "## Current-connection exclusive timing totals",
-      "bytes": 14408,
+      "bytes": 14399,
       "reason": "On the next timing-contract change, split exclusive timing attribution from diagnostic examples and evidence interpretation."
     },
     {

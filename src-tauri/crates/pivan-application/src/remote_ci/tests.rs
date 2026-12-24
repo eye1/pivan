@@ -9,7 +9,7 @@ impl RemoteEffects for Effects {
     }
 }
 #[test]
-fn observation_without_delegations_never_requests_merge() {
+fn observation_passes_through_without_summary_fields() {
     let mut effects = Effects {
         observation: serde_json::json!({"items":[{"path":"task","resolved":1,"active":0,"changed":true}]}),
     };
@@ -18,28 +18,6 @@ fn observation_without_delegations_never_requests_merge() {
     assert!(raw.get("changed").is_none());
     assert!(raw.get("resolved").is_none());
     assert_eq!(raw["items"][0]["resolved"], 1);
-}
-#[test]
-fn legacy_delegations_are_ignored_without_an_executor_capability() {
-    let identity = serde_json::json!({"taskPath":"task","requestId":"request","expectedHead":"sha","expectedGeneration":"7"});
-    let mut effects = Effects {
-        observation: serde_json::json!({"items":[{"path":"task","resolved":1,"changed":true}],"delegations":[identity]}),
-    };
-    let result = observe_only(&mut effects).unwrap();
-    let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert!(raw.get("resolved").is_none());
-    assert_eq!(raw["items"][0]["changed"], true);
-    assert!(raw.get("delegations").is_none());
-}
-#[test]
-fn malformed_legacy_identities_cannot_create_effects() {
-    let mut effects = Effects {
-        observation: serde_json::json!({"items":[],"delegations":[{"id":1},{"id":2}]}),
-    };
-    let result = observe_only(&mut effects).unwrap();
-    let raw: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert!(raw.get("delegations").is_none());
-    assert!(raw.get("resolved").is_none());
 }
 struct Observer {
     responses: VecDeque<Result<RemoteCiCommandResult, String>>,
