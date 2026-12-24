@@ -199,6 +199,8 @@ rejected, not truncated. Keep secrets out of reasons: macOS can show them on the
 lock screen. `--session` selects an exact live session in the caller's workspace
 and defaults to the calling session. The notification uses the selected session's
 task, if any, unless `--task` names a different existing task in that workspace.
+Pivan shows the linked ticket number on screen. The reason may be read aloud
+without that prefix; see `pivan-harness notify --help` for wording guidance.
 
 The command writes one JSON object with `status` and `message`. It exits 0 only
 for `delivered` (macOS accepted the request; this does not mean anyone saw it).
