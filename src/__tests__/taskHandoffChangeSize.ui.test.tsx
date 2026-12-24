@@ -47,6 +47,8 @@ const size: ChangeSize = {
 };
 const saved: HandoffChangeSize[] = [{ number: 11, size }];
 const fence = `\n\n\`\`\`pivan-change-size\n${JSON.stringify([{ number: 4, changeSize: size }])}\n\`\`\``;
+const marker = "<!-- pivan-needs-you -->";
+const action = "\n\n**Needs you:**\n- Run this command:\n```sh\necho ready\n```";
 
 function handoff(state: string, tail = "") {
   return `## Task handoff <!-- pivan-task-handoff: ${state} -->\nStatus: ${state}.${tail}`;
@@ -63,11 +65,14 @@ function renderFeed(text: string, records: readonly HandoffChangeSize[] = saved)
 const prHeadings = () => screen.queryAllByRole("heading", { level: 5 }).map((h) => h.textContent);
 
 describe("Done handoff change size from saved records", () => {
-  it("attaches the session task's merged-PR records to a Done handoff without a block", () => {
-    renderFeed(handoff("done"));
+  it("appends saved merged-PR records after all unmarked handoff text", () => {
+    renderFeed(handoff("done", action));
     const label = screen.getByRole("heading", { name: "Change size", level: 4 });
     expect(label).toBeVisible();
     expect(label.closest("details")).toHaveClass("pi-task-handoff");
+    expect(screen.getByText("echo ready").compareDocumentPosition(label)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(prHeadings()).toEqual(["PR #11"]);
     const chart = screen.getByRole("img", { name: /^Change size for PR #11, chars/ });
     expect(chart).toBeVisible();
@@ -77,19 +82,45 @@ describe("Done handoff change size from saved records", () => {
     expect(chart).toHaveAccessibleName(/Markdown \(1\) \+10 −0/);
   });
 
-  it("prefers a legacy embedded block and still hides its fence", () => {
-    const { container } = renderFeed(handoff("done", fence));
-    expect(prHeadings()).toEqual(["PR #4"]);
-    expect(screen.getByRole("img", { name: /^Change size for PR #4, chars/ })).toBeVisible();
+  it.each([
+    ["saved records", `\n${marker}${action}`, 11],
+    ["embedded records before the marker", `${fence}\n${marker}${action}`, 4],
+    ["embedded records at the end", `\n${marker}${action}${fence}`, 4],
+  ] as const)("puts the chart from %s before the whole operator section", (_, tail, pr) => {
+    const { container } = renderFeed(handoff("done", tail));
+    const chart = screen.getByRole("img", {
+      name: new RegExp(`^Change size for PR #${pr}, chars`),
+    });
+    expect(chart).toBeVisible();
+    expect(prHeadings()).toEqual([`PR #${pr}`]);
+    const elements = [
+      screen.getByText("Status: done."),
+      chart,
+      screen.getByText("Needs you:"),
+      screen.getByRole("listitem"),
+      screen.getByText("echo ready"),
+    ];
+    for (const [index, element] of elements.slice(1).entries()) {
+      expect(elements[index].compareDocumentPosition(element)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+    expect(container.textContent).not.toContain(marker);
     expect(container.textContent).not.toContain("pivan-change-size");
   });
 
   it.each([
-    ["Cancelled", handoff("cancelled"), saved],
-    ["unfinished", handoff("unfinished"), saved],
-    ["no records", handoff("done"), []],
-  ] as const)("shows no section for %s", (_, text, records) => {
-    renderFeed(text, records);
+    ["Cancelled", "cancelled", saved],
+    ["no records", "done", []],
+  ] as const)("shows the marked action but no chart for %s", (_, state, records) => {
+    const { container } = renderFeed(handoff(state, `\n${marker}${action}`), records);
+    expect(screen.getByText("Needs you:")).toBeVisible();
+    expect(container.textContent).not.toContain(marker);
+    expect(screen.queryByRole("heading", { name: "Change size", hidden: true })).toBeNull();
+  });
+
+  it("does not add saved charts to an unfinished reply", () => {
+    renderFeed(handoff("unfinished"));
     expect(screen.queryByRole("heading", { name: "Change size", hidden: true })).toBeNull();
   });
 

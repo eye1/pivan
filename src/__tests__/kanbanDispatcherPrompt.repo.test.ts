@@ -99,13 +99,18 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).not.toMatch(/{{\s*(?:runId|taskPath|policySummary|hitlGateSummary)\s*}}/);
 
     const heading = prompt.match(/`(## [^`\n]*<!-- pivan-task-handoff:[^`\n]* -->)`/)?.[1] ?? "";
+    const marker = prompt.match(/`(<!-- pivan-needs-you[^`\n]* -->)`/)?.[1] ?? "";
+    const summary = ["fixture summary", `> ${marker}`, "~~~md", marker, "~~~"];
+    const lines = [heading, ...summary, marker, "fixture action", "## Outside"];
     expect(
-      parsePiTaskHandoff([heading, "fixture summary"], 0),
-      "A protocol mismatch prevents the completed handoff from expanding in the session",
+      parsePiTaskHandoff(lines, 0),
+      "The session must expand the completed handoff and put the operator action below the chart",
     ).toMatchObject({
       done: true,
       defaultOpen: true,
-      text: "fixture summary",
+      text: summary.join("\n"),
+      needsYou: "fixture action",
+      nextLine: lines.length - 1,
     });
   });
 
