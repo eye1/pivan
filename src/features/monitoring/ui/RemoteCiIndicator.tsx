@@ -12,6 +12,7 @@ import {
   type RemoteCiRepairInspection,
 } from "../../../services/remoteCiRepair";
 import { RemoteCiRepairDialog } from "./RemoteCiRepairDialog";
+import { useRemoteCiDecisions } from "../hooks/useRemoteCiDecisions";
 
 const TONE_CLASS = {
   success: "workspace-ci-indicator--success",
@@ -42,7 +43,9 @@ export function RemoteCiIndicator({
   const [now, setNow] = useState(Date.now);
   const [selectedRepair, setSelectedRepair] = useState<RepairSelection | null>(null);
   const report = useRef<CopyableStatusTooltipHandle>(null);
+  const decisions = useRemoteCiDecisions(snapshot);
   const view = describeRemoteCiIndicator({
+    decisions,
     snapshot,
     inFlight,
     lastError,
@@ -108,7 +111,7 @@ export function RemoteCiIndicator({
                   </span>
                   <span className="remote-ci-run-links">
                     {row.runLinks.length
-                      ? row.runLinks.map(({ label, url, repair: run }) => (
+                      ? row.runLinks.map(({ label, url, repair: run, declined }) => (
                           <span
                             className="remote-ci-run-entry"
                             key={`${snapshot?.workspaceRoot}:${label}:${url}:${JSON.stringify(run)}`}
@@ -135,6 +138,11 @@ export function RemoteCiIndicator({
                               >
                                 Repair
                               </button>
+                            )}
+                            {declined && (
+                              <span className="remote-ci-declined">
+                                No repair needed: {declined}
+                              </span>
                             )}
                           </span>
                         ))

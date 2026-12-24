@@ -11,7 +11,7 @@ import tempfile
 
 import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
-from remote_ci_repair_rules import is_retryable_refusal
+from remote_ci_repair_rules import is_declined, is_retryable_refusal
 import remote_ci_protected_repair as protected
 from task_ready import verify as verify_target
 from task_stub_files import runtime_root
@@ -161,10 +161,11 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
         directory = record_directory(publisher)
         path = find_record(directory, key)
         record = None
-        if path.exists():
-            record = read_json(path)
-            if not valid_key(record) or path.stem != record["key"]:
-                raise ValueError("repair record incompatible; retain exact request for reconciliation")
+        existing = read_json(path) if path.exists() else None
+        if existing is not None and (not valid_key(existing) or path.stem != existing["key"]):
+            raise ValueError("repair record incompatible; retain exact request for reconciliation")
+        if existing is not None and not is_declined(existing):
+            record = existing
             normalized = {**chosen, "failures": sorted(chosen["failures"], key=lambda job: job["jobId"])}
             if without_device(normalized) != without_device(record["facts"]):
                 raise ValueError("same repair identity has changed immutable failure inventory; retain existing owner")
@@ -186,7 +187,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             facts = prior.get("facts")
             if not valid_key(prior) or existing.stem != prior["key"]:
                 raise ValueError("retained repair record incompatible; overlap cannot be excluded")
-            if is_retryable_refusal(prior):
+            if is_retryable_refusal(prior) or is_declined(prior):
                 continue
             if (facts.get("workspace") == str(workspace) and facts.get("repository") == chosen["repository"]
                     and facts.get("runId") == chosen["runId"]):

@@ -56,6 +56,13 @@ type BranchCiOutcome = {
   attempt?: number;
 };
 
+export type RemoteCiRunDecision = {
+  repository: string;
+  runId: number;
+  attempt: number;
+  reason: string;
+};
+
 export type ProtectedRepairRun = {
   scope: "protected-run-v2";
   repository: string;

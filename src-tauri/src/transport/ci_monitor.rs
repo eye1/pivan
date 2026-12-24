@@ -188,6 +188,8 @@ pub(crate) async fn remote_ci_repair_task(
                     }
                     crate::task_start::capture_repair(&workspace, &result)?;
                 }
+                // A repair task replaces a "no repair needed" line in the report.
+                crate::duty::trigger(crate::duty::Trigger::DecisionsChanged);
                 Ok(result)
             }
             _ => Err("Unsupported repair intent; no fallback or worker started".into()),
@@ -234,6 +236,13 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
                 &observation,
                 cancelled.load(std::sync::atomic::Ordering::Acquire),
             );
+            if let pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(snapshot) =
+                &observation
+            {
+                if !cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                    crate::duty::runs::observe(snapshot);
+                }
+            }
             let delivered = remote_ci_ops::deliver_observation(&app, &cancelled, observation);
             observer.finish(attempt, delivery_execution_outcome(outcome, delivered));
         });

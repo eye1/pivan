@@ -28,6 +28,8 @@ pub(crate) enum Operation<'a> {
         origin: &'a str,
     },
     CheckAndRepair,
+    RemoteCiRunFacts(&'a Value),
+    DeclineRemoteCiRun(&'a Value),
     ObserveRemoteCi {
         refresh_metadata: bool,
     },
@@ -97,6 +99,10 @@ impl Operation<'_> {
             }
             Self::CreateRemoteCiRepair(selection) => {
                 ("remote-ci.repair-create", (*selection).clone(), 180)
+            }
+            Self::RemoteCiRunFacts(query) => ("remote-ci.run-facts", (*query).clone(), 60),
+            Self::DeclineRemoteCiRun(decision) => {
+                ("remote-ci.run-decline", (*decision).clone(), 180)
             }
             Self::BeginRemoteCiRepair(binding) => {
                 ("remote-ci.repair-start", (*binding).clone(), 180)
@@ -227,10 +233,12 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "task.ready-inspect"
         | "retention.inspect"
         | "remote-ci.repair-inspect"
+        | "remote-ci.run-facts"
         | "source-worktree.inspect"
         | "source-worktree.inspect-destructive" => &[],
         "remote-ci.repair-create" | "task.publication-reconcile" => &["exact-task-publication"],
         "remote-ci.repair-start" => &["repair-start-commitment"],
+        "remote-ci.run-decline" => &["repair-decision-record"],
         "retention.sweep" => &[
             "task-local-resource-deletion",
             "origin-branch-deletion",
@@ -455,6 +463,11 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             )
         }
         "remote-ci.repair-inspect" => validate_remote_ci_repair_inspect(value),
+        "remote-ci.run-facts" => {
+            value.get("epics").is_some_and(Value::is_object)
+                && value.get("runs").is_some_and(Value::is_array)
+        }
+        "remote-ci.run-decline" => value.get("status").and_then(Value::as_str) == Some("declined"),
         "remote-ci.repair-start" => {
             value.get("status").and_then(Value::as_str) == Some("committed")
                 && ["taskPath", "rpcSessionId", "sessionPath"]

@@ -431,6 +431,7 @@
         "remote_ci_observation",
         "remote_ci_registration",
         "remote_ci_repair_tasks",
+        "remote_ci_run_decisions",
         "remote_ci_repair_packet",
         "remote_ci_protected_repair",
         "branch_health",

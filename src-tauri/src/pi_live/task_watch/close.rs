@@ -4,6 +4,7 @@ use super::{
     EventLoopEmitter, InputHold, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::identity;
+use pivan_domain::duty::runs::RunItem;
 use pivan_domain::pi_live::task_watch::delivery::Queued;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -50,8 +51,14 @@ pub(crate) struct Reply {
 }
 
 enum Closer {
-    Helper { grant: String, target: Target },
-    Itself { leave: Vec<String> },
+    Helper {
+        grant: String,
+        target: Target,
+    },
+    Itself {
+        leave: Vec<String>,
+        failed: Vec<RunItem>,
+    },
 }
 
 fn grant(handle: &PiRpcSessionHandle) -> Option<String> {
@@ -176,13 +183,20 @@ pub(super) fn prepare_leave(
     sid: &str,
     binding: &Binding,
     leave: Vec<String>,
+    failed: Vec<RunItem>,
 ) -> Result<Offer, String> {
-    duty::check_leave(handles, sid, &leave)?;
+    duty::check_leave(handles, sid, &leave, &failed)?;
     let handle = handles
         .get(sid)
         .ok_or("Calling session is no longer live")?;
     check_quiet(handle)?;
-    offer(handles, sid, sid.into(), binding, Closer::Itself { leave })
+    offer(
+        handles,
+        sid,
+        sid.into(),
+        binding,
+        Closer::Itself { leave, failed },
+    )
 }
 
 fn offer(
@@ -368,8 +382,8 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
             return Err("Target conversation changed".into());
         }
         match &pending.closer {
-            Closer::Itself { leave } => {
-                duty::check_leave(handles, sid, leave)?;
+            Closer::Itself { leave, failed } => {
+                duty::check_leave(handles, sid, leave, failed)?;
                 check_quiet(target)
             }
             Closer::Helper {
@@ -418,6 +432,7 @@ pub(crate) fn confirm_removed(mut handle: PiRpcSessionHandle, sid: &str) {
             workspace: duty.workspace().into(),
             epic: duty.epic().into(),
             told: duty.told(),
+            told_runs: duty.told_runs(),
         });
     drop(handle);
     if let Some(left) = left {

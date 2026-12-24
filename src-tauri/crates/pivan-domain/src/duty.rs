@@ -8,6 +8,7 @@ use crate::task::{
 };
 use serde::Serialize;
 
+pub mod runs;
 #[cfg(test)]
 mod tests;
 
@@ -52,6 +53,8 @@ pub struct StartTarget {
     pub item: ItemState,
     pub done: bool,
     pub coordinator_watched: bool,
+    /// The not-started repair task of a failed run this duty session has seen.
+    pub unstarted_repair: bool,
 }
 
 pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str> {
@@ -60,6 +63,9 @@ pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str
     }
     if target.coordinator_watched {
         return Err("A coordinator watches this task now; leave it to that session");
+    }
+    if action == "start" && target.unstarted_repair {
+        return Ok(());
     }
     if action == "review" && target.item != ItemState::Current {
         return Err("Only a current duty item can be reviewed");

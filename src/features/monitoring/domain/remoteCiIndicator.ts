@@ -3,6 +3,7 @@ import type {
   ProtectedBranchCi,
   ProtectedRepairRun,
   RemoteCiMonitorSnapshot,
+  RemoteCiRunDecision,
 } from "../../../shared/monitoring";
 import {
   branchHealth,
@@ -22,6 +23,8 @@ type CurrentCiRow = {
     url: string;
     verdict: Outcome["state"];
     repair?: ProtectedRepairRun;
+    /** Why this run attempt needs no repair. */
+    declined?: string;
   }>;
 };
 
@@ -249,16 +252,36 @@ function reportRow(
   };
 }
 
+const reportLinkText = (link: CurrentCiRow["runLinks"][number]) =>
+  `${link.label}: ${link.url}${link.declined ? ` · No repair needed: ${link.declined}` : ""}`;
+
+function attachDecisions(rows: CurrentCiRow[], decisions: RemoteCiRunDecision[]) {
+  for (const link of rows.flatMap((row) => row.runLinks)) {
+    const run = link.repair;
+    const decision =
+      run &&
+      decisions.find(
+        (item) =>
+          item.repository === run.repository &&
+          item.runId === run.runId &&
+          item.attempt === run.attempt,
+      );
+    if (decision) link.declined = decision.reason;
+  }
+}
+
 export function describeRemoteCiIndicator({
   snapshot,
   inFlight,
   lastError,
   time,
+  decisions = [],
 }: {
   snapshot: RemoteCiMonitorSnapshot | null;
   inFlight: boolean;
   lastError: string | null;
   time: ReportTime;
+  decisions?: RemoteCiRunDecision[];
 }): RemoteCiIndicatorView {
   const health = branchHealth(snapshot);
   const error =
@@ -304,6 +327,7 @@ export function describeRemoteCiIndicator({
       compareName(a.repository, b.repository) ||
       compareName(a.branch ?? "", b.branch ?? ""),
   );
+  attachDecisions(rows, decisions);
   const attention = rows.filter((row) => row.severity === 0).length;
   const unavailable = Boolean(
     error ||
@@ -338,7 +362,7 @@ export function describeRemoteCiIndicator({
     summary,
     ...rows.map(
       (row) =>
-        `${row.repository} · ${row.branch ?? "—"} · ${row.result} · Last checked: ${row.checkedAt ?? "—"} · ${row.runLinks.map((link) => `${link.label}: ${link.url}`).join(" · ") || "—"}`,
+        `${row.repository} · ${row.branch ?? "—"} · ${row.result} · Last checked: ${row.checkedAt ?? "—"} · ${row.runLinks.map(reportLinkText).join(" · ") || "—"}`,
     ),
   ].join("\n");
   return {

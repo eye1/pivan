@@ -83,7 +83,7 @@ HELP_GROUPS = (
         ("session-epic", "Attach this epic assistant session to its epic."),
         ("task-session-close", "Close one created or watched helper tab as coordinator."),
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),
-        ("duty", "List a duty session’s open work, or close it."),
+        ("duty", "List a duty session’s open work, decide on a failed run, or close it."),
         ("models", "List the live GUI model catalog as JSON (read-only)."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
         ("task-reopen", "Reopen a Done task with follow-up work without starting a worker."),

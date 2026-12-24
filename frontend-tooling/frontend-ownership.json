@@ -159,6 +159,7 @@
         "src/services/builtInAssets.ts",
         "src/services/remoteCiMonitor.ts",
         "src/services/remoteCiRepair.ts",
+        "src/services/remoteCiDecisions.ts",
         "src/services/sourceBrowser.ts",
         "src/services/storageUsage.ts",
         "src/services/stateLog.ts",

@@ -1125,6 +1125,10 @@ pub fn is_successful_done_status(status_text: Option<&str>) -> bool {
         .is_some_and(|value| value.starts_with('✅'))
 }
 
+pub fn is_not_started_status(status_text: Option<&str>) -> bool {
+    status_text.map(str::trim) == Some("🟡 Not started")
+}
+
 pub fn is_terminal_task_status(status_text: Option<&str>) -> bool {
     status_text.is_some_and(|value| {
         let status = value.trim_start().to_lowercase();

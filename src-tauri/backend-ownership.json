@@ -561,6 +561,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/duty/runs.rs": {
+      "git_ops": "Create a duty repair task through the one admitted Repair publication path."
+    },
     "src/pi_live/task_watch/duty.rs": {
       "pi_rpc_ops": "Read the managed session registry that holds the live duty session.",
       "workspace_ops": "Fresh selected-root observation before acting on a duty trigger."
@@ -693,10 +696,13 @@
   "capabilityEdges": {
     "domain:duty": {
       "domain:task": "Lifecycle, friction and fence rules that define open duty work.",
-      "domain:session_idle": "Session roles in the duty close rule."
+      "domain:session_idle": "Session roles in the duty close rule.",
+      "domain:remote_ci": "Which observed rows are current protected-branch runs."
     },
     "outer:duty": {
-      "outer:pi-history": "Resolve an epic folder by ID; no history or session mutation."
+      "outer:pi-history": "Resolve an epic folder by ID; no history or session mutation.",
+      "outer:git": "Create the one repair task through the admitted Repair publication path.",
+      "outer:readiness": "Typed bounded helper reads of run facts and repair inspection, and the decline record."
     },
     "application:ci_monitor": {
       "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
