@@ -1,3 +1,4 @@
+scripts/tests/test_compare_rules.py
 scripts/tests/test_connection_recovery_fixture.py
 scripts/tests/test_guardrail_exceptions.py
 scripts/tests/test_guardrail_report.py
