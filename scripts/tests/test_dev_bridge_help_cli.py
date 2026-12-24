@@ -206,7 +206,7 @@ class BridgeHealth(BridgeCli):
         with socket.create_server(("127.0.0.1", 0)) as silent:
             result = self.run_cli("health", PIVAN_DEV_BRIDGE_PORT=str(silent.getsockname()[1]))
         self.assertEqual(28, result.returncode)
-        self.assertIn("did not answer within 2s", result.stderr)
+        self.assertIn("health check failed (2s limit)", result.stderr)
 
 
 if __name__ == "__main__":

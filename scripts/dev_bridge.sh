@@ -793,7 +793,7 @@ case "${1:-}" in
   health)
     curl -fsS --max-time 2 "$URL/health" || {
       code=$?
-      echo "Dev bridge did not answer within 2s: $URL/health" >&2
+      echo "Dev bridge health check failed (2s limit): $URL/health" >&2
       exit "$code"
     }
     printf '\n'
