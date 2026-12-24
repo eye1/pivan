@@ -30,7 +30,9 @@ const native = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => vi.fn()) }));
 vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
-vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="monaco" /> }));
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => ({
+  default: () => <div data-testid="monaco" />,
+}));
 vi.mock("../features/cockpit/ui/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <h2>Cockpit body</h2>,
 }));

@@ -381,7 +381,10 @@
     "src/__tests__/ReadOnlyDiffViewer.test.tsx": 8853,
     "src/__tests__/ReadOnlyDiffViewerReuse.test.tsx": 4006,
     "src/__tests__/RecentsPickerModal.test.tsx": 4087,
-    "src/__tests__/RecentsPickerViewState.test.tsx": 7356,
+    "src/__tests__/RecentsPickerViewState.test.tsx": {
+      "bytes": 7375,
+      "reason": "Mock the new lazy Monaco seam without changing restoration assertions."
+    },
     "src/__tests__/RecordedSessionResume.test.tsx": 10783,
     "src/__tests__/RemoteCiIndicator.component.test.tsx": 10765,
     "src/__tests__/ResponseMeasurementPlacement.test.tsx": 11409,
@@ -407,7 +410,10 @@
     "src/__tests__/SourcesTreeStability.test.tsx": 14085,
     "src/__tests__/StructuredChecklistPane.test.tsx": 9736,
     "src/__tests__/StructuredTracePane.test.tsx": 4819,
-    "src/__tests__/TabEditorPane.test.tsx": 18501,
+    "src/__tests__/TabEditorPane.test.tsx": {
+      "bytes": 18520,
+      "reason": "Mock the new lazy Monaco seam without changing editor lifetime assertions."
+    },
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6018,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
     "src/__tests__/TaskCockpitFriction.test.tsx": 11651,
@@ -425,8 +431,8 @@
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15247,
     "src/__tests__/authAwareModelPickers.test.tsx": 12693,
     "src/__tests__/builtInsBrowser.test.tsx": {
-      "bytes": 10484,
-      "reason": "Literal raw imports identify the three actual CI inputs instead of routing the whole native tree."
+      "bytes": 10503,
+      "reason": "Mock the new lazy Monaco seam without changing built-in document assertions."
     },
     "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
       "bytes": 5243,
@@ -453,7 +459,10 @@
     },
     "src/__tests__/editorAreaInvariants.test.ts": 2597,
     "src/__tests__/editorDiffPresentation.test.tsx": 2279,
-    "src/__tests__/editorDocumentStory.test.tsx": 13288,
+    "src/__tests__/editorDocumentStory.test.tsx": {
+      "bytes": 13307,
+      "reason": "Mock the new lazy Monaco seam without changing the existing document story."
+    },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
       "bytes": 22046,
       "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."

@@ -34,7 +34,7 @@ import { filesSubtabChanged } from "../store/slices/uiPrefsSlice";
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport.invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@monaco-editor/react", () => ({
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => ({
   default: (props: { defaultValue: string; options: { readOnly: boolean } }) => (
     <textarea
       aria-label="Document buffer"

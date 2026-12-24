@@ -49,7 +49,7 @@ vi.mock("../services/workspace", () => ({
   getMemorySnapshot: vi.fn(async () => null),
 }));
 
-vi.mock("@monaco-editor/react", () => {
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => {
   function MockEditor(props: { defaultValue?: string; onMount?: (editor: unknown) => void }) {
     const { defaultValue, onMount } = props;
     React.useEffect(() => {

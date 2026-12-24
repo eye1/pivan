@@ -21,7 +21,7 @@ import { makeWorkspaceSummary } from "./factories/index";
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport.invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("@monaco-editor/react", () => ({
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => ({
   default: function EditorView(props: {
     defaultValue: string;
     onChange: (value: string) => void;
