@@ -4,7 +4,7 @@
     {
       "capability": "duty",
       "layer": "outer",
-      "role": "Operator-set Duty switches, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
+      "role": "The operator-set Duty setting and its cut-offs, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
       "units": [
         "src/duty"
       ]
@@ -569,7 +569,6 @@
       "workspace_ops": "Fresh selected-root observation before acting on a duty trigger."
     },
     "src/transport/duty_switch.rs": {
-      "pi_rpc_ops": "Static Tauri composition/delegation to the live duty owner.",
       "workspace_ops": "Require the caller's workspace to still be selected."
     },
     "src/managed_git_tools.rs": {

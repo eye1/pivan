@@ -275,8 +275,9 @@ creator behavior, image decoding or actual implementation autostart.
 ## Duty session
 
 Use `--source-harness --rpc-fixture duty-session` with fixture AGENTS.md exactly
-`# Disposable duty-session smoke`, an epic `E0001-<slug>` and a task in it. Turn
-**Duty** on in the Epics list, then save the task's checklist as Done with a
+`# Disposable duty-session smoke`, an epic `E0001-<slug>` and a task in it. Duty
+is on in a fresh home, so once the app is running save the task's checklist as
+Done with a
 current **Closed at**. The offline fixture runs the real duty commands: it lists
 the item, launches a reviewer, records the marks and closes itself; results are in
 `duty-commands.jsonl` beside the fixture folder. Create `hold-duty` there to keep
@@ -286,8 +287,8 @@ confirm it by **Open** becoming empty while the app is still running.
 
 For failed CI use `--rpc-fixture duty-failed-ci` on the
 [Repair fixture's](git-ci-fixtures.md#deterministic-owning-remote-ci-repair)
-prepared workspace (`task_created_rpc_driver.py --prepare`) and turn **Duty** on
-for `E9999`. Its provider runs on real time and `provider.json` beside the
+prepared workspace (`task_created_rpc_driver.py --prepare`); `E9999` lists the
+repository and so owns its failed runs. Its provider runs on real time and `provider.json` beside the
 scenario selects the runs: a new `nightly` ID with a current `nightlyAt` is
 repaired and started, a new `ci` ID with a current `ciAt` is declined. Remote CI
 picks a change up at its next check, at most three minutes later.

@@ -22,8 +22,6 @@ pub(crate) struct View {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DutyView {
-    workspace_root: String,
-    epic_id: String,
     on: bool,
     stopped: bool,
 }
@@ -230,8 +228,6 @@ pub(crate) fn view_or_set(
         }
         let mut view = control.view()?;
         view.duty = Some(DutyView {
-            workspace_root: duty.workspace().into(),
-            epic_id: duty.epic().into(),
             on: duty.since().is_some(),
             stopped: duty.stopped(),
         });

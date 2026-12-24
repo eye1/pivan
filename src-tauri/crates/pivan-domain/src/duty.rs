@@ -2,7 +2,8 @@ use crate::session_idle::Role;
 use crate::task::{
     friction::count_unprocessed_entries,
     metadata::{
-        checklist_lifecycle, is_successful_done_status, parse_task_status, ChecklistLifecycle,
+        checklist_lifecycle, is_successful_done_status, is_terminal_task_status, parse_task_status,
+        ChecklistLifecycle,
     },
     review_decision::review_decided_since_reopen,
 };
@@ -19,6 +20,10 @@ pub struct OpenItem {
     pub closed_at_ms: i64,
     pub review_decided: bool,
     pub unprocessed_friction: u32,
+}
+
+pub fn epic_finished(epic: &str) -> bool {
+    is_terminal_task_status(parse_task_status(epic).0.as_deref())
 }
 
 pub fn is_not_started(checklist: &str) -> bool {

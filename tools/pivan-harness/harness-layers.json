@@ -504,7 +504,7 @@
     {"module": "rh-notify", "bytes": 2127, "reason": "Notification input and outcome shell; CLI help owns the speech-friendly reason guidance and example."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
     {"module": "rh-task-start", "bytes": 6623, "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."},
-    {"module": "rh-task-subscriptions", "bytes": 3096, "reason": "Accept the review role as a message target."},
+    {"module": "rh-task-subscriptions", "bytes": 3093, "reason": "Accept the review role as a message target."},
     {"module": "rh-trace", "bytes": 3205, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-workspace-publish", "bytes": 2924, "reason": "Argument handling and output after extracting workspace publication."},

@@ -46,7 +46,6 @@ import { SourcesTreePanel } from "../features/workspace/ui/SourcesTreePanel";
 import { BuiltInsPanel } from "../features/workspace/ui/BuiltInsPanel";
 import { StorageUsageFooter } from "../features/workspace/ui/StorageUsageFooter";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
-import { useDutySwitches } from "../features/workspace/hooks/useDutySwitches";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import {
   createEntryRequestSet,
@@ -120,7 +119,6 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
-  const duty = useDutySwitches();
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const sidebarHidden = useAppSelector((s) => s.uiPrefs.sidebarHidden);
@@ -629,7 +627,6 @@ export function Sidebar({
                 title="Ongoing"
                 epics={groupedEpics.ongoing}
                 selectedEpicId={selectedEpicId}
-                duty={duty}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
@@ -639,7 +636,6 @@ export function Sidebar({
                 title="Initiatives"
                 epics={groupedEpics.activeInitiatives}
                 selectedEpicId={selectedEpicId}
-                duty={duty}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
@@ -649,7 +645,6 @@ export function Sidebar({
                 title="Completed initiatives"
                 epics={groupedEpics.completedInitiatives}
                 selectedEpicId={selectedEpicId}
-                duty={duty}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));

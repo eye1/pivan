@@ -360,7 +360,6 @@
       "src/features/workspace/hooks/useFileSearchAutoFocus.ts",
       "src/features/workspace/hooks/useWorkspaceAutoRefresh.ts",
       "src/features/workspace/hooks/useStorageUsage.ts",
-      "src/features/workspace/hooks/useDutySwitches.ts",
       "src/features/workspace/index.ts",
       "src/features/workspace/model/project-tree.ts",
       "src/features/workspace/model/sidebarTaskGroups.ts",

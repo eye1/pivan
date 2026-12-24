@@ -103,6 +103,7 @@ fn start_workspace_runtime(
     git.reconcile(Some(workspace_root.to_string_lossy().into_owned()));
     app.state::<storage_usage::StorageUsageState>()
         .select(workspace_root.to_path_buf())?;
+    duty::opened(workspace_root);
     app.state::<file_watcher::FileWatcherState>()
         .start_or_replace(workspace_root.to_path_buf(), app.clone())?;
     duty::trigger(duty::Trigger::AllEpics);
@@ -175,7 +176,7 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_operator_delegation,
         pi_rpc::pi_rpc_resolve_session_path, pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
-        duty_switch::duty_view, duty_switch::duty_set_switch, duty_switch::duty_start_now,
+        duty_switch::get_duty, duty_switch::set_duty,
         duty_switch::duty_take_launches, duty_switch::duty_launch_failed,
         duty_switch::remote_ci_run_decisions,
         transport::frontend_recovery_attach, pi_rpc::pi_rpc_load_session_activity,

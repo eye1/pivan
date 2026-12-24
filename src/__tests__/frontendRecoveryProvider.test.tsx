@@ -232,7 +232,6 @@ function assertReadOnlyAttachment() {
         "pi_rpc_get_settings_snapshot",
         "pi_rpc_task_created_snapshot",
         "pi_rpc_session_relations",
-        "duty_view",
         "append_state_log_line",
       ].includes(command),
   );

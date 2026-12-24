@@ -15,7 +15,7 @@ import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 export type PiOperatorDelegation = {
   revision: string;
   enabled: boolean;
-  duty?: { workspaceRoot: string; epicId: string; on: boolean; stopped: boolean };
+  duty?: { on: boolean; stopped: boolean };
 };
 
 export function piRpcOperatorDelegation(sessionId: string, change?: PiOperatorDelegation) {

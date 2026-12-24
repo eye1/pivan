@@ -78,7 +78,8 @@ function configureNative(
         return undefined;
       case "scan_current_workspace":
         return workspace;
-      case "duty_view":
+      case "get_duty":
+        return true;
       case "duty_take_launches":
         return [];
       case "check_workspace_template_drift":

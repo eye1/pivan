@@ -8,11 +8,12 @@ import {
 
 export function NeedsYouNotificationSetting() {
   return (
-    <NotificationSetting
+    <SavedCheckboxSetting
       label="Needs-you notifications"
       descriptionId="needs-you-notifications-description"
       description="Let AI sessions ask for your attention. macOS controls permission and sound."
-      errorLabel="needs-you notifications"
+      loadError="Could not load needs-you notifications"
+      saveError="Could not save needs-you notifications"
       read={readNeedsYouNotifications}
       write={saveNeedsYouNotifications}
     />
@@ -21,34 +22,37 @@ export function NeedsYouNotificationSetting() {
 
 export function SpeakNotificationsSetting() {
   return (
-    <NotificationSetting
+    <SavedCheckboxSetting
       label="Speak notifications"
       descriptionId="speak-notifications-description"
       description="Reads each Pivan notification aloud after its sound, even during Focus or Do Not Disturb."
-      errorLabel="spoken notifications"
+      loadError="Could not load spoken notifications"
+      saveError="Could not save spoken notifications"
       read={readSpeakNotifications}
       write={saveSpeakNotifications}
     />
   );
 }
 
-interface NotificationSettingProps {
+interface SavedCheckboxSettingProps {
   label: string;
   descriptionId: string;
   description: string;
-  errorLabel: string;
+  loadError: string;
+  saveError: string;
   read: () => Promise<boolean>;
   write: (enabled: boolean) => Promise<boolean>;
 }
 
-function NotificationSetting({
+export function SavedCheckboxSetting({
   label,
   descriptionId,
   description,
-  errorLabel,
+  loadError,
+  saveError,
   read,
   write,
-}: NotificationSettingProps) {
+}: SavedCheckboxSettingProps) {
   const [value, setValue] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +104,8 @@ function NotificationSetting({
         />
       </label>
       {error && (
-        <p role="alert">
-          Could not {value === null ? "load" : "save"} {errorLabel}: {error}
+        <p role="alert" className="app-setting-description">
+          {value === null ? loadError : saveError}: {error}
         </p>
       )}
     </>

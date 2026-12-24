@@ -124,7 +124,7 @@ fn admit_duty(
         return Err("A duty session starts fresh and carries no other authority".into());
     }
     let workspace = workspace_root.to_str().ok_or("Invalid workspace path")?;
-    crate::duty::on_since(workspace, epic).ok_or("Duty is off for this epic")?;
+    crate::duty::on_since(workspace).ok_or("Duty is off")?;
     crate::duty::slots().admit(workspace, epic)
 }
 

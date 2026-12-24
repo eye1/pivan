@@ -4,7 +4,6 @@ import {
   listenDutyLaunchRequested,
   reportDutyLaunchFailed,
   takeDutyLaunches,
-  type DutyLaunch,
 } from "../../../services/duty";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
@@ -40,7 +39,7 @@ export function useDutyLaunches(enabled: boolean) {
       warn(epicId, reason);
       void reportDutyLaunchFailed(workspaceRoot, epicId).catch(() => undefined);
     };
-    const launch = async ({ epicId, select }: DutyLaunch) => {
+    const launch = async (epicId: string) => {
       const epic = store.getState().workspace.summary?.epics.find((entry) => entry.id === epicId);
       if (!epic) return fail(epicId, "the epic is not in the workspace.");
       const initialPrompt = await buildDutySessionPrompt(epic, workspaceRoot);
@@ -53,9 +52,7 @@ export function useDutyLaunches(enabled: boolean) {
           initialPrompt,
           launchIdentity: { role: "duty", epicId },
           shellContext: { epicId, epicPath: epic.path },
-          ...(select
-            ? { showCockpit: true }
-            : { backgroundStartLabel: `Starting duty session for ${epicId}` }),
+          backgroundStartLabel: `Starting duty session for ${epicId}`,
           onInitialPromptResult: resolve,
         });
         if (!tab) resolve(null);
@@ -64,12 +61,12 @@ export function useDutyLaunches(enabled: boolean) {
       else if (!accepted) fail(epicId, "open its tab for the reason.");
     };
     const drain = async () => {
-      for (const request of await takeDutyLaunches(workspaceRoot)) {
-        const key = `${workspaceRoot}/${request.epicId}`;
+      for (const epicId of await takeDutyLaunches(workspaceRoot)) {
+        const key = `${workspaceRoot}/${epicId}`;
         if (disposed || launching.current.has(key)) continue;
         launching.current.add(key);
-        void launch(request)
-          .catch((error: unknown) => fail(request.epicId, formatError(error, "prepare it")))
+        void launch(epicId)
+          .catch((error: unknown) => fail(epicId, formatError(error, "prepare it")))
           .finally(() => launching.current.delete(key));
       }
     };
