@@ -8,6 +8,7 @@ export interface QueuedInput {
   requestId: string;
   mode: QueuedInputMode;
   text: string;
+  questionnaireAnswerKey?: string;
   imageCount?: number;
   fileCount?: number;
   status: "pending" | "queued" | "cancelling";
@@ -126,6 +127,9 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       type: "user-input",
       text: entry.text || attachmentOnlyLabel(imageCount, entry.fileCount),
       ...(entry.text && imageCount > 0 ? { imageCount } : {}),
+      ...(entry.questionnaireAnswerKey
+        ? { questionnaireAnswerKey: entry.questionnaireAnswerKey }
+        : {}),
       ts: Date.now(),
     });
   };
@@ -170,6 +174,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
         requestId: string;
         mode: QueuedInputMode;
         text: string;
+        questionnaireAnswerKey?: string;
         imageCount?: number;
         fileCount?: number;
       }>,

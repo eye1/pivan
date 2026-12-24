@@ -411,7 +411,7 @@ it.each(["native", "protocol"] as const)(
   "opens and submits a replaced, aged %s form via accessible controls",
   (source) => {
     const onSubmitQuestionnaireAnswers = vi
-      .fn<(message: string, confirmation?: boolean) => boolean>()
+      .fn<(message: string, instanceKey: string, confirmation: boolean) => boolean>()
       .mockReturnValue(true);
     const pending = tool("next", "questionnaire", { questions: [scopeQuestion] });
     const { container } = show([...questions(source), ...backlog(), pending], {
@@ -428,6 +428,8 @@ it.each(["native", "protocol"] as const)(
     fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
     expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
       "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+      source === "native" ? "tool:native-1" : "protocol:0:1:part:0",
+      false,
     );
     expect(details).not.toHaveTextContent(
       /pivan-questionnaire|Hidden protocol title|needs answers|Pivan fallback UI is active|Native tool error|Cannot read properties of undefined/,
@@ -622,7 +624,7 @@ it.each([false, true])(
   "routes confirmation without hiding neighboring Markdown (mixed: %s)",
   (mixed) => {
     const onSubmitQuestionnaireAnswers = vi
-      .fn<(message: string, confirmation?: boolean) => boolean>()
+      .fn<(message: string, instanceKey: string, confirmation: boolean) => boolean>()
       .mockReturnValue(true);
     const confirmMessage = "Confirmation: create the task ticket as drafted.";
     const block = protocol({
@@ -647,13 +649,17 @@ it.each([false, true])(
       expect(container).toHaveTextContent("After confirmation, create the canonical task files.");
     }
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(confirmMessage, true);
+    expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
+      confirmMessage,
+      mixed ? "protocol:0:1:part:1" : "protocol:0:1:part:0",
+      true,
+    );
   },
 );
 
 it("renders decoupled Markdown prose above a brief ordinary questionnaire, submits answers and clears when stale", () => {
   const onSubmitQuestionnaireAnswers = vi
-    .fn<(message: string, confirmation?: boolean) => boolean>()
+    .fn<(message: string, instanceKey: string, confirmation: boolean) => boolean>()
     .mockReturnValue(true);
   const clear = vi.fn();
   const block = protocol({
@@ -713,11 +719,19 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
   fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
   expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
     "Questionnaire answers:\n- Candidates (candidates):\n  - user selected: Legacy helper [legacy-helper]\n\nAdditional comments:\nKeep barrel for one more cycle.",
+    "protocol:0:1:part:1",
+    false,
   );
 
   rerender(
     <Controlled
-      entries={[entry, user("Questionnaire answers:\n- Candidates: Legacy helper"), ...backlog()]}
+      entries={[
+        entry,
+        user(
+          "Questionnaire answers:\n- Candidates (candidates):\n  - user selected: Legacy helper [legacy-helper]",
+        ),
+        ...backlog(),
+      ]}
     />,
   );
   const outer = container.querySelector<HTMLDetailsElement>("details.pi-entry-assistant")!;
@@ -734,7 +748,7 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
 
 it("renders prose above a protocol-tagged questionnaire fence and submits the existing answers text", () => {
   const onSubmitQuestionnaireAnswers = vi
-    .fn<(message: string, confirmation?: boolean) => boolean>()
+    .fn<(message: string, instanceKey: string, confirmation: boolean) => boolean>()
     .mockReturnValue(true);
   const block = `\`\`\`pivan-questionnaire\n${JSON.stringify({ type: "pivan-questionnaire", questions: [scopeQuestion] })}\n\`\`\``;
   const { container } = show([text(`## Scope check\n\nPick one option below.\n\n${block}`)], {
@@ -749,6 +763,8 @@ it("renders prose above a protocol-tagged questionnaire fence and submits the ex
   fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
   expect(onSubmitQuestionnaireAnswers).toHaveBeenCalledExactlyOnceWith(
     "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+    "protocol:0:1:part:1",
+    false,
   );
 });
 

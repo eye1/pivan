@@ -81,7 +81,10 @@ export function useQueuedInput({
       text: string,
       mode: QueuedInputMode,
       attachments: readonly ComposerAttachment[] = [],
-      { preserveDraft = false } = {},
+      {
+        preserveDraft = false,
+        questionnaireAnswerKey,
+      }: { preserveDraft?: boolean; questionnaireAnswerKey?: string } = {},
     ) =>
       requestQueuedInput(
         { occupied: Boolean(queuedInput), text, mode, attachments },
@@ -89,7 +92,8 @@ export function useQueuedInput({
           newRequestId: () => crypto.randomUUID(),
           notice: setNotice,
           hold: held.hold,
-          record: (input) => dispatch(queuedInputRequested({ sessionId, ...input })),
+          record: (input) =>
+            dispatch(queuedInputRequested({ sessionId, ...input, questionnaireAnswerKey })),
           clearDraft: () => {
             if (!preserveDraft) setInputText("");
           },

@@ -35,7 +35,8 @@ export function PiHarnessTranscript({
 }) {
   const plan = useActivityFeedPlan(feed);
   const [target, setTarget] = useState<HTMLDetailsElement | null>(null);
-  const question = plan.openQuestion;
+  const question =
+    plan.openQuestion?.key === feed.queuedQuestionnaireKey ? undefined : plan.openQuestion;
   return (
     <Activity mode={visible ? "visible" : "hidden"}>
       <div
