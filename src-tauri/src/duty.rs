@@ -64,13 +64,15 @@ pub(crate) fn slots() -> &'static Arc<Slots> {
     &SLOTS
 }
 
+pub(crate) fn read_enabled_epics(workspace: &str) -> Result<BTreeMap<String, i64>, String> {
+    switch::epics(&switch::path()?, workspace)
+}
+
 pub(crate) fn enabled_epics(workspace: &str) -> BTreeMap<String, i64> {
-    switch::path()
-        .and_then(|path| switch::epics(&path, workspace))
-        .unwrap_or_else(|error| {
-            eprintln!("[duty] {error}; treating Duty as off");
-            BTreeMap::new()
-        })
+    read_enabled_epics(workspace).unwrap_or_else(|error| {
+        eprintln!("[duty] {error}; treating Duty as off");
+        BTreeMap::new()
+    })
 }
 
 pub(crate) fn on_since(workspace: &str, epic: &str) -> Option<i64> {

@@ -473,7 +473,10 @@ fn apply(
                     )
                     .collect::<Vec<_>>()
             })?;
-            json!({"status":"ok", "subscriptions":subscriptions})
+            let duty_epics: Vec<_> = crate::duty::read_enabled_epics(&binding.workspace)?
+                .into_keys()
+                .collect();
+            json!({"status":"ok", "subscriptions":subscriptions, "dutyEpics":duty_epics})
         }
         Request::Delegation => {
             let grant = handles

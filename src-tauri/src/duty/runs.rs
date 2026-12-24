@@ -1,4 +1,4 @@
-use super::{enabled_epics, trigger, Trigger};
+use super::{enabled_epics, read_enabled_epics, trigger, Trigger};
 use crate::app_operations::{self, Operation};
 use pivan_domain::duty::runs::{
     known_runs, new_runs, run_items, FailedRun, RunFacts, RunItem, RunKey,
@@ -12,34 +12,45 @@ use std::{
     sync::{LazyLock, Mutex, MutexGuard},
 };
 
-static KNOWN: LazyLock<Mutex<BTreeMap<String, Vec<FailedRun>>>> = LazyLock::new(Default::default);
+#[derive(Default)]
+struct ObservedRuns {
+    latest: Vec<FailedRun>,
+    pending: BTreeSet<RunKey>,
+}
 
-fn memory() -> MutexGuard<'static, BTreeMap<String, Vec<FailedRun>>> {
-    KNOWN
+static OBSERVED: LazyLock<Mutex<BTreeMap<String, ObservedRuns>>> = LazyLock::new(Default::default);
+
+fn memory() -> MutexGuard<'static, BTreeMap<String, ObservedRuns>> {
+    OBSERVED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(crate) fn observe(snapshot: &RemoteCiMonitorSnapshot) {
-    let workspace = snapshot.workspace_root.clone();
-    let new: BTreeSet<RunKey> = {
-        let mut memory = memory();
-        let previous = memory.remove(&workspace).unwrap_or_default();
-        let next = known_runs(&previous, &snapshot.raw);
-        let new = new_runs(&previous, &next);
-        memory.insert(workspace.clone(), next);
-        new
-    };
-    if !new.is_empty() {
-        trigger(Trigger::RunsFailed {
-            workspace,
-            runs: new,
-        });
+    if let Some(next) = observation_trigger(&snapshot.workspace_root, &snapshot.raw) {
+        trigger(next);
     }
 }
 
-pub(crate) fn known(workspace: &str) -> Vec<FailedRun> {
-    memory().get(workspace).cloned().unwrap_or_default()
+pub(crate) fn observation_trigger(workspace: &str, raw: &Value) -> Option<Trigger> {
+    let mut memory = memory();
+    let observed = memory.entry(workspace.to_owned()).or_default();
+    let next = known_runs(&observed.latest, raw);
+    let current: BTreeSet<_> = next.iter().map(FailedRun::key).collect();
+    observed.pending.retain(|key| current.contains(key));
+    observed.pending.extend(new_runs(&observed.latest, &next));
+    observed.latest = next;
+    (!observed.pending.is_empty()).then(|| Trigger::RunsFailed {
+        workspace: workspace.to_owned(),
+        runs: observed.pending.clone(),
+    })
+}
+
+fn known(workspace: &str) -> Vec<FailedRun> {
+    memory()
+        .get(workspace)
+        .map(|observed| observed.latest.clone())
+        .unwrap_or_default()
 }
 
 pub(crate) fn facts<'a>(
@@ -74,21 +85,37 @@ pub(crate) fn items_or_report(workspace: &str, epic: &str) -> Vec<RunItem> {
     })
 }
 
-pub(crate) fn holders(workspace: &str, keys: &BTreeSet<RunKey>) -> Result<Vec<String>, String> {
-    let on = enabled_epics(workspace);
-    if on.is_empty() {
-        return Ok(Vec::new());
-    }
+pub(crate) fn take_new_work(
+    workspace: &str,
+    keys: &BTreeSet<RunKey>,
+) -> Result<BTreeMap<String, Vec<RunItem>>, String> {
+    let on = read_enabled_epics(workspace)?;
     let runs = known(workspace);
-    let facts = facts(workspace, on.keys(), &runs)?;
-    let mut epics = Vec::new();
-    for epic in on.keys() {
-        let items = run_items(&on, &facts, &runs, epic)?;
-        if items.iter().any(|item| keys.contains(&item.run.key())) {
-            epics.push(epic.clone());
+    let mut work = BTreeMap::new();
+    if !on.is_empty() && !runs.is_empty() {
+        let facts = facts(workspace, on.keys(), &runs)?;
+        for epic in on.keys() {
+            work.insert(epic.clone(), run_items(&on, &facts, &runs, epic)?);
         }
     }
-    Ok(epics)
+    if read_enabled_epics(workspace)? != on {
+        return Err("Duty switches changed while reading failed runs".into());
+    }
+    let mut memory = memory();
+    let Some(observed) = memory.get_mut(workspace) else {
+        return Ok(BTreeMap::new());
+    };
+    let claimed: BTreeSet<_> = runs
+        .iter()
+        .map(FailedRun::key)
+        .filter(|key| keys.contains(key) && observed.pending.remove(key))
+        .collect();
+    let current: BTreeSet<_> = observed.latest.iter().map(FailedRun::key).collect();
+    work.retain(|_, items| {
+        items.retain(|item| current.contains(&item.run.key()));
+        items.iter().any(|item| claimed.contains(&item.run.key()))
+    });
+    Ok(work)
 }
 
 pub(crate) fn heirs(workspace: &str, left: &str, since: i64) -> Result<Vec<String>, String> {
