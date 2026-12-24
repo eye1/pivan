@@ -46,28 +46,31 @@ export function useDutyLaunches(enabled: boolean) {
       const initialPrompt = await buildDutySessionPrompt(epic, workspaceRoot);
       if (disposed) return;
       const label = `Duty · ${epic.id} · ${epic.slug}`;
-      const opened = openRef.current({
-        label,
-        sessionName: label,
-        initialPrompt,
-        launchIdentity: { role: "duty", epicId },
-        shellContext: { epicId, epicPath: epic.path },
-        ...(select
-          ? { showCockpit: true }
-          : { backgroundStartLabel: `Starting duty session for ${epicId}` }),
-        onInitialPromptResult: (accepted) => {
-          if (!accepted) fail(epicId, "open its tab for the reason.");
-        },
+      const accepted = await new Promise<boolean | null>((resolve) => {
+        const tab = openRef.current({
+          label,
+          sessionName: label,
+          initialPrompt,
+          launchIdentity: { role: "duty", epicId },
+          shellContext: { epicId, epicPath: epic.path },
+          ...(select
+            ? { showCockpit: true }
+            : { backgroundStartLabel: `Starting duty session for ${epicId}` }),
+          onInitialPromptResult: resolve,
+        });
+        if (!tab) resolve(null);
       });
-      if (!opened) fail(epicId, "AI sessions are unavailable.");
+      if (accepted === null) fail(epicId, "AI sessions are unavailable.");
+      else if (!accepted) fail(epicId, "open its tab for the reason.");
     };
     const drain = async () => {
       for (const request of await takeDutyLaunches(workspaceRoot)) {
-        if (disposed || launching.current.has(request.epicId)) continue;
-        launching.current.add(request.epicId);
+        const key = `${workspaceRoot}/${request.epicId}`;
+        if (disposed || launching.current.has(key)) continue;
+        launching.current.add(key);
         void launch(request)
           .catch((error: unknown) => fail(request.epicId, formatError(error, "prepare it")))
-          .finally(() => launching.current.delete(request.epicId));
+          .finally(() => launching.current.delete(key));
       }
     };
     const drainBestEffort = () =>

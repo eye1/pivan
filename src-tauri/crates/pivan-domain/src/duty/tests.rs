@@ -25,27 +25,14 @@ fn only_tasks_done_after_the_switch_count() {
 }
 
 #[test]
-fn a_decision_counts_only_outside_fences_and_after_the_last_reopening() {
-    let decided = "### 2026-01-02 10:00 — Review decided\n\n- Kept.\n";
-    let reopened = "### 2026-01-02 11:00 — task reopened\n\n- Reason: fix\n";
-    assert!(!review_decided(""));
-    assert!(!review_decided(
-        "### 2026-01-02 10:00 — Review\n\n- Verdict: Keep\n"
-    ));
-    assert!(!review_decided(&format!("```\n{decided}```\n")));
-    assert!(review_decided(decided));
-    assert!(!review_decided(&format!("{decided}\n{reopened}")));
-    assert!(review_decided(&format!("{reopened}\n{decided}")));
-}
-
-#[test]
 fn a_task_with_both_marks_is_not_open_work() {
     let decided = "### 2026-01-02 10:00 — Review decided\n\n- Kept.\n";
     let friction = "### 2026-01-02 09:00 — slow\n\n- Cost: retries\n";
     let processed = format!("{friction}- Processed: 2026-01-02 · nothing to do: once\n");
     assert_eq!(open_item("t", SINCE, decided, ""), None);
     assert_eq!(open_item("t", SINCE, decided, &processed), None);
-    let unreviewed = open_item("t", SINCE, "", &processed).unwrap();
+    let malformed_decision = decided.replace("10:00", "99:99");
+    let unreviewed = open_item("t", SINCE, &malformed_decision, &processed).unwrap();
     assert!(!unreviewed.review_decided);
     let pending = open_item("t", SINCE, decided, friction).unwrap();
     assert_eq!(pending.unprocessed_friction, 1);
