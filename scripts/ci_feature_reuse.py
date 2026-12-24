@@ -11,10 +11,12 @@ SHA = re.compile(r"[0-9a-f]{40}")
 RECEIPT_PREFIX = "Feature CI proof v1 "
 EVENT_LIMIT = 4 * 1024 * 1024
 PAGE_LIMIT = 20
-CONTRACT_DIRS = (".github/", ".githooks/", "scripts/", "frontend-tooling/", "test-fixtures/",
-                 "tools/pivan-harness/tests/ci/", "docs/adr/", "installer/")
-CONTRACT_FILENAMES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "tauri.conf.json", "package.json",
-                      "package-lock.json", "conftest.py", "pyproject.toml", "pytest.ini", ".gitattributes"}
+FULL_RUN_NAMES = frozenset((
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "package.json", "package-lock.json", "pyproject.toml",
+    "rust_ci_setup.py", "prepare-ci-git.sh", "prepare-ci-linux-deps.sh", "prepare_ci_linux_deps.py",
+    "ci_path_classifier.py", "ci_feature_reuse.py", "required_ci.py", "doc_test_inputs.py", "doc-test-inputs.json",
+    "harness_test_batches.py", "script-tests.txt", "rust_test_timing.py", "vitest-sequencer.ts", "vitest.config.ts",
+    "conftest.py", "pytest.ini"))
 SIGNATURE_QUERY = """query($sha: String!) {
   repository(owner: "eye1", name: "pivan") {
     object(expression: $sha) {
@@ -41,9 +43,9 @@ def valid_sha(value):
     return isinstance(value, str) and SHA.fullmatch(value) and value != "0" * 40
 
 
-def contract_changed(paths):
-    return any(path.startswith(CONTRACT_DIRS) or PurePosixPath(path).name in CONTRACT_FILENAMES
-               or ("/" not in path and not path.endswith(".md")) for path in paths)
+def full_run_path(paths):
+    return next((path for path in paths if path.startswith(".github/") or path.endswith("requirements.txt")
+                 or PurePosixPath(path).name in FULL_RUN_NAMES), None)
 
 
 def one(items, predicate, reason):
