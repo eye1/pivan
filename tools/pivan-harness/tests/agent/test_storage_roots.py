@@ -48,7 +48,9 @@ CONTRACT = [
     ("worktrees/repo/not-a-checkout", "worktrees", None),
     ("worktrees/repo", "worktrees", None),
     ("worktrees/stray.log", "worktrees", None),
-    ("workspace/epics/E0005-demo/T0001-task/plan.md", "taskFiles", "workspace/epics/E0005-demo/T0001-task"),
+    ("workspace/epics/E0005-demo/T0001-task/plan.md", "taskFiles", "workspace/epics/E0005-demo"),
+    ("workspace/epics/E0005-demo", "taskFiles", "workspace/epics/E0005-demo"),
+    ("workspace/epics/loose.md", "taskFiles", None),
     ("workspace/artifacts/E0005/T0001", "artifacts", "workspace/artifacts/E0005"),
     ("workspace/artifacts/loose-file.txt", "artifacts", None),
     ("workspace/.tools/charts-python/bin", "artifacts", "workspace/.tools/charts-python"),
@@ -98,8 +100,9 @@ def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
             '(workspace.join("epics"), TaskFiles),') in catalog
     domain = squash(DOMAIN.read_text())
     assert f'pub const WORKSPACE_SCRATCH_DIR: &str = "{WORKSPACE_SCRATCH_DIR}";' in domain
-    assert ("let discover = frame.level == 0 && (matches!(category, Worktrees | TaskFiles) || "
-            "(category == OtherScratch && selector(name, b'E', false).is_some()));") in catalog
+    assert "container: category != TaskFiles || level == 0," in catalog
+    assert "if frame.indexing_tasks() { self.index_task(&name, &mut result)?; return Ok(result); }" in catalog
+    assert "(category == OtherScratch && selector(name, b'E', false).is_some())" in catalog
     category = squash((SOURCE / "scan/incremental/category.rs").read_text())
     assert "Self::MainRepos => 1, Self::Worktrees => 2," in category
     assert 'category.checkout_levels()' in catalog

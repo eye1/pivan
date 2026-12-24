@@ -171,7 +171,7 @@ writes only `workspace.storageUsage`.
 
 **Traversal safety.** The workspace and source scanner pins physical roots and descends descriptor-relatively with no-follow and device checks; checkouts need a physical `.git` entry. Symlinks contribute their own blocks, never target data. Hard-linked files are counted once, in the earliest canonical category, using a bounded ledger (best effort under concurrent change). Identity, placement and parent links are revalidated between yields; unsafe or replaced units are rejected without discarding unrelated progress, and overlapping roots are unavailable. Work is cooperative and bounded (cold scope larger than maintenance; per-root cursors resume across opportunities), and resource pressure produces explicit incomplete/unknown facts, never complete totals or unbounded queues. Traversal never writes measured content.
 
-**Freshness.** Completed roots are reused without traversal; one serialized owner advances root cursors fairly. Roots go dirty when their saved mutable stamp or immediate-entry fingerprint changes, so removing a disposable child or changing Main repos/Worktrees/Task files/Artifacts top-level entries is noticed without waiting for the lifecycle refresh; deeper edits wait for periodic refresh. Bounded hints from task metadata and worktree receipts age active roots after 15 minutes, unknown owners after 6 hours and closed roots after 24 hours (closure gets one 30-minute final refresh). Hints never change membership, permissions or retention.
+**Freshness.** One worker advances scans fairly and reuses finished estimates. Task files and Artifacts are measured per epic. Stamp or immediate-entry changes make a folder due; deeper external edits wait for periodic refresh. Task files become due after six hours. Task metadata and worktree receipts age active roots after 15 minutes, unknown owners after six hours and closed roots after 24 hours (one final refresh within 30 minutes of closure). Hints never change membership, permissions or retention.
 
 **Deletion coordination.** Sources/Workspace deletion, physical worktree removal
 (after proof), scratch cleanup and `storage-remove` notify the measured root
@@ -180,8 +180,9 @@ same-owner inode, take a nonblocking exclusive lease, advance and fsync its
 stamp, and hold the lease through the effect. Scratch uses its task-inode
 transaction. Sampling takes short shared leases at start/commit, never across a
 walk. Descendant owners and compatible samples take shared ancestors outer to inner.
-Workspace container deletion adds fixed-depth, descriptor-relative notification
-under the container's exclusive lease. `storage_change/inventory.rs` bounds it to
+A Workspace deletion inside an epic stamps the epic folder. Workspace container
+deletion adds fixed-depth, descriptor-relative notification under the container's
+exclusive lease. `storage_change/inventory.rs` bounds it to
 4,096 entries/EOF, 2 MiB of root paths, 4,096 bytes per path, ten cooperative
 seconds and three retained lock descriptors, without retaining a full name list
 or scanning content recursively. Exceeded bounds, unsafe/replaced identities,

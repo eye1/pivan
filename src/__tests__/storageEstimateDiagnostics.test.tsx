@@ -15,11 +15,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const refresh: StorageRefreshFacts = {
   version: 1,
   mode: "maintenance",
-  discovered: 3,
+  discovered: 20,
   refreshed: 0,
   reused: 3,
   removed: 0,
   pending: 0,
+  failed: 0,
+  warned: 0,
   deferred: 0,
   diagnostics: [],
   cacheState: "persisted",
@@ -62,18 +64,15 @@ afterEach(() => {
 });
 it.each([
   ["success", {}, "Success"],
-  ["incomplete", { pending: 2 }, "Completed with warnings"],
-  [
-    "success",
-    { diagnostics: [{ rootId: "0:0:abcd", cause: "resource-bound" }] },
-    "Success with warnings",
-  ],
+  ["incomplete", { pending: 2 }, "Success"],
+  ["incomplete", { failed: 1 }, "Success"],
+  ["incomplete", { failed: 1, warned: 1 }, "Completed with warnings"],
   [
     "success",
     { cacheState: "memory-only", cacheWriteError: true, cacheError: "cache-write" },
-    "Success with warnings",
+    "Completed with warnings",
   ],
-  ["success", { cacheState: "cache-unavailable" }, "Success with warnings"],
+  ["success", { cacheState: "cache-unavailable" }, "Completed with warnings"],
   ["failure", {}, "Failure"],
   ["cancelled", {}, "Cancelled"],
   ["unavailable", {}, "Unavailable"],
@@ -87,16 +86,11 @@ it.each([
       )!.state,
     ).toBe(expected);
     expect(value.latest!.outcome).toBe(outcome);
-    value.jobId = "retention";
-    expect(
-      projectSchedulerRows([value], "/storage-fixture", true).find((row) => row.id === "retention")!
-        .state,
-    ).toBe(outcome === "success" ? "Success" : outcome === "incomplete" ? "Incomplete" : expected);
   },
 );
 it.each([
   [{}, "Success"],
-  [{ cacheState: "memory-only", cacheWriteError: true }, "Success with warnings"],
+  [{ cacheState: "memory-only", cacheWriteError: true }, "Completed with warnings"],
 ] as const)(
   "renders successful storage %j consistently in both locations",
   async (overrides, label) => {
@@ -107,9 +101,8 @@ it.each([
     const row = await screen.findByRole("article", { name: "Storage usage estimates" });
     expect(row.querySelector(".scheduler-job-heading > strong")).toHaveTextContent(label);
     expect(row.querySelector(".scheduler-result")).toHaveTextContent(label);
-    expect(row.querySelector(".scheduler-result")).toHaveClass("scheduler-result--storage-label");
     if ("cacheWriteError" in overrides)
-      expect(within(row).getByText(/Persistence warning:/)).toBeVisible();
+      expect(within(row).getByText("Sizes were not saved to disk.")).toBeVisible();
   },
 );
 it("keeps legacy/contradictory facts conservative, and current/inactive/collection status independent", () => {
@@ -140,6 +133,9 @@ it("shows warnings without technical counters, keeps disclosure across polling a
     refreshed: 1,
     reused: 2,
     pending: 1,
+    failed: 12,
+    warned: 12,
+    warningCause: "resource-bound",
     cacheState: "memory-only",
     cacheWriteError: true,
     cacheError: "cache-payload-bound",
@@ -163,9 +159,9 @@ it("shows warnings without technical counters, keeps disclosure across polling a
     "Completed with warnings",
   );
   expect(row).toHaveTextContent("executed in 1s 224ms");
-  expect(within(row).getByText(/Coverage warning:/)).toBeVisible();
-  expect(within(row).getByText(/Persistence warning:/)).toBeVisible();
-  expect(within(row).getByText(/Shared allocation is uncertain/)).toBeVisible();
+  expect(within(row).getByText(/12 folders can’t be measured: too large/)).toBeVisible();
+  expect(within(row).getByText("1 folder waits for the next run.")).toBeVisible();
+  expect(within(row).getByText("Sizes were not saved to disk.")).toBeVisible();
   expect(within(row).getByText(/Raw outcome:/)).not.toBeVisible();
   const disclosure = within(row).getByRole("button", { name: "Storage diagnostics" });
   expect(disclosure).toHaveAttribute("aria-expanded", "false");
@@ -173,6 +169,7 @@ it("shows warnings without technical counters, keeps disclosure across polling a
   expect(disclosure).toHaveAttribute("aria-expanded", "true");
   expect(within(row).getByText(/Raw outcome:/)).toBeVisible();
   expect(row).toHaveTextContent("stage walk; limit directories");
+  expect(row).toHaveTextContent("1 unresolved");
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2000);
   });

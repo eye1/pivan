@@ -101,15 +101,13 @@ def measured_root(category, root, relative):
     first = root / relative[0]
     if category == "mainRepos":
         return (first if physical_directory(first) and checkout_marker(first) else None), root
-    if category in ("worktrees", "taskFiles"):
-        if not physical_directory(first):
-            return None, root
-        if len(relative) == 1:
+    if category == "worktrees":
+        if len(relative) == 1 or not physical_directory(first):
             return None, root
         second = first / relative[1]
-        admitted = physical_directory(second) and (category == "taskFiles" or checkout_marker(second))
+        admitted = physical_directory(second) and checkout_marker(second)
         return (second if admitted else None), first
-    if category in ("artifacts", "sharedTools"):
+    if category in ("taskFiles", "artifacts", "sharedTools"):
         return (first if physical_directory(first) else None), root
     if EPIC_CONTAINER.fullmatch(relative[0]) and physical_directory(first):
         if len(relative) == 1:

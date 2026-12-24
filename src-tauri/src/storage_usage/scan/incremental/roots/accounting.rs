@@ -10,7 +10,7 @@ pub(super) const MAX_ROOTS: usize = 4096;
 pub(super) const MAX_ROOT_PATH_BYTES: usize = 2 * 1024 * 1024;
 pub(super) const MAX_MEMBERSHIPS: usize = 131_072;
 pub(super) const MAX_IDENTITIES: usize = 65_536;
-pub(super) const MAX_DIRECTORY_IDS: usize = 262_144;
+pub(in super::super) const MAX_DIRECTORY_IDS: usize = 1_048_576;
 
 #[derive(Default)]
 pub(in super::super) struct DirectorySet {
@@ -419,23 +419,36 @@ fn add(total: &mut u64, bytes: u64) -> Result<(), &'static str> {
 pub(super) fn aggregate<'a>(
     samples: impl Iterator<Item = (&'a str, &'a Sample)>,
 ) -> Result<Totals, &'static str> {
+    let mut directories = HashSet::new();
+    aggregate_allocations(samples, |sample| {
+        if sample.directories.len() > MAX_DIRECTORY_IDS - directories.len() {
+            return Err("resource-bound");
+        }
+        directories
+            .try_reserve(sample.directories.len())
+            .map_err(|_e| "resource-bound")?;
+        for identity in &sample.directories {
+            if !directories.insert(*identity) {
+                return Err("overlapping-root");
+            }
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn aggregate_allocations<'a>(
+    samples: impl Iterator<Item = (&'a str, &'a Sample)>,
+    mut validate_directories: impl FnMut(&Sample) -> Result<(), &'static str>,
+) -> Result<Totals, &'static str> {
     let mut totals = Totals::default();
     let mut ledger: BTreeMap<(u64, u64), Attribution<'_>> = BTreeMap::new();
-    let mut directories = HashSet::new();
     let mut memberships = 0usize;
     let mut uncertain = HashSet::new();
     for (key, sample) in samples {
         if !sample.valid() {
             return Err("cache-invalid");
         }
-        for identity in &sample.directories {
-            if directories.len() >= MAX_DIRECTORY_IDS {
-                return Err("resource-bound");
-            }
-            if !directories.insert(*identity) {
-                return Err("overlapping-root");
-            }
-        }
+        validate_directories(sample)?;
         for (total, bytes) in totals.bytes.iter_mut().zip(sample.non_shared_sample_bytes) {
             add(total, bytes)?;
         }

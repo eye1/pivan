@@ -515,8 +515,8 @@
     },
     "src/__tests__/startupWorkspaceDrift.test.tsx": 4890,
     "src/__tests__/storageCleanupAction.test.tsx": 9222,
-    "src/__tests__/storageEstimateDiagnostics.test.tsx": 7122,
-    "src/__tests__/storageLifecycleContracts.test.tsx": 8796,
+    "src/__tests__/storageEstimateDiagnostics.test.tsx": 6931,
+    "src/__tests__/storageLifecycleContracts.test.tsx": 8644,
     "src/__tests__/storageUsage.test.tsx": {
       "bytes": 36361,
       "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."

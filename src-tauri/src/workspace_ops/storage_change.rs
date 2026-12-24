@@ -130,8 +130,7 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
         .map_err(|_e| "Deletion outside workspace")?;
     let parts: Vec<_> = relative.components().collect();
     let depth = match parts.first() {
-        Some(Component::Normal(name)) if *name == "epics" => 3,
-        Some(Component::Normal(name)) if *name == "artifacts" => 2,
+        Some(Component::Normal(name)) if *name == "epics" || *name == "artifacts" => 2,
         _ => return Ok(vec![]),
     };
     let boundary = parts.len().min(depth);

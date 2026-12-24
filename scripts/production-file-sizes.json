@@ -43,8 +43,8 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 51155,
-      "reason": "Cycle-phase helpers extracted from roots.rs to satisfy the file-size limit; coordinator and all scan-phase methods stay together."
+      "bytes": 34951,
+      "reason": "Catalog, hint and walker phases stay with the scan coordinator; result assembly is separate."
     },
     {
       "path": "src/features/kanban/model/kanbanJson.ts",

@@ -21,7 +21,7 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
     let roots = [
         f.repos.join("main"),
         f.trees.join("repo/task"),
-        f.workspace.join("epics/E0005-test/T0001-task"),
+        f.workspace.join("epics/E0005-test"),
         f.workspace.join("artifacts/E0005"),
     ];
     for root in &roots {

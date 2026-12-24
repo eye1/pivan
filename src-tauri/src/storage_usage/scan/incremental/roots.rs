@@ -3,10 +3,12 @@ use super::{
     ScanCategory, Session, Units, MAX_BYTES, MAX_FRAMES, MAX_PATH,
 };
 use accounting::{
-    aggregate, Membership, Sample, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_ROOTS,
+    aggregate, aggregate_allocations, Membership, Sample, MAX_IDENTITIES, MAX_ROOTS,
     MAX_ROOT_PATH_BYTES,
 };
-pub(super) use accounting::{DirectoryIndex, DirectorySet, SharedMap, SharedRecognition};
+pub(super) use accounting::{
+    DirectoryIndex, DirectorySet, SharedMap, SharedRecognition, MAX_DIRECTORY_IDS,
+};
 use catalog::{Catalog, Descriptor};
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use policy::{Life, Policy};
@@ -59,18 +61,21 @@ pub(crate) struct Provenance {
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[repr(u8)]
 enum RootFailure {
-    UnsafeOrUnreadable,
-    IoError,
-    FilesystemChanged,
-    UnsafeDescendant,
-    OverlappingRoot,
-    DeviceChanged,
-    ResourceBound,
-    DepthBound,
-    NumericOverflow,
-    CatalogError,
-    CacheInvalid,
+    UnsafeOrUnreadable = 1,
+    IoError = 2,
+    FilesystemChanged = 3,
+    UnsafeDescendant = 4,
+    OverlappingRoot = 5,
+    DeviceChanged = 6,
+    ResourceBound = 7,
+    DepthBound = 8,
+    NumericOverflow = 9,
+    CatalogError = 10,
+    CacheInvalid = 11,
+    RepeatedIoError = 12,
+    RepeatedFilesystemChanged = 13,
 }
 impl RootFailure {
     fn from_reason(reason: &str) -> Self {
@@ -88,11 +93,23 @@ impl RootFailure {
             _ => Self::UnsafeOrUnreadable,
         }
     }
+    fn after_previous_failure(self) -> Self {
+        if matches!(self, Self::IoError) {
+            Self::RepeatedIoError
+        } else if matches!(self, Self::FilesystemChanged) {
+            Self::RepeatedFilesystemChanged
+        } else {
+            self
+        }
+    }
+    fn warns(self) -> bool {
+        !matches!(self, Self::IoError | Self::FilesystemChanged)
+    }
     fn reason(self) -> &'static str {
         match self {
             Self::UnsafeOrUnreadable => "unsafe-or-unreadable",
-            Self::IoError => "io-error",
-            Self::FilesystemChanged => "filesystem-changed",
+            Self::IoError | Self::RepeatedIoError => "io-error",
+            Self::FilesystemChanged | Self::RepeatedFilesystemChanged => "filesystem-changed",
             Self::UnsafeDescendant => "unsafe-descendant",
             Self::OverlappingRoot => "overlapping-root",
             Self::DeviceChanged => "device-changed",
@@ -186,7 +203,11 @@ impl Record {
         } else {
             300_000
         };
-        self.error = Some(failure);
+        self.error = Some(if self.error.is_some() {
+            failure.after_previous_failure()
+        } else {
+            failure
+        });
         self.failure_stage = None;
         self.resource_limit = None;
         self.last_attempt = Some(now);
@@ -322,7 +343,7 @@ impl RootSession {
             return Err("resource-bound");
         }
         if !self.records.contains_key(&key) && self.records.len() >= MAX_ROOTS {
-            return Err("resource-bound");
+            return Err("folder-count-bound");
         }
         if self
             .records
@@ -367,7 +388,7 @@ impl RootSession {
         if desc.category >= ScanCategory::DisposableScratch || desc.container {
             return Ok(vec![]);
         }
-        let mut paths = Vec::with_capacity(3);
+        let mut paths = Vec::with_capacity(2);
         if matches!(
             desc.category,
             ScanCategory::TaskFiles | ScanCategory::Artifacts
@@ -378,12 +399,9 @@ impl RootSession {
             } else {
                 "artifacts"
             }));
-            if desc.category == ScanCategory::TaskFiles {
-                paths.push(desc.path.parent().ok_or("catalog-error")?.to_owned());
-            }
         }
         paths.push(desc.path.clone());
-        let mut leases = Vec::with_capacity(3);
+        let mut leases = Vec::with_capacity(paths.len());
         for path in paths {
             let file = pin(&path).map_err(io_reason)?;
             super::super::share_sample(&file)?;
@@ -458,13 +476,23 @@ impl RootSession {
             .shared
             .sort_by_key(|m| (m.node.identity(), m.category));
         sample.directories.sort_unstable();
-        aggregate(self.records.iter().filter_map(|(k, r)| {
-            if k == key {
-                Some((k.as_str(), &sample))
-            } else {
-                r.sample.as_ref().map(|s| (k.as_str(), s))
-            }
-        }))?;
+        if sample
+            .directories
+            .windows(2)
+            .any(|pair| matches!(pair, [left, right] if left == right))
+        {
+            return Err("overlapping-root");
+        }
+        aggregate_allocations(
+            self.records.iter().filter_map(|(k, r)| {
+                if k == key {
+                    Some((k.as_str(), &sample))
+                } else {
+                    r.sample.as_ref().map(|s| (k.as_str(), s))
+                }
+            }),
+            |_| Ok(()),
+        )?;
         let record = self.records.get_mut(key).ok_or("catalog-error")?;
         let old_dirs = record
             .sample

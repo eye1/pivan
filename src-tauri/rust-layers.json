@@ -120,6 +120,11 @@
       "flag": "domainInside",
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
       "reason": "The cycle-phase helpers implement the incremental scan mechanism with domain-level traversal state."
+    },
+    {
+      "flag": "domainInside",
+      "path": "src/storage_usage/scan/incremental/roots/cycle/report.rs",
+      "reason": "The former cycle output helpers project the scanner's private native samples, cursor state and cache result into observation facts."
     }
   ],
   "sizes": [
@@ -200,22 +205,22 @@
     },
     {
       "path": "src/storage_usage/scan/incremental.rs",
-      "bytes": 30526,
+      "bytes": 30495,
       "reason": "Bounds incremental traversal state and execution of scan steps."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots.rs",
-      "bytes": 21579,
-      "reason": "Bounds scheduling of root work, clock checks and native scan transitions."
+      "bytes": 22419,
+      "reason": "Classifies persisted repeat failures per folder and commits through the existing directory ownership index without rehashing untouched roots."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/accounting.rs",
-      "bytes": 15304,
-      "reason": "Bounds ledger updates and rollups for the native traversal."
+      "bytes": 15771,
+      "reason": "Separates the full untrusted-cache directory check from allocation rollups using already verified live directory ownership."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-      "bytes": 14664,
+      "bytes": 14196,
       "reason": "Bounds decoding and encoding of the persisted root cache."
     },
     {
@@ -230,8 +235,13 @@
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 51155,
-      "reason": "Cycle-phase scan helpers extracted from roots.rs; all per-category and walk-phase methods stay together."
+      "bytes": 34951,
+      "reason": "Scanner orchestration, bounded catalog and walk phases stay together; output assembly is separate."
+    },
+    {
+      "path": "src/storage_usage/scan/incremental/roots/cycle/report.rs",
+      "bytes": 16820,
+      "reason": "Tracks the extracted native result assembly and separates coverage, folder warnings and diagnostic sampling."
     },
     {
       "path": "src/lib.rs",

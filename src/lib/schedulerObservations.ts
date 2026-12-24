@@ -12,7 +12,14 @@ export const readFrontendSchedulerObservations = () => [
   ...registry.snapshot(),
   ...(import.meta.env.DEV && storageFixture ? [storageFixture] : []),
 ];
-const STORAGE_SMOKE_SCENARIOS = ["reuse", "partial", "failure", "memory-only", "clear"] as const;
+const STORAGE_SMOKE_SCENARIOS = [
+  "reuse",
+  "partial",
+  "warning",
+  "failure",
+  "memory-only",
+  "clear",
+] as const;
 export type StorageSmokeScenario = (typeof STORAGE_SMOKE_SCENARIOS)[number];
 let storageFixture: JobObservation | null = null;
 function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario) {
@@ -23,6 +30,7 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
   const now = Date.now();
   const failure = scenario === "failure";
   const partial = scenario === "partial";
+  const warning = scenario === "warning";
   const memory = scenario === "memory-only";
   storageFixture = {
     jobId: "storage-usage",
@@ -36,11 +44,17 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
       id: Number.MAX_SAFE_INTEGER,
       startedAt: now - 1224,
       finishedAt: now,
-      outcome: failure ? "failure" : partial ? "incomplete" : "success",
+      outcome: failure ? "failure" : partial || warning ? "incomplete" : "success",
       storageUsage: {
         sampling: "best-effort-v1",
-        stage: partial || failure ? "collecting" : "complete",
-        cause: failure ? "resource-bound" : partial ? "entry-budget" : "no-work",
+        stage: partial || failure || warning ? "collecting" : "complete",
+        cause: failure
+          ? "folder-count-bound"
+          : partial
+            ? "entry-budget"
+            : warning
+              ? "coverage-pending"
+              : "no-work",
         steps: partial ? 5171 : 0,
         coveredSteps: 0,
         sharedInodes: partial ? 12 : 0,
@@ -48,23 +62,23 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
         refresh: {
           version: 1,
           mode: "maintenance",
-          discovered: 4,
+          discovered: warning ? 19 : 4,
           refreshed: partial ? 1 : 0,
           reused: partial ? 2 : 4,
           removed: 0,
-          pending: partial || failure ? 1 : 0,
+          pending: partial ? 1 : 0,
+          failed: warning ? 12 : 0,
+          warned: warning ? 12 : 0,
+          ...(warning ? { warningCause: "resource-bound" } : {}),
           deferred: 0,
-          diagnostics:
-            failure || partial
-              ? [
-                  {
-                    rootId: "0:0:abcd",
-                    cause: "resource-bound",
-                    stage: "walk",
-                    resourceLimit: "directories",
-                  },
-                ]
-              : [],
+          diagnostics: warning
+            ? Array.from({ length: 8 }, (_, index) => ({
+                rootId: `0:0:abcd${index}`,
+                cause: "resource-bound",
+                stage: "walk" as const,
+                resourceLimit: "directories" as const,
+              }))
+            : [],
           cacheState: memory ? "memory-only" : "persisted",
           cacheWriteError: memory,
           ...(memory ? { cacheError: "cache-payload-bound" as const } : {}),
