@@ -190,7 +190,8 @@ function hydrateHistory(
         samples: history.samples.map(({ valueKb, backendKb, frontendKb, collectedAtMs }) => ({
           valueKb,
           collectedAtMs,
-          ...(backendKb !== undefined ? { backendKb, frontendKb } : {}),
+          backendKb,
+          frontendKb,
         })),
       },
       reloads: history.reloads,

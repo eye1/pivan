@@ -42,13 +42,13 @@ import {
 } from "./piSessionTimingState";
 import { recordToolExecution } from "./piToolExecutionState";
 import {
-  acceptActivityHistory,
   observeActivityBoundary,
   requestActivityHistory,
   resetActivityIdentity,
   type PiActivityRangeState,
 } from "./piSessionActivityRangeState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
+import { identifyMessage, loadActivityHistory } from "./piActivityHistoryState";
 import {
   createOperatorInputReducers,
   resetQueuedInput,
@@ -66,18 +66,15 @@ import type {
   PiConnectionRecoveryPhase,
   PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
-import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
 import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { finalizeAssistantMessage } from "../domain/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,
-  normalizeToolDurationMs,
   restoreHydrateRefsFromDurableActivity,
-  operatorInputKey,
 } from "../../../shared/piRpcActivityLog";
 
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiBriefAccess, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
 type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
@@ -107,6 +104,7 @@ export type PiRpcSessionState = ContextFacts &
     sessionCompactionCount?: number | null;
     sessionUserMessageCount?: number | null;
     activityLog: PiRpcActivityEntry[];
+    briefAccesses?: PiBriefAccess[];
     nextTraceId?: number;
     activityGeneration?: number;
     activeQuestion: { id: string; method: string; params: unknown } | null;
@@ -136,19 +134,6 @@ const initialState: PiRpcState = {
 
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
 const STREAMING_TOOL_OUTPUT_PREVIEW_CHARS = 8_000;
-
-function identifyMessage(
-  session: PiRpcSessionState,
-  entry: PiRpcActivityEntry,
-): PiRpcActivityEntry {
-  if (!isIdentifiableActivityMessage(entry)) return entry;
-  if ((entry.type === "user-input" || entry.type === "initial-prompt") && !entry.operatorKey)
-    entry = { ...entry, operatorKey: operatorInputKey(entry.text) };
-  if (entry.traceId) return entry;
-  const sequence = session.nextTraceId ?? 0;
-  session.nextTraceId = sequence + 1;
-  return { ...entry, traceId: `entry-${sequence}` };
-}
 
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
   if (entry.type !== "status") observeActivityBoundary(session, entry.ts);
@@ -750,66 +735,7 @@ export const piRpcSlice = createSlice({
 
     sessionPathUpdated: receiveSessionPath,
 
-    activityLoaded(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        entries: PiRpcActivityEntry[];
-        sessionPath?: string | null;
-        activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
-        requestId?: string;
-      }>,
-    ) {
-      const { sessionId: sid, entries, sessionPath } = action.payload;
-      if (!state.sessions[sid] || !acceptActivityHistory(state.sessions[sid], action.payload))
-        return;
-      state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
-      const retainedNative = new Map<string, number>();
-      if (
-        !sessionPath ||
-        !state.sessions[sid].activeSessionPath ||
-        sessionPath === state.sessions[sid].activeSessionPath
-      ) {
-        for (const prior of state.sessions[sid].activityLog) {
-          if (
-            (prior.type === "tool-result" ||
-              (prior.type === "compact" && prior.originalType === "tool-result")) &&
-            prior.toolUseId &&
-            prior.durationBasis === "native-execution"
-          ) {
-            const duration = normalizeToolDurationMs(prior.durationMs);
-            if (duration !== null) retainedNative.set(prior.toolUseId, duration);
-          }
-        }
-      }
-      state.sessions[sid].activityLog = compactSessionActivity(
-        entries.map((entry) => {
-          if (
-            (entry.type === "tool-result" ||
-              (entry.type === "compact" && entry.originalType === "tool-result")) &&
-            entry.toolUseId &&
-            (entry.durationBasis !== "native-execution" ||
-              normalizeToolDurationMs(entry.durationMs) === null)
-          ) {
-            const durationMs = retainedNative.get(entry.toolUseId);
-            if (durationMs !== undefined)
-              return { ...entry, durationMs, durationBasis: "native-execution" as const };
-          }
-          if (isIdentifiableActivityMessage(entry)) {
-            return identifyMessage(state.sessions[sid], {
-              ...entry,
-              traceId: undefined,
-              ...(entry.type === "text" || entry.type === "thinking"
-                ? { assistantMessage: { finalized: true } }
-                : {}),
-            });
-          }
-          return entry;
-        }),
-      );
-      state.sessions[sid].error = null;
-      if (sessionPath) replaceSessionPath(state.sessions[sid], sessionPath, true);
-    },
+    activityLoaded: loadActivityHistory,
 
     activityHydrateRefsRestored(
       state,
@@ -848,6 +774,7 @@ export const piRpcSlice = createSlice({
       }
       state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       state.sessions[sid].activityLog = [];
+      state.sessions[sid].briefAccesses = undefined;
       state.sessions[sid].error = null;
     },
 

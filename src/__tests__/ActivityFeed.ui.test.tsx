@@ -397,14 +397,14 @@ it("copies the original mixed reply and only its prose code, not the questionnai
   expect(screen.getByRole("radio", { name: "Answer A" })).toBeVisible();
 });
 
-function questions(source: "native" | "protocol" | "legacy") {
+function questions(source: "native" | "protocol" | "repeated") {
   if (source === "native")
     return [
       tool("native-1", "questionnaire", { questions: [scopeQuestion] }),
       result("native-1", "Cannot read properties of undefined (reading 'cancelled')", true),
     ];
-  const legacy = protocol({ type: "repohub-questionnaire" });
-  return [text(source === "legacy" ? `Before\n${legacy}\nBetween\n${legacy}` : protocol())];
+  const block = protocol();
+  return [text(source === "repeated" ? `Before\n${block}\nBetween\n${block}` : block)];
 }
 
 it.each(["native", "protocol"] as const)(
@@ -485,8 +485,8 @@ it.each([
   ["protocol", "stale"],
   ["native", "manual"],
   ["native", "stale"],
-  ["legacy", "manual"],
-  ["legacy", "stale"],
+  ["repeated", "manual"],
+  ["repeated", "stale"],
 ] as const)(
   "keeps the active %s draft through %s collapse without retaining older drafts",
   (source, collapse) => {
@@ -521,7 +521,7 @@ it.each([
     );
     if (source === "protocol") expect(otherAnswer()).toHaveValue("Custom answer");
     const outer = container.querySelector<HTMLDetailsElement>(
-      source === "legacy" ? "details.pi-entry-assistant" : "details.pi-tool-questionnaire",
+      source === "repeated" ? "details.pi-entry-assistant" : "details.pi-tool-questionnaire",
     )!;
     if (collapse === "manual") {
       toggle(outer, false);
@@ -543,8 +543,8 @@ it.each([
     )) {
       if (!widget.open) open(widget);
     }
-    expect(comments()).toHaveLength(source === "legacy" ? 2 : 1);
-    if (source === "legacy") expect(comments()[0]).toHaveValue("");
+    expect(comments()).toHaveLength(source === "repeated" ? 2 : 1);
+    if (source === "repeated") expect(comments()[0]).toHaveValue("");
     else expect(clear).not.toHaveBeenCalled();
     expect(comments().at(-1)).toHaveValue(
       `Instance ${comments().length - 1} context\non two lines`,

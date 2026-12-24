@@ -7,7 +7,7 @@ import { isCanonicalTaskId, isCanonicalTaskDirectory } from "../../../lib/taskId
 
 export type TaskResource = {
   id: string;
-  role: "Primary clone" | "Worktree" | "Scratch" | "Artifacts" | "Legacy content";
+  role: "Primary clone" | "Worktree" | "Scratch" | "Artifacts";
   repository: string | null;
   branch: string | null;
   path: string | null;
@@ -38,7 +38,7 @@ function canonicalTaskLocation(summary: WorkspaceSummary | null, task: TaskSumma
     !isCanonicalTaskDirectory(task.path.slice(epic.path.length + 1))
   )
     return null;
-  return { root, epicId: epic.id, taskId: task.id, taskPath: task.path };
+  return { root, epicId: epic.id, taskId: task.id };
 }
 
 export function taskScratchPath(
@@ -56,16 +56,14 @@ export function projectTaskLocalFolders(
   task: TaskSummary,
 ): TaskResource[] {
   const location = canonicalTaskLocation(summary, task);
-  return (["Scratch", "Artifacts", "Legacy content"] as const).map((role) => ({
-    id: role === "Legacy content" ? "content" : role.toLowerCase(),
+  return (["Scratch", "Artifacts"] as const).map((role) => ({
+    id: role.toLowerCase(),
     role,
     repository: null,
     branch: null,
-    path: !location
-      ? null
-      : role === "Legacy content"
-        ? `${location.taskPath}/content`
-        : `${location.root}/${role === "Scratch" ? WORKSPACE_SCRATCH_DIR : "artifacts"}/${location.epicId}/${location.taskId}`,
+    path: location
+      ? `${location.root}/${role === "Scratch" ? WORKSPACE_SCRATCH_DIR : "artifacts"}/${location.epicId}/${location.taskId}`
+      : null,
     reason: location ? null : `Canonical task ${role.toLowerCase()} identity unavailable.`,
   }));
 }

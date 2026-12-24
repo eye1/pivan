@@ -40,7 +40,7 @@ function targetKey(row: Pick<TaskResource, "path" | "source" | "branch" | "role"
 
 async function inspectDirectory(root: string, { role, source, path }: ResourceTarget) {
   try {
-    if (role === "Artifacts" || role === "Legacy content") {
+    if (role === "Artifacts") {
       const entries = await readWorkspaceDirectory(path.slice(0, path.lastIndexOf("/")));
       if (!entries.some((entry) => entry.path === path && entry.isDirectory))
         throw new Error(missingParentEntry);
@@ -164,9 +164,7 @@ export function refreshTaskResources(owner: string): ResourceThunk<Promise<void>
 export function taskResourceAvailability(section: ResourceSection | undefined, row: TaskResource) {
   const observation = section?.observations[targetKey(row)]?.result;
   return {
-    hidden:
-      (!row.reason && observation?.missing === true) ||
-      (row.role === "Legacy content" && !observation),
+    hidden: !row.reason && observation?.missing === true,
     reason: row.reason ?? (observation ? observation.reason : "Checking directory availability…"),
   };
 }

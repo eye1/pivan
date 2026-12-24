@@ -25,6 +25,7 @@ import {
 export type CockpitRailPanel =
   | "session"
   | "general"
+  | "brief"
   | "checklist"
   | "trace"
   | "friction"
@@ -132,6 +133,8 @@ interface UiPrefsState {
   sidebarWidth: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
+  epicBriefPanelOwner?: string;
+  epicBriefBySession: Record<number, { rpcSessionId: string; path: string }>;
   cockpitPanelIntentGeneration: number;
   sidebarHidden: boolean;
   aiSessionDefaults: AiSessionDefaults;
@@ -210,23 +213,10 @@ function decodeDefaultPair(value: unknown): AiSessionDefaultPair {
 }
 
 function loadAiSessionDefaults(): AiSessionDefaults {
-  const stored = getPivanStorageItem(AI_SESSION_DEFAULTS_KEY);
-  if (stored === null) {
-    const model = getPivanStorageItem("default-pi-model");
-    const thinking = getPivanStorageItem("default-pi-thinking-level");
-    const legacy = {
-      model: decodeDefaultModel(decodePreference<unknown>(model, null)),
-      thinking: normalizeThinkingLevel(decodePreference<unknown>(thinking, null)),
-    };
-    const migrated: AiSessionDefaults = {
-      planner: legacy,
-      implementation: { ...legacy },
-      epic: { model: null, thinking: null },
-    };
-    if (model !== null || thinking !== null) persistPref(AI_SESSION_DEFAULTS_KEY, migrated);
-    return migrated;
-  }
-  const value = decodePreference<Partial<AiSessionDefaults> | null>(stored, null);
+  const value = decodePreference<Partial<AiSessionDefaults> | null>(
+    getPivanStorageItem(AI_SESSION_DEFAULTS_KEY),
+    null,
+  );
   return {
     planner: decodeDefaultPair(value?.planner),
     implementation: decodeDefaultPair(value?.implementation),
@@ -260,6 +250,7 @@ const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
   cockpitAiToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS },
   cockpitAiSelection: null,
   smokeScreenshotBySession: {},
+  epicBriefBySession: {},
   notifications: [],
   workspaceError: null,
   showKanbanStartApprovalOptions:
@@ -408,9 +399,21 @@ export const uiPrefsSlice = createSlice({
       state.hideDone = !state.hideDone;
       persistPref("hide-done", state.hideDone);
     },
-    cockpitRailPanelSet(state, action: PayloadAction<CockpitRailPanel>) {
+    cockpitRailPanelSet(
+      state,
+      action: PayloadAction<CockpitRailPanel | { panel: "brief"; rpcSessionId: string }>,
+    ) {
+      const target = action.payload;
       state.cockpitPanelIntentGeneration += 1;
-      state.activeCockpitRailPanel = action.payload;
+      state.activeCockpitRailPanel = typeof target === "string" ? target : target.panel;
+      state.epicBriefPanelOwner = typeof target === "string" ? undefined : target.rpcSessionId;
+    },
+    userEpicBriefSelected(
+      state,
+      action: PayloadAction<{ cockpitSessionId: number; rpcSessionId: string; path: string }>,
+    ) {
+      const { cockpitSessionId, rpcSessionId, path } = action.payload;
+      state.epicBriefBySession[cockpitSessionId] = { rpcSessionId, path };
     },
     recoveryTabsApplied(
       state,
@@ -545,9 +548,11 @@ export const uiPrefsSlice = createSlice({
     });
     builder.addCase(sessionRemoved, (state, action) => {
       delete state.smokeScreenshotBySession[action.payload];
+      delete state.epicBriefBySession[action.payload];
     });
     builder.addCase(piRpcSessionUnregistered, (state, action) => {
       delete state.smokeScreenshotBySession[action.payload];
+      delete state.epicBriefBySession[action.payload];
     });
     builder.addCase(piRpcSessionRegistered, (state, action) => {
       const payload = action.payload;
@@ -592,6 +597,7 @@ export const {
   sidebarWidthChanged,
   hideDoneToggled,
   cockpitRailPanelSet,
+  userEpicBriefSelected,
   sidebarHiddenSet,
   aiSessionDefaultChanged,
   cockpitShown: userCockpitShown,

@@ -330,7 +330,15 @@ it("hydrates reload markers and prunes them while pending", async () => {
       history: {
         appIdentity: snapshot().appIdentity,
         revision: 1,
-        samples: [{ sampleId: "before-reload", valueKb: 80 * 1024, collectedAtMs: atMs }],
+        samples: [
+          {
+            sampleId: "before-reload",
+            valueKb: 80 * 1024,
+            backendKb: 16 * 1024,
+            frontendKb: 64 * 1024,
+            collectedAtMs: atMs,
+          },
+        ],
         reloads: [{ sequence: 7, atMs }],
       },
     }),

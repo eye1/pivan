@@ -14,6 +14,8 @@ function footprintSeries(valuesMb: number[], intervalMs = 30_000): MemoryTrendSt
       recordMemoryObservation(state, {
         metric: "footprint",
         valueKb: valueMb * 1024,
+        backendKb: 0,
+        frontendKb: valueMb * 1024,
         observedAtMs: 100_000 + index * intervalMs,
         sourceAgeMs: 0,
       }),
@@ -63,6 +65,8 @@ describe("memory trend", () => {
     expect(state.samples).toEqual(
       values.map((value, index) => ({
         valueKb: value * 1024,
+        backendKb: 0,
+        frontendKb: value * 1024,
         collectedAtMs: 100_000 + index * 60_000,
       })),
     );
@@ -92,6 +96,8 @@ describe("memory trend", () => {
       recordMemoryObservation(state, {
         metric: "footprint",
         valueKb: 500 * 1024,
+        backendKb: 0,
+        frontendKb: 500 * 1024,
         observedAtMs: now,
         sourceAgeMs: now - 100_000,
       }).samples,
@@ -100,6 +106,8 @@ describe("memory trend", () => {
       recordMemoryObservation(emptyMemoryTrendState(), {
         metric: "footprint",
         valueKb: 500 * 1024,
+        backendKb: 0,
+        frontendKb: 500 * 1024,
         observedAtMs: now,
         sourceAgeMs: now - 100_000,
       }).samples,
@@ -110,12 +118,16 @@ describe("memory trend", () => {
     let state = recordMemoryObservation(emptyMemoryTrendState(), {
       metric: "footprint",
       valueKb: 500 * 1024,
+      backendKb: 0,
+      frontendKb: 500 * 1024,
       observedAtMs: 100_000,
       sourceAgeMs: 0,
     });
     state = recordMemoryObservation(state, {
       metric: "footprint",
       valueKb: 500 * 1024,
+      backendKb: 0,
+      frontendKb: 500 * 1024,
       observedAtMs: 105_000,
       sourceAgeMs: 5_000,
     });
@@ -124,6 +136,8 @@ describe("memory trend", () => {
     state = recordMemoryObservation(state, {
       metric: "footprint",
       valueKb: 500 * 1024,
+      backendKb: 0,
+      frontendKb: 500 * 1024,
       observedAtMs: 130_000,
       sourceAgeMs: 0,
     });
@@ -157,9 +171,13 @@ describe("memory trend", () => {
     state = recordMemoryObservation(state, {
       metric: "footprint",
       valueKb: 700 * 1024,
+      backendKb: 0,
+      frontendKb: 700 * 1024,
       observedAtMs: 280_000,
       sourceAgeMs: 0,
     });
-    expect(state.samples).toEqual([{ valueKb: 700 * 1024, collectedAtMs: 280_000 }]);
+    expect(state.samples).toEqual([
+      { valueKb: 700 * 1024, backendKb: 0, frontendKb: 700 * 1024, collectedAtMs: 280_000 },
+    ]);
   });
 });

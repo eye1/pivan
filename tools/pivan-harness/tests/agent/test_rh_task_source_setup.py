@@ -90,7 +90,7 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     ws, task = workspace(tmp_path / "workspace", metadata={"modeType": "Dispatcher-managed", "autonomyLevel": "A3"})
     write_raw(task.parent / "repos.json", json.dumps(document))
     scheduler = {"runState": "running", "stopRequested": True, "futureClock": {"deadline": 42}}
-    overlay_legacy_board(task, scheduler={**scheduler, "deadline": {"ignored": True}})
+    overlay_legacy_board(task, scheduler=dict(scheduler))
     worktree = tmp_path / "real worktree with spaces"
     args_path = tmp_path / "fake-args"
     env = fake_allocator_env(tmp_path, ws, worktree, args_path)

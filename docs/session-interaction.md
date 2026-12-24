@@ -54,8 +54,7 @@ as ordinary prompts.
 
 Ordinary assistant history without an accepted protocol-type literal or a backslash
 returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
-legacy `repohub-questionnaire` blocks, inline/fenced questionnaires and surrounding
-text keep the original decoder. This avoids repeatedly constructing and discarding
+inline/fenced questionnaires and surrounding text keep the original decoder. This avoids repeatedly constructing and discarding
 non-questionnaire JSON objects as history is rendered; it adds no text cache or
 history truncation. Synthetic JavaScriptCore cost controls are not a production
 retainer census or proof that the background-memory termination is fixed.
@@ -68,7 +67,7 @@ Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-
 
 **Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label. A coordinator answer marks the corresponding form answered rather than inviting a duplicate submission.
 
-**Additional comments.** Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including legacy `repohub-questionnaire` blocks and native fallback widgets; no payload flag is needed. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. All questionnaire drafts are retained across tab/session switches and cleared on session close or restart. The latest unanswered form stays full as the feed grows and its draft survives manual collapse. Other forms keep the usual manual, container and age-based collapse and draft clearing. Confirmation questionnaires keep their separate confirm-or-comment behavior and do not display this field.
+**Additional comments.** Ordinary questionnaires automatically show **Additional comments (optional)** below their questions, including native fallback widgets; no payload flag is needed. Nonblank commentary is outer-trimmed and appended as `\n\nAdditional comments:\n<comment>`, preserving internal line breaks. Blank commentary leaves the message unchanged. All questionnaire drafts are retained across tab/session switches and cleared on session close or restart. The latest unanswered form stays full as the feed grows and its draft survives manual collapse. Other forms keep the usual manual, container and age-based collapse and draft clearing. Confirmation questionnaires keep their separate confirm-or-comment behavior and do not display this field.
 
 **Multi-select.** Questions are single-choice (radios) by default. A question accepts several answers only with an explicit boolean `"multiSelect": true`; strings, other truthy values and prompt wording never enable it, and confirmation questionnaires ignore it. Multi-select questions render independent checkboxes with a "Select all that apply" hint, may combine listed choices with Other, still require at least one selection, and require nonblank text while Other is checked. Unchecking Other keeps its text in the draft but never sends it. Multi-select drafts live in `QuestionnaireDraft.multiAnswersByQuestionId` beside the scalar `answersByQuestionId` and share its session/instance lifetime. The answers message lists a multi-select question as a bullet followed by one nested `  - user selected: <label> [<value>]` or `  - user wrote: <text>` line per active answer: listed choices in payload order, then Other. Single-choice lines are unchanged.
 

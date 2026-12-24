@@ -277,8 +277,19 @@ epic assistant session whose epic exists (`epicTracePathForSession`: effective r
 `epic`, no assigned task, including resumed sessions through the same identity
 resolution). That Trace tab renders `epics/<epic>/trace.md` with the task trace view
 through the session's ordinary trace read and file-watcher refresh, so an append updates it in
-place, and shows "No epic trace entries yet" when the file is missing or deleted. Guided
-Create and plain sessions keep the three-tab set. Task-only tabs
+place, and shows "No epic trace entries yet" when the file is missing or deleted.
+
+**Brief**, immediately after Indicators, is available only to a live, unassigned epic
+assistant when at least one of its epic's `briefs/*.md` files was read, written or edited
+successfully with a file tool and still exists. The most recent write/edit wins over
+reads; the picker can override that default for the open session. Saved history reports
+these accesses before bounding the display tail, so Resume needs no persisted selection
+or new command. Workspace file-watcher events refresh the read-only preview in place.
+It opens relative links from the brief's folder and can open the brief in the editor.
+A removed brief stays visible with a missing notice while it is being viewed; after
+leaving the tab, missing files are no longer choices.
+
+Guided Create, reviewer and plain sessions keep the three-tab set. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog
 availability. Assigned sessions show the full rail except four conditional tabs:
 

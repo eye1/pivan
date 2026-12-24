@@ -215,7 +215,6 @@
     "src/__tests__/taskGitInventory.test.tsx": "dom",
     "src/__tests__/taskGitReviewContinuity.test.tsx": "dom",
     "src/__tests__/taskHandoff.test.tsx": "dom",
-    "src/__tests__/taskRunDeadlineCompatibility.test.ts": "dom",
     "src/__tests__/timingPresentation.test.tsx": "dom",
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": "dom",
     "src/__tests__/toolExecutionTimer.test.tsx": "dom",
@@ -419,7 +418,7 @@
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
     "src/__tests__/TaskCockpitTabs.test.tsx": 20205,
     "src/__tests__/TaskCockpitTraceCounter.test.tsx": 5035,
-    "src/__tests__/TaskResources.component.test.tsx": 20097,
+    "src/__tests__/TaskResources.component.test.tsx": 20043,
     "src/__tests__/ThinkingFallbackLaunch.test.tsx": 6197,
     "src/__tests__/ThinkingLevelPickerModal.test.tsx": 1789,
     "src/__tests__/TraceConsumers.test.tsx": 4976,
@@ -512,11 +511,11 @@
       "reason": "Include the unset Epic assistant pair in the live-session isolation check."
     },
     "src/__tests__/startupWorkspaceDrift.test.tsx": 4890,
-    "src/__tests__/storageCleanupAction.test.tsx": 9228,
+    "src/__tests__/storageCleanupAction.test.tsx": 9222,
     "src/__tests__/storageEstimateDiagnostics.test.tsx": 7122,
-    "src/__tests__/storageLifecycleContracts.test.tsx": 8834,
+    "src/__tests__/storageLifecycleContracts.test.tsx": 8796,
     "src/__tests__/storageUsage.test.tsx": {
-      "bytes": 37256,
+      "bytes": 36361,
       "reason": "Compare the same exact width expectations in the DOM engine's CSSOM representation."
     },
     "src/__tests__/taskChainStart.test.tsx": 3837,
@@ -532,7 +531,7 @@
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 2244,
     "src/__tests__/uiPrefsSlice.test.ts": {
-      "bytes": 26931,
+      "bytes": 25047,
       "reason": "Cover partial and malformed values, explicit off, reset across reload, and the unset Epic assistant pair on upgrade."
     },
     "src/__tests__/useAppLifecycle.test.tsx": 5490,
@@ -586,7 +585,7 @@
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
-    "src/__tests__/kanbanScheduler.test.ts": 48923,
+    "src/__tests__/kanbanScheduler.test.ts": 47291,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6350,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
@@ -617,8 +616,7 @@
     "src/__tests__/sessionShellLifetime.test.ts": 4747,
     "src/__tests__/sessionTimingService.test.ts": 1046,
     "src/__tests__/staleDevProcessCleanupScheduler.test.ts": 5395,
-    "src/__tests__/storageUsageService.test.ts": 1081,
-    "src/__tests__/taskRunDeadlineCompatibility.test.ts": 6439,
+    "src/__tests__/storageUsageService.test.ts": 1060,
     "src/__tests__/windowVisibility.test.ts": 1180,
     "src/__tests__/workspaceFreshness.test.ts": 15099,
     "src/__tests__/workspaceWatcherContracts.test.ts": 5023

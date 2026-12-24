@@ -645,9 +645,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       .mocked(writeWorkspaceFile)
       .mock.calls.filter(([path]) => path.endsWith("/kanban.json"));
     expect(kanbanWrites.length).toBeGreaterThan(0);
-    for (const [, content] of kanbanWrites) {
-      expect(JSON.parse(content).scheduler).not.toHaveProperty("deadline");
-    }
     const persisted = JSON.parse(latestKanbanCreateContent());
     expect(persisted.transitions).toContainEqual(
       expect.objectContaining({
@@ -1480,36 +1477,32 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
     });
 
-    it.each([null, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", { invalid: true }])(
-      "explicitly resumes legacy timeout metadata without producing a deadline (%j)",
-      async (deadline) => {
-        const store = createTestStore();
-        const data = metadata();
-        data.scheduler!.runState = "timeout";
-        const existing = JSON.stringify({ ...data, scheduler: { ...data.scheduler, deadline } });
-        vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
-          path.endsWith("kanban.json") ? existing : "# Trace\n\nHistorical deadline evidence.\n",
-        );
-        expect(piRpcStartSession).not.toHaveBeenCalled();
-        await (store.dispatch as AppDispatch)(
-          resumeKanbanSchedulerDispatcher({ task: task({ kanban: data }) }),
-        ).unwrap();
-        const writes = vi
-          .mocked(writeWorkspaceFile)
-          .mock.calls.filter(([path]) => path.endsWith("kanban.json"));
-        expect(writes).toHaveLength(1);
-        const output = JSON.parse(writes[0][1]);
-        expect(output.scheduler).not.toHaveProperty("deadline");
-        expect(output.scheduler.runState).toBe("running");
-        expect(piRpcSendInput).toHaveBeenCalledWith(
-          "kanban-task-workflow-1-resume-2",
-          "Continue from where you left off.",
-        );
-        expect(
-          vi.mocked(writeWorkspaceFile).mock.calls.find(([path]) => path.endsWith("trace.md"))?.[1],
-        ).toContain("Historical deadline evidence.");
-      },
-    );
+    it("explicitly resumes timeout metadata", async () => {
+      const store = createTestStore();
+      const data = metadata();
+      data.scheduler!.runState = "timeout";
+      const existing = JSON.stringify(data);
+      vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
+        path.endsWith("kanban.json") ? existing : "# Trace\n\nEarlier evidence.\n",
+      );
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task({ kanban: data }) }),
+      ).unwrap();
+      const writes = vi
+        .mocked(writeWorkspaceFile)
+        .mock.calls.filter(([path]) => path.endsWith("kanban.json"));
+      expect(writes).toHaveLength(1);
+      const output = JSON.parse(writes[0][1]);
+      expect(output.scheduler.runState).toBe("running");
+      expect(piRpcSendInput).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        "Continue from where you left off.",
+      );
+      expect(
+        vi.mocked(writeWorkspaceFile).mock.calls.find(([path]) => path.endsWith("trace.md"))?.[1],
+      ).toContain("Earlier evidence.");
+    });
 
     it("admits the exact preserved session before sending only the exact continuation input", async () => {
       const store = createTestStore();

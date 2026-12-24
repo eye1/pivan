@@ -397,7 +397,6 @@ describe("kanban JSON schema v1", () => {
 
   it("round-trips every shared opaque boundary without interpreting controls", () => {
     const expected = structuredClone(extensionWire);
-    delete (expected.scheduler as Partial<typeof expected.scheduler>).deadline;
     const content = validate(extensionWire);
     expect(JSON.parse(content)).toEqual(expected);
     expect(parseKanbanJsonContent(content)?.scheduler?.stopRequested).toBe(true);
@@ -419,7 +418,6 @@ describe("kanban JSON schema v1", () => {
       return;
     }
     const expected = structuredClone(value);
-    delete (expected.scheduler as Partial<typeof expected.scheduler>).deadline;
     if (testCase.typescriptOmits) {
       mutateWire({ pointer: testCase.typescriptOmits, remove: true }, expected);
     }

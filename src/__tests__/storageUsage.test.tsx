@@ -14,7 +14,7 @@ import { getStorageUsage, type StorageUsageSnapshot } from "../services/storageU
 vi.mock("../services/storageUsage", () => ({ getStorageUsage: vi.fn() }));
 const read = vi.mocked(getStorageUsage);
 function snapshot(overrides: Partial<StorageUsageSnapshot> = {}): StorageUsageSnapshot {
-  const row = { allocatedBytes: 0, status: "complete", issues: 0 } as const;
+  const row = { allocatedBytes: 0, status: "complete", issues: 0, observedAt: 1 } as const;
   return {
     workspaceRoot: "/fixture/A",
     generation: 1,
@@ -22,7 +22,6 @@ function snapshot(overrides: Partial<StorageUsageSnapshot> = {}): StorageUsageSn
     refreshing: false,
     stale: false,
     durationMs: 5,
-    scratchDefinition: "physical-v1",
     categories: [row, row, row, row, row, row],
     error: null,
     ...overrides,
@@ -74,12 +73,11 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
-  it("sorts and scales System temp independently of scratch compatibility, with accessible scope", () => {
+  it("sorts and scales System temp independently of the scratch categories, with accessible scope", () => {
     const store = storeWithRoot();
-    const used = { allocatedBytes: 8192, status: "complete", issues: 0 } as const;
+    const used = { observedAt: 1, allocatedBytes: 8192, status: "complete", issues: 0 } as const;
     const main = { ...used, allocatedBytes: 4096 };
     const value = snapshot({
-      scratchDefinition: undefined,
       categories: [main, main, main, main, main, main, used],
     });
     receive(store, value);
@@ -93,8 +91,8 @@ describe("storage footer facts", () => {
       categoryDefinition("Main repos").querySelector<HTMLElement>(".storage-usage-fill")!.style
         .width,
     ).toBe("50%");
-    expect(categoryDefinition("Other scratches")).toHaveTextContent("Not measured");
     const refused: StorageUsageSnapshot["categories"][number] = {
+      observedAt: null,
       allocatedBytes: null,
       status: "unavailable",
       issues: 1,
@@ -112,8 +110,8 @@ describe("storage footer facts", () => {
   it("projects decreasing native scratch values, preserving evidence and passive compact output", () => {
     const store = storeWithRoot();
     const before = snapshot();
-    before.categories[4] = { allocatedBytes: 40960, status: "complete", issues: 0 };
-    before.categories[5] = { allocatedBytes: 16384, status: "complete", issues: 0 };
+    before.categories[4] = { observedAt: 1, allocatedBytes: 40960, status: "complete", issues: 0 };
+    before.categories[5] = { observedAt: 1, allocatedBytes: 16384, status: "complete", issues: 0 };
     receive(store, before);
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(displayedLabels().slice(0, 2)).toEqual([labels[4], labels[5]]);
@@ -122,7 +120,7 @@ describe("storage footer facts", () => {
       observedAt: Date.now() + 300_000,
       categories: [...before.categories],
     };
-    after.categories[4] = { allocatedBytes: 0, status: "complete", issues: 0 };
+    after.categories[4] = { observedAt: 1, allocatedBytes: 0, status: "complete", issues: 0 };
     act(() => receive(store, after as StorageUsageSnapshot));
     expect(categoryDefinition(labels[4])).toHaveTextContent("0 B");
     expect(categoryDefinition(labels[5])).toHaveTextContent("16 KiB");
@@ -258,6 +256,7 @@ describe("storage footer facts", () => {
     expect(headingStatus()).toHaveTextContent("Measuring…");
     const unknown = snapshot();
     unknown.categories = unknown.categories.map(() => ({
+      observedAt: null,
       allocatedBytes: null,
       status: "unavailable",
       issues: 1,
@@ -330,13 +329,13 @@ describe("storage footer facts", () => {
       expect(categoryDefinition(label)).not.toHaveAttribute("aria-description");
     }
   });
-  it("omits age hints while preserving legacy fallback and unknown observations", () => {
+  it("omits age hints for unknown and unusable observations", () => {
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
     const now = Date.now();
     const store = storeWithRoot();
     const value = snapshot({ observedAt: now - 3_600_000 });
-    value.categories[0] = { allocatedBytes: 0, status: "complete", issues: 0 };
-    value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 };
+    value.categories[0] = { observedAt: 1, allocatedBytes: 0, status: "complete", issues: 0 };
+    value.categories[1] = { observedAt: null, allocatedBytes: 0, status: "partial", issues: 1 };
     value.categories[2] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: null };
     value.categories[3] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: NaN };
     value.categories[4] = {
@@ -415,12 +414,12 @@ describe("storage footer facts", () => {
     const store = storeWithRoot();
     const value = snapshot();
     value.categories = [
-      { allocatedBytes: 24.8 * 1024 ** 3, status: "complete", issues: 0 },
-      { allocatedBytes: 102.1 * 1024 ** 3, status: "complete", issues: 0 },
-      { allocatedBytes: 126.4 * 1024 ** 2, status: "complete", issues: 0 },
-      { allocatedBytes: 458.5 * 1024 ** 2, status: "complete", issues: 0 },
-      { allocatedBytes: 48.2 * 1024 ** 3, status: "complete", issues: 0 },
-      { allocatedBytes: 38.7 * 1024 ** 3, status: "partial", issues: 1 },
+      { observedAt: 1, allocatedBytes: 24.8 * 1024 ** 3, status: "complete", issues: 0 },
+      { observedAt: 1, allocatedBytes: 102.1 * 1024 ** 3, status: "complete", issues: 0 },
+      { observedAt: 1, allocatedBytes: 126.4 * 1024 ** 2, status: "complete", issues: 0 },
+      { observedAt: 1, allocatedBytes: 458.5 * 1024 ** 2, status: "complete", issues: 0 },
+      { observedAt: 1, allocatedBytes: 48.2 * 1024 ** 3, status: "complete", issues: 0 },
+      { observedAt: 1, allocatedBytes: 38.7 * 1024 ** 3, status: "partial", issues: 1 },
     ];
     value.categories.forEach((row, index) => {
       row.allocatedBytes = Math.round(row.allocatedBytes!);
@@ -471,6 +470,7 @@ describe("storage footer facts", () => {
     store.dispatch(workspaceSlice.actions.projectSelectedPathSet("/fixture/A/readme"));
     const value = snapshot();
     value.categories = [1024, 1025, 2048, 2048, 0, 0].map((allocatedBytes) => ({
+      observedAt: 1,
       allocatedBytes,
       status: "complete",
       issues: 0,
@@ -495,7 +495,7 @@ describe("storage footer facts", () => {
     expect(JSON.stringify(before)).toBe(serialized);
     expect(value.categories).toBe(tuple);
     const update = snapshot({ generation: 2 });
-    update.categories[5] = { allocatedBytes: 4096, status: "complete", issues: 0 };
+    update.categories[5] = { observedAt: 1, allocatedBytes: 4096, status: "complete", issues: 0 };
     act(() => receive(store, update));
     expect(displayedLabels()).toEqual([labels[5], ...labels.slice(0, 5), tempLabel]);
     expect(tuple.map((row) => row.allocatedBytes)).toEqual([1024, 1025, 2048, 2048, 0, 0]);
@@ -518,7 +518,7 @@ describe("storage footer facts", () => {
         issues: 0,
         observedAt: 1000,
       };
-      value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 };
+      value.categories[1] = { observedAt: null, allocatedBytes: 0, status: "partial", issues: 1 };
       value.categories[2] = { allocatedBytes: 0, status: "partial", issues: 1, observedAt: 1000 };
       value.categories[3] = {
         allocatedBytes: 4096,
@@ -526,8 +526,13 @@ describe("storage footer facts", () => {
         issues: 1,
         observedAt: null,
       };
-      value.categories[4] = { allocatedBytes: 1, status: "complete", issues: 0 };
-      value.categories[5] = { allocatedBytes: null, status: "unavailable", issues: 1 };
+      value.categories[4] = { observedAt: 1, allocatedBytes: 1, status: "complete", issues: 0 };
+      value.categories[5] = {
+        observedAt: null,
+        allocatedBytes: null,
+        status: "unavailable",
+        issues: 1,
+      };
       receive(store, value);
       renderWithProviders(<StorageUsageFooter />, { store });
       expect(displayedLabels()).toEqual([
@@ -617,9 +622,19 @@ describe("storage footer facts", () => {
   it("distinguishes unknown, partial, large values, failed refresh, stale age and restored data", () => {
     const store = storeWithRoot();
     const value = snapshot();
-    value.categories[0] = { allocatedBytes: 1024 ** 4, status: "complete", issues: 0 };
-    value.categories[4] = { allocatedBytes: 1024, status: "partial", issues: 2 };
-    value.categories[5] = { allocatedBytes: null, status: "unavailable", issues: 1 };
+    value.categories[0] = {
+      observedAt: 1,
+      allocatedBytes: 1024 ** 4,
+      status: "complete",
+      issues: 0,
+    };
+    value.categories[4] = { observedAt: 1, allocatedBytes: 1024, status: "partial", issues: 2 };
+    value.categories[5] = {
+      observedAt: null,
+      allocatedBytes: null,
+      status: "unavailable",
+      issues: 1,
+    };
     receive(store, value);
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
@@ -695,7 +710,7 @@ describe("storage footer facts", () => {
       attemptStatus: "unvisited",
     };
     value.categories[3] = { allocatedBytes: 0, status: "complete", issues: 0, observedAt: 2000 };
-    value.categories[4] = { allocatedBytes: 0, status: "partial", issues: 1 };
+    value.categories[4] = { observedAt: null, allocatedBytes: 0, status: "partial", issues: 1 };
     value.categories[5] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: 2000 };
     receive(store, value);
     const view = renderWithProviders(<StorageUsageFooter />, { store });
@@ -756,29 +771,6 @@ describe("storage footer facts", () => {
         (fill) => fill.style.width,
       ),
     ).toEqual(Array(7).fill("0%"));
-  });
-  it("never relabels old proof-based retained samples as fresh physical categories", () => {
-    const store = storeWithRoot();
-    const value = snapshot({ scratchDefinition: undefined });
-    value.categories[4] = {
-      allocatedBytes: 8192,
-      status: "complete",
-      issues: 0,
-      retained: true,
-      observedAt: 1,
-    };
-    value.categories[5] = { allocatedBytes: 16384, status: "complete", issues: 0, observedAt: 2 };
-    receive(store, value);
-    renderWithProviders(<StorageUsageFooter />, { store });
-    expect(screen.getByLabelText("Disposable scratches: Not measured")).toBeInTheDocument();
-    expect(screen.getByLabelText("Other scratches: Not measured")).toBeInTheDocument();
-    expect(screen.getAllByText("0 B")).toHaveLength(4);
-    act(() => receive(store, { ...value, scratchDefinition: "unknown-future" }));
-    expect(screen.getAllByText("Not measured")).toHaveLength(3);
-    act(() => receive(store, { ...value, scratchDefinition: "physical-v1" }));
-    expect(screen.getByLabelText("Disposable scratches: 8 KiB, Retained")).toBeInTheDocument();
-    expect(screen.getByLabelText("Other scratches: 16 KiB")).toBeInTheDocument();
-    expect(read).not.toHaveBeenCalled();
   });
   it("rejects foreign/old generations and preserves tree identity/selection on storage refresh", () => {
     const store = storeWithRoot();

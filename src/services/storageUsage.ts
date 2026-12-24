@@ -5,7 +5,7 @@ interface StorageCategory {
   allocatedBytes: number | null;
   status: "complete" | "partial" | "unavailable";
   issues: number;
-  observedAt?: number | null;
+  observedAt: number | null;
   attemptedAt?: number | null;
   attemptStatus?: "complete" | "partial" | "unavailable" | "unvisited";
   retained?: boolean;
@@ -39,7 +39,6 @@ export interface StorageUsageSnapshot {
   refreshing: boolean;
   stale: boolean;
   durationMs: number;
-  scratchDefinition?: string;
   categories: WorkspaceStorageCategories | [...WorkspaceStorageCategories, StorageCategory];
   error: string | null;
   refresh?: StorageRefreshFacts;
