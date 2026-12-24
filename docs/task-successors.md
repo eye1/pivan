@@ -88,7 +88,7 @@ pivan-harness task-start <task> --review --stdin [--operator-message latest] [--
 
 Launches a reviewer for a Done task under the [review guide](../src-tauri/harness-skills/.agents/skills/task/review.md), with the operator's original request on stdin (1 to 8192 UTF-8 bytes). Authority is that of Start: a coordinator grant within its created or watched tasks, or an operator message naming any task. There is no creator handoff. Model choice, outcomes, `--no-subscribe` and unchanged navigation also follow Start.
 
-A live [duty session](session-event-workflows.md#duty) has its own narrower authority for reviews of its open items and Start of the tasks it reopened.
+A live [duty session](session-event-workflows.md#duty) has its own narrower authority for reviews of its open items and Start of the tasks it reopened or the repair tasks of its failed runs.
 
 A review needs a Done checklist status, checked at claim and again before spawn, and no pending Stop or Pause. A task has at most one live reviewer: another request reports `live-session` with role `review`, on both authority routes.
 

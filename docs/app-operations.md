@@ -104,7 +104,7 @@ See [guided autostart](guided-publication-events.md#opt-in-verified-implementati
 
 ## Deterministic owning Remote CI Repair
 
-Repair starts only from a failed protected-run link in Remote CI, with an operator-chosen owning epic (canonical Done owners included); observation never calls these operations.
+Repair starts from a failed Remote CI run link (operator-chosen owning epic, Done included) or [duty](#duty-run-facts-and-decline); observation never calls these.
 
 **`remote-ci.repair-inspect`** (no effects) takes only string `runLocator` (serialized `protected-run-v2`: repository and numeric ID, workflow ID/path/name, event/ref/head/run/positive attempt). It returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal serialized `selection`, identical verified-only `epics` and `availableEpics`, required `destinationDiagnostics: {epicPath, label, kind: "setup-required"|"unavailable", message}[]` and `failures[]` (`jobId`, authoritative `name`, `jobUrl`, `conclusion`), normalized by job ID (successful/skipped jobs are not failures).
 
@@ -126,6 +126,14 @@ Results expose `key`, `taskPath`/`taskId`, `publication.state` (`published|pendi
 **Start.** Only an initial explicit create-and-start gesture may return `start: authorized`; native keeps that gesture/key/target in bounded live-only memory (lost on restart). The dispatcher passes `repairStartKey` in the normal startup envelope. **`remote-ci.repair-start`** takes string `key`, `taskPath`, `rpcSessionId`, `sessionPath` (effect `repair-start-commitment`): under normal worker/start/resource exclusion, native consumes the live gesture once and the helper re-verifies the protected failure, epic/catalog/base/clone binding, published task readiness, owner controls and scheduler/session linkage, fsyncs once, and returns `status: committed` with those identities. Only the normal prompt acknowledgment promotes the lifecycle. Legacy task-bound/feature payloads and Start keys, and mixed origins, refuse. Unknown spawn keeps the commitment and cannot replay; recovery after publication keeps the task and never deletes it. Nothing re-starts repairs after restart.
 
 No original task is required or synthesized; the new task owns resources, PR, CI and finalization, and historical tasks are untouched. This same-user local interface is not authentication against same-user code. The disposable `remote-ci-repair` fixture substitutes only provider/Pi transport.
+
+## Duty run facts and decline
+
+[`duty repair`](session-event-workflows.md#duty) uses `repair-inspect` and `repair-create` with `create-only` and the duty session's own epic.
+
+**`remote-ci.run-facts`** (no effects) takes string `query`: JSON `{epics, runs: [{repository, runId, attempt}]}`. It reads catalogs and repair records only, never a provider. It returns per epic `{repositories}` (lowercase `owner/name` listed under `repositories`) or `{error}`, and per run `repair: {taskPath, open}|null` (`open`: created without a start and not started since) and the `declined` reason or null.
+
+**`remote-ci.run-decline`** (effect `repair-decision-record`) takes string `decision`: JSON `{repository, repositoryId, runId, attempt, reason}`, the reason one nonblank line of at most 120 characters. Under the creation lock it refuses when a repair task exists for any attempt of the run, otherwise writes the record of that attempt with `start.state: declined`. A declined record never owns the run: a later Repair proceeds as on a fresh run.
 
 ## Exact pending task publication
 

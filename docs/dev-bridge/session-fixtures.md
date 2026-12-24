@@ -272,3 +272,5 @@ current **Closed at**. The offline fixture runs the real duty commands: it lists
 the item, launches a reviewer, records the marks and closes itself; results are in
 `duty-commands.jsonl` beside the fixture folder. Create `hold-duty` there to keep
 the duty session open for a capture, then delete it. No provider is contacted.
+A successful self-close can stop the fixture before it logs the response, so
+confirm it by **Open** becoming empty while the app is still running.

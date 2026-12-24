@@ -187,7 +187,7 @@ For **Epic assistant** and **Plain session**, fill in **Name (optional)** to cho
 
 ### Let Duty pick up what nobody coordinates
 
-Open an epic under Epics and turn on **Duty**. From then on, when a task there finishes and no coordinator watches it, Pivan starts one short-lived session, marked **Duty** in AI Sessions. It decides whether the work needs a review, deals with recorded friction and closes itself. **Start now** starts it at once when something is open. Turn Duty off in the same place or with **Duty ✓** in its header. [What it may do](session-event-workflows.md#duty).
+Open an epic under Epics and turn on **Duty**. From then on, when a task there finishes and no coordinator watches it, Pivan starts one short-lived session, marked **Duty** in AI Sessions. It decides whether the work needs a review, deals with recorded friction and closes itself. It also picks up a failed CI run on a protected branch of the epic's repositories: it starts one repair task, or says why none is needed, which Remote CI shows at that run. **Start now** starts it at once when something is open. Turn Duty off in the same place or with **Duty ✓** in its header. [What it may do](session-event-workflows.md#duty).
 
 ## Keeping an eye on cost
 
