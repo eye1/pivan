@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from friction_read_paths import ReadPathRoots, normalize_read_path, rank_read_hotspots
+from friction_redaction import redact
 
 DEFAULT_LIMIT = 20
 DEFAULT_MIN_TOOLS = 5
@@ -74,19 +75,6 @@ EDIT_FAIL_RE = re.compile(
     r"could not|cannot edit|validation failed)",
     re.IGNORECASE,
 )
-
-SECRET_PATTERNS = [
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{16,}\b", re.IGNORECASE),
-    re.compile(r"\b[A-Za-z0-9._%+\-]{1,}@[A-Za-z0-9.\-]{3,}\.[A-Za-z]{2,}\b"),
-    re.compile(r"\b[0-9a-fA-F]{40,}\b"),
-    re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b"),
-]
-REDACT_REPLACEMENT = "[redacted]"
 
 TASK_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
 TASK_PROMPT_RE = re.compile(r"\bTask:\s*(T[0-9]{3,4})\s+([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
@@ -179,16 +167,6 @@ def summarize_thinking_parts(parts: list[Any], max_snippets: int = DEFAULT_MAX_S
         "signals_by_category": dict(signals),
         "snippets": snippets,
     }
-
-
-def redact(text: str, max_chars: int = DEFAULT_SNIPPET_CHARS) -> str:
-    if not text:
-        return ""
-    snippet = text[:max_chars]
-    for pattern in SECRET_PATTERNS:
-        snippet = pattern.sub(REDACT_REPLACEMENT, snippet)
-    snippet = re.sub(r"\s+", " ", snippet).strip()
-    return snippet
 
 
 def categorize_failure(tool_name: str | None, is_error: bool | None, text: str) -> str | None:
