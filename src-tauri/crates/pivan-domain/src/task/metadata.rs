@@ -820,7 +820,7 @@ fn check_run_history(run_history: &[KanbanRemoteCiRunHistory]) -> Result<(), Str
         if !crate::task::identity::valid_task_id(&history.task_id) {
             return Err(format!(
                 "{path}.taskId: {}",
-                crate::task::identity::MIGRATION_GUIDANCE
+                crate::task::identity::TASK_ID_GUIDANCE
             ));
         }
         validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
@@ -839,7 +839,7 @@ impl KanbanRemoteCi {
             if !crate::task::identity::valid_task_id(&request.task_id) {
                 return Err(format!(
                     "{path}.taskId: {}",
-                    crate::task::identity::MIGRATION_GUIDANCE
+                    crate::task::identity::TASK_ID_GUIDANCE
                 ));
             }
             require_non_empty(&request.task_path, &format!("{path}.taskPath"))?;

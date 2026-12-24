@@ -97,11 +97,10 @@ export function applyWorkspaceSummaryPatch(
   }
   const epics = mergeByPath(prior.epics, upserts, removedEpics, patch.epicOrder);
   if (!epics) return null;
-  if (epics === prior.epics && !patch.repos && !patch.historicalTaskPaths) return prior;
+  if (epics === prior.epics && !patch.repos) return prior;
   return {
     ...prior,
     epics,
     repos: patch.repos ?? prior.repos,
-    historicalTaskPaths: patch.historicalTaskPaths ?? prior.historicalTaskPaths,
   };
 }

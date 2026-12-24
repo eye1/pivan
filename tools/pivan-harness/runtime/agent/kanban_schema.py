@@ -321,7 +321,7 @@ def _non_empty_string(value: Any, path: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValidationError(f"{path} must be a non-empty string")
     if path.endswith(".taskId") and not re.fullmatch(r"T(?!0000)[0-9]{4}", value):
-        raise ValidationError(f"{path}: task ID migration required; use T0001–T9999")
+        raise ValidationError(f"{path}: expected a T0001–T9999 task ID")
 
 
 def _nullable_non_negative_int(value: Any, path: str) -> None:

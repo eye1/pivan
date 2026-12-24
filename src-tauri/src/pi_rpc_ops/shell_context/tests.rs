@@ -25,7 +25,7 @@ fn pi_rpc_shell_context_handles_non_ascii_epic_slug_without_panic() {
         ..Default::default()
     });
     let result = write_pi_rpc_shell_context_file(&output, root, root, root, &legacy_context);
-    assert!(result.unwrap_err().contains("migration required"));
+    assert!(result.unwrap_err().contains("T0001–T9999"));
 }
 
 fn render_fixture_context(
@@ -91,7 +91,7 @@ fn pi_rpc_shell_context_rejects_legacy_paths_before_writing() {
             ..Default::default()
         });
         let result = write_pi_rpc_shell_context_file(&output, root, root, root, &context);
-        assert!(result.unwrap_err().contains("migration required"));
+        assert!(result.unwrap_err().contains("T0001–T9999"));
         assert!(!output.exists());
     }
 }

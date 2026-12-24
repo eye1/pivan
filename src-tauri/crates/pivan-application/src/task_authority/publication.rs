@@ -12,7 +12,6 @@ pub struct Origin<'a> {
 
 pub trait PublicationRead {
     fn observed_seconds(&self) -> u64;
-    fn historical_path(&self, workspace: &Path, path: &str) -> Result<String, &'static str>;
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str>;
     fn verify_commit(&self, workspace: &Path, commit: &str) -> Result<(), &'static str>;
     fn verify_checklist(&self, workspace: &Path, receipt: &Receipt) -> Result<(), &'static str>;
@@ -44,29 +43,22 @@ pub fn validate(
     {
         return Err("stale-receipt");
     }
-    let canonical_task_path = if identity::valid_task_id(&receipt.task_id) {
-        receipt.task_path.clone()
-    } else {
-        source.historical_path(selected_workspace, &receipt.task_path)?
-    };
-    let canonical_parts: Vec<_> = canonical_task_path.split('/').collect();
+    if !identity::valid_task_id(&receipt.task_id) {
+        return Err("invalid-task-id");
+    }
     let parts: Vec<_> = receipt.task_path.split('/').collect();
-    let (task_part, canonical_task_part) = match (parts.as_slice(), canonical_parts.as_slice()) {
-        ([p0, p1, p2], [_, _, c2])
-            if *p0 == "epics"
-                && p1.starts_with('E')
-                && p2.starts_with(&format!("{}-", receipt.task_id))
-                && identity::task_parts(c2).is_some()
-                && parts
-                    .iter()
-                    .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\')) =>
-        {
-            (p2, *c2)
-        }
-        _ => return Err("invalid-task-path"),
-    };
-    let _ = task_part;
-    let task = origin.workspace.join(&canonical_task_path);
+    if !matches!(parts.as_slice(), [p0, p1, p2]
+        if *p0 == "epics"
+            && p1.starts_with('E')
+            && p2.starts_with(&format!("{}-", receipt.task_id))
+            && identity::task_parts(p2).is_some()
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\')))
+    {
+        return Err("invalid-task-path");
+    }
+    let task = origin.workspace.join(&receipt.task_path);
     let canonical = source.canonical_task(&task)?;
     if canonical != task || !canonical.starts_with(origin.workspace) {
         return Err("outside-workspace");
@@ -79,12 +71,5 @@ pub fn validate(
     }
     source.verify_commit(origin.workspace, &receipt.commit)?;
     source.verify_checklist(origin.workspace, receipt)?;
-    let mut projected = receipt.clone();
-    projected.task_id = canonical_task_part
-        .split_once('-')
-        .ok_or("invalid-task-path")?
-        .0
-        .to_owned();
-    projected.task_path = canonical_task_path;
-    Ok(projected)
+    Ok(receipt.clone())
 }

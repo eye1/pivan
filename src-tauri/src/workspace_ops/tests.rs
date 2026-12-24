@@ -1160,7 +1160,6 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
     set_runtime_workspace_root(root.clone());
     let task = root.join("epics/E0001-example/T0001-example");
     fs::create_dir_all(&task).unwrap();
-    fs::create_dir_all(root.join(".pivan")).unwrap();
     let files = [
             (
                 task.join("checklist.md"),
@@ -1172,10 +1171,6 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
             ),
             (task.join("kanban.json"), "malformed"),
             (task.join(".lock"), "malformed"),
-            (
-                root.join(".pivan/task-id-associations.json"),
-                r#"{"schemaVersion":1,"paths":{"epics/E0001-example/T001-example":"epics/E0001-example/T0001-example"}}"#,
-            ),
         ];
     for (path, text) in &files {
         fs::write(path, text).unwrap();
@@ -1192,7 +1187,6 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
         .as_str()
         .unwrap()
         .starts_with("Could not parse schemaVersion 1 kanban.json:"));
-    assert_eq!(before.historical_task_paths.len(), 1);
     for (path, text) in &files {
         assert_eq!(fs::read_to_string(path).unwrap(), *text);
     }
@@ -1205,7 +1199,6 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
     let after = scan_current_workspace().unwrap();
     assert_eq!(after.epics[0].tasks[0].task_creation_state, "finalized");
     assert_eq!(after.epics[0].tasks[0].progress_percent, Some(100));
-    assert_eq!(after.historical_task_paths, before.historical_task_paths);
     for (path, text) in &files[1..] {
         assert_eq!(fs::read_to_string(path).unwrap(), *text);
     }
@@ -1220,7 +1213,7 @@ fn test_scan_rejects_historical_selectors_and_non_directory_roots() {
     fs::create_dir_all(&old).unwrap();
     let error = scan_workspace(dir.path().to_path_buf()).err().unwrap();
     assert!(error.starts_with("Invalid task directory "));
-    assert!(error.contains(pivan_domain::task::identity::MIGRATION_GUIDANCE));
+    assert!(error.contains(pivan_domain::task::identity::TASK_ID_GUIDANCE));
     let file = dir.path().join("file");
     fs::write(&file, "untouched").unwrap();
     assert_eq!(

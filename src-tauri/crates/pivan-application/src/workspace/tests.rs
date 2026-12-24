@@ -4,6 +4,7 @@ use super::metadata::{
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
@@ -82,9 +83,6 @@ impl WorkspaceCatalog for Catalog {
             name: None,
             error: Some("unavailable".into()),
         }
-    }
-    fn historical_paths(&self, _: &Path) -> Result<BTreeMap<String, String>, String> {
-        Ok(BTreeMap::new())
     }
 }
 
@@ -464,15 +462,11 @@ fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
         .refresh(
             &catalog,
             repos,
-            &[
-                "/ws/README.md".into(),
-                "/ws/.pivan/task-id-associations.json".into(),
-                "/repos/example".into(),
-            ],
+            &["/ws/README.md".into(), "/repos/example".into()],
         )
         .unwrap()
         .unwrap();
-    assert!(patch.historical_task_paths.is_some() && patch.repos.is_some());
+    assert!(patch.repos.is_some());
     assert!(patch.tasks.is_empty() && patch.epics.is_empty());
 }
 
@@ -870,7 +864,7 @@ fn scan_preserves_refusals_and_partial_error_behavior() {
     let error = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos"))
         .err()
         .unwrap();
-    assert!(error.contains(identity::MIGRATION_GUIDANCE));
+    assert!(error.contains(identity::TASK_ID_GUIDANCE));
     catalog
         .directories
         .remove(Path::new("/ws/epics/E0001-example/T001-example"));

@@ -1,6 +1,4 @@
-
 # Git workflows
-
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
 Native commands remain in `services/git.ts` (platform). The native owner admits
@@ -359,8 +357,8 @@ not an I/O error, and a missing, replaced or unsafe input is neither.
   and no deletion. The derived scan cache writer refuses immediately as
   `cache-writer-busy`.
 - **Worktree removal:** the admission, the coordination files in the Git common
-  directory (`pivan-primary-sync.lock`, `pivan-task-id-migration.lock`,
-  `pivan-release-packaging.lock`, then Git mutation), maintenance, the exclusive
+  directory (`pivan-primary-sync.lock`, `pivan-release-packaging.lock`, then Git
+  mutation), maintenance, the exclusive
   admin admission and the measured worktree root, acquired in that order and
   released in reverse. Every one refuses immediately; cancellation is checked
   before the effect. Primary sync after a merge holds the same sync file and

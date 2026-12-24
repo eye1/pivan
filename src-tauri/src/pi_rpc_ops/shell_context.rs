@@ -63,7 +63,7 @@ pub(super) fn write_pi_rpc_shell_context_file(
                 .is_some_and(|name| pivan_domain::task::identity::task_parts(name).is_some())
             && components.next().is_none();
         if !valid {
-            return Err(pivan_domain::task::identity::MIGRATION_GUIDANCE.into());
+            return Err(pivan_domain::task::identity::TASK_ID_GUIDANCE.into());
         }
     }
     let routing = routing_lines(

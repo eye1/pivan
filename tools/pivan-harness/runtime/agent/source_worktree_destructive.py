@@ -22,7 +22,6 @@ from worktree_paths import canonical_root, normalize_segment
 CONFIRMATION = "discard-worktree"
 COORDINATION_LOCKS = {
     'pivan-primary-sync.lock': 'Primary sync',
-    'pivan-task-id-migration.lock': 'Task ID migration',
     'pivan-release-packaging.lock': 'Release packaging',
     GIT_MUTATION_LOCK: 'Creation mutation',
 }
