@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import sharedCases from "../../test-fixtures/friction-entries.json";
 import {
-  countFrictionEntries,
+  countUnprocessedFrictionEntries,
   parseFrictionEntries,
   parseFrictionDocument,
 } from "../features/cockpit/domain/friction-parser";
 
 const heading = "### 2026-09-06 08:10 — Finding";
 
-describe("countFrictionEntries", () => {
-  it.each(sharedCases)("matches the native summary: $name", ({ content, count }) => {
-    expect(countFrictionEntries(content)).toBe(count);
+const countFrictionEntries = (content: string | null) => parseFrictionEntries(content).length;
+
+describe("friction entry counting", () => {
+  it.each(sharedCases)("matches the native summary: $name", ({ content, count, unprocessed }) => {
+    const entries = parseFrictionEntries(content);
+    expect(entries).toHaveLength(count);
+    expect(countUnprocessedFrictionEntries(entries)).toBe(unprocessed);
   });
 
   it("retains all introductory markdown without changing canonical bodies or count", () => {
@@ -48,7 +52,13 @@ describe("countFrictionEntries", () => {
     expect(entries).toHaveLength(2);
     expect(entries[0]).toMatchObject({ heading, scope: "task", routedTo: "E0005/T0877" });
     expect(entries[0].body).toContain("- Finding: multiline\n  continuation");
-    expect(entries[1]).toEqual({ heading, body: "- Finding: second", scope: null, routedTo: null });
+    expect(entries[1]).toEqual({
+      heading,
+      body: "- Finding: second",
+      scope: null,
+      routedTo: null,
+      processed: false,
+    });
   });
   it("keeps new-format Type/Layer/Recurs lines in the body and treats an omitted Routed to as unrouted", () => {
     const content = [

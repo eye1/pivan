@@ -125,7 +125,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     let json = serde_json::to_value(summary).unwrap();
     let expected: serde_json::Value = serde_json::from_str(r#"{
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
-        "hasChecklist":true,"hasTechSpec":false,"frictionEntryCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
+        "hasChecklist":true,"hasTechSpec":false,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
         "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();
@@ -136,7 +136,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     );
     assert_eq!(json["epics"][0]["tasks"][1]["hasChecklist"], false);
     assert_eq!(
-        json["epics"][0]["tasks"][1]["frictionEntryCount"],
+        json["epics"][0]["tasks"][1]["unprocessedFrictionCount"],
         serde_json::Value::Null
     );
     assert_eq!(json["repos"][0]["isGitRepo"], true);

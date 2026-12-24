@@ -63,13 +63,13 @@ Five columns, in order:
 | Delivery       | Tasks getting their result to where it belongs, such as a merged pull request |
 | Done           | Tasks that are accepted, closed or cancelled                                  |
 
-**Cards** show the task, its checklist progress and the state of its session. Badges can flag **blocked**, **QA failed**, **CI failed**, **CI unavailable**, **resume available** or a **metadata warning**. A lock marks a held task. Recently closed cards can show [**Done · PR open** or **Done · PR open?**](kanban-workflows.md#recorded-pr-delivery-feedback). A neutral **friction · N** badge counts recorded friction entries on open tasks and tasks closed in the last 72 hours. Details shows the same badge. It is hidden when there are no entries or a closed task has no known closure time. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
+**Cards** show the task, its checklist progress and the state of its session. Badges can flag **blocked**, **QA failed**, **CI failed**, **CI unavailable**, **resume available** or a **metadata warning**. A lock marks a held task. Recently closed cards can show [**Done · PR open** or **Done · PR open?**](kanban-workflows.md#recorded-pr-delivery-feedback). A neutral **friction · N** badge counts unprocessed entries, including on closed tasks, and is hidden at zero. Details shows the same badge. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
 
 **Start task** opens a confirmation dialog for model and thinking overrides, optional approvals, and **Stay in Kanban**. The dialog closes as the launch begins in the background. See [Starting a task and following it](user-guide.md#starting-a-task-and-following-it) for what happens if a launch fails.
 
 ![The Start task dialog](images/start-task-dialog.webp)
 
-**Filters** narrow the board by epic, column, assignee and task age. The age filter applies to finished tasks and defaults to the last seven days, so the Done column does not grow without limit.
+**Filters** narrow the board by epic, column, assignee and task age. The age filter defaults to the last seven days for finished tasks. Tasks with unprocessed friction pass the age filter; other filters still apply.
 
 **Task details** opens from a card's **Details**. It shows the task brief, status and checklist progress, planning cost, implementation cost and execution time, buttons that open the task's files, and the pull request with its review and CI state. Further down it lists the Pivan version and models that planned and built the task, the last outcome, and the task's worktree.
 
@@ -103,7 +103,7 @@ One session and, when it has one, its task. The tabs:
 
 A session without a task, such as an epic assistant, shows only Session, Indicators and Debug. Tech Spec appears only when the task has one.
 
-The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details with local file links removed, in a popover; click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with no brief beyond their name, show no icon. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
+The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details with local file links removed, in a popover; click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with no brief beyond their name, show no icon. Tabs carry counts where they help: ticked checklist items, unprocessed friction entries and smoke screenshots.
 
 ### Session
 
@@ -160,7 +160,7 @@ The **Git** tab shows how the task's branch differs from its base as a whole, fi
 
 ### Friction
 
-Sessions record qualifying process trouble and its cost in the task's friction file. The [friction capture rules](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory) explain what belongs in friction or in the trace, and how to record ideas as `improvement` entries. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
+The [friction capture rules](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory) explain which problems and ideas sessions record. Friction shows each finding's state and outcome. **Propose ticket** reviews a finding and can propose a task; nothing is created without approval.
 
 ### Tool boundary guard
 
