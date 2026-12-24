@@ -490,14 +490,14 @@ def main_base(after: str, environ: Mapping[str, str]) -> tuple[str, str]:
 
 
 def reuse_feature_ci(normal: CiClassification, after: str, base: str, environ: Mapping[str, str]) -> CiClassification:
-    from scripts.ci_feature_reuse import REPOSITORY, ReuseUnavailable, contract_changed, proved_reuse
+    from scripts.ci_feature_reuse import REPOSITORY, ReuseUnavailable, full_run_path, proved_reuse
 
     if normal.routing_unavailable:
         miss = "test input routing unavailable"
     elif not normal.full_ci:
         miss = "normal routing selects no heavyweight work"
-    elif contract_changed(normal.files):
-        miss = "validation inputs changed"
+    elif changed := full_run_path(normal.files):
+        miss = f"validation inputs changed: {changed}"
     else:
         try:
             query = github_query(REPOSITORY, environ["GH_TOKEN"], time.monotonic() + LOOKUP_SECONDS)
@@ -602,6 +602,7 @@ def main() -> int:
             comparison = (f"{base}..{after}", source)
             print(f"CI comparison: {comparison[0]}")
             print(f"CI base source: {source}")
+            print(f"CI classification: {classification.reason}")
         except (OSError, ValueError, subprocess.SubprocessError, BaseUnavailable) as exc:
             detail = str(exc) if isinstance(exc, BaseUnavailable) else type(exc).__name__
             classification = fail_closed([], "Git/content proof unavailable: " + detail + "; fail closed to all domains.")
