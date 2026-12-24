@@ -198,13 +198,13 @@ fn additive_asset_damage_is_rejected_without_repairing_bytes() {
 
 #[test]
 fn prompt_inventory_rejects_damage_without_mutating_retained_generations() {
-    for relative in ["prompts/rh-hygiene.md", "prompts/unexpected.md"] {
+    for relative in ["prompts/earlier-prompt.md", "prompts/unexpected.md"] {
         let support = tempfile::tempdir().unwrap();
         let retained = support
             .path()
             .join("harness-skills/retained-generation/prompts");
         fs::create_dir_all(&retained).unwrap();
-        fs::write(retained.join("rh-hygiene.md"), "retained session bytes").unwrap();
+        fs::write(retained.join("earlier-prompt.md"), "retained session bytes").unwrap();
         let root = materialize(support.path()).unwrap();
         let prompt = root.join(relative);
         fs::create_dir_all(prompt.parent().unwrap()).unwrap();
@@ -212,15 +212,15 @@ fn prompt_inventory_rejects_damage_without_mutating_retained_generations() {
         assert!(materialize(support.path()).is_err());
         assert_eq!(fs::read_to_string(&prompt).unwrap(), "custom bytes");
         assert_eq!(
-            fs::read_to_string(retained.join("rh-hygiene.md")).unwrap(),
+            fs::read_to_string(retained.join("earlier-prompt.md")).unwrap(),
             "retained session bytes"
         );
         fs::remove_file(&prompt).unwrap();
-        if relative == "prompts/rh-hygiene.md" {
+        if relative == "prompts/earlier-prompt.md" {
             assert!(materialize(support.path()).is_err());
             #[cfg(unix)]
             {
-                std::os::unix::fs::symlink(retained.join("rh-hygiene.md"), &prompt).unwrap();
+                std::os::unix::fs::symlink(retained.join("earlier-prompt.md"), &prompt).unwrap();
                 assert!(materialize(support.path()).is_err());
             }
         }

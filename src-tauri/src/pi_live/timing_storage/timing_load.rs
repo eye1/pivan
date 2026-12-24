@@ -20,7 +20,7 @@ pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>,
         .read_to_end(&mut bytes)
         .inspect_err(|e| {
             eprintln!(
-                "[timing storage compat] read snapshot: {}",
+                "[timing storage] read snapshot: {}",
                 sanitize_diagnostic(&e.to_string())
             )
         })
@@ -31,13 +31,12 @@ pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>,
     let saved: Envelope = serde_json::from_slice(&bytes)
         .inspect_err(|e| {
             eprintln!(
-                "[timing storage compat] parse snapshot: {}",
+                "[timing storage] parse snapshot: {}",
                 sanitize_diagnostic(&e.to_string())
             )
         })
         .map_err(|_e| "Invalid timing snapshot")?;
-    if !matches!(saved.schema_version, 1 | 2)
-        || (saved.schema_version == 1 && saved.totals.split.is_some())
+    if saved.schema_version != 2
         || saved.identity != *identity
         || saved.revision == 0
         || saved.revision > MAX_SAFE

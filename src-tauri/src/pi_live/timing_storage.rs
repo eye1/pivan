@@ -1,5 +1,5 @@
-#[path = "timing_storage/timing_compat.rs"]
-mod timing_compat;
+#[path = "timing_storage/timing_load.rs"]
+mod timing_load;
 use super::{measurement_storage::Identity, recovery};
 use pivan_domain::frontend_recovery::TimingTotals;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
@@ -13,7 +13,7 @@ use std::{
         Mutex,
     },
 };
-use timing_compat::load;
+use timing_load::load;
 
 const MAX_BYTES: u64 = 16_384;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
