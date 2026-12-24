@@ -1,0 +1,267 @@
+use super::metadata::KanbanMetadata;
+use super::review_decision::review_decided_since_reopen;
+use chrono::DateTime;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SessionKind {
+    Planning,
+    Implementation,
+    Review,
+    FollowUpFixes,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reviewed {
+    Yes,
+    NotNeeded,
+    Unknown,
+    No,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRow {
+    pub kind: SessionKind,
+    pub model: Option<String>,
+    pub known_cost_usd: Option<f64>,
+    pub incomplete: bool,
+    #[serde(skip)]
+    started: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskSessionDetails {
+    pub rows: Vec<SessionRow>,
+    pub reviewed: Reviewed,
+    pub extra_fixes: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedWorker {
+    pub pi_session_path: Option<String>,
+    pub execution_model: Option<String>,
+    pub session_cost_usd: Option<f64>,
+    pub started: Option<String>,
+}
+
+pub fn saved_workers(metadata: &KanbanMetadata) -> BTreeMap<String, SavedWorker> {
+    let history = metadata
+        .historical_execution_evidence
+        .iter()
+        .filter_map(|entry| {
+            (entry["field"] == "scheduler")
+                .then(|| serde_json::from_value::<SavedWorker>(entry["value"].clone()).ok())
+                .flatten()
+        });
+    let current = metadata.scheduler.as_ref().map(|worker| SavedWorker {
+        pi_session_path: worker.pi_session_path.clone(),
+        execution_model: worker.execution_model.clone(),
+        session_cost_usd: worker.session_cost_usd,
+        started: worker.started.clone(),
+    });
+    history
+        .chain(current)
+        .filter_map(|worker| worker.pi_session_path.clone().map(|path| (path, worker)))
+        .collect()
+}
+
+fn timestamp(value: &str) -> Option<i64> {
+    Some(DateTime::parse_from_rfc3339(value).ok()?.timestamp_millis())
+}
+
+fn cost(value: Option<f64>) -> Option<f64> {
+    value.filter(|value| value.is_finite() && *value >= 0.0)
+}
+
+fn worker_kind(started: Option<i64>, reopened: Option<i64>) -> SessionKind {
+    if matches!((started, reopened), (Some(start), Some(reopen)) if start >= reopen) {
+        SessionKind::FollowUpFixes
+    } else {
+        SessionKind::Implementation
+    }
+}
+
+fn model(value: &Value, id_key: &str) -> Option<String> {
+    let provider = value["provider"].as_str()?.trim();
+    let id = value[id_key].as_str()?.trim();
+    (!provider.is_empty() && !id.is_empty()).then(|| format!("{provider}/{id}"))
+}
+
+pub struct SessionDetailsBuilder {
+    rows: Vec<SessionRow>,
+    reopened: Option<i64>,
+    extra_fixes: bool,
+    review_found: bool,
+    worker_missing: bool,
+}
+
+impl SessionDetailsBuilder {
+    pub fn new(metadata: &KanbanMetadata) -> Self {
+        let planning_cost = cost(metadata.planning_session_cost_usd);
+        let planning_model = metadata
+            .planner_model
+            .clone()
+            .filter(|s| !s.trim().is_empty());
+        let planning =
+            (planning_cost.is_some() || planning_model.is_some()).then_some(SessionRow {
+                kind: SessionKind::Planning,
+                model: planning_model,
+                known_cost_usd: planning_cost,
+                incomplete: planning_cost.is_none(),
+                started: None,
+            });
+        let reopen = metadata.transitions.iter().find(|transition| {
+            transition.from_lane.as_deref() == Some("Done")
+                && transition.to_lane.as_deref() == Some("Coding")
+        });
+        Self {
+            rows: planning.into_iter().collect(),
+            reopened: reopen.and_then(|transition| timestamp(transition.at.as_deref()?)),
+            extra_fixes: reopen.is_some(),
+            review_found: false,
+            worker_missing: false,
+        }
+    }
+
+    pub fn add_unreadable(&mut self, review: bool, saved: Option<&SavedWorker>) {
+        self.add_fallback(review, saved, None);
+    }
+
+    pub fn add_missing(&mut self, saved: &SavedWorker) {
+        let known_cost = cost(saved.session_cost_usd);
+        if saved
+            .execution_model
+            .as_ref()
+            .is_none_or(|model| model.trim().is_empty())
+            && known_cost.is_none()
+        {
+            return;
+        }
+        self.worker_missing = true;
+        self.add_fallback(false, Some(saved), known_cost);
+    }
+
+    fn add_fallback(&mut self, review: bool, saved: Option<&SavedWorker>, known_cost: Option<f64>) {
+        let started = saved.and_then(|worker| timestamp(worker.started.as_deref()?));
+        self.rows.push(SessionRow {
+            kind: if review {
+                SessionKind::Review
+            } else {
+                worker_kind(started, self.reopened)
+            },
+            model: saved.and_then(|worker| worker.execution_model.clone()),
+            known_cost_usd: known_cost,
+            incomplete: known_cost.is_none(),
+            started,
+        });
+    }
+
+    pub fn add_transcript<E>(
+        &mut self,
+        review: bool,
+        entries: impl IntoIterator<Item = Result<Value, E>>,
+    ) -> Result<(), E> {
+        let mut rows = BTreeMap::<_, SessionRow>::new();
+        let mut current_model = None;
+        let mut model_reply = false;
+        let mut last_time = None;
+        let mut session_start = None;
+        for entry in entries {
+            let entry = entry?;
+            let message = &entry["message"];
+            let entry_type = entry["type"].as_str();
+            let role = message["role"].as_str();
+            let assistant = entry_type == Some("message") && role == Some("assistant");
+            let time = (entry_type == Some("message"))
+                .then(|| message["timestamp"].as_i64())
+                .flatten()
+                .or_else(|| timestamp(entry["timestamp"].as_str()?))
+                .or(last_time);
+            last_time = time;
+            session_start = session_start.or(time);
+            if entry_type == Some("model_change") {
+                current_model = model(&entry, "modelId");
+            } else if assistant {
+                if let Some(reply_model) = model(message, "model") {
+                    current_model = Some(reply_model);
+                    model_reply = true;
+                }
+            }
+            let (owner, usage) = match (entry_type, role) {
+                (Some("message"), Some("assistant")) => (message, &message["usage"]),
+                (Some("message"), Some("toolResult")) if !message["usage"].is_null() => {
+                    (message, &message["usage"])
+                }
+                (Some("usage"), _) => (&entry, &entry["usage"]),
+                (Some("compaction" | "branch_summary"), _) if !entry["usage"].is_null() => {
+                    (&entry, &entry["usage"])
+                }
+                _ => continue,
+            };
+            let kind = if review {
+                SessionKind::Review
+            } else {
+                worker_kind(time, self.reopened)
+            };
+            let model = model(owner, "model")
+                .or_else(|| model(usage, "model"))
+                .or_else(|| current_model.clone());
+            let started = if kind == SessionKind::FollowUpFixes {
+                session_start.max(self.reopened)
+            } else {
+                session_start
+            };
+            let row = rows.entry((kind, model.clone())).or_insert(SessionRow {
+                kind,
+                model,
+                known_cost_usd: None,
+                incomplete: false,
+                started,
+            });
+            match cost(usage["cost"]["total"].as_f64()) {
+                Some(amount) => {
+                    row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount)
+                }
+                None => row.incomplete = true,
+            }
+        }
+        if model_reply {
+            self.review_found |= review;
+            self.rows.extend(rows.into_values());
+        }
+        Ok(())
+    }
+
+    pub fn finish(mut self, trace: &str) -> TaskSessionDetails {
+        self.rows.sort_by_key(|row| {
+            (
+                row.kind != SessionKind::Planning,
+                row.started.is_none(),
+                row.started,
+            )
+        });
+        TaskSessionDetails {
+            rows: self.rows,
+            reviewed: if self.review_found {
+                Reviewed::Yes
+            } else if review_decided_since_reopen(trace) {
+                Reviewed::NotNeeded
+            } else if self.worker_missing {
+                Reviewed::Unknown
+            } else {
+                Reviewed::No
+            },
+            extra_fixes: self.extra_fixes,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

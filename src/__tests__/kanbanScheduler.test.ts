@@ -9,7 +9,6 @@ import {
   buildMissingSessionReconciliationRequest,
   deriveKanbanSessionTraceability,
   resolveKanbanLiveSession,
-  formatSchedulerSessionCost,
   normalizeKanbanStartHitlGates,
 } from "../features/kanban/model/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban/index";
@@ -174,13 +173,6 @@ describe("kanbanScheduler", () => {
   );
   it("allows one explicit Dispatcher-managed A1/A2 non-operator lane card", () => {
     expect(deriveSingleCardDispatcherEligibility(task())).toEqual({ eligible: true, reasons: [] });
-  });
-
-  it("formats dispatcher session cost for shared Details", () => {
-    expect(formatSchedulerSessionCost(null)).toBe("not recorded");
-    expect(formatSchedulerSessionCost(0)).toBe("$0.00");
-    expect(formatSchedulerSessionCost(0.004321)).toBe("$0.004321");
-    expect(formatSchedulerSessionCost(2.5)).toBe("$2.50");
   });
 
   it("updates guided Create planning cost in canonical kanban.json", () => {

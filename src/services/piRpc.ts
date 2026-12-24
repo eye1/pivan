@@ -1,4 +1,5 @@
 import { invoke, listen, type UnlistenFn } from "./nativeTransport";
+import type { TaskSessionDetails } from "../shared/kanban";
 import type { PiRpcActivityHydrateRef, PiRpcHydratableActivityEntry } from "../shared/piActivity";
 import type {
   AvailableModel,
@@ -105,6 +106,10 @@ export function piRpcUpdateSessionShellContext(
     sessionId,
     sessionContext: sessionContext ?? null,
   });
+}
+
+export function readTaskSessions(taskPath: string) {
+  return invoke<TaskSessionDetails>("read_task_sessions", { taskPath });
 }
 
 export function piRpcBuildKanbanSessionPath(

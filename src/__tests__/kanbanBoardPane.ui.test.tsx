@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { loadKanbanFilterPrefs } from "../features/kanban/ui/kanbanBoardUi";
+import * as piRpc from "../services/piRpc";
 import { capturedBindings } from "./callbackCapture";
 import {
   Board,
@@ -379,7 +380,7 @@ describe("Kanban board presentation", () => {
 
   it.each(["initialized", "planning cost only"])(
     "keeps %s work startable in Intake without a false QA badge",
-    (scenario) => {
+    async (scenario) => {
       const initialized = scenario === "initialized";
       const task = makeTaskSummary({
         statusText: "🟡 Not started",
@@ -402,26 +403,41 @@ describe("Kanban board presentation", () => {
           planningSessionCostUsd: initialized ? undefined : 1.207881,
         }),
       });
-      renderWithProviders(
-        <Board
-          workspace={makePivanWorkspaceWithTasks([task])}
-          onStartDispatcher={onStartDispatcher}
-        />,
-      );
-      const lane = within(screen.getByLabelText("Intake lane"));
-      expect(lane.getByText(task.slug)).toBeVisible();
-      const card = taskCard(task);
-      expect(card.getByRole("button", { name: "Start task" })).toBeEnabled();
-      const detail = openDetails(card);
-      expect(detail.queryByRole("button", { name: "Start task" })).toBeNull();
-      expect(
-        detail.getByText(initialized ? "kanban-dispatcher-workflow-1 cockpit:7" : "$1.21"),
-      ).toBeVisible();
-      for (const region of [detail, card]) {
-        expect(region.queryByText("QA failed")).toBeNull();
-        expect(
-          region.queryByRole("button", { name: /Start workflow|Start dispatcher run/ }),
-        ).toBeNull();
+      const readSessions = vi.spyOn(piRpc, "readTaskSessions").mockResolvedValue({
+        rows: initialized
+          ? []
+          : [{ kind: "planning", model: null, knownCostUsd: 1.207881, incomplete: false }],
+        reviewed: "no",
+        extraFixes: false,
+      });
+      try {
+        renderWithProviders(
+          <Board
+            workspace={makePivanWorkspaceWithTasks([task])}
+            onStartDispatcher={onStartDispatcher}
+          />,
+        );
+        const lane = within(screen.getByLabelText("Intake lane"));
+        expect(lane.getByText(task.slug)).toBeVisible();
+        const card = taskCard(task);
+        expect(card.getByRole("button", { name: "Start task" })).toBeEnabled();
+        const detail = openDetails(card);
+        expect(detail.queryByRole("button", { name: "Start task" })).toBeNull();
+        if (initialized) {
+          expect(detail.getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeVisible();
+        } else {
+          const sessions = await detail.findByRole("list", { name: "Sessions by model and cost" });
+          expect(within(sessions).getByText("$1.21")).toBeVisible();
+          expect(readSessions).toHaveBeenCalledWith(task.path);
+        }
+        for (const region of [detail, card]) {
+          expect(region.queryByText("QA failed")).toBeNull();
+          expect(
+            region.queryByRole("button", { name: /Start workflow|Start dispatcher run/ }),
+          ).toBeNull();
+        }
+      } finally {
+        readSessions.mockRestore();
       }
     },
   );
