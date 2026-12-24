@@ -1,4 +1,3 @@
-"""Disposable launcher About probe and its readiness evidence."""
 from __future__ import annotations
 
 import json
