@@ -29,9 +29,8 @@ copy and source PR, not mandatory close-time duplication or `git mv` of ignored 
 
 Task `content/` is not a destination. Opening, selecting, starting or closing a
 task never migrates or deletes files there.
-The [legacy command](cli/storage.md#explicit-local-task-content-commits) is a
-nonzero, no-write retirement response, not persistence success. Close does not
-require legacy attachment commits; independent target, writer/lock,
+Close does not
+require attachment commits; independent target, writer/lock,
 lifecycle, scratch hygiene and real Git safety still bind. Operational sync never
 stages task content or artifacts. Existing local-ahead commits remain subject to
 [explicit history reconciliation](git-workflows.md#retained-content-publication-and-primary-reconciliation).
@@ -57,7 +56,7 @@ Git-ignored and local-only; neither is protected by Git sync.
 New workspaces get an empty `.tools/` and a `.gitignore` line `/.tools/`.
 `pivan-harness bootstrap` creates a missing `.tools/` and warns when it is not
 ignored; it never edits `.gitignore`. `pivan-harness doctor` reports a missing or
-unignored `.tools/` and leftover `artifacts/tools/` entries without changing
+unignored `.tools/` without changing
 anything. Moving existing tools is a one-time manual step: recreate a venv in its
 new place from a recorded `pip freeze` (its scripts embed absolute paths), and move
 other tools on the same volume. `storage-report` lists `.tools/` items as kept, and

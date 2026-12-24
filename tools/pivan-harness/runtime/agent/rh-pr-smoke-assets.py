@@ -42,8 +42,6 @@ def main(argv=None):
     parser.add_argument("--screenshot", action="append", required=True,
                         help="absolute path of an inspected image; repeat for several")
     parser.add_argument("--dry-run", action="store_true", help="validate inputs only; write and print no evidence")
-    for old in ("repo", "head", "durable-ref"):
-        parser.add_argument("--" + old, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         selected_source = resolve_arg(args.source_worktree)
@@ -85,8 +83,6 @@ def main(argv=None):
                 raise ValueError("invalid/oversized screenshot; expected PNG/JPEG/WebP/GIF")
             prepared.append((path, data))
         print("## Local smoke screenshots\n\nImages are local-only, temporary, not remotely viewable, and expire with task scratch cleanup.")
-        if args.repo or args.head or args.durable_ref:
-            print("Deprecated remote-ref options ignored: no Git assets or links are generated.", file=sys.stderr)
         evidence = task_scratch_path(task, workspace, create=not args.dry_run, category="evidence")
         if not args.dry_run:
             (evidence / "screenshots").mkdir(mode=0o700, exist_ok=True)

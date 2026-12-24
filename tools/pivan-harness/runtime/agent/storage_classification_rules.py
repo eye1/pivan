@@ -5,7 +5,7 @@ import re
 
 BUILD_NAMES = frozenset(("target", "node_modules", ".next", "dist"))
 INTERNAL_SCRATCH = frozenset((".pivan-maintenance", ".remote-ci-observer", ".metadata_never_index",
-                              "task-id-reservation-locks", "task-scratch-legacy.json"))
+                              "task-id-reservation-locks"))
 ARTIFACT_REFERENCE = re.compile(r"`(artifacts/[^`\s<>*?\[]+)`")
 
 

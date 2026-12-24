@@ -115,7 +115,7 @@ def main():
     for command in (["git", "add", "."], ["git", "commit", "-m", "Prepare isolated rollback smoke"]):
         subprocess.run(command, cwd=workspace, capture_output=True, check=True)
     if args.mechanical_readiness:
-        before_digest = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(workspace)], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+        before_digest = subprocess.run([sys.executable, "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from task_ready import verify; print(verify(Path(sys.argv[2]), Path(sys.argv[3])))", str(REPO / "tools/pivan-harness/runtime/agent"), str(task), str(workspace)], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
         for name in ("plan.md", "trace.md", "tech-spec.md"):
             (task / name).unlink(missing_ok=True)
         checklist = task / "checklist.md"

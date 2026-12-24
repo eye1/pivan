@@ -14,8 +14,7 @@ def test_workspace_scratch_has_no_old_root_in_production_paths():
         r'''(?:\.join\(["']tmp["'/]|/ ["']tmp["'/]|c"tmp"|["'`]tmp/(?:E\d|<epic|\.pivan-maintenance)|\$\{(?:root|location\.root)\}/tmp(?:[/`]|$))'''
     )
     exceptions = {
-        ("task_scratch.py", 'legacy = task / "tmp"'),
-        ("task_scratch.py", 'legacy = Path(task) / "tmp"'),
+        ("task_scratch.py", 'local = Path(task) / "tmp"'),
     }
     violations = []
     for directory, pattern in groups:

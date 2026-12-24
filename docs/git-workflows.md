@@ -448,7 +448,7 @@ task-content and ignored local-only artifacts are not revived or reclassified.
 
 ## Retained-content publication and primary reconciliation
 
-This is legacy-history recovery, not a prospective attachment workflow. `task-content`
+This is legacy-history recovery, not a prospective attachment workflow. Task-content
 commit production and the content cleanliness close gate are retired;
 new task inputs/attachments/outputs, including small text, use primary-workspace
 [artifacts](workspace-artifacts.md) without Git effects. Do not create a new local

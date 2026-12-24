@@ -174,9 +174,8 @@ def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, 
 
 def test_packaged_assets_dry_run_and_repo_slug(installed, source):
     result = command(installed, "smoke-evidence", "--source-worktree", source,
-                     "--task", "T0999", "--label", "Dry run", "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
+                     "--task", "T0999", "--label", "Dry run", "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run")
     assert result.returncode == 0, result.stderr
-    assert "Deprecated remote-ref options ignored" in result.stderr
     assert "Local smoke evidence:" not in result.stdout
     assert not (source / ".github").exists()
     assert not (installed[1] / "scratch.noindex/E9999/T0999/evidence").exists()

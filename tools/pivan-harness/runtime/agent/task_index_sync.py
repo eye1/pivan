@@ -13,7 +13,7 @@ from task_index_rules import (
     canonicalize_task_table_shape, find_duplicate_index_rows,
     find_duplicate_task_dirs as duplicate_task_dirs, format_duplicate_task_id_error,
     format_task_index_row as render_task_row, insert_task_row, make_progress_bar,
-    remove_status_lines, repair_index_table, replace_task_row,
+    repair_index_table, replace_task_row,
     status_emoji, update_epic_status, update_readme,
 )
 
@@ -186,7 +186,6 @@ def _sync_progress(
         index_lines, row_changed = replace_task_row(index_lines, task_id, task_row)
     except ValueError as exc:
         raise SyncRefusal(str(exc)) from exc
-    index_lines, status_removed = remove_status_lines(index_lines)
     row_inserted = False
     if not row_changed and not any(line == task_row for line in index_lines):
         try:
@@ -194,10 +193,8 @@ def _sync_progress(
         except ValueError as exc:
             raise SyncRefusal(str(exc)) from exc
 
-    if row_changed or row_inserted or table_repaired or status_removed or shape_repaired:
+    if row_changed or row_inserted or table_repaired or shape_repaired:
         write_atomic(index_path, "\n".join(index_lines) + "\n")
-        if status_removed:
-            report("deprecated-status-removed")
         if row_inserted:
             report("index-row-inserted", task_id)
         report("index-done")

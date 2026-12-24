@@ -21,14 +21,13 @@ def prepared_probes(monkeypatch, app, **results):
     return probes
 
 
-@pytest.mark.parametrize("app_owned", [False, True], ids=["legacy-root", "app-root"])
-def test_dev_audit_probes_in_order_and_groups_wrapper_with_child(audits, monkeypatch, app_owned):
+def test_dev_audit_probes_in_order_and_groups_wrapper_with_child(audits, monkeypatch):
     dev, _ = audits
     from audit_rules import DevTaskReference
 
     workspace = Path("/fixture/workspace")
-    app_root, legacy = Path("/fixture/worktrees"), workspace / "repos/_worktrees"
-    cwd = (app_root if app_owned else legacy) / "app/e0007-t0123-sample"
+    app_root = Path("/fixture/worktrees")
+    cwd = app_root / "app/e0007-t0123-sample"
     ref = DevTaskReference("T0123", "epics/E0007-test/T0123-sample", "✅ Done", False)
     root = cwd
     parent = dev.ProcessInfo(100, 1, 100, "S", "00:00", "0.0", 2048, "npm run dev")
@@ -41,13 +40,12 @@ def test_dev_audit_probes_in_order_and_groups_wrapper_with_child(audits, monkeyp
     )
     probes.is_under.side_effect = lambda path, boundary: Path(path).is_relative_to(boundary)
     groups, errors = dev.build_audit(workspace)
-    roots = (workspace, app_root, legacy)
+    roots = (workspace, app_root)
     observed = [result for result in probes.mock_calls if result[0] not in {"is_under", "relative_path"}]
     per_process = [call.git_root_for(str(cwd), roots), call.load_repo_patterns(root)]
     assert observed == [
         call.worktree_root(), call.ps_processes(), call.process_cwds(), call.process_listeners(),
         *per_process, *per_process, *per_process, *per_process, call.task_references(workspace, {"T0123"}),
-        *([] if app_owned else [call.git_dirty(root)]),
     ]
     assert errors == []
     [group] = groups
@@ -68,13 +66,13 @@ def test_dev_ps_failure_stops_before_lsof(audits, monkeypatch):
 def test_dev_config_and_dirty_facts_reach_the_decision(audits, monkeypatch):
     dev, _ = audits
     workspace = Path("/workspace")
-    legacy = workspace / "repos/_worktrees"
-    cwd = legacy / "repo/T0123-sample"
+    worktrees = workspace / "worktrees"
+    cwd = worktrees / "repo/T0123-sample"
     proc = dev.ProcessInfo(100, 1, 100, "S", "00:00", "0.0", 2048, "npm run dev", cwd=str(cwd))
     probes = prepared_probes(monkeypatch, dev, git_root_for=cwd, load_repo_patterns=([], [], ["dev"]),
                              is_under=None, task_references=[], git_dirty=True, relative_path="repo")
     probes.is_under.side_effect = lambda path, boundary: Path(path).is_relative_to(boundary)
-    group = dev.inspect_group(100, [proc], workspace, (Path("/app"), legacy), [])
+    group = dev.inspect_group(100, [proc], workspace, (Path("/app"), worktrees), [])
     assert group.bucket == "review-ambiguous"
     assert group.reasons == ["repo-local dev-process audit config matched an always-review pattern"]
     assert group.dirty_roots == ["repo"]

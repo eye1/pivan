@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -10,7 +11,18 @@ from task_stub_reservation import allocate_next_task_id, reserve
 from task_stub_rules import ReservationError
 
 ROOT = Path(__file__).resolve().parents[4]
-SCRIPT = ROOT / "tools/pivan-harness/runtime/agent/rh-reserve-task-id.py"
+RUNTIME = ROOT / "tools/pivan-harness/runtime/agent"
+RESERVE = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from task_stub_reservation import reserve
+from task_stub_rules import ReservationError
+try:
+    print(json.dumps(reserve(Path(sys.argv[2]), sys.argv[3], workspace=Path(sys.argv[2]).parent)))
+except ReservationError as error:
+    sys.exit(f"error: {error}")
+"""
 
 
 def make_epic(tmp: Path) -> Path:
@@ -24,7 +36,7 @@ def run_reserve(epic: Path, slug: str = "new-task") -> subprocess.CompletedProce
     env = os.environ.copy()
     env["PIVAN_WORKSPACE_ROOT"] = str(epic.parent)
     return subprocess.run(
-        ["python3", str(SCRIPT), str(epic), slug, "--json"],
+        [sys.executable, "-c", RESERVE, str(RUNTIME), str(epic), slug],
         env=env, text=True, capture_output=True, check=False,
     )
 

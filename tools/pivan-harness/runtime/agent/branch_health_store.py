@@ -90,7 +90,6 @@ class Store:
         value = validate(json.loads(raw), self.workspace)
         require(same_directory(value.get("workspaceIdentity"), self.workspace_identity),
                 "branch-health workspace generation replaced")
-        value["schemaVersion"] = 2
         return value
 
     @contextmanager
