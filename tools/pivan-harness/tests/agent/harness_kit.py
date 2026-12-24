@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import select
 import shlex
 import shutil
 import subprocess
@@ -106,6 +107,26 @@ def held_writer(path):
         yield fd
     finally:
         os.close(fd)
+
+
+@contextmanager
+def git_mutation_holder(common, anchor):
+    program = ("import sys; sys.path.insert(0, sys.argv[1]); from git_mutation_lock import git_mutation\n"
+               "with git_mutation(sys.argv[2], anchor=sys.argv[3]):\n"
+               " print('held', flush=True); sys.stdin.readline()")
+    with subprocess.Popen([sys.executable, "-c", program, str(AGENT), str(common), str(anchor)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=isolated_env()) as child:
+        try:
+            assert select.select([child.stdout], [], [], 60)[0] and child.stdout.readline().strip() == "held"
+            yield child
+        finally:
+            if child.poll() is None:
+                try:
+                    child.communicate(timeout=60)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.communicate(timeout=60)
+                    raise
 
 
 class FakeClock:

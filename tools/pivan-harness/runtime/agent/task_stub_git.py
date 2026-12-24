@@ -20,9 +20,6 @@ INDEX_LOCK_CONTEXT = (
 )
 
 
-CREATION_MUTATION_WAIT = 10.0
-
-
 class CreationMutationBusy(StubError):
     pass
 
@@ -59,10 +56,10 @@ def run_command(workspace: Path, args: list[str], *, check: bool = True, env: di
 
 @contextmanager
 def managed_creation_mutation(workspace: Path, run, *, wait: bool = True):
-    from git_mutation_lock import GitMutationBusy, GitMutationUnsafe, git_mutation
+    from git_mutation_lock import BACKGROUND, GIT_MUTATION_WAIT, GitMutationBusy, GitMutationUnsafe, git_mutation
     common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
     try:
-        with git_mutation(common, anchor=workspace, wait=CREATION_MUTATION_WAIT if wait else 0.0):
+        with git_mutation(common, anchor=workspace, wait=GIT_MUTATION_WAIT if wait else BACKGROUND):
             yield
     except GitMutationBusy as error:
         raise CreationMutationBusy(str(error)) from error
