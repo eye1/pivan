@@ -40,7 +40,8 @@ def environment(run, workspace, live=False):
     git(source, "remote", "add", "origin", "https://github.com/codexa-fixture/repair-fixture.git")
     sha = head(source)
     epic = workspace / "epics/E9999-test-epic"
-    (epic / "epic.md").write_text("# Test epic\n\n**Status:** ✅ Done\n")
+    if not live:
+        (epic / "epic.md").write_text("# Test epic\n\n**Status:** ✅ Done\n")
     build_epic(workspace, "E7777-unrelated", title="Unrelated fixture epic", kind="ongoing", catalog=catalog("unrelated"))
     write_repo_catalog(epic, catalog())
     task = build_task(epic / "T0001-original-failure", title="Observation reference", status="✅ Done", creator="Fixture",

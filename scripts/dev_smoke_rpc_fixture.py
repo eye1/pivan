@@ -21,6 +21,7 @@ RPC_FIXTURES = {
 }
 REPAIR_PROVIDER_FIXTURES = {"remote-ci-repair": (), "duty-failed-ci": ("--live",)}
 GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "task-create-session"}) | set(REPAIR_PROVIDER_FIXTURES)
+TASK_FINISHING_RPC_FIXTURES = frozenset({"simple-kanban", "task-created", "task-start-selection"})
 GIT_ADAPTER_WAIT = 5
 GIT_VERSION_TIMEOUT = 10
 GIT_PREFLIGHT_BUDGET = GIT_ADAPTER_WAIT + GIT_VERSION_TIMEOUT
@@ -30,6 +31,11 @@ def seed_repair_workspace(repo: Path, run: Path, fixture: Path, name: str, env: 
     provider = repo / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"
     subprocess.run([str(Path(sys.executable).resolve()), "-B", str(provider), "--environment", str(run), str(fixture),
                     *REPAIR_PROVIDER_FIXTURES[name]], check=True, env=env, cwd=repo)
+
+
+def seed_duty_setting(app_support: Path, name: str | None) -> None:
+    if name in TASK_FINISHING_RPC_FIXTURES:
+        (app_support / "duty.json").write_text('{"schemaVersion": 1, "on": false, "since": {}}')
 
 
 def rpc_fixture_driver(repo: Path, fixture: Path, name: str, source_harness: bool) -> Path:

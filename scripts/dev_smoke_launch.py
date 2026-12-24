@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
 from dev_smoke_listeners import listener_cwd, listener_owner
 from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
-                                   REPAIR_PROVIDER_FIXTURES, git_preflight, rpc_fixture_driver, seed_repair_workspace)
+                                   REPAIR_PROVIDER_FIXTURES, git_preflight, rpc_fixture_driver, seed_duty_setting,
+                                   seed_repair_workspace)
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
@@ -744,6 +745,7 @@ def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Pat
         selection = workspace_selection(run)
         selection.parent.mkdir(parents=True)
         selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
+        seed_duty_setting(selection.parent, receipt["rpcFixture"])
 
 
 def launch_prepared(args, build_fd: int, env: dict, receipt: dict, rpc_driver: Path | None) -> int:
