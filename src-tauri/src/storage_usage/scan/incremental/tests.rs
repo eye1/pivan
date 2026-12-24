@@ -497,15 +497,23 @@ fn frame_bound_releases_streams_and_io_errors_stay_failures() {
         }
     }
     assert!(failed);
-    let fds: Vec<_> = session
+    let streams: Vec<_> = session
         .units
         .iter()
         .flat_map(|u| &u.frames)
-        .map(Frame::fd)
+        .map(|frame| (frame.fd(), frame.node))
         .collect();
+    assert!(!streams.is_empty());
     session.invalidate();
-    for fd in fds {
-        assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, -1);
+    assert_eq!(session.frame_count(), 0);
+    for (fd, original) in streams {
+        match Node::at(fd, c".") {
+            Ok(current) => assert!(!original.same_directory(current), "stream {fd} still open"),
+            Err(error) => assert!(
+                matches!(error.raw_os_error(), Some(libc::EBADF | libc::ENOTDIR)),
+                "cannot inspect stream {fd}: {error}"
+            ),
+        }
     }
     let fresh = Fixture::new();
     fs::write(fresh.workspace.join("artifacts"), b"not a directory").unwrap();
