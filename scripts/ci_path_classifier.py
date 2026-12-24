@@ -119,6 +119,8 @@ def has_scaffold_changes(paths: Iterable[str]) -> bool:
 
 def is_frontend_path(path: str) -> bool:
     return path.startswith("src/") or path in {
+        "frontend-tooling/frontend-decisions.json",
+        "frontend-tooling/frontend-test-types.json",
         "index.html",
         "vite.config.ts",
         "vitest.config.ts",
