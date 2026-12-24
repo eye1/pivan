@@ -6,7 +6,10 @@
       "layer": "shell",
       "entry": true,
       "role": "Process entry, argparse, dispatch, JSON and exit-code output for the public CLI and the machine interface.",
-      "modules": ["cli", "app_interface"]
+      "modules": [
+        "cli",
+        "app_interface"
+      ]
     },
     {
       "name": "command-scripts",
@@ -98,14 +101,7 @@
       "name": "start-record-rules",
       "layer": "domain",
       "role": "Start, readiness, successor, guided Create input and model catalog rules.",
-      "modules": [
-        "task_start_policy",
-        "task_ready_policy",
-        "task_successor_policy",
-        "task_create_input",
-        "task_create_questionnaire",
-        "model_catalog"
-      ]
+      "modules": ["task_start_policy", "task_ready_policy", "task_successor_policy", "task_create_input", "task_create_questionnaire", "model_catalog"]
     },
     {
       "name": "ci-rules",
@@ -134,19 +130,31 @@
       "name": "retention-rules",
       "layer": "domain",
       "role": "Retention policy, terminal generation, origin branch rules and receipt compatibility values.",
-      "modules": ["task_retention_policy", "task_retention_compat", "task_retention_branch_rules"]
+      "modules": [
+        "task_retention_policy",
+        "task_retention_compat",
+        "task_retention_branch_rules"
+      ]
     },
     {
       "name": "storage-rules",
       "layer": "domain",
       "role": "Storage classification, protection, report totals and formatting.",
-      "modules": ["storage_classification_rules", "storage_report_rules"]
+      "modules": [
+        "storage_classification_rules",
+        "storage_report_rules"
+      ]
     },
     {
       "name": "friction-scan-rules",
       "layer": "domain",
       "role": "Task friction counts, Pi session and friction scan parsing, redaction, aggregation and pure report formatting.",
-      "modules": ["friction_entry_rules", "friction_read_paths", "friction_scan_rules"]
+      "modules": [
+        "friction_entry_rules",
+        "friction_read_paths",
+        "friction_redaction",
+        "friction_scan_rules"
+      ]
     },
     {
       "name": "workspace-publish-rules",
@@ -278,7 +286,11 @@
       "name": "storage-probes",
       "layer": "adapter",
       "role": "Storage measurement, leases and roots.",
-      "modules": ["storage_measure", "storage_lease", "storage_roots"]
+      "modules": [
+        "storage_measure",
+        "storage_lease",
+        "storage_roots"
+      ]
     },
     {
       "name": "provider-and-store",
@@ -321,13 +333,21 @@
       "name": "kanban-writing",
       "layer": "application",
       "role": "Canonical Kanban transition and PR-record writer; checklist reminder after writes. Delivery advisories printed after a write.",
-      "modules": ["kanban_writer", "checklist_reminder", "pr_delivery_feedback"]
+      "modules": [
+        "kanban_writer",
+        "checklist_reminder",
+        "pr_delivery_feedback"
+      ]
     },
     {
       "name": "kanban-checks",
       "layer": "application",
       "role": "Read and verify Kanban and task packet facts, including the combined creation check.",
-      "modules": ["kanban_terminal_verification", "kanban_validation", "task_creation_check"]
+      "modules": [
+        "kanban_terminal_verification",
+        "kanban_validation",
+        "task_creation_check"
+      ]
     },
     {
       "name": "completion-use-case",
@@ -345,15 +365,7 @@
       "name": "start-record-use-cases",
       "layer": "application",
       "role": "Task Start, readiness, successor, creator delegation and model discovery exchanges.",
-      "modules": [
-        "task_start",
-        "task_ready",
-        "task_successor",
-        "task_create_session",
-        "creator_channel",
-        "model_discovery",
-        "task_watch"
-      ]
+      "modules": ["task_start", "task_ready", "task_successor", "task_create_session", "creator_channel", "model_discovery", "task_watch"]
     },
     {
       "name": "retention-use-cases",
@@ -379,13 +391,19 @@
       "name": "storage-use-cases",
       "layer": "application",
       "role": "Storage report, classification, removal and disposable inventory.",
-      "modules": ["storage_classify", "storage_report", "storage_remove"]
+      "modules": [
+        "storage_classify",
+        "storage_report",
+        "storage_remove"
+      ]
     },
     {
       "name": "friction-scan-use-case",
       "layer": "application",
       "role": "Discovers, reads and summarizes Pi sessions and task friction files in scan order.",
-      "modules": ["friction_scan"]
+      "modules": [
+        "friction_scan"
+      ]
     },
     {
       "name": "audit-use-cases",
@@ -429,332 +447,76 @@
   ],
   "baseline": [],
   "flagAllowlist": [
-    {
-      "flag": "domainInside",
-      "module": "cli",
-      "reason": "Command routing, help and doctor output formatting belong to the public entry point."
-    },
-    {
-      "flag": "domainInside",
-      "module": "task_scratch_closure",
-      "reason": "Legacy closure reconciliation stays with the application step that reads and interprets historical lifecycle evidence."
-    },
-    {
-      "flag": "cliInside",
-      "module": "git_index_lock",
-      "reason": "Release verification expects this installer and runtime entry path."
-    },
-    {
-      "flag": "cliInside",
-      "module": "repository_paths",
-      "reason": "Bootstrap, development launch and worktree scripts call this resolver by path; release verification checks it."
-    },
-    {
-      "flag": "cliInside",
-      "module": "task_source_identity",
-      "reason": "The shell worktree allocator calls this entry by path to resolve task and branch identity."
-    },
-    {
-      "flag": "cliInside",
-      "module": "task_worktree_preflight",
-      "reason": "The shell worktree allocator calls this entry by path to check primary checkout safety."
-    },
-    {
-      "flag": "cliInside",
-      "module": "worktree_paths",
-      "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."
-    }
+    {"flag": "domainInside", "module": "cli", "reason": "Command routing, help and doctor output formatting belong to the public entry point."},
+    {"flag": "domainInside", "module": "task_scratch_closure", "reason": "Legacy closure reconciliation stays with the application step that reads and interprets historical lifecycle evidence."},
+    {"flag": "cliInside", "module": "git_index_lock", "reason": "Release verification expects this installer and runtime entry path."},
+    {"flag": "cliInside", "module": "repository_paths", "reason": "Bootstrap, development launch and worktree scripts call this resolver by path; release verification checks it."},
+    {"flag": "cliInside", "module": "task_source_identity", "reason": "The shell worktree allocator calls this entry by path to resolve task and branch identity."},
+    {"flag": "cliInside", "module": "task_worktree_preflight", "reason": "The shell worktree allocator calls this entry by path to check primary checkout safety."},
+    {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {
-      "module": "app_interface",
-      "bytes": 17036,
-      "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."
-    },
-    {
-      "module": "branch_health",
-      "bytes": 7783,
-      "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."
-    },
-    {
-      "module": "branch_health_store",
-      "bytes": 6378,
-      "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."
-    },
-    { "module": "cli", "bytes": 35441, "reason": "Route and name the duty command." },
-    { "module": "rh-duty", "bytes": 1391, "reason": "Thin list and close shell of a duty session over the live session channel." },
-    {
-      "module": "kanban_pr_disposition",
-      "bytes": 3731,
-      "reason": "Acquire Kanban before the task snapshot with explicit command waits."
-    },
-    {
-      "module": "kanban_pr_record",
-      "bytes": 2764,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "kanban_transition",
-      "bytes": 5775,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "pr_change_size",
-      "bytes": 9586,
-      "reason": "Move change-size rules into domain; keep Git and script execution."
-    },
-    {
-      "module": "remote_ci_observation",
-      "bytes": 23762,
-      "reason": "Observation classification moved to domain; provider sequencing stays in application."
-    },
-    {
-      "module": "repo_catalog",
-      "bytes": 517,
-      "reason": "Move catalog validation into domain; keep bounded file reads."
-    },
-    {
-      "module": "repo_ci_expectations",
-      "bytes": 5086,
-      "reason": "Report wait-budget exhaustion as BudgetExpired and check catalog dirt without refreshing the primary index during source setup."
-    },
-    { "module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced." },
-    {
-      "module": "rh-checklist",
-      "bytes": 5083,
-      "reason": "Render typed writer and admission refusals separately from file diagnostics."
-    },
-    {
-      "module": "rh-create-epic",
-      "bytes": 2722,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-create-task-stub",
-      "bytes": 4291,
-      "reason": "Parse and forward the optional creation brief and reject it on reconcile."
-    },
-    {
-      "module": "rh-dev-process-audit",
-      "bytes": 1514,
-      "reason": "Dev-process audit shell parses arguments and emits the chosen report."
-    },
-    {
-      "module": "rh-index-audit",
-      "bytes": 2881,
-      "reason": "Task index audit and repair moved into application and domain."
-    },
-    {
-      "module": "rh-kanban-classification-values",
-      "bytes": 4330,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-kanban-json-validate",
-      "bytes": 3241,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-kanban-remote-ci",
-      "bytes": 3851,
-      "reason": "Only arguments, output and exit mapping remain in the shell."
-    },
-    {
-      "module": "rh-kanban-terminal-state",
-      "bytes": 2775,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-lock",
-      "bytes": 4191,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-models",
-      "bytes": 1389,
-      "reason": "Model discovery help refers to direct Create override refs."
-    },
-    {
-      "module": "rh-pi-session-friction-scan",
-      "bytes": 5554,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-plan-checklist-lint",
-      "bytes": 2031,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-pr-smoke-assets",
-      "bytes": 7118,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-repo-catalog",
-      "bytes": 852,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-reserve-task-id",
-      "bytes": 1428,
-      "reason": "Argument handling and output for task-ID reservation."
-    },
-    {
-      "module": "rh-storage-remove",
-      "bytes": 2345,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-storage-report",
-      "bytes": 2161,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-session-epic",
-      "bytes": 1311,
-      "reason": "Thin epic selection and outcome shell over the live session channel."
-    },
-    {
-      "module": "rh-sync-progress",
-      "bytes": 1536,
-      "reason": "Route task-directory and legacy selector arguments; exact targeting and verification live outside the shell."
-    },
-    {
-      "module": "rh-task-base-recover",
-      "bytes": 2650,
-      "reason": "Accept legacy selectors and report retained recovery effects without replay."
-    },
-    {
-      "module": "rh-task-base-sync",
-      "bytes": 2553,
-      "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."
-    },
-    {
-      "module": "rh-task-ci-wait",
-      "bytes": 6026,
-      "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."
-    },
-    {
-      "module": "rh-task-create-name",
-      "bytes": 3867,
-      "reason": "Lease probes and writer exclusion use the shared adapter."
-    },
-    {
-      "module": "rh-task-create-session",
-      "bytes": 5808,
-      "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."
-    },
-    {
-      "module": "rh-task-creation-check",
-      "bytes": 1480,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-task-finalize",
-      "bytes": 5289,
-      "reason": "Render the post-close friction count and LLM turn line at the existing caller-relative CLI boundary without replacing result fields."
-    },
-    {
-      "module": "rh-task-pr-brief",
-      "bytes": 2296,
-      "reason": "Read and stage the creation body or render a read-only preview; reference matching and composition live in the domain."
-    },
-    {
-      "module": "rh-task-pr-merge",
-      "bytes": 3013,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-task-pr-outcomes",
-      "bytes": 7183,
-      "reason": "PR identity validation lives in domain and snapshot persistence in application; the view shell renders the result."
-    },
-    { "module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced." },
-    {
-      "module": "rh-task-reopen",
-      "bytes": 2051,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-task-retention",
-      "bytes": 1406,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-task-scratch",
-      "bytes": 3904,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-task-session-close",
-      "bytes": 1493,
-      "reason": "Accept the review role as a close target."
-    },
-    {
-      "module": "rh-window-capture",
-      "bytes": 1563,
-      "reason": "Thin argument, output and exit-code shell over the window capture use case."
-    },
-    {
-      "module": "rh-notify",
-      "bytes": 1716,
-      "reason": "Thin notification input and outcome shell over the live session channel."
-    },
-    {
-      "module": "rh-task-source-setup",
-      "bytes": 4516,
-      "reason": "Resolve caller paths and acquire Kanban before the task folder."
-    },
-    {
-      "module": "rh-task-start",
-      "bytes": 6623,
-      "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."
-    },
-    {
-      "module": "rh-task-subscriptions",
-      "bytes": 3096,
-      "reason": "Accept the review role as a message target."
-    },
-    {
-      "module": "rh-task-successor",
-      "bytes": 812,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-trace",
-      "bytes": 3205,
-      "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."
-    },
-    {
-      "module": "rh-validate-harness",
-      "bytes": 1066,
-      "reason": "Size when the ratchet was introduced."
-    },
-    {
-      "module": "rh-workspace-publish",
-      "bytes": 2924,
-      "reason": "Argument handling and output after extracting workspace publication."
-    },
-    {
-      "module": "rh-worktree-audit",
-      "bytes": 1562,
-      "reason": "Worktree audit shell parses arguments and emits the chosen report."
-    },
-    {
-      "module": "storage_classify",
-      "bytes": 15984,
-      "reason": "Size after storage rule extraction."
-    },
-    { "module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction." },
-    {
-      "module": "task_retention_branches",
-      "bytes": 17313,
-      "reason": "Shrunk by the origin branch rule extraction (T2103)."
-    },
-    {
-      "module": "task_scratch_closure",
-      "bytes": 7598,
-      "reason": "Size when the ratchet was introduced."
-    }
+    {"module": "app_interface", "bytes": 17036, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
+    {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
+    {"module": "branch_health_store", "bytes": 6378, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
+    {"module": "cli", "bytes": 35441, "reason": "Route and name the duty command."},
+    {"module": "rh-duty", "bytes": 1391, "reason": "Thin list and close shell of a duty session over the live session channel."},
+    {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
+    {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "pr_change_size", "bytes": 9586, "reason": "Move change-size rules into domain; keep Git and script execution."},
+    {"module": "remote_ci_observation", "bytes": 23762, "reason": "Observation classification moved to domain; provider sequencing stays in application."},
+    {"module": "repo_catalog", "bytes": 517, "reason": "Move catalog validation into domain; keep bounded file reads."},
+    {"module": "repo_ci_expectations", "bytes": 5086, "reason": "Report wait-budget exhaustion as BudgetExpired and check catalog dirt without refreshing the primary index during source setup."},
+    {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-checklist", "bytes": 5083, "reason": "Render typed writer and admission refusals separately from file diagnostics."},
+    {"module": "rh-create-epic", "bytes": 2722, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-create-task-stub", "bytes": 4291, "reason": "Parse and forward the optional creation brief and reject it on reconcile."},
+    {"module": "rh-dev-process-audit", "bytes": 1514, "reason": "Dev-process audit shell parses arguments and emits the chosen report."},
+    {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
+    {"module": "rh-kanban-classification-values", "bytes": 4330, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-kanban-json-validate", "bytes": 3241, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-kanban-remote-ci", "bytes": 3851, "reason": "Only arguments, output and exit mapping remain in the shell."},
+    {"module": "rh-kanban-terminal-state", "bytes": 2775, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-lock", "bytes": 4191, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-models", "bytes": 1389, "reason": "Model discovery help refers to direct Create override refs."},
+    {"module": "rh-pi-session-friction-scan", "bytes": 5518, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-plan-checklist-lint", "bytes": 2031, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-pr-smoke-assets", "bytes": 7118, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-repo-catalog", "bytes": 852, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-reserve-task-id", "bytes": 1428, "reason": "Argument handling and output for task-ID reservation."},
+    {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-storage-report", "bytes": 2161, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-session-epic", "bytes": 1311, "reason": "Thin epic selection and outcome shell over the live session channel."},
+    {"module": "rh-sync-progress", "bytes": 1536, "reason": "Route task-directory and legacy selector arguments; exact targeting and verification live outside the shell."},
+    {"module": "rh-task-base-recover", "bytes": 2650, "reason": "Accept legacy selectors and report retained recovery effects without replay."},
+    {"module": "rh-task-base-sync", "bytes": 2553, "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."},
+    {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
+    {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
+    {"module": "rh-task-create-session", "bytes": 5808, "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."},
+    {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-finalize", "bytes": 5289, "reason": "Render the post-close friction count and LLM turn line at the existing caller-relative CLI boundary without replacing result fields."},
+    {"module": "rh-task-pr-brief", "bytes": 2296, "reason": "Read and stage the creation body or render a read-only preview; reference matching and composition live in the domain."},
+    {"module": "rh-task-pr-merge", "bytes": 3013, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-pr-outcomes", "bytes": 7183, "reason": "PR identity validation lives in domain and snapshot persistence in application; the view shell renders the result."},
+    {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-reopen", "bytes": 2051, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-retention", "bytes": 1406, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-scratch", "bytes": 3904, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-task-session-close", "bytes": 1493, "reason": "Accept the review role as a close target."},
+    {"module": "rh-window-capture", "bytes": 1563, "reason": "Thin argument, output and exit-code shell over the window capture use case."},
+    {"module": "rh-notify", "bytes": 1716, "reason": "Thin notification input and outcome shell over the live session channel."},
+    {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
+    {"module": "rh-task-start", "bytes": 6623, "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."},
+    {"module": "rh-task-subscriptions", "bytes": 3096, "reason": "Accept the review role as a message target."},
+    {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-trace", "bytes": 3205, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
+    {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-workspace-publish", "bytes": 2924, "reason": "Argument handling and output after extracting workspace publication."},
+    {"module": "rh-worktree-audit", "bytes": 1562, "reason": "Worktree audit shell parses arguments and emits the chosen report."},
+    {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
+    {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},
+    {"module": "task_retention_branches", "bytes": 17313, "reason": "Shrunk by the origin branch rule extraction (T2103)."},
+    {"module": "task_scratch_closure", "bytes": 7598, "reason": "Size when the ratchet was introduced."}
   ]
 }

@@ -162,7 +162,7 @@ Native settlement emits `session.idle` after ordinary activity or a `task-messag
 
 The versioned JSON envelope records `id`, `time`, `source` (task path and ID, session ID and role: `planning`, `implementation` or [`review`](task-successors.md#reviewer-launch)) and `payload` (lane, `endedWith`, `lastResponse`, `truncated` and transcript path). Before a watched delegated creator publishes, its role is `planning`, the task fields are empty and `source.creatorRequestId` names the request. `endedWith` reflects Pi settlement and assistant error facts, not an interpretation of the reply. The response is unchanged up to 8192 UTF-8 bytes; the transcript has the rest. The source conversation never receives its own event. Only watch tasks whose replies belong in the receiving conversation.
 
-The Session feed shows one card per input in delivery order. Event cards summarize task, role, lane and non-normal ending. Expand for local time, reply and **Raw event**. Decision cards show the sender and render Markdown, including questionnaire answers. Saved direction-only messages still display without decision authority. Native supplies structured `delivery` on live `task_session_delivery` progress and on history entries decoded from saved prompts. Unrecognized or broken text remains a plain notice; cards never parse model-facing prompts.
+See [Watch events in the Session feed](#watch-events-in-the-session-feed) for the display of delivered events and messages.
 
 Idle receivers get one prompt: events by time, then pending messages. For a busy receiver, Pi steers messages in after the current turn's tool calls, before the next model call. Watch events remain time-ordered follow-ups grouped over a short merge window; they don't replace queued operator input. When both are pending for a busy receiver, messages go first. Only one delivery is in flight at a time.
 
@@ -175,6 +175,12 @@ An enabled coordinator can add `--model provider/model` and/or `--thinking-level
 If a settings acknowledgement is missing, Pivan checks the actual settings once. The rejected receipt says `delivery: "withheld"` and reports `selectionStatus` as `switched` when the requested settings are observed, `unchanged` when the original settings are observed instead, or `unknown` when the read-back fails or establishes neither. The `observed` fields give the model and thinking level when available, including a partial change. Read-back is a snapshot, not a guarantee against a late change. Even `switched` does not mean the message was sent. Check the result before choosing a next action; Pivan never retries the switch or sends the text in this case. Attempted switches are attributed in the target Session feed and, for published tasks, in the task trace. Option-bearing messages need matching app and runtime versions.
 
 Neither watch events nor messages become native chat references.
+
+## Watch events in the Session feed
+
+The Session feed folds work started only by watch events into one row per delivery, both live and after reopening. The row names the tasks, shows Error or Stop when applicable, and shows **Working…** while the turn runs or the final reply when it fits on one Markdown line. The line can wrap. Longer replies, questionnaires, questions and visible notices stay below the row. Expand it to see the original entries in order, including the event cards with task, role, lane and ending. Expand a card for local time, reply and **Raw event**.
+
+Operator turns and deliveries that include a message stay unfolded. Decision cards show the sender and render Markdown, including questionnaire answers. Saved direction-only messages still display without decision authority. Native supplies structured `delivery` on live `task_session_delivery` progress and on history entries decoded from saved prompts. Unrecognized or broken text remains a plain notice; cards never parse model-facing prompts.
 
 ## Watch retention
 

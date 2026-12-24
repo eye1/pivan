@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from friction_entry_rules import _markdown_whitespace, entry_blocks
+
 from friction_scan_files import (
     discover_friction_files,
     discover_session_dir,
@@ -86,11 +88,19 @@ def scan(
     agg = summarize(sessions, session_dir, workspace_root, top_reads=top_reads, friction_files=friction_summaries,
                     read_roots=read_roots)
     if recent_entries > 0:
+        agg.recent_requested = True
         entries: list[FrictionEntry] = []
         for path in friction_paths:
-            entries.extend(parse_friction_entries(
-                path, workspace_root, read_friction_text(path), snippet_chars=snippet_chars
-            ))
+            for block in entry_blocks(read_friction_text(path)):
+                visible = [line for line, outside in block if outside]
+                if any(line.startswith("- Processed: ") and
+                       any(not _markdown_whitespace(c) for c in line[len("- Processed: "):])
+                       for line in visible):
+                    continue
+                safe_lines = [visible[0], *(line for line in visible[1:] if line.startswith("- "))]
+                entries.extend(parse_friction_entries(
+                    path, workspace_root, "\n".join(safe_lines), snippet_chars=snippet_chars, strict_lines=True
+                ))
         agg.recent_friction_entries = newest_friction_entries(entries, recent_entries)
     if include_skipped:
         agg.sessions = [session_public_dict(s) for s in sessions]

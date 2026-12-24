@@ -6,6 +6,7 @@ import {
   buildActivityFeedPresentationPlan,
   buildActivityFeedRenderPlan,
 } from "../domain/piRpcActivityFeedPlan";
+import { ActivityFeedEventTurn } from "./ActivityFeedEventTurn";
 import {
   QuestionnaireProtocolEntry,
   QuestionnaireToolPairEntry,
@@ -78,82 +79,102 @@ function ActivityFeedView({
   };
   if (activityLog.length === 0) return null;
 
+  function renderRow(row: Exclude<(typeof rows)[number], { kind: "event-turn" }>) {
+    switch (row.kind) {
+      case "questionnaire-pair":
+        return (
+          <QuestionnaireToolPairEntry
+            key={row.index}
+            tu={row.tu}
+            tr={row.tr}
+            collapseQuestionnaire={row.collapsed}
+            coordinatorAnswered={row.coordinatorAnswered}
+            instanceKey={row.instanceKey}
+            onInspectTool={onInspectTool}
+            {...questionnaireProps}
+          />
+        );
+      case "questionnaire-protocol":
+        return (
+          <QuestionnaireProtocolEntry
+            key={row.index}
+            entry={row.entry}
+            index={row.index}
+            protocolParts={row.protocolParts}
+            copyAssistantReply={copyAssistantReply && !row.isStreaming}
+            collapseQuestionnaire={row.collapsed}
+            coordinatorAnswered={row.coordinatorAnswered}
+            onInspectMessage={onInspectMessage}
+            {...questionnaireProps}
+          />
+        );
+      case "read-pair":
+        return (
+          <ReadFileToolPairEntry
+            key={row.index}
+            tu={row.tu}
+            tr={row.tr}
+            toolFilePath={row.toolFilePath}
+            onInspectTool={onInspectTool}
+          />
+        );
+      case "tool-pair":
+        return (
+          <GenericToolPairEntry
+            key={`${row.index}:${row.expandCompletedResult}`}
+            tu={row.tu}
+            tr={row.tr}
+            toolFilePath={row.toolFilePath}
+            isReadTool={row.isReadTool}
+            expandCompletedResult={row.expandCompletedResult}
+            onInspectTool={onInspectTool}
+          />
+        );
+      case "entry":
+        return (
+          <ActivityEntry
+            key={row.index}
+            entry={row.entry}
+            sessionOutputPreview
+            copyAssistantReply={copyAssistantReply}
+            onInspectTool={onInspectTool}
+            onInspectMessage={onInspectMessage}
+            isStreaming={row.isStreaming}
+            collapsed={row.collapsed}
+            isPendingTool={row.isPendingTool}
+            isRunning={isRunning}
+            renderMarkdown={row.renderMarkdown}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+            onHydrateCompactEntry={onHydrateCompactEntry}
+            onReleaseCompactEntry={onReleaseCompactEntry}
+            canHydrateCompactEntry={canHydrateCompactEntry}
+          />
+        );
+    }
+  }
+
   return (
     <>
-      {rows.map((row) => {
-        switch (row.kind) {
-          case "questionnaire-pair":
-            return (
-              <QuestionnaireToolPairEntry
-                key={row.index}
-                tu={row.tu}
-                tr={row.tr}
-                collapseQuestionnaire={row.collapsed}
-                coordinatorAnswered={row.coordinatorAnswered}
-                instanceKey={row.instanceKey}
-                onInspectTool={onInspectTool}
-                {...questionnaireProps}
-              />
-            );
-          case "questionnaire-protocol":
-            return (
-              <QuestionnaireProtocolEntry
-                key={row.index}
-                entry={row.entry}
-                index={row.index}
-                protocolParts={row.protocolParts}
-                copyAssistantReply={copyAssistantReply && !row.isStreaming}
-                collapseQuestionnaire={row.collapsed}
-                coordinatorAnswered={row.coordinatorAnswered}
-                onInspectMessage={onInspectMessage}
-                {...questionnaireProps}
-              />
-            );
-          case "read-pair":
-            return (
-              <ReadFileToolPairEntry
-                key={row.index}
-                tu={row.tu}
-                tr={row.tr}
-                toolFilePath={row.toolFilePath}
-                onInspectTool={onInspectTool}
-              />
-            );
-          case "tool-pair":
-            return (
-              <GenericToolPairEntry
-                key={`${row.index}:${row.expandCompletedResult}`}
-                tu={row.tu}
-                tr={row.tr}
-                toolFilePath={row.toolFilePath}
-                isReadTool={row.isReadTool}
-                expandCompletedResult={row.expandCompletedResult}
-                onInspectTool={onInspectTool}
-              />
-            );
-          case "entry":
-            return (
-              <ActivityEntry
-                key={row.index}
-                entry={row.entry}
-                sessionOutputPreview
-                copyAssistantReply={copyAssistantReply}
-                onInspectTool={onInspectTool}
-                onInspectMessage={onInspectMessage}
-                isStreaming={row.isStreaming}
-                collapsed={row.collapsed}
-                isPendingTool={row.isPendingTool}
-                isRunning={isRunning}
-                renderMarkdown={row.renderMarkdown}
-                onOpenMarkdownLink={onOpenMarkdownLink}
-                resolveFileReference={resolveFileReference}
-                onHydrateCompactEntry={onHydrateCompactEntry}
-                onReleaseCompactEntry={onReleaseCompactEntry}
-                canHydrateCompactEntry={canHydrateCompactEntry}
-              />
-            );
-        }
-      })}
+      {rows.map((row) =>
+        row.kind === "event-turn" ? (
+          <ActivityFeedEventTurn
+            key={row.key}
+            events={row.events}
+            running={row.running}
+            inlineReply={row.inlineReply}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+            renderEntries={(open) =>
+              row.entries.map((entry) =>
+                open || row.visibleIndexes.has(entry.index) ? renderRow(entry) : null,
+              )
+            }
+          />
+        ) : (
+          renderRow(row)
+        ),
+      )}
     </>
   );
 }

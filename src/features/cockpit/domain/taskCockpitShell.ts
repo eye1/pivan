@@ -1,6 +1,7 @@
 const COCKPIT_TABS = [
   { id: "session", label: "Session", icon: "🤖" },
   { id: "general", label: "Indicators", icon: "📊" },
+  { id: "brief", label: "Brief", icon: "📄" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
@@ -13,6 +14,26 @@ const COCKPIT_TABS = [
 ] as const;
 
 export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
+
+const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
+  session: "AI conversation feed.",
+  general:
+    "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
+  brief: "Feature briefs this session has worked with.",
+  plan: "Task’s implementation plan.",
+  "tech-spec": "Task’s technical specification.",
+  checklist: "Task’s progress.",
+  git: "Repository changes.",
+  ai: "AI messages and tool activity for easier inspection.",
+  details: "Task’s operational details.",
+  trace: "Task’s work history. In most cases not intended for operator.",
+};
+
+export function cockpitTabTooltip(tab: CockpitTabId, hasAssignedTask: boolean) {
+  return tab === "trace" && !hasAssignedTask
+    ? "Epic’s operational log: decisions and work that no task or brief records."
+    : COCKPIT_TAB_TOOLTIPS[tab];
+}
 
 export type CockpitContentState = "has-content" | "empty" | "unknown";
 
@@ -27,6 +48,7 @@ export interface CockpitTabAvailability {
   smoke: boolean;
   git: boolean;
   epicTrace?: boolean;
+  epicBrief?: boolean;
 }
 
 export function deriveCockpitTabAvailability(input: {
@@ -36,6 +58,7 @@ export function deriveCockpitTabAvailability(input: {
   smoke: CockpitContentState;
   hasTaskFeatureBranch: boolean;
   hasEpicTrace?: boolean;
+  hasEpicBrief?: boolean;
 }): CockpitTabAvailability {
   const available = (state: CockpitContentState, tabId: CockpitTabId) =>
     state === "has-content" || (state === "unknown" && input.activePanel === tabId);
@@ -45,6 +68,7 @@ export function deriveCockpitTabAvailability(input: {
     smoke: available(input.smoke, "smoke-screenshots"),
     git: input.hasTaskFeatureBranch,
     epicTrace: input.hasEpicTrace ?? false,
+    ...(input.hasEpicBrief ? { epicBrief: true } : {}),
   };
 }
 
@@ -55,9 +79,11 @@ export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssi
         tab.id === "session" ||
         tab.id === "general" ||
         tab.id === "ai" ||
+        (tab.id === "brief" && availability.epicBrief === true) ||
         (tab.id === "trace" && availability.epicTrace === true)
       );
     }
+    if (tab.id === "brief") return false;
     if (tab.id === "tech-spec") return availability.techSpec;
     if (tab.id === "friction") return availability.friction;
     if (tab.id === "smoke-screenshots") return availability.smoke;

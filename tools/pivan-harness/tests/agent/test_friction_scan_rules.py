@@ -372,9 +372,9 @@ def test_renderers_include_friction_fields_and_recent_entries():
     assert data["recent_friction_entries"][0]["cost"] == "none (idea)"
     assert "cost" not in data["recent_friction_entries"][-1]
     md = rules.render_markdown(agg)
-    assert all(part in md for part in ("## Recent friction entries (newest 3)", "tooling-breakdown / cli",
+    assert all(part in md for part in ("## Recent unprocessed friction entries (newest 3)", "tooling-breakdown / cli",
                                       "| Finding | Cost | Recurs / routed |", "| Retry of stage a \\| b. |"))
     assert "## Friction files" not in md
     rendered = rules.render_text(agg)
-    assert "Recent friction entries (newest 3):" in rendered
+    assert "Recent unprocessed friction entries (newest 3):" in rendered
     assert "(cost: Retry of stage a | b.)" in rendered

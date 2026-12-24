@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import type { PiSessionDelivery, PiSessionDeliveryEvent } from "../shared/piSessionDelivery";
 
 const source: PiSessionDeliveryEvent = {
@@ -18,6 +21,70 @@ const source: PiSessionDeliveryEvent = {
   transcript: "/fixture/home/.pi/agent/sessions/source.jsonl",
   raw: '{"id":"normal"}',
 };
+
+it("opens event work without duplicating replies and keeps disclosure through history compaction", () => {
+  const onOpenMarkdownLink = vi.fn();
+  const log: PiRpcActivityEntry[] = [
+    {
+      type: "status",
+      ts: 1,
+      status: "Delivered watch event",
+      delivery: { inputs: [source] },
+    },
+    { type: "tool-use", id: "work", name: "bash", input: { command: "echo ok" }, ts: 2 },
+    { type: "tool-result", toolUseId: "work", content: "ok", isError: false, ts: 3 },
+    {
+      type: "text",
+      delta: "Waiting for [the PR](https://example.test/pr)",
+      assistantMessage: { finalized: true },
+      ts: 4,
+    },
+  ];
+  const feed = (activityLog: PiRpcActivityEntry[], isRunning = false) => (
+    <ActivityFeed
+      activityLog={activityLog}
+      isRunning={isRunning}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+  const { container, rerender, unmount } = render(feed(log, true));
+  const toggle = screen.getByRole("button", { name: /event work.*T0001/i });
+  expect(screen.getByRole("status")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "the PR" })).toBeNull();
+  expect(container.querySelector(".pi-session-delivery")).toBeNull();
+
+  rerender(feed(log));
+  const link = screen.getByRole("button", { name: "the PR" });
+  fireEvent.click(link);
+  expect(onOpenMarkdownLink).toHaveBeenCalledWith("https://example.test/pr");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(container.querySelector(".pi-session-delivery")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "the PR" })).toHaveLength(1);
+
+  const agedLog = trimAndCompactActivity([
+    ...log,
+    ...Array.from({ length: 240 }, (_, i): PiRpcActivityEntry => ({
+      type: "user-input",
+      text: `Operator follow-up ${i}`,
+      ts: 5 + i,
+    })),
+  ]);
+  expect(agedLog[0]).toMatchObject({ type: "compact", originalType: "status" });
+  rerender(feed(agedLog));
+  expect(screen.getByRole("button", { name: /event work.*T0001/i })).toBe(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(container.querySelector(".pi-session-delivery")).toBeVisible();
+  unmount();
+  const reopened = render(feed(agedLog));
+  expect(screen.getByRole("button", { name: /event work.*T0001/i })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  expect(reopened.container.querySelector(".pi-session-delivery")).toBeNull();
+  expect(screen.getByText(/Waiting for/)).toBeVisible();
+});
 
 function expand(summary: HTMLElement) {
   const details = summary.closest("details")!;

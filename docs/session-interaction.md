@@ -54,7 +54,7 @@ as ordinary prompts.
 
 Ordinary assistant history without an accepted protocol-type literal or a backslash
 returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
-legacy `repohub-questionnaire` blocks, inline/fenced questionnaires and surrounding
+inline/fenced questionnaires and surrounding
 text keep the original decoder. This avoids repeatedly constructing and discarding
 non-questionnaire JSON objects as history is rendered; it adds no text cache or
 history truncation. Synthetic JavaScriptCore cost controls are not a production

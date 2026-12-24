@@ -55,7 +55,6 @@ const summary = (...tasks: TaskSummary[]) =>
   makePivanWorkspaceWithTasks(tasks, { epicId: "E0001", epicSlug: "test" });
 const scratch = "/ws/scratch.noindex/E0001/T0001";
 const artifacts = "/ws/artifacts/E0001/T0001";
-const legacy = `${task.path}/content`;
 const entry = (path: string, isDirectory = true): FileTreeEntry => ({
   path,
   name: path.split("/").at(-1)!,
@@ -66,8 +65,7 @@ const listings: Record<string, FileTreeEntry[]> = {};
 for (const [folder, child] of [
   [scratch, "smoke.log"],
   [artifacts, null],
-  [legacy, "input.md"],
-] as const) {
+] as [string, string | null][]) {
   listings[folder] = child ? [entry(`${folder}/${child}`, false)] : [];
   for (let path = folder; path !== "/ws";) {
     const parent = path.slice(0, path.lastIndexOf("/"));
@@ -198,7 +196,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Task resources journeys", (mod
     for (const [label, path, child] of [
       ["Scratch", scratch, "smoke.log"],
       ["Artifacts", artifacts, null],
-      ["Legacy content", legacy, "input.md"],
     ] as const) {
       const name = `Reveal ${label} in Workspace: ${path}`;
       await view.enabled(name);
@@ -279,7 +276,7 @@ describe.each(["kanban", "cockpit"] as const)("%s Task resources journeys", (mod
 describe("Task resources UI contract", () => {
   it("keeps paths separate from focusable hints, with worktree Git preceding reveal", async () => {
     readLocal.mockImplementation(async (path) =>
-      path === task.path ? [] : (listings[path] ?? []),
+      path === artifacts.slice(0, artifacts.lastIndexOf("/")) ? [] : (listings[path] ?? []),
     );
     const finish = hold(readCatalog);
     const view = setup();
@@ -301,7 +298,7 @@ describe("Task resources UI contract", () => {
     await act(async () => finish(catalog));
     await view.enabled(worktreeButton);
     const rows = view.resources().getAllByRole("listitem");
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(6);
     for (const row of rows) {
       const section = within(row);
       const reveal = section.getByRole("button", { name: /^Reveal / });
@@ -312,11 +309,11 @@ describe("Task resources UI contract", () => {
       );
     }
     const reason = "This folder is missing or cannot be browsed in Workspace.";
-    const unavailable = view.button(/^Reveal Legacy content/);
+    const unavailable = view.button(/^Reveal Artifacts/);
     expect(unavailable).toBeDisabled();
     expect(unavailable).toHaveAccessibleDescription(reason);
     const row = unavailable.closest("li")!;
-    expect(within(row).getByText(legacy)).toBeVisible();
+    expect(within(row).getByText(artifacts)).toBeVisible();
     expect(within(row).getByText(reason)).not.toBeVisible();
     const trigger = unavailable.parentElement!;
     expect(trigger).toHaveAttribute("tabindex", "0");

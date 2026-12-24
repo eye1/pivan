@@ -4,7 +4,7 @@ interface EpicAssistantTab {
   groupId?: string | null;
 }
 
-export function epicTracePathForSession(input: {
+export function epicFolderForSession(input: {
   liveCockpitSessionId: number | null;
   taskPath: string | null;
   tabs: readonly EpicAssistantTab[];
@@ -15,5 +15,10 @@ export function epicTracePathForSession(input: {
   const tab = tabs.find((candidate) => candidate.cockpitSessionId === liveCockpitSessionId);
   if (tab?.displayRole !== "epic" || !tab.groupId) return null;
   const epic = epics.find((candidate) => candidate.id === tab.groupId);
-  return epic ? `${epic.path.replace(/\/$/, "")}/trace.md` : null;
+  return epic ? epic.path.replace(/\/$/, "") : null;
+}
+
+export function epicTracePathForSession(input: Parameters<typeof epicFolderForSession>[0]) {
+  const folder = epicFolderForSession(input);
+  return folder ? `${folder}/trace.md` : null;
 }

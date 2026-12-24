@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52917,
+      "bytes": 52807,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {
@@ -48,13 +48,8 @@
     },
     {
       "path": "src/features/kanban/model/kanbanJson.ts",
-      "bytes": 34407,
+      "bytes": 34376,
       "reason": "Existing Kanban model handles validation and compatibility for saved card state."
-    },
-    {
-      "path": "src/features/session-interaction/state/piRpcSlice.ts",
-      "bytes": 33013,
-      "reason": "Existing session reducer handles Pi RPC events and state transitions."
     },
     {
       "path": "tools/pivan-harness/managed_tools.py",
@@ -63,7 +58,7 @@
     },
     {
       "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
-      "bytes": 40501,
+      "bytes": 40003,
       "reason": "Existing friction scanner maintains the rule set for classifying session evidence."
     },
     {
