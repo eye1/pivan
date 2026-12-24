@@ -63,6 +63,8 @@ When running the full frontend suite on a busy workstation, you can cap Vitest w
 
 Targeted commands from the repo root:
 
+In a Pivan session, run targeted tests through [focused mode](#isolated-focused-checks-and-failure-recovery) to clear inherited session routing, and use [checkout admission](#checkout-local-compiler-reuse-and-admission) for compiler-writing Rust tests.
+
 ```bash
 git diff --check
 npm run -s format       # Prettier + rustfmt, quiet npm wrapper

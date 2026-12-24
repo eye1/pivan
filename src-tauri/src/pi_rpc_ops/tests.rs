@@ -900,6 +900,9 @@ fn tool_prompt_wording_extension_materializes_packaged_bytes() {
 
 #[test]
 fn pi_rpc_child_path_preserves_augmented_launch_path() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env_guard = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());

@@ -48,6 +48,9 @@ fn adapters_reuse_app_owned_path_and_repair_changed_wrappers() {
 #[cfg(test)]
 #[test]
 fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().canonicalize().unwrap();
@@ -119,6 +122,9 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
 
 #[test]
 fn app_git_launches_one_isolated_python_and_rejects_unsupported_managed_version() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().canonicalize().unwrap();
@@ -188,6 +194,9 @@ exec {python} -I -B -c 'import runpy, sys; sys.version_info = {version}; sys.arg
 #[cfg(test)]
 #[test]
 fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering_node() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().canonicalize().unwrap();
@@ -246,6 +255,9 @@ fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering
 #[cfg(test)]
 #[test]
 fn native_recording_preserves_streams_context_and_one_record_per_actual_child() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     use std::io::{Read, Write};
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();
@@ -386,6 +398,9 @@ fn check_git_recording_operations(bytes: &[u8], namespace: &Path, root: &Path) {
 #[cfg(test)]
 #[test]
 fn native_attempted_references_explain_unspawned_and_unsafe_store() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();

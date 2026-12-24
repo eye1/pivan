@@ -3128,6 +3128,9 @@ fn merged_status_scan_matches_separate_queries_for_branch_states() {
 
 #[test]
 fn git_entry_discovery_matches_toplevel_without_spawning_git() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env_guard = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = crate::test_support::HomeGuard::set(home.path());
@@ -3199,32 +3202,17 @@ fn git_entry_discovery_matches_toplevel_without_spawning_git() {
 
 #[test]
 fn status_scan_runs_git_directly_without_python_or_records() {
-    let _env_guard = crate::test_support::env_guard();
-    const FIXTURE_HOME: &str = "PIVAN_STATUS_SCAN_TEST_HOME";
-    let Some(home) = std::env::var_os(FIXTURE_HOME).map(PathBuf::from) else {
-        let home = tempfile::tempdir().unwrap();
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "git_ops::tests::status_scan_runs_git_directly_without_python_or_records",
-            ])
-            .env(FIXTURE_HOME, home.path())
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(home.path().join("state-log/git-operations").is_dir());
+    if crate::test_support::relaunch_for_env_isolation() {
         return;
-    };
+    }
+    let _env_guard = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
     let workspace = init_workspace(true);
-    let _selection = crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), &home);
+    let _selection =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
     let repo = init_nested_repo(workspace.path(), "direct");
     fs::write(repo.join("src/main.ts"), "dirty\n").unwrap();
-    let store = home.join("state-log");
+    let store = home.path().join("state-log");
     let _store = crate::test_support::EnvVarGuard::set("PIVAN_STATE_LOG_DIR", &store);
     let selected = crate::managed_git_tools::select("git").unwrap();
     let direct = crate::managed_git_tools::direct_query().unwrap();

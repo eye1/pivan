@@ -452,6 +452,9 @@ fn scheduler_burst_requests_coalesce_into_one_deferred_run() {
 
 #[test]
 fn query_pr_ci_status_resolves_gh_from_known_location_with_limited_path() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     if std::env::var("GITHUB_ACTIONS").is_ok() {
         return;
     }
@@ -486,6 +489,9 @@ esac
 
 #[test]
 fn one_time_pr_state_query_uses_the_minimal_gh_request_and_reports_errors() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
     let _env = env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
