@@ -44,13 +44,24 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         cls.branch("rule", {".github/workflows/ci.yaml": "changed workflow"})
         cls.rule_squash = cls.squash_tree(cls.git("rev-parse", "HEAD^{tree}"))
         cls.git("checkout", "-q", "main")
-        cls.runs = f"actions/workflows/ci.yaml/runs?event=push&head_sha={cls.head}&per_page=20"
+        cls.runs, cls.checks = cls.head_paths(cls.head)
         cls.jobs = "actions/runs/204/attempts/2/jobs?per_page=20"
-        cls.checks = f"commits/{cls.head}/check-runs?check_name=Required%20CI&filter=latest&per_page=20"
 
     @classmethod
     def squash_tree(cls, tree):
         return cls.git("commit-tree", tree, "-p", cls.green, "-m", "squash")
+
+    @staticmethod
+    def head_paths(head):
+        return (f"actions/workflows/ci.yaml/runs?event=push&head_sha={head}&per_page=20",
+                f"commits/{head}/check-runs?check_name=Required%20CI&filter=latest&per_page=20")
+
+    def candidate(self, name, files):
+        self.head, = self.branch(name, files)
+        self.tree = self.git("rev-parse", "HEAD^{tree}")
+        self.runs, self.checks = self.head_paths(self.head)
+        self.git("checkout", "-q", "main")
+        return self.squash_tree(self.tree)
 
     def evidence(self, after):
         run, attempt = 204, 2
@@ -109,6 +120,8 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("fixture-only", result.stdout + result.stderr + summary.read_text())
             outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            reason = re.search(r"^- Reason: (.*)$", summary.read_text(), re.MULTILINE)[1]
+            self.assertIn(f"CI classification: {reason}\n", result.stdout)
             return outputs, summary.read_text(), requests.read_text().splitlines()
 
     def run_verdict(self, main_outputs, *, failed=False):
@@ -150,6 +163,19 @@ class TestFeatureCiReuse(GitFixture, unittest.TestCase):
         self.assertEqual(outputs["checkout_tree"], self.tree)
         self.assertEqual(outputs["feature_reuse"], "none")
         self.assertEqual(requests, [])
+
+    def test_only_ci_rules_and_dependencies_refuse_an_identical_tree(self):
+        squash = self.candidate("records", {"scripts/production-file-sizes.json": "{}",
+                                            "scripts/smoke_simple_kanban.py": "smoke"})
+        outputs, _, _ = self.dispatch(squash, self.evidence(squash))
+        self.assert_domains(outputs, "false")
+        for name, path in (("selector", "scripts/harness_test_batches.py"), ("lockfile", "package-lock.json")):
+            with self.subTest(case=name):
+                squash = self.candidate(name, {path: "changed"})
+                outputs, summary, requests = self.dispatch(squash, self.evidence(squash))
+                self.assert_domains(outputs, "true")
+                self.assertIn(f"validation inputs changed: {path}", summary)
+                self.assertNotIn(self.runs, requests)
 
     def test_workflow_smoke_main_reports_reuse_or_current_required_results(self):
         outputs, _, _ = self.dispatch(self.squash, self.evidence(self.squash))
