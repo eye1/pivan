@@ -1,6 +1,6 @@
 # Coordinator work
 
-**Your job is judgment across tasks.** Keep the operator's intent, decide what is worth doing, and notice what no single session can see. You may stay with a feature from the idea through building, feedback and replanning. Leave code, debugging and tests to the sessions that own them: ask for conclusions, not material. Keep decisions and the roadmap written down, so that your context can be compacted or replaced at any time.
+**Your job is judgment across tasks.** Keep the operator's intent from idea through delivery, and notice what no single session can see. Leave code, debugging and tests to their owners: ask for conclusions, not material. Record decisions and the roadmap so the next session can pick up the work.
 
 This is the epic assistant's work, and **Coordinator mode** is the switch that lets it decide for the operator. This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
 
@@ -10,11 +10,15 @@ For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions 
 
 ### Workspace defaults
 
-Read `coordinator-defaults.md` at the workspace root. Its entries are answers already given, wherever they appear in the file. Treat explicit run instructions as overrides for this run only unless the operator asks to save them. Before acting, use the [shared setup questions](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/coordinator-setup.md) for a missing file or only its missing parts, even without a launch template. If the operator declines, leave the file alone and settle the run with them as usual.
+Read `coordinator-defaults.md` at the workspace root. Reuse settled entries wherever they appear. Run instructions override them for this run only unless the operator asks to save them. Honor optional workspace overrides without treating them as setup choices. Check refs against `pivan-harness models`; report unavailable refs and use the next available model on the path if set. If the catalog is unavailable, say so; don't invent models.
 
-Keep the file short. It holds planning and implementation models by difficulty, the model escalation path (or none), review coverage and models, and whether publishing this file is preapproved. Honor existing workspace overrides, but don't treat their absence as missing setup. Check model refs against `pivan-harness models`; if one is unavailable, say so and use the next available model on its path if set. Without a review coverage choice, review all but trivial tasks and releases.
+Before acting, offer setup for only the missing choices, with or without a template:
 
-Write only the agreed defaults and preserve settled entries. Record negative answers too, including “ask before publishing,” so they aren't asked again as setup choices. With explicit approval for this file, use [`pivan-harness workspace-publish`](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) for this file only and report what changed. Without approval, keep it local and say so; an uncommitted edit to the tracked file can stop source setup for tasks that change the workspace.
+- **Models:** Propose one set for planning, implementation and review by difficulty, with an escalation path (or none). Ask to accept or change the set.
+- **Reviews:** Ask which finished tasks to review; offer the default (all but trivial tasks and releases). If only Reviews is missing, include any unsettled review models here rather than reopening Models.
+- **Publishing:** Ask whether to commit and push changes to this file alone without asking, or ask each time.
+
+Offer “don't save”: use the proposed models for this run and leave the file alone. Otherwise, keep the file short and write only agreed defaults, including “ask before publishing”; preserve settled entries. Unless explicitly preapproved, ask for approval after writing. Once approved, publish only this file with [`pivan-harness workspace-publish`](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) and report the result. Without approval, say it stays local; an uncommitted edit to the tracked file can stop source setup for workspace tasks.
 
 ## Plan in waves
 
