@@ -225,7 +225,7 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 14769,
+      "bytes": 14743,
       "reason": "Register native commands and compose app startup and actual-exit hooks; policy, persistence and platform effects remain in their owners."
     }
   ]

@@ -171,8 +171,6 @@ Pivan does not decide that the work is good. You do. Before you rely on a finish
 - Look at the **Smoke** tab if the task produced screenshots of the running result.
 - Open the card's **Details** for the summary: status, what it cost, how long it took and the state of the pull request.
 
-![Task details for a finished task: status, cost, execution time, task files and the pull request](images/task-details.webp)
-
 A task marked Done means the agent judged it complete. It is not a certificate.
 
 ## Working day to day
@@ -191,7 +189,7 @@ For **Epic assistant** and **Plain session**, fill in **Name (optional)** to cho
 
 ![The Indicators tab of a session](images/indicators-summary.webp)
 
-Every session shows its model, context use and cost in the bar under the input box. The **Indicators** tab breaks a session down: cost, calls, cache hits, where the time went, and which tool calls and file reads were the largest. A task's **Details** shows planning cost and implementation cost separately, as in the picture under [Checking the result](#checking-the-result).
+Every session shows its model, context use and cost in the bar under the input box. The **Indicators** tab breaks a session down: cost, calls, cache hits, where the time went, and which tool calls and file reads were the largest. For the whole task, open [**Details** → **Sessions**](kanban-workflows.md#task-sessions).
 
 Three settings change cost the most:
 

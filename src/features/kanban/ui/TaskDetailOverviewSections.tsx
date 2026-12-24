@@ -9,6 +9,7 @@ import type { projectTaskDetails } from "../model/taskDetailPresentation";
 import { CardSignalBadges } from "./KanbanCardView";
 import { AiSessionResume } from "./KanbanAiSessionField";
 import { DetailBoxGroup } from "./DetailBoxGroup";
+import { TaskSessionSection } from "./TaskSessionSection";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 function DetailField({
@@ -71,17 +72,14 @@ export function TaskBriefSection({
             key={label}
             label={label}
             className={
-              label === brief.secondRowStart
-                ? "kanban-detail-summary-second-row-start"
-                : label === "Execution model"
-                  ? "kanban-detail-summary-execution-model"
-                  : undefined
+              label === brief.secondRowStart ? "kanban-detail-summary-second-row-start" : undefined
             }
           >
             {value}
           </DetailField>
         ))}
       </DetailBoxGroup>
+      <TaskSessionSection key={card.task.path} taskPath={card.task.path} />
     </section>
   );
 }
