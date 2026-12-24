@@ -109,6 +109,19 @@ enum FollowUp {
         run_id: u64,
         action: super::duty::RunAction,
     },
+    Unlocked(Unlocked),
+}
+
+enum Unlocked {
+    DutyRead(Option<Vec<String>>),
+    SessionEpic(String),
+    Switch(Box<(super::selection::Attempt, Message, StartSelection)>),
+}
+
+impl std::fmt::Debug for Unlocked {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Unlocked")
+    }
 }
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
@@ -312,7 +325,7 @@ fn drain<R: Runtime>(
                 });
                 continue;
             }
-            None => {}
+            Some(FollowUp::Unlocked(_)) | None => {}
         }
         write_json(&outcome, &body)?;
     }
@@ -348,52 +361,29 @@ fn process<R: Runtime>(
     {
         return Err("The calling conversation's workspace is no longer active".into());
     }
-    match request {
-        Request::DutyList | Request::DutyClose { .. } => {
-            drop(handles);
-            return duty_read(state, &emitter.sid, &binding, request);
+    let (receipt, follow_up) = apply(&mut handles, &emitter.sid, &binding, request)?;
+    drop(handles);
+    match follow_up {
+        Some(FollowUp::Unlocked(Unlocked::DutyRead(leave))) => {
+            duty_read(state, &emitter.sid, &binding, leave)
         }
-        Request::DutyRepair { run_id } => {
-            return Ok(decide(run_id, super::duty::RunAction::Repair));
+        Some(FollowUp::Unlocked(Unlocked::SessionEpic(epic_id))) => {
+            let receipt = super::session_epic::attach(state, emitter, &binding, &epic_id)?;
+            Ok((receipt, None))
         }
-        Request::DutyDecline { run_id, reason } => {
-            return Ok(decide(run_id, super::duty::RunAction::Decline(reason)));
+        Some(FollowUp::Unlocked(Unlocked::Switch(switch))) => {
+            let (attempt, message, selection) = *switch;
+            Ok((attempt.run(state, emitter, &message, &selection), None))
         }
-        Request::Subscribe { .. }
-        | Request::Unsubscribe { .. }
-        | Request::List
-        | Request::Delegation
-        | Request::Close { .. }
-        | Request::Message(_)
-        | Request::SessionEpic { .. }
-        | Request::Notify { .. } => {}
+        follow_up => Ok((receipt, follow_up)),
     }
-    if let Request::SessionEpic { epic_id } = &request {
-        drop(handles);
-        let receipt = super::session_epic::attach(state, emitter, &binding, epic_id)?;
-        return Ok((receipt, None));
-    }
-    if let Request::Message(message) = &request {
-        if let Some(selection) = &message.selection {
-            let attempt = super::selection::Attempt::reserve(
-                &mut handles,
-                &emitter.sid,
-                binding,
-                message,
-                selection,
-            )?;
-            drop(handles);
-            return Ok((attempt.run(state, emitter, message, selection), None));
-        }
-    }
-    apply(&mut handles, &emitter.sid, &binding, request)
 }
 
 fn duty_read(
     state: &Sessions,
     sid: &str,
     binding: &Binding,
-    request: Request,
+    leave: Option<Vec<String>>,
 ) -> Result<(Value, Option<FollowUp>), String> {
     let lock = || {
         state
@@ -406,7 +396,7 @@ fn duty_read(
         |(workspace, epic)| crate::duty::runs::items(&workspace, &epic),
     );
     let mut handles = lock()?;
-    let Request::DutyClose { leave } = request else {
+    let Some(leave) = leave else {
         let mut receipt = super::duty::list(&mut handles, sid, &binding.store, failed)?;
         let creators = super::duty::creator_sources(&handles, sid);
         drop(handles);
@@ -500,11 +490,13 @@ fn apply(
                 Err(reason) => close::refused(None, &reason),
             }
         }
-        Request::DutyList
-        | Request::DutyClose { .. }
-        | Request::DutyRepair { .. }
-        | Request::DutyDecline { .. } => {
-            return Err("Duty work is handled before the other requests".into());
+        Request::DutyList => return Ok(unlocked(Unlocked::DutyRead(None))),
+        Request::DutyClose { leave } => return Ok(unlocked(Unlocked::DutyRead(Some(leave)))),
+        Request::DutyRepair { run_id } => {
+            return Ok(decide(run_id, super::duty::RunAction::Repair));
+        }
+        Request::DutyDecline { run_id, reason } => {
+            return Ok(decide(run_id, super::duty::RunAction::Decline(reason)));
         }
         Request::Notify {
             task,
@@ -516,11 +508,20 @@ fn apply(
             let notice = crate::needs_you::Notification::new(target, &text)?;
             return Ok((Value::Null, Some(FollowUp::Notify(notice))));
         }
-        Request::SessionEpic { .. } => {
-            return Err("A session attaches its epic outside the session registry".into());
-        }
+        Request::SessionEpic { epic_id } => return Ok(unlocked(Unlocked::SessionEpic(epic_id))),
         Request::Message(message) => {
-            if message.selection.is_some() || message.coordinator_grant_id.is_some() {
+            if let Some(selection) = message.selection.clone() {
+                let attempt = super::selection::Attempt::reserve(
+                    handles,
+                    sid,
+                    binding.clone(),
+                    &message,
+                    &selection,
+                )?;
+                let switch = Box::new((attempt, message, selection));
+                return Ok(unlocked(Unlocked::Switch(switch)));
+            }
+            if message.coordinator_grant_id.is_some() {
                 return Err(
                     "Option-bearing messages require confirmed selection before delivery".into(),
                 );
@@ -544,6 +545,10 @@ fn apply(
         }
     };
     Ok((result, None))
+}
+
+fn unlocked(work: Unlocked) -> (Value, Option<FollowUp>) {
+    (Value::Null, Some(FollowUp::Unlocked(work)))
 }
 
 fn decide(run_id: u64, action: super::duty::RunAction) -> (Value, Option<FollowUp>) {

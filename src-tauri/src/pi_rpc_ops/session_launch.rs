@@ -14,6 +14,7 @@ use crate::pi_runtime;
 use crate::workspace_ops::current_workspace_root;
 use pivan_application::pi_live;
 use pivan_domain::pi_history::PiSessionDisplayType;
+use pivan_domain::pi_live::task_watch::Role;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -146,24 +147,21 @@ pub(crate) fn check_task_is_free(
     reviewer: bool,
 ) -> Result<(), String> {
     let sessions = state.lock().map_err(|e| e.to_string())?;
-    let mut on_task = sessions
+    let taken = if reviewer {
+        Role::Review
+    } else {
+        Role::Implementation
+    };
+    if sessions
         .values()
-        .filter(|handle| handle.task_path.as_deref() == Some(task));
-    if reviewer {
-        if on_task.any(|handle| handle.task_watch.reviewer) {
-            return Err("A reviewer is already open on this task; contact it with task-message --role review".into());
+        .any(|handle| handle.task_path.as_deref() == Some(task) && handle.watch_role() == taken)
+    {
+        return Err(if reviewer {
+            "A reviewer is already open on this task; contact it with task-message --role review"
+        } else {
+            "Successor already has a live app session; inspect it and use normal Resume"
         }
-    } else if on_task.any(|handle| {
-        !handle.task_watch.reviewer
-            && !handle.task_created_channel.as_ref().is_some_and(|channel| {
-                channel
-                    .lock()
-                    .is_ok_and(|channel| channel.is_live_planner())
-            })
-    }) {
-        return Err(
-            "Successor already has a live app session; inspect it and use normal Resume".into(),
-        );
+        .into());
     }
     Ok(())
 }
