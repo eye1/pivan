@@ -7,7 +7,6 @@ import { MarkdownContent } from "../../sharedComponents";
 function TraceEntryCard({
   tab,
   entry,
-  isLatest,
   entryLabel,
   showEntryLabels,
   action,
@@ -15,7 +14,6 @@ function TraceEntryCard({
 }: {
   tab: OpenTab;
   entry: ParsedTraceEntry;
-  isLatest: boolean;
   entryLabel: string;
   showEntryLabels: boolean;
   action?: ReactNode;
@@ -26,9 +24,7 @@ function TraceEntryCard({
     <article className="trace-entry-card">
       <div className="trace-entry-header">
         <div>
-          {showEntryLabels ? (
-            <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : entryLabel}</div>
-          ) : null}
+          {showEntryLabels ? <div className="trace-entry-eyebrow">{entryLabel}</div> : null}
           {parsedHeading.timestamp ? (
             <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div>
           ) : null}
@@ -52,6 +48,7 @@ export function TracePreviewPane({
   scrollRef,
   className,
   overviewLabel = "Trace",
+  extraOverviewCount,
   entryLabel = "Trace entry",
   showEntryLabels = true,
   renderEntryAction,
@@ -62,7 +59,8 @@ export function TracePreviewPane({
   scrollRef?: RefObject<HTMLDivElement | null>;
   className?: string;
   overviewLabel?: string;
-  entryLabel?: string;
+  extraOverviewCount?: { label: string; value: number };
+  entryLabel?: string | ((entry: ParsedTraceEntry) => string);
   showEntryLabels?: boolean;
   renderEntryAction?: (entry: ParsedTraceEntry) => ReactNode;
 }) {
@@ -83,6 +81,12 @@ export function TracePreviewPane({
           <span className="checklist-overview-label">Entries</span>
           <span className="checklist-overview-value">{entries.length}</span>
         </span>
+        {extraOverviewCount ? (
+          <span className="checklist-overview-chip">
+            <span className="checklist-overview-label">{extraOverviewCount.label}</span>
+            <span className="checklist-overview-value">{extraOverviewCount.value}</span>
+          </span>
+        ) : null}
       </section>
       {document.intro.trim() ? (
         <section className="checklist-panel checklist-markdown-panel">
@@ -100,8 +104,13 @@ export function TracePreviewPane({
             key={`${entry.heading}-${index}`}
             tab={tab}
             entry={entry}
-            isLatest={index === 0}
-            entryLabel={entryLabel}
+            entryLabel={
+              typeof entryLabel === "function"
+                ? entryLabel(entry)
+                : index === 0
+                  ? "Latest entry"
+                  : entryLabel
+            }
             showEntryLabels={showEntryLabels}
             action={renderEntryAction?.(entry)}
             onOpenMarkdownLink={onOpenMarkdownLink}

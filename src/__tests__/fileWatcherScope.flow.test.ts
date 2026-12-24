@@ -125,7 +125,7 @@ it("watches a loaded epic-root trace but no other epic-root file", async () => {
     interests: { gitLive: false, liveWorkspaceFiles: ["/ws/epics/E0001-example/trace.md"] },
   });
 });
-it("adds exact friction interest for recent closed tasks with readable files only", async () => {
+it("watches readable recent closed friction and retires old interest after the last mark", async () => {
   const { store } = fixture();
   const path = "/ws/epics/E0001-example";
   const recent = new Date(Date.now() - 3_600_000).toISOString();
@@ -134,28 +134,42 @@ it("adds exact friction interest for recent closed tasks with readable files onl
     path: `${path}/T0001-recent`,
     statusText: "✅ Done",
     terminalAt: recent,
-    frictionEntryCount: 0,
+    unprocessedFrictionCount: 0,
   });
-  store.dispatch(
-    workspaceLoaded(
-      makeWorkspaceSummary({
-        epics: [
-          {
-            id: "E0001",
-            slug: "example",
-            path,
-            statusText: null,
-            tasks: [
-              task,
-              { ...task, path: `${path}/T0002-old`, terminalAt: old },
-              { ...task, path: `${path}/T0003-open`, statusText: "🟡 In progress" },
-              { ...task, path: `${path}/T0004-absent`, frictionEntryCount: null },
-            ],
-          },
-        ],
-      }),
-    ),
-  );
+  const older = { ...task, path: `${path}/T0002-old`, terminalAt: old };
+  const publishCount = (unprocessedFrictionCount: number) => {
+    store.dispatch(
+      workspaceLoaded(
+        makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0001",
+              slug: "example",
+              path,
+              statusText: null,
+              tasks: [
+                task,
+                { ...older, unprocessedFrictionCount },
+                { ...task, path: `${path}/T0003-open`, statusText: "🟡 In progress" },
+                { ...task, path: `${path}/T0004-absent`, unprocessedFrictionCount: null },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+  };
+  publishCount(1);
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: {
+      gitLive: false,
+      liveWorkspaceFiles: [`${task.path}/friction.md`, `${older.path}/friction.md`],
+    },
+  });
+
+  publishCount(0);
   await settle();
   expect(lastInterests()).toEqual({
     workspaceRoot: "/ws",

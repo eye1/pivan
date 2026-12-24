@@ -14,7 +14,9 @@ import {
 import { cleanBriefText } from "../../../shared/documents/task-brief-text";
 import { readTaskTerminalTimestamp } from "./taskTerminalTimestamp";
 
-export { recentClosedFrictionFiles } from "./frictionBadge";
+import { shouldShowFrictionBadge } from "./frictionBadge";
+
+export { closedFrictionFilesToWatch } from "./frictionBadge";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
@@ -385,7 +387,8 @@ export function isKanbanCardVisibleForTaskAge(
   taskAgeFilter: KanbanTaskAgeFilterValue,
   nowMs = Date.now(),
 ) {
-  if (taskAgeFilter === "all" || !isDoneTask(card.task)) return true;
+  if (taskAgeFilter === "all" || !isDoneTask(card.task) || shouldShowFrictionBadge(card.task))
+    return true;
   const cutoff = nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
   const terminalAt = readTaskTerminalTimestamp(card.task);
   return terminalAt !== null && terminalAt >= cutoff;

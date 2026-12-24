@@ -2,7 +2,7 @@ import {
   parseChecklistDocument,
   summarizeChecklistItems,
 } from "../../../shared/documents/checklist-parser";
-import { countFrictionEntries } from "./friction-parser";
+import { countUnprocessedFrictionEntries, parseFrictionEntries } from "./friction-parser";
 import { makeTaskArtifactTab, type CockpitContentState } from "./taskCockpitShell";
 
 type ArtifactText = { path: string | null; content: string | null };
@@ -21,14 +21,14 @@ export function projectTaskArtifacts(input: {
 }) {
   const { checklist, trace, friction, plan, techSpec } = input;
   const hasReadableTechSpec = techSpec.content !== null;
-  const frictionEntryCount = countFrictionEntries(friction.content);
+  const frictionEntries = parseFrictionEntries(friction.content);
   return {
     checklistProgress:
       checklist.content === null
         ? null
         : summarizeChecklistItems(parseChecklistDocument(checklist.content).phases),
-    frictionEntryCount,
-    frictionContentState: frictionContentState(friction.path, frictionEntryCount),
+    unprocessedFrictionCount: countUnprocessedFrictionEntries(frictionEntries),
+    frictionContentState: frictionContentState(friction.path, frictionEntries.length),
     hasReadableTechSpec,
     checklistTab: makeTaskArtifactTab(
       "task-cockpit-checklist",

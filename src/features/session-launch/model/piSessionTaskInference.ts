@@ -62,12 +62,6 @@ function findTaskByPath(workspace: WorkspaceSummary, taskPath: string | null | u
   if (!normalized) return null;
   if (normalized.startsWith("epics/"))
     normalized = `${normalizePathish(workspace.root)}/${normalized}`;
-  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
-    if (normalized === normalizePathish(`${workspace.root}/${oldPath}`)) {
-      normalized = normalizePathish(`${workspace.root}/${newPath}`);
-      break;
-    }
-  }
   return listTasks(workspace).find((task) => normalizePathish(task.path) === normalized) ?? null;
 }
 
@@ -99,17 +93,6 @@ function buildTaskLookup(workspace: WorkspaceSummary) {
     }
   }
 
-  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
-    const task = findTaskByPath(workspace, newPath);
-    if (!task) continue;
-    const parts = oldPath.toLowerCase().split("/");
-    const dir = parts[2];
-    if (parts.length !== 3 || !dir) continue;
-    const id = dir.split("-")[0];
-    byTaskId.set(id, [...(byTaskId.get(id) ?? []), task]);
-    byEpicTaskRef.set(`${parts[1].slice(0, 5)}/${id}`, task);
-    byTaskDir.set(dir, [...(byTaskDir.get(dir) ?? []), task]);
-  }
   return { tasks, byTaskId, byEpicTaskRef, byTaskDir };
 }
 
@@ -123,14 +106,6 @@ function addExactTaskPathCandidates(
   workspace: WorkspaceSummary,
 ): void {
   const normalized = normalizeText(text);
-  for (const [oldPath, newPath] of Object.entries(workspace.historicalTaskPaths ?? {})) {
-    if (
-      boundaryIncludes(normalized, normalizePathish(`${workspace.root}/${oldPath}`)) ||
-      boundaryIncludes(normalized, normalizePathish(oldPath))
-    ) {
-      addCandidate(bucket, findTaskByPath(workspace, newPath));
-    }
-  }
   for (const task of listTasks(workspace)) {
     const absolute = normalizePathish(task.path);
     const relative = taskRelativePath(workspace, task);

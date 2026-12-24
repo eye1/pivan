@@ -4,9 +4,11 @@
 
 Create, validate, start, finish or reopen a task; manage catalog and trace state.
 
-## Task identity and compatibility
+## Task identity
 
-Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](../task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
+Canonical task IDs are ASCII **T0001–T9999** and task folders are `TNNNN-slug`. `T001`, `T0000`, `T10000`, Unicode digits and trailing junk are invalid. Bare numeric selectors may normalize to four digits. Allocation preserves gaps, uses the greatest existing number and fails without mutation after T9999. Mixed or malformed workspaces produce diagnostics rather than silently omitting tasks.
+
+Native Pi startup refuses a runtime without the matching `runtime/task-identity-protocol.json`; `pivan-harness doctor --json` reports it.
 
 ## Repository catalog verification
 

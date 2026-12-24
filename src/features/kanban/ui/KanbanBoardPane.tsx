@@ -226,7 +226,12 @@ export function KanbanBoardPane({
                 {`My tasks is unavailable: ${filters.currentUserError ?? "git config user.name is not set for this workspace"}.`}
               </p>
             ) : null}
-            <p className="kanban-filter-help">{selectedAgeFilterOption.description}.</p>
+            <p className="kanban-filter-help">
+              {selectedAgeFilterOption.description}.
+              {filters.taskAgeFilter !== "all"
+                ? " Unprocessed friction also bypasses this filter."
+                : ""}
+            </p>
           </fieldset>
         </div>
       ) : null}

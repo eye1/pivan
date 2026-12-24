@@ -420,7 +420,7 @@
     {
       "capability": "task-metadata",
       "layer": "outer",
-      "role": "Canonical runtime/association observations and retained native parser tests; domain owns lexical identity.",
+      "role": "Canonical runtime observations and retained native parser tests; domain owns lexical identity.",
       "units": [
         "src/task_identity"
       ]
@@ -428,7 +428,7 @@
     {
       "capability": "task-metadata",
       "layer": "test",
-      "role": "Canonical runtime/association observations and retained native parser tests; domain owns lexical identity.",
+      "role": "Canonical runtime observations and retained native parser tests; domain owns lexical identity.",
       "units": [
         "src/coverage_metadata_tests",
         "src/task_metadata"
@@ -752,7 +752,7 @@
       "outer:readiness": "Owned Pi process, creator renewal and metadata-helper preparation: installed runtime identity, Pi executable/resources, managed Git/Python/Node child environments, saved resource/integration choices and bounded diagnostic probes; no readiness command dependency or CLI presence refresh.",
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
       "outer:task-authority": "Native session lifetime provisions/invalidates receipt, start-claim and successor channels and inherits the origin storage lease (T1020 seam); no command transport, cached consent or registry back-edge.",
-      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters.",
+      "outer:task-metadata": "Fresh runtime observations shared by native catalog and channel adapters.",
       "outer:workspace": "Fresh selected-root observation, or the expected-content append of a coordinator selection outcome to the bound task trace; no cached authorization."
     },
     "outer:readiness": {
@@ -767,8 +767,7 @@
       "outer:native-platform": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."
     },
     "outer:task-authority": {
-      "outer:readiness": "Typed bounded helper transport, installed runtime identity and managed Git/gh selection for task evidence, publication and exact merge control; not task launch authority.",
-      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters."
+      "outer:readiness": "Typed bounded helper transport, installed runtime identity and managed Git/gh selection for task evidence, publication and exact merge control; not task launch authority."
     },
     "outer:task-start-commands": {
       "outer:pi-live": "Task-start command adapter observes registry channels, releasing registry lock before channel work.",
@@ -783,8 +782,7 @@
       "outer:bundled-skills": "Read the current compiled Markdown inventory for the finite built-in browser; no materialization or filesystem capability.",
       "outer:frontend-recovery": "Invalidate native-lifetime checkpoint scope at the authoritative workspace change, including A-B-A.",
       "outer:readiness": "Managed Git/gh command and child environment selection; policy remains helper-owned.",
-      "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
-      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters."
+      "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation."
     }
   }
 }

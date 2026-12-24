@@ -5,10 +5,7 @@ import {
   TaskCockpitPlanTab,
 } from "../features/cockpit/ui/TaskCockpitArtifactPanes";
 import { MarkdownPreviewPane } from "../features/editor/ui/MarkdownPreviewPane";
-import {
-  countFrictionEntries,
-  parseFrictionEntries,
-} from "../features/cockpit/domain/friction-parser";
+import { parseFrictionEntries } from "../features/cockpit/domain/friction-parser";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 
 vi.mock("../services/workspace", () => ({
@@ -21,7 +18,7 @@ const intro =
 const content = [
   intro,
   "### 2026-10-08 13:04 — Earlier tie",
-  "- Scope: task\n- Category: learning\n- Finding: Earlier body\n- Evidence: test\n- Routed to: E0001 proposal",
+  "- Scope: task\n- Category: learning\n- Finding: Earlier body\n- Evidence: test\n- Routed to: E0001 proposal\n- Processed: 2026-10-09 · [T0123](../T0123-example/checklist.md)",
   "### 2026-10-08 11:50 — Older finding",
   "- Finding: Older body",
   "### 2026-10-08 13:04 — Latest finding",
@@ -45,15 +42,19 @@ describe("Cockpit Friction real presentation", () => {
     const original = content;
     const { container } = render(cockpit(content, open));
     const cards = Array.from(container.querySelectorAll<HTMLElement>(".trace-entry-card"));
-    expect(cards).toHaveLength(countFrictionEntries(content));
+    expect(cards).toHaveLength(parseFrictionEntries(content).length);
     expect(cards).toHaveLength(3);
     expect(cards.map((card) => card.querySelector(".trace-entry-title")?.textContent)).toEqual([
       "Latest finding",
       "Earlier tie",
       "Older finding",
     ]);
-    expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
-    expect(within(container).getAllByText("Friction entry")).toHaveLength(2);
+    expect(cards.map((card) => card.querySelector(".trace-entry-eyebrow")?.textContent)).toEqual([
+      "Unprocessed",
+      "Processed",
+      "Unprocessed",
+    ]);
+    expect(container.querySelector(".trace-overview-bar")?.textContent).toContain("Unprocessed2");
     expect(
       within(container).getByText("3", { selector: ".checklist-overview-value" }),
     ).toBeDefined();
@@ -72,7 +73,11 @@ describe("Cockpit Friction real presentation", () => {
     expect(within(container).queryByText("Retained context")).toBeNull();
     expect(within(container).queryByRole("button", { name: "intro link" })).toBeNull();
     fireEvent.click(within(cards[0]).getByRole("button", { name: "plan" }));
-    expect(open.mock.calls).toEqual([[path, "plan.md"]]);
+    fireEvent.click(within(cards[1]).getByRole("button", { name: "T0123" }));
+    expect(open.mock.calls).toEqual([
+      [path, "plan.md"],
+      [path, "../T0123-example/checklist.md"],
+    ]);
     expect(content).toBe(original);
     expect(parseFrictionEntries(content)[0].heading).toContain("Earlier tie");
     expect(container.querySelector(".task-cockpit-entry-preview")).not.toBeNull();
@@ -81,7 +86,7 @@ describe("Cockpit Friction real presentation", () => {
   it("maps per-card actions to source entries through newest-first ties and duplicate headings", () => {
     const propose = vi.fn();
     const duplicate = "### 2026-10-08 13:04 — Same heading";
-    const text = `${duplicate}\n- Finding: first\n\n### 2026-10-08 11:50 — Older\n- Finding: older\n\n${duplicate}\n- Finding: last\n- Routed to: E0001/T0123`;
+    const text = `${duplicate}\n- Finding: first\n\n### 2026-10-08 11:50 — Older\n- Finding: older\n\n${duplicate}\n- Finding: last\n- Routed to: E0001/T0123\n- Processed: 2026-10-09 · parked: next review`;
     const { container } = render(
       <TaskCockpitFrictionTab
         task={makeTaskSummary()}
@@ -99,7 +104,7 @@ describe("Cockpit Friction real presentation", () => {
     );
     expect(propose.mock.calls.map(([entry]) => entry.sourceIndex)).toEqual([2, 0, 1]);
     expect(propose.mock.calls.map(([entry]) => entry.body)).toEqual([
-      "- Finding: last\n- Routed to: E0001/T0123",
+      "- Finding: last\n- Routed to: E0001/T0123\n- Processed: 2026-10-09 · parked: next review",
       "- Finding: first",
       "- Finding: older",
     ]);
@@ -139,11 +144,12 @@ describe("Cockpit Friction real presentation", () => {
     expect(propose.mock.calls[0][0].body).toContain("- Recurs: epics/E0007-x/T0391-y/friction.md");
   });
 
-  it("renders a single finding with only one latest marker", () => {
-    const { container } = render(cockpit("### 2026-10-08 11:50 — Only finding\n- Finding: only"));
-    expect(container.querySelectorAll(".trace-entry-card")).toHaveLength(1);
-    expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
-    expect(within(container).queryByText("Friction entry")).toBeNull();
+  it("keeps a fully processed finding visible at zero unprocessed", () => {
+    const { container } = render(
+      cockpit("### 2026-10-08 11:50 — Only finding\n- Processed: archived"),
+    );
+    expect(within(container).getByText("Processed")).toBeVisible();
+    expect(container.querySelector(".trace-overview-bar")?.textContent).toContain("Unprocessed0");
   });
 
   it.each([

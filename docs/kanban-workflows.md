@@ -64,6 +64,10 @@ Finalized dependency-blocked tasks keep lifecycle/blockers; creating, Proposed, 
 
 Before adopting, validate and fill both fields on reported records, then recheck anything created during mixed-version use. Where retained, run workspace-root `classify_kanban.py coverage`, `classify <epic-id> --areas <area-list> --out <results-file>`, then `write <epic-id> --results <results-file>`. It adds classification only and skips active/locked tasks; wait for release, never clear locks. Without that script arrange an equivalent classification-only update. Revalidate with `kanban-json-validate`; no automatic migration.
 
+## Friction on the board
+
+Cards and Details show the workspace summary’s unprocessed friction count when positive. A task with unprocessed friction passes the age filter regardless of closure time; other filters still apply. Otherwise the age filter admits nonterminal tasks and dated terminal tasks within the window; Show all also includes undated terminal tasks.
+
 ## Recorded PR delivery feedback
 
 For 72 hours after known closure, Done and Cancelled cards consider explicitly recorded-open PRs. **Done · PR open** means GitHub confirmed an open candidate; **Done · PR open?** means not confirmed, including an observation failure. Hide when all are confirmed merged/closed. Tooltip names candidates/results and Details keeps recorded and observed facts separate. Undated/older tasks show no badge. Check each candidate at most once per app session during workspace load/refresh, without polling, write-back or changing CI monitoring.

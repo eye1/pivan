@@ -46,7 +46,7 @@
     {
       "path": "docs/features.md",
       "section": "## Cockpit",
-      "bytes": 6434,
+      "bytes": 6341,
       "reason": "Split Cockpit features by surface: Overview, Session, Integration and Debug."
     },
     {
@@ -100,7 +100,7 @@
     {
       "path": "docs/sources-browser.md",
       "section": "## Confirmed worktree removal",
-      "bytes": 7748,
+      "bytes": 7613,
       "reason": "Read worktree removal identity, committed settlement, competing claims and final revalidation as one admission contract."
     },
     {

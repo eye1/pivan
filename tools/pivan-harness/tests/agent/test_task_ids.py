@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from task_ids import canonical_evidence_ids, normalize_selector, require_task_id
+from task_ids import normalize_selector, require_task_id
 
 
 @pytest.fixture
@@ -41,20 +41,6 @@ def test_installed_entrypoint_refuses_invalid_paths_before_lock_mutation(workspa
     assert not target.exists()
 
 
-def test_migration_association_resolves_evidence_but_never_task_selectors(workspace):
-    old = "epics/E0001-example/T001-example"
-    new = "epics/E0001-example/T0001-example"
-    association = workspace / ".pivan/task-id-associations.json"
-    association.parent.mkdir()
-    assert canonical_evidence_ids(workspace, {"T001", "T0002"}) == {"T0002"}
-    association.write_text(json.dumps({"schemaVersion": 1, "paths": {old: new}}))
-    before = association.read_bytes()
-    assert canonical_evidence_ids(workspace, {"T001", "T0002"}) == {"T0001", "T0002"}
-    with pytest.raises(ValueError):
-        normalize_selector("T001")
-    assert association.read_bytes() == before
-
-
 def test_shared_cross_language_identity_fixture():
     fixture = Path(__file__).resolve().parents[1] / "fixtures/task-id-contract-v1.json"
     values = json.loads(fixture.read_text())
@@ -81,4 +67,4 @@ def test_operator_wording(workspace):
     target = workspace / "epics/E0001-example/T002-old"
     result = subprocess.run([sys.executable, str(cli), "--workspace", str(workspace), "lock", str(target / ".lock")],
                             capture_output=True, text=True)
-    assert result.returncode == 1 and "migration required" in result.stderr
+    assert result.returncode == 1 and "T0001–T9999" in result.stderr

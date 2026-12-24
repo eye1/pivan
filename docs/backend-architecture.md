@@ -117,8 +117,8 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
   worker state or mtimes and never changes successful-only `completedAt` metrics.
   Completion and board age use independent rules with one shared optional trace
-  read. Nonterminal tasks bypass age filtering; undated terminal tasks appear in Show all.
-- `frictionEntryCount` counts the same headings as Cockpit, ignoring fenced examples. The native catalog reads only physical regular UTF-8 files within the Cockpit preview size limit. An unavailable file yields null; a readable file without entries yields zero.
+  read. [Board filters](kanban-workflows.md#friction-on-the-board) combine terminal age and unprocessed friction.
+- `unprocessedFrictionCount` uses the same entry and processing rules as Cockpit, ignoring fenced examples. The native catalog reads only physical regular UTF-8 files within the Cockpit preview size limit. An unavailable file yields null; a readable file without unprocessed entries yields zero.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user lookup failure
   is a summary value; optional file failures use their field defaults.

@@ -21,7 +21,7 @@ from task_worktree_owner import registration, NAME
 
 
 INCIDENT_LOCKS = ('pivan-release-packaging.lock', 'pivan-creation-mutation.lock')
-COORDINATION_NAMES = ('pivan-primary-sync.lock', 'pivan-task-id-migration.lock', *INCIDENT_LOCKS)
+COORDINATION_NAMES = ('pivan-primary-sync.lock', *INCIDENT_LOCKS)
 
 
 @contextmanager
@@ -171,13 +171,6 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
         assert refused['result']['state'] == 'refused', refused
     marker = common / 'pivan-primary-sync.lock'
     identity = marker.stat()
-    migration = common / 'pivan-task-id-migration.lock'
-    with migration.open('a') as owner:
-        fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        refused = call('source-worktree.inspect-destructive')
-        assert refused['result']['state'] == 'refused', refused
-        assert 'pivan-task-id-migration.lock' in refused['result']['reason']
-    migration_identity = migration.stat()
     for name in INCIDENT_LOCKS:
         with incident_owner(primary, name):
             refused = call('source-worktree.inspect-destructive')
@@ -209,7 +202,6 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     assert removed['effects'] == ['destructive-worktree-only-removal']
     assert not path.exists()
     assert marker.stat().st_ino == identity.st_ino
-    assert migration.stat().st_ino == migration_identity.st_ino
     assert {name: ((common / name).stat().st_ino, (common / name).read_bytes())
             for name in INCIDENT_LOCKS} == incident_before
     assert git(primary, 'show-ref') == refs
@@ -217,14 +209,14 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     assert (resources[2] / 'evidence.log').exists()
 
 
-def test_persistent_migration_and_primary_markers_preserved(resources):
+def test_persistent_packaging_and_primary_markers_preserved(resources):
     common = resources[3] / '.git'
-    migration = common / 'pivan-task-id-migration.lock'
-    with migration.open('a') as owner:
+    packaging = common / 'pivan-release-packaging.lock'
+    with packaging.open('a') as owner:
         fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     with sync_lock(common):
         pass
-    markers = [migration, common / 'pivan-primary-sync.lock']
+    markers = [packaging, common / 'pivan-primary-sync.lock']
     before = [(p.stat().st_ino, p.read_bytes()) for p in markers]
     result = inspect(resources)
     assert result['state'] == 'eligible', result
@@ -421,8 +413,7 @@ def test_unsafe_coordination_marker_refuses_without_repair(resources, kind, name
 @pytest.mark.parametrize('where,name', [
     ('common', 'index.lock'), ('common', 'HEAD.lock'),
     ('common', 'pivan-primary-sync-other.lock'), ('admin', 'index.lock'),
-    ('admin', 'pivan-primary-sync.lock'), ('admin', 'pivan-task-id-migration.lock'),
-    ('common', 'pivan-task-id-migration-other.lock'),
+    ('admin', 'pivan-primary-sync.lock'),
     ('common', 'pivan-release-packaging-other.lock'), ('common', 'pivan-creation-mutation-other.lock'),
     ('admin', 'pivan-release-packaging.lock'), ('admin', 'pivan-creation-mutation.lock'),
 ])
@@ -467,14 +458,14 @@ def test_coordination_marker_change_during_final_probe_refuses(resources, monkey
 
 
 @pytest.mark.parametrize('after_inspection', [False, True])
-def test_active_migration_refuses_and_recheck_recovers(resources, after_inspection):
+def test_active_packaging_refuses_and_recheck_recovers(resources, after_inspection):
     token = inspect(resources)['token'] if after_inspection else None
-    marker = resources[3] / '.git/pivan-task-id-migration.lock'
+    marker = resources[3] / '.git/pivan-release-packaging.lock'
     with marker.open('a') as owner:
         fcntl.flock(owner.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = remove(resources, token) if after_inspection else inspect(resources)
         assert result['state'] == 'refused' and not result['token'], result
-        assert 'Task ID migration is active' in result['reason']
+        assert 'Release packaging is active' in result['reason']
         assert resources[4].exists()
         with sync_lock(resources[3] / '.git'):
             pass
@@ -499,8 +490,8 @@ def test_new_git_blocker_before_final_probe_refuses(resources, monkeypatch, name
     assert resources[4].exists() and marker.read_text() == 'new actual blocker'
 
 
-def test_migration_cannot_enter_during_inspection_or_git_effect(resources, monkeypatch):
-    marker = resources[3] / '.git/pivan-task-id-migration.lock'
+def test_packaging_cannot_enter_during_inspection_or_git_effect(resources, monkeypatch):
+    marker = resources[3] / '.git/pivan-release-packaging.lock'
     probes = []
     def probe():
         with marker.open('a') as owner:

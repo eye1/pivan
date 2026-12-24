@@ -254,7 +254,7 @@ fn cancelled_parent_keeps_independent_children_and_terminal_counts() {
 }
 
 #[test]
-fn identity_and_aliases_are_content_only_and_distinct() {
+fn identity_and_references_are_strict() {
     for id in ["T0001", "T0999", "T1000", "T9999"] {
         assert!(valid_task_id(id));
     }
@@ -264,18 +264,6 @@ fn identity_and_aliases_are_content_only_and_distinct() {
     assert!(valid_task_reference("epics/E0001-example/T0001-example"));
     assert!(!valid_task_reference("epics/E0001-example/T001-example"));
     assert!(task_parts("T0001-../escape").is_none());
-    let content = br#"{"schemaVersion":1,"paths":{"epics/E0001-example/T001-example":"epics/E0001-example/T0001-example","epics/E0001-example/T002-example":"epics/E0001-example/T0003-example"}}"#;
-    let results = parse_historical_paths(content).unwrap();
-    assert_eq!(
-        results[0].as_ref().unwrap().1,
-        "epics/E0001-example/T0001-example"
-    );
-    assert_eq!(results[1].as_ref().unwrap_err(), "Invalid historical task association: epics/E0001-example/T002-example -> epics/E0001-example/T0003-example");
-    assert_eq!(
-        parse_historical_paths(br#"{"schemaVersion":2,"paths":{}}"#).unwrap_err(),
-        "Unsupported task identity association schema"
-    );
-    assert!(parse_historical_paths(br#"{"schemaVersion":1,"paths":{},"unknown":true}"#).is_err());
 }
 
 #[test]
@@ -497,21 +485,4 @@ fn terminal_age_selects_latest_valid_event_without_changing_successful_completio
     assert_eq!(latest_trace_heading_completed_at(
         "### 2026-09-22 10:30 — latest\n### 2026-09-01 10:20 — older\n### 2026-99-99 10:20 — invalid\n2027-01-01 00:00 body\n### 2027-01-01 00:00 — "
     ).as_deref(), Some("2026-09-22T10:30:00"));
-}
-
-#[test]
-fn historical_path_parser_handles_invalid_input_without_panic() {
-    let content = serde_json::json!({
-        "schemaVersion": 1,
-        "paths": {
-            "epics/E0001-example/T01é-task": "epics/E0001-example/T0001-task",
-            "epics/E0001-example/T001-valid": "epics/E0001-example/T0001-valid",
-        }
-    })
-    .to_string();
-    let results = parse_historical_paths(content.as_bytes()).unwrap();
-    assert!(
-        results.iter().any(|r| r.is_err()),
-        "expected at least one error entry"
-    );
 }

@@ -1,17 +1,11 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 TASK_ID_RE = re.compile(r"T(?!0000)[0-9]{4}\Z")
 TASK_DIR_RE = re.compile(r"(T(?!0000)[0-9]{4})-([a-z0-9]+(?:-[a-z0-9]+)*)\Z")
-MIGRATION_GUIDANCE = (
-    "Task ID migration required: canonical IDs are T0001–T9999. "
-    "Use the reviewed four-digit workspace migration before running task operations; "
-    "do not rename individual tasks or run an older writer."
-)
-
+TASK_ID_GUIDANCE = "Canonical task IDs are T0001–T9999 and task folders are TNNNN-slug."
 
 def is_task_directory_candidate(name: str) -> bool:
     return name.startswith("T") or (name.startswith("t") and name[1:2].isnumeric())
@@ -19,7 +13,7 @@ def is_task_directory_candidate(name: str) -> bool:
 
 def require_task_id(value: str) -> str:
     if not TASK_ID_RE.fullmatch(value):
-        raise ValueError(f"Invalid task ID {value!r}. {MIGRATION_GUIDANCE}")
+        raise ValueError(f"Invalid task ID {value!r}. {TASK_ID_GUIDANCE}")
     return value
 
 
@@ -32,7 +26,7 @@ def normalize_selector(value: str) -> str:
 def require_task_directory(path: Path) -> str:
     match = TASK_DIR_RE.fullmatch(path.name)
     if not match or path.is_symlink():
-        raise ValueError(f"Invalid task directory {path}. {MIGRATION_GUIDANCE}")
+        raise ValueError(f"Invalid task directory {path}. {TASK_ID_GUIDANCE}")
     return match[1]
 
 
@@ -83,36 +77,8 @@ def validate_epic_ids(epic: Path) -> None:
             require_task_id(match[1])
 
 
-def read_historical_paths(workspace: Path) -> dict[str, str]:
-    file = workspace / ".pivan/task-id-associations.json"
-    if not file.exists():
-        return {}
-    if file.resolve() != file or file.stat().st_size > 2 * 1024 * 1024:
-        raise ValueError("Unsafe historical task association file")
-    record = json.loads(file.read_text())
-    if not isinstance(record, dict) or set(record) != {"schemaVersion", "paths"} or type(record["schemaVersion"]) is not int or record["schemaVersion"] != 1 or not isinstance(record["paths"], dict):
-        raise ValueError("Invalid historical task association schema")
-    seen = set()
-    for old, new in record["paths"].items():
-        old_match = re.fullmatch(r"(epics/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*)/(T[0-9]{3})-([a-z0-9]+(?:-[a-z0-9]+)*)", old)
-        if not old_match or old_match[2] == "T000":
-            raise ValueError("Invalid historical task path")
-        expected = f"{old_match[1]}/T0{old_match[2][1:]}-{old_match[3]}"
-        if not isinstance(new, str):
-            raise ValueError("Historical association destination must be a path string")
-        task = workspace / new
-        if new != expected or new in seen or not task.is_dir() or task.resolve() != task:
-            raise ValueError("Historical association changes identity or escapes workspace")
-        seen.add(new)
-    return record["paths"]
-
-
-def canonical_evidence_ids(workspace: Path, tokens: set[str]) -> set[str]:
-    result = {token for token in tokens if TASK_ID_RE.fullmatch(token)}
-    for old, new in read_historical_paths(workspace).items():
-        if Path(old).name.split("-", 1)[0] in tokens:
-            result.add(Path(new).name.split("-", 1)[0])
-    return result
+def canonical_evidence_ids(tokens: set[str]) -> set[str]:
+    return {token for token in tokens if TASK_ID_RE.fullmatch(token)}
 
 
 def validate_workspace_ids(workspace: Path) -> None:
@@ -124,4 +90,3 @@ def validate_workspace_ids(workspace: Path) -> None:
             if epic.is_symlink():
                 raise ValueError(f"Unsafe epic symlink: {epic}")
             validate_epic_ids(epic)
-    read_historical_paths(workspace)

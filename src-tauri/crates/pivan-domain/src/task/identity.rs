@@ -1,9 +1,7 @@
-mod association_compat;
-pub use association_compat::{parse_historical_paths, HistoricalPathOutcome, ASSOCIATIONS_FILE};
-
 use std::path::{Component, Path};
 
-pub const MIGRATION_GUIDANCE: &str = "Task ID migration required: use the reviewed four-digit workspace migration. Canonical task IDs are T0001–T9999; do not rename individual tasks or run an older writer.";
+pub const TASK_ID_GUIDANCE: &str =
+    "Canonical task IDs are T0001–T9999 and task folders are TNNNN-slug.";
 
 pub fn task_directory_candidate(value: &str) -> bool {
     value.starts_with('T')

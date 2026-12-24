@@ -5,7 +5,7 @@ use pivan_domain::workspace::{
     files::MAX_PREVIEW_FILE_SIZE, WorkspaceCurrentUser, WorkspaceSummary, WorkspaceSummaryPatch,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
@@ -161,8 +161,5 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
     }
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser {
         crate::workspace_ops::read_workspace_current_user(root)
-    }
-    fn historical_paths(&self, root: &Path) -> Result<BTreeMap<String, String>, String> {
-        crate::task_identity::read_historical_paths(root)
     }
 }

@@ -3,7 +3,7 @@
   "entries": [
     {
       "path": "demo/mocks/base.ts",
-      "bytes": 37283,
+      "bytes": 37253,
       "reason": "Existing shared mock dataset for the demo workspace."
     },
     {
@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52811,
+      "bytes": 52807,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "path": "src/features/kanban/model/kanbanJson.ts",
-      "bytes": 34389,
+      "bytes": 34376,
       "reason": "Existing Kanban model handles validation and compatibility for saved card state."
     },
     {

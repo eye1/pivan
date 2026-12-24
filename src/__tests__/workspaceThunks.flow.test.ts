@@ -186,7 +186,6 @@ function patch(changes: Partial<WorkspaceSummaryPatch> = {}): WorkspaceSummaryPa
     epicOrder: null,
     taskOrders: {},
     repos: null,
-    historicalTaskPaths: null,
     ...changes,
   };
 }

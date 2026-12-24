@@ -19,19 +19,6 @@ impl PublicationRead for NativePublication {
     fn observed_seconds(&self) -> u64 {
         super::now()
     }
-    fn historical_path(&self, workspace: &Path, path: &str) -> Result<String, &'static str> {
-        crate::task_identity::read_historical_paths(workspace)
-            .inspect_err(|e| {
-                eprintln!(
-                    "[task-publication] historical paths: {}",
-                    sanitize_diagnostic(e)
-                )
-            })
-            .map_err(|_e| "invalid-task-associations")?
-            .get(path)
-            .cloned()
-            .ok_or("task-id-migration-required")
-    }
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str> {
         task.canonicalize()
             .inspect_err(|e| {

@@ -195,7 +195,7 @@ function typedString(value: unknown, path: string): string {
   if (typeof value !== "string" || !value.trim())
     throw new Error(`${path} must be a non-empty string.`);
   if (path.endsWith(".taskId") && !isCanonicalTaskId(value))
-    throw new Error(`${path}: task ID migration required; use T0001–T9999.`);
+    throw new Error(`${path}: expected a T0001–T9999 task ID.`);
   return value;
 }
 
