@@ -4,7 +4,7 @@ When clarification is needed, put any background, findings, comparisons, trade-o
 
 ## Quick replies
 
-Use `pivan-replies` for one question in prose with two to four obvious answers. End replies that invite a typed choice with these buttons; ask and stop rules still apply. Explain choices above. Keep labels short (about one to four words), not “Option 2”. For hard-to-undo actions, name the action and target (“Delete branch”). Labels cannot start with `/`. Buttons send only their label as plain text; typing still works.
+Use `pivan-replies` for one question in prose with two to four obvious answers. End replies that invite a typed choice with these buttons; ask and stop rules still apply. Explain choices above. Label each with its decision in about one to four words, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target (“Delete branch”). Labels cannot start with `/`. Buttons send only their label as plain text; typing still works.
 
 ```json
 { "type": "pivan-replies", "replies": ["Shorten intro", "Remove intro"] }
