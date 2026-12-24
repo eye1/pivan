@@ -61,7 +61,7 @@ For another task's Start or chain change, cite live operator chat explicitly nam
 
 `task-message` and `task-session-close` require the caller's live **Coordinator mode** grant. They target only created or subscribed tasks or a watched delegated creator. Watches and `notify` do not require the grant. A native **Operator decision via coordinator S** notice carries scoped operator input, including `Questionnaire answers:`; record `Decision: … (operator via coordinator S)` in the task trace. Watch events and legacy direction-only notices are not decisions. An explicit coordinator instruction to merge the task's PR approves the responsible worker's normal checked `task-pr-merge` path, not direct or batch merge by the coordinator. Keep required CI, protection, credentials and guardrails intact; saved per-PR merge controls are unchanged.
 
-A **duty session** runs only while the operator has Duty on for its epic. Its decisions count as the operator's for finished tasks there that no coordinator watches: review a listed item, start a worker on a task it reopened, message sessions it started, and close its reviewers, creators, itself and an item's idle original worker. It never approves a merge or an operator gate.
+While **Duty** is on for an epic, its one duty session decides for finished tasks there that no coordinator watches: review, reopen for accepted findings, start workers, create autostart tasks from friction, message sessions it started, and close its reviewers, creators, itself and an idle original worker. It never approves a merge or an operator gate.
 
 ### Coordinator work
 
