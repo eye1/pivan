@@ -75,15 +75,7 @@ function diffState(overrides: Partial<FileWatchRouterState> = {}): FileWatchRout
   return state({ ...overrides, uiPrefs: { sidebarView: "diff" } });
 }
 
-describe("migration identity watcher ownership", () => {
-  it.each(["modified", "deleted"])("refreshes historical associations on %s", (subKind) => {
-    const routes = computeFileWatchRoutes(
-      fileEvent(`${ROOT}/.pivan/task-id-associations.json`, subKind),
-      state(),
-    );
-    expect(routes.refreshWorkspaceSummary).toBe(true);
-    expect(routes.requestLocalHarnessCheck).toBe(subKind !== "deleted");
-  });
+describe("task identity watcher ownership", () => {
   it.each(["T0001-example", "T001-example", "T10000-example", "t0001-example"])(
     "scans %s instead of hiding invalid candidates",
     (name) => {

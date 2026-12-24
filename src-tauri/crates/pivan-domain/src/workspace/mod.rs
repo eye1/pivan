@@ -17,7 +17,6 @@ pub struct WorkspaceSummary {
     pub epics: Vec<EpicSummary>,
     pub repos: Vec<RepoSummary>,
     pub current_user: WorkspaceCurrentUser,
-    pub historical_task_paths: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -31,7 +30,6 @@ pub struct WorkspaceSummaryPatch {
     pub epic_order: Option<Vec<String>>,
     pub task_orders: std::collections::BTreeMap<String, Vec<String>>,
     pub repos: Option<Vec<RepoSummary>>,
-    pub historical_task_paths: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Serialize)]

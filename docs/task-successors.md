@@ -128,7 +128,7 @@ no live acknowledgment replay or historical completion repair occurs.
 
 ## Local state and Git
 
-The workspace `.pivan/task-successors/` subtree holds the successor ledger, owner lock and per-run request/context/completion evidence. `.pivan/kanban-start-claims/` holds exclusive startup claims. Both are durable **local launch/recovery state**, not task scratch. The workspace scaffold ignores only these root-anchored subtrees; unknown `.pivan` siblings remain visible, and [task-ID associations](task-id-migration.md#retained-evidence) remain tracked migration evidence.
+The workspace `.pivan/task-successors/` subtree holds the successor ledger, owner lock and per-run request/context/completion evidence. `.pivan/kanban-start-claims/` holds exclusive startup claims. Both are durable **local launch/recovery state**, not task scratch. The workspace scaffold ignores only these root-anchored subtrees; unknown `.pivan` siblings remain visible.
 
 Ignoring these paths removes untracked Git-status noise, not files or startup authority. They remain excluded from automatic operational Git sync; ignored data is neither remotely backed up nor safe to copy to another machine as launch authority. No automatic deletion, expiry, pruning or ledger compaction is introduced. Normal owner-token claim release is unchanged. Inspect retained evidence and use normal Resume/recovery for uncertain launches or capacity exhaustion; never purge state to force a start.
 

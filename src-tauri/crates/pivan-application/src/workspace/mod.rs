@@ -20,7 +20,6 @@ use pivan_domain::task::{friction, identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
     EpicSummary, RepoSummary, TaskSummary, WorkspaceCurrentUser, WorkspaceSummary,
 };
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub struct Directory {
@@ -37,7 +36,6 @@ pub trait WorkspaceCatalog: TaskRead {
     fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String>;
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String>;
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser;
-    fn historical_paths(&self, root: &Path) -> Result<BTreeMap<String, String>, String>;
 }
 
 pub fn scan_workspace(
@@ -85,7 +83,6 @@ fn scan_with(
         epics,
         repos,
         current_user,
-        historical_task_paths: catalog.historical_paths(root)?,
     })
 }
 
@@ -132,7 +129,7 @@ fn validate_task_directory(
         return Err(format!(
             "Invalid task directory {}. {}",
             entry.path.display(),
-            identity::MIGRATION_GUIDANCE
+            identity::TASK_ID_GUIDANCE
         ));
     }
     Ok(())

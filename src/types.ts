@@ -13,7 +13,6 @@ export type WorkspaceSummary = {
   epics: EpicSummary[];
   repos: RepoSummary[];
   currentUser?: WorkspaceCurrentUser | null;
-  historicalTaskPaths?: Record<string, string>;
 };
 
 export type WorkspaceSummaryPatch = {
@@ -25,7 +24,6 @@ export type WorkspaceSummaryPatch = {
   epicOrder: string[] | null;
   taskOrders: Record<string, string[]>;
   repos: RepoSummary[] | null;
-  historicalTaskPaths: Record<string, string> | null;
 };
 
 import type { WorkspaceValidationResult } from "./shared/onboarding";

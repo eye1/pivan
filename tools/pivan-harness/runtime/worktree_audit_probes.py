@@ -210,7 +210,7 @@ def task_references(workspace: Path, needles: set[str]) -> list[WorktreeTaskRefe
     epic_root = workspace / "epics"
     if not epic_root.exists():
         return refs
-    for task_id in sorted(canonical_evidence_ids(workspace, ids)):
+    for task_id in sorted(canonical_evidence_ids(ids)):
         for task_dir in epic_root.glob(f"E*-*/{task_id}-*/"):
             checklists = sorted(task_dir.glob("v*/checklist.md"))
             checklist = checklists[-1] if checklists else None

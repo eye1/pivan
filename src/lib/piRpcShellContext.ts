@@ -16,7 +16,7 @@ export function buildTaskPiRpcShellContext(
   extra: Partial<Pick<PiRpcShellContext, "repoName" | "repoPath">> = {},
 ): PiRpcShellContext {
   if (!isCanonicalTaskDirectory(task.path.split("/").pop() ?? ""))
-    throw new Error("Task ID migration required: use a canonical T0001–T9999 task path.");
+    throw new Error("Expected a canonical T0001–T9999 task path.");
   return {
     taskPath: task.path,
     epicId: taskEpicId(task.path),

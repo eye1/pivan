@@ -117,7 +117,7 @@ def task_references(workspace: Path, task_ids: set[str]) -> list[DevTaskReferenc
     epic_root = workspace / "epics"
     if not epic_root.exists():
         return refs
-    for task_id in sorted(canonical_evidence_ids(workspace, task_ids)):
+    for task_id in sorted(canonical_evidence_ids(task_ids)):
         for task_dir in sorted(epic_root.glob(f"E*-*/{task_id}-*/")):
             checklist = task_dir / "checklist.md"
             status = read_status(checklist) if checklist.is_file() else "unknown"

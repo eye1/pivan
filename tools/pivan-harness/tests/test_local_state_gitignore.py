@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 SCAFFOLD = Path(__file__).resolve().parents[3] / "src-tauri/workspace-scaffold"
-ASSOCIATIONS = ".pivan/task-id-associations.json"
 RUNTIME = (
     "artifacts/E0005/T0001/output.pdf",
     ".tools/charts-python/bin/python",
@@ -19,7 +18,6 @@ RUNTIME = (
     ".pivan/kanban-start-claims/E0005-test--T0001-test",
 )
 VISIBLE = (
-    ASSOCIATIONS,
     ".pivan/other.json",
     ".pivan/artifact-backup-notes/readme.md",
     "artifacts-notes/readme.md",
@@ -33,9 +31,8 @@ VISIBLE = (
 )
 
 
-@pytest.mark.parametrize("tracked_associations", [False, True])
 def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
-    tmp_path, monkeypatch, tracked_associations,
+    tmp_path, monkeypatch,
 ):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -52,10 +49,6 @@ def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
         destination = tmp_path / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
-    if tracked_associations:
-        git("add", "--", ASSOCIATIONS)
-        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-            "-c", "commit.gpgsign=false", "commit", "-m", "Retain migration evidence")
     tracked_before = git("ls-files").stdout
     status_before = git("status", "--porcelain", "--untracked-files=all").stdout
     assert all(path in status_before for path in RUNTIME)
@@ -82,10 +75,8 @@ def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
 
     status = git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
     expected = {"?? .gitignore", *(f"?? {path}" for path in VISIBLE)}
-    if tracked_associations:
-        expected.remove(f"?? {ASSOCIATIONS}")
     assert set(status) == expected
     assert git("ls-files").stdout == tracked_before
-    assert tracked_before == (ASSOCIATIONS + "\n" if tracked_associations else "")
+    assert tracked_before == ""
     assert git("diff", "--exit-code").returncode == 0
     assert {path: (tmp_path / path).read_bytes() for path in contents} == contents

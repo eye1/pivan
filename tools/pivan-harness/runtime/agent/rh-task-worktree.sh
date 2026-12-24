@@ -345,9 +345,9 @@ fi
 if [ -z "$BRANCH" ]; then
   [ -n "$TASK_INPUT" ] || fail "provide --task or --branch"
   case "${TASK_INPUT##*/}" in
-    T0000|T0000-*) fail "task ID migration required: use T0001-T9999" ;;
+    T0000|T0000-*) fail "invalid task ID: use T0001-T9999" ;;
     T[0-9][0-9][0-9][0-9]|T[0-9][0-9][0-9][0-9]-*) ;;
-    T*|t[0-9]*) fail "task ID migration required: use T0001-T9999; preserved branch names belong in --branch" ;;
+    T*|t[0-9]*) fail "invalid task ID: use T0001-T9999; existing branch names belong in --branch" ;;
   esac
 fi
 identity_args=(--workspace "$HARNESS_ROOT" --selector "$TASK_INPUT" --context "${PIVAN_TASK_PATH:-}"

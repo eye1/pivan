@@ -636,9 +636,6 @@ impl PublicationRead for Evidence {
     fn observed_seconds(&self) -> u64 {
         100
     }
-    fn historical_path(&self, _: &Path, _: &str) -> Result<String, &'static str> {
-        Err("task-id-migration-required")
-    }
     fn canonical_task(&self, task: &Path) -> Result<PathBuf, &'static str> {
         self.observe("canonical")
             .map_err(|_e| "pending-task-visibility")?;
