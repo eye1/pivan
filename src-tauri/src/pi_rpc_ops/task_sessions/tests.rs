@@ -48,15 +48,15 @@ fn reads_matching_and_saved_files_once_without_following_symlinks() {
         "{}.jsonl",
         kanban_session_stem("review-refusal", 1, epic, task_name)
     ));
-    let reply = |name| {
-        json!({"type":"message", "timestamp":"2026-12-24T10:00:00Z", "message":{
+    let reply = |name, timestamp| {
+        json!({"type":"message", "timestamp":timestamp, "message":{
             "role":"assistant","provider":"p","model":name,"usage":{"cost":{"total":1.0}}
         }})
         .to_string()
     };
-    fs::write(&worker, reply("worker")).unwrap();
-    fs::write(&legacy, reply("legacy")).unwrap();
-    fs::write(&other, reply("not-this-task")).unwrap();
+    fs::write(&worker, reply("worker", "2026-12-24T10:00:00Z")).unwrap();
+    fs::write(&legacy, reply("legacy", "2026-12-24T09:00:00Z")).unwrap();
+    fs::write(&other, reply("not-this-task", "2026-12-24T10:00:00Z")).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&other, &review).unwrap();
     #[cfg(not(unix))]
