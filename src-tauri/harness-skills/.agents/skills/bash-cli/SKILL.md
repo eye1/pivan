@@ -32,7 +32,7 @@ Bash and scripts remain appropriate for safe deterministic bulk or multi-file tr
 - Bound any command that may block, because the Bash tool waits until it ends: set the tool call's `timeout` and, where `timeout` exists, wrap the command in `timeout N`. macOS GUI-backed converters (`qlmanage`, `sips`, `textutil`, `osascript`) can hang without output. To read an image or document's content, try non-GUI extraction first (parse the file, `strings`, a small script); after a timeout, do not retry the same render.
 - Guard variables that name a target of `rm`, `mv` or other destructive commands with `"${dir:?}"`, so an empty value fails instead of hitting the wrong path.
 
-**Search roots:** AGENTS.md owns the filesystem boundary. In practice: take roots from task state, `repos.json`, `PIVAN_*` variables or `pivan-harness task-source-setup` output, and search only inside them. If no root resolves, ask rather than scan parent directories.
+**Search roots:** AGENTS.md owns the filesystem boundary. In practice: take roots from task state, `repos.json`, `PIVAN_*` variables or `pivan-harness task-source-setup` output, and search only inside them. If no root resolves, ask rather than scan parent directories. Search task scratch with `rg`, not recursive `grep`: `grep -r` can hang on a named pipe.
 
 ## Large-output hotpaths
 
