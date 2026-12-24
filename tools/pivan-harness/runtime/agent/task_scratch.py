@@ -1,6 +1,5 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import json
 import os
 import re
 import stat
@@ -10,7 +9,6 @@ if "WORKSPACE_SCRATCH_DIR" not in globals():
 
 EPIC_ID = re.compile(r"^E[0-9]{4}-.+$")
 TASK_ID = re.compile(r"^T(?!0000)[0-9]{4}-.+$")
-EXCEPTIONS = Path(WORKSPACE_SCRATCH_DIR) / "task-scratch-legacy.json"
 ACTIVE_DISPATCHER_STATES = (
     "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing",
 )
@@ -98,69 +96,9 @@ def session_protects(metadata, checklist, *, now=None):
     return at.tzinfo is not None and at >= (now or datetime.now(timezone.utc)) - TERMINAL_HEARTBEAT_WINDOW
 
 
-def protected_reason(task):
-    task = Path(task)
-    if os.path.lexists(task / ".lock"):
-        return "execution lock present"
-    try:
-        text = (task / "checklist.md").read_text(encoding="utf-8")
-        if checklist_status(text) not in ("✅ Done", "❌ Cancelled"):
-            return "unfinished or ambiguous checklist status"
-        path = task / "kanban.json"
-        if path.is_symlink():
-            return "symlinked Kanban metadata"
-        if path.exists():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or data.get("schemaVersion") != 1:
-                return "malformed Kanban metadata"
-            scheduler = data.get("scheduler") or {}
-            if not isinstance(scheduler, dict):
-                return "malformed scheduler metadata"
-            if session_protects(data, text):
-                return "live or unresolved session/scheduler"
-            if (data.get("remoteCi") or {}).get("activeRequests"):
-                return "unresolved Remote CI work"
-            if data.get("currentLane") not in (None, "Done"):
-                return "nonterminal Kanban lane conflicts with checklist"
-    except (OSError, ValueError, TypeError, AttributeError):
-        return "unreadable or malformed task state"
-    return None
-
-
-def known_task_status(task):
-    try:
-        text = (Path(task) / "checklist.md").read_text(encoding="utf-8")
-        statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", text, re.M)
-        return len(statuses) == 1 and statuses[0] in (
-            "🟡 Not started", "🟡 In progress", "🔴 Blocked", "✅ Done", "❌ Cancelled")
-    except OSError:
-        return False
-
-
-def legacy_exception(task):
-    task = Path(task)
-    try:
-        root = task_workspace(task)
-        path = root / EXCEPTIONS
-        no_symlink_components(path, root)
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("schemaVersion") != 1 or data.get("workspace") != str(root):
-            return False
-        record = data.get("entries", {}).get(str(task.relative_to(root)))
-        if not isinstance(record, dict) or not known_task_status(task) or not protected_reason(task):
-            return False
-        legacy = task / "tmp"
-        return same_object(record.get("identity"), path_identity(legacy)) and not legacy.is_symlink()
-    except (OSError, ValueError, TypeError, AttributeError):
-        return False
-
-
-def legacy_scratch_diagnostics(task):
-    legacy = Path(task) / "tmp"
-    if not os.path.lexists(legacy):
+def local_scratch_diagnostics(task):
+    local = Path(task) / "tmp"
+    if not os.path.lexists(local):
         return []
-    if legacy_exception(task):
-        print(f"Legacy scratch exception (pending quiescence): {legacy}")
-        return []
-    return [f"{legacy}: forbidden task-local scratch; use {task_scratch_path(task)}. "
+    return [f"{local}: forbidden task-local scratch; use {task_scratch_path(task)}. "
             "Move any still-needed files there by hand and remove the task-local tmp/ folder."]

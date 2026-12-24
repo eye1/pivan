@@ -339,9 +339,6 @@ def main():
     eligible = []
     names = {clean(row.get("name")) for row in repositories if isinstance(row, dict)} - {None}
     seen = set()
-    alias_roots = [str(scratch)]
-    if legacy_exception(task_path):
-        alias_roots.append(os.path.join(task_path, "tmp"))
     for repository in repositories:
         if not isinstance(repository, dict):
             continue
@@ -352,17 +349,13 @@ def main():
         seen.add(name)
         allocations = [row for row in repositories if isinstance(row, dict) and clean(row.get("name")) == name]
         base_branch = clean(repository.get("baseBranch"))
-        worktree = None
-        for alias_root in alias_roots:
-            per_repo_alias = os.path.join(alias_root, "source-worktrees", source_alias_segment(name))
-            single_alias = os.path.join(alias_root, "source-worktree")
-            if usable_dir(per_repo_alias):
-                worktree = per_repo_alias
-            elif len(names) == 1 and usable_dir(single_alias):
-                worktree = single_alias
-            if worktree:
-                break
-        if not worktree:
+        per_repo_alias = os.path.join(scratch, "source-worktrees", source_alias_segment(name))
+        single_alias = os.path.join(scratch, "source-worktree")
+        if usable_dir(per_repo_alias):
+            worktree = per_repo_alias
+        elif len(names) == 1 and usable_dir(single_alias):
+            worktree = single_alias
+        else:
             continue
         if len(allocations) > 1:
             # A repository alias identifies the default, never list order or the

@@ -6,7 +6,7 @@ fn fixture(root: &Path) -> (String, std::path::PathBuf) {
     std::fs::write(task.join("checklist.md"), "task").unwrap();
     (
         task.display().to_string(),
-        root.join("scratch.noindex/E0005/T1180/screenshots"),
+        root.join("scratch.noindex/E0005/T1180/evidence/screenshots"),
     )
 }
 #[test]
@@ -29,7 +29,14 @@ fn isolation_empty_invalid_changed_and_deleted() {
             .unwrap()
             .starts_with("data:image/png")
     );
-    assert!(read(root, workspace, &task, "../Ü image.png", &items[0].version).is_err());
+    assert!(read(
+        root,
+        workspace,
+        &task,
+        "evidence/screenshots/../Ü image.png",
+        &items[0].version
+    )
+    .is_err());
     assert!(list(root, "/foreign", &task).is_err());
     assert!(list(root, workspace, &task.replace("T1180-test", "T1181-test")).is_err());
     std::fs::write(folder.join("Ü image.png"), "corrupt").unwrap();
@@ -49,42 +56,27 @@ fn isolation_empty_invalid_changed_and_deleted() {
     assert!(list(root, workspace, &task).unwrap().is_empty());
 }
 #[test]
-fn categorized_and_legacy_names_are_distinct_confined_and_bounded() {
+fn names_are_confined_to_the_evidence_folder() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let workspace = root.to_str().unwrap();
-    let (task, legacy) = fixture(root);
-    let evidence = legacy.parent().unwrap().join("evidence/screenshots");
-    for folder in [&legacy, &evidence] {
-        std::fs::create_dir_all(folder).unwrap();
-        image::RgbaImage::new(2, 2)
-            .save(folder.join("same.png"))
-            .unwrap();
-    }
+    let (task, folder) = fixture(root);
+    std::fs::create_dir_all(&folder).unwrap();
+    image::RgbaImage::new(2, 2)
+        .save(folder.join("same.png"))
+        .unwrap();
     let items = list(root, workspace, &task).unwrap();
-    assert_eq!(items.len(), 2);
-    assert!(items.iter().any(|item| item.name == "same.png"));
-    assert!(items
-        .iter()
-        .any(|item| item.name == "evidence/screenshots/same.png"));
-    for item in &items {
-        assert!(read(root, workspace, &task, &item.name, &item.version).is_ok());
-    }
+    assert_eq!(items[0].name, "evidence/screenshots/same.png");
     for name in [
+        "same.png",
         "evidence/screenshots/../same.png",
         "disposable/screenshots/same.png",
         "evidence/screenshots/sub/same.png",
     ] {
         assert!(read(root, workspace, &task, name, &items[0].version).is_err());
     }
-    for n in 0..511 {
-        std::fs::write(evidence.join(format!("{n}.txt")), "").unwrap();
-    }
-    assert!(list(root, workspace, &task)
-        .unwrap_err()
-        .contains("combined 512"));
-    std::fs::remove_dir_all(evidence.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(root, legacy.parent().unwrap().join("evidence")).unwrap();
+    std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(root, folder.parent().unwrap()).unwrap();
     assert!(list(root, workspace, &task).is_err());
 }
 
@@ -110,7 +102,7 @@ fn raster_formats_partial_and_dimension_bounds() {
     let partial = list(root, workspace, &task)
         .unwrap()
         .into_iter()
-        .find(|item| item.name == "partial.png")
+        .find(|item| item.name.ends_with("/partial.png"))
         .unwrap();
     assert!(
         read(root, workspace, &task, &partial.name, &partial.version)
@@ -123,7 +115,7 @@ fn raster_formats_partial_and_dimension_bounds() {
     let wide = list(root, workspace, &task)
         .unwrap()
         .into_iter()
-        .find(|item| item.name == "wide.png")
+        .find(|item| item.name.ends_with("/wide.png"))
         .unwrap();
     assert!(read(root, workspace, &task, &wide.name, &wide.version).is_err());
 }

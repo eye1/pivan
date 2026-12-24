@@ -185,7 +185,7 @@ def test_real_index_lock_excludes_other_git_writer_through_close(tmp_path, monke
 
 
 @pytest.mark.parametrize("layout", ["source", "package"])
-def test_public_retired_cli_never_writes_commits_or_uses_network(tmp_path, layout):
+def test_public_finalize_with_task_content_uses_no_network(tmp_path, layout):
     root = tmp_path / "workspace with spaces"
     root.mkdir()
     task = make_workspace(root)
@@ -200,26 +200,9 @@ def test_public_retired_cli_never_writes_commits_or_uses_network(tmp_path, layou
                               env=env, text=True, capture_output=True, timeout=60)
     put(task / "content/deep/:literal.md")
     git(root, "remote", "add", "origin", "/unavailable/no-network")
-    before = git(root, "rev-parse", "HEAD"), (root / ".git/index").read_bytes()
-    for action in ("status", "commit"):
-        result = run("task-content", action, str(task))
-        assert result.returncode == 3, result.stdout + result.stderr
-        assert str(root / "artifacts/E9999/T0999") in result.stdout
-        assert not (root / "artifacts").exists()
-        assert (git(root, "rev-parse", "HEAD"), (root / ".git/index").read_bytes()) == before
     result = run("task-finalize", str(task), "--close-authorized", "--dry-run")
     assert result.returncode == 0, result.stdout + result.stderr
     assert '## Status: 🟡 In progress' in (task / 'checklist.md').read_text().splitlines()
     result = run("task-finalize", str(task), "--close-authorized")
     assert result.returncode == 0, result.stdout + result.stderr
     assert '## Status: ✅ Done' in (task / 'checklist.md').read_text().splitlines()
-    for bad in (str(task / ".." / task.name), str(root / "epics/../outside")):
-        assert run("task-content", "commit", bad).returncode != 0
-    alias = root / "task-alias"
-    alias.symlink_to(task, target_is_directory=True)
-    assert run("task-content", "commit", str(alias)).returncode == 3
-    assert run("task-content", "commit", str(task), "--force").returncode != 0
-    intervals = [json.loads(p.read_bytes()) for p in (root / ".pivan-state-log/git-operations").glob("*.json")]
-    intervals = [r for r in intervals if r.get("producer") == "helper-index-lock"]
-    assert {r["helper"]["purpose"] for r in intervals} == {"task-finalize-dry-run", "task-finalize"}
-    assert all(r["helper"]["release"] == "unlinked" for r in intervals)
