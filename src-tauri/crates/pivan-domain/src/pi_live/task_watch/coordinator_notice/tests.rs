@@ -45,7 +45,7 @@ fn legacy_off_notices_still_allow_a_fresh_on_notice() {
         let mut saved = SavedNotices::default();
         for content in [
             Notice::On.render(),
-            format!("{SESSION_DELIVERY_HEADER}\n{ITEM_HEADER}\n{status}: send direction only and refer decisions to the operator."),
+            format!("{SESSION_DELIVERY_HEADER}\n{APP_NOTICE_HEADER}\n{status}: send direction only and refer decisions to the operator."),
         ] {
             saved.observe(&serde_json::json!({"type":"message","message":{"role":"user","content":content}}));
         }

@@ -551,3 +551,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         }
     }
 }
+
+#[cfg(test)]
+#[path = "duty_tests.rs"]
+mod tests;

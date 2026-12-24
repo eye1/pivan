@@ -481,7 +481,8 @@
       "bytes": 6378,
       "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."
     },
-    { "module": "cli", "bytes": 35340, "reason": "Route and name the session-epic command." },
+    { "module": "cli", "bytes": 35441, "reason": "Route and name the duty command." },
+    { "module": "rh-duty", "bytes": 1391, "reason": "Thin list and close shell of a duty session over the live session channel." },
     {
       "module": "kanban_pr_disposition",
       "bytes": 3731,

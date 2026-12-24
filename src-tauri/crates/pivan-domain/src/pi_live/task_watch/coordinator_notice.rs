@@ -95,7 +95,7 @@ fn told_by(text: &str) -> Option<bool> {
         .strip_prefix(SESSION_DELIVERY_HEADER)?
         .strip_prefix('\n')?;
     let (header, _) = body.split_once('\n')?;
-    if header != ITEM_HEADER {
+    if header != APP_NOTICE_HEADER {
         return None;
     }
     [
