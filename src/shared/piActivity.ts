@@ -159,6 +159,7 @@ export type PiRpcActivityEntry =
       readArguments?: import("./piToolEvidence").ReadArguments;
       meta?: string;
       originalType: string;
+      hasLineBreak?: boolean;
       delivery?: import("./piSessionDelivery").PiSessionDelivery;
       debugOnly?: boolean;
       operatorKey?: string;
