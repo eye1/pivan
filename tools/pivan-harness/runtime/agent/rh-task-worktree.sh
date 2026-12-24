@@ -4,22 +4,13 @@ original_args=("$@")
 
 TASK_INPUT=""
 BRANCH=""
-BRANCH_PREFIX=""
-BRANCH_PREFIX_EXPLICIT=0
 BASE_REF="origin/main"
-EXPECTED_PRIMARY_BRANCH=""
 HARNESS_ROOT=""
 PRIMARY_REPO=""
 REPO_NAME=""
 REPOSITORIES_ROOT=""
 WORKTREE_ROOT=""
-APP_WORKTREES_ROOT=""
-APP_ROOT_EXPLICIT=0
-DRY_RUN=0
-CHECK_ONLY=0
-NO_FETCH=0
 ALLOW_DIRTY_PRIMARY=0
-LEFTOVER_MODE=""
 RUNTIME_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 PATH_RESOLVER="$RUNTIME_ROOT/worktree_paths.py"
 REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
@@ -27,9 +18,7 @@ REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 usage() {
   cat <<'USAGE'
 Usage (internal helper of pivan-harness task-source-setup; not a public command):
-  rh-task-worktree.sh --repo <name> --task T0228-some-task [options]
-  rh-task-worktree.sh --repo-path /path/to/repo --branch feature/name [options]
-  rh-task-worktree.sh --repo <name> --list-leftovers [options]
+  rh-task-worktree.sh --harness-root <workspace> --repo <name> --task <task-path> [options]
 
 Creates or verifies a canonical Pivan feature worktree:
   <root>/<normalized-repo>/<normalized-task-or-branch>
@@ -37,23 +26,15 @@ Creates or verifies a canonical Pivan feature worktree:
 The macOS default root is:
   ~/Library/Application Support/com.pivan.app/worktrees
 
-PIVAN_WORKTREE_ROOT and --root are global-root overrides.
+PIVAN_WORKTREE_ROOT overrides the global root.
 
 Options:
   --repo <name>                Workspace-catalog repository name
   --repo-path <path>           Explicit canonical source clone (strongest override)
-  --repositories-root <path>   Canonical primary-clone root override
   --task <task-path-or-id>     Canonical task path (preferred), or unambiguous selector
   --branch <branch>            Explicit Git branch; path segment is normalized collision-safely
-  --branch-prefix <prefix>     Explicit prefix; otherwise new canonical defaults include epic ID
   --base <ref>                 Base ref for a new branch (default: origin/main)
-  --primary-branch <branch>    Required primary checkout branch (default: branch from origin/<branch>)
-  --harness-root <path>        Harness/control workspace root
-  --root <path>                Canonical global worktree-root override
-  --check                      Verify only; do not fetch or create
-  --list-leftovers             List direct-child no-.git leftovers (read-only; disposal is scheduler-owned)
-  --dry-run                    Print resolved paths/actions without mutation
-  --no-fetch                   Skip Git fetch before creation
+  --harness-root <path>        Required harness/control workspace root
   --allow-dirty-primary        Explicitly accept classified unrelated tracked dirt (not conflicts/unsafe paths)
   -h, --help
 
@@ -63,8 +44,7 @@ Unrelated untracked files, exact existing task-state paths and generated-only su
 changes are automatically preserved; arbitrary tracked edits require explicit resolution.
 The feature checkout uses the committed --base, never primary dirt. Conflicts, ongoing
 Git operations, branch/target/ownership and write-root safety remain independent gates.
-Absolute paths are always passed to git worktree. Cleanup never removes a registered
-worktree, symlink, non-directory, or child containing a local .git marker.
+Absolute paths are always passed to git worktree. This helper does not dispose of worktrees.
 USAGE
 }
 
@@ -86,30 +66,9 @@ abspath() {
   fi
 }
 
-find_harness_root() {
-  start="$1"
-  current="$start"
-  while [ "$current" != "/" ]; do
-    if [ -d "$current/epics" ] && [ -f "$current/README.md" ] && [ -f "$current/AGENTS.md" ]; then
-      printf '%s\n' "$current"
-      return 0
-    fi
-    current=$(dirname "$current")
-  done
-  return 1
-}
-
-sanitize_branch_piece() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//; s/-+/-/g'
-}
-
 normalize_path_segment() {
   [ -f "$PATH_RESOLVER" ] || fail "canonical path resolver is unavailable: $PATH_RESOLVER"
   python3 "$PATH_RESOLVER" segment "$1"
-}
-
-resolve_existing_dir() {
-  (cd "$1" && pwd -P)
 }
 
 app_worktrees_root() {
@@ -119,98 +78,7 @@ app_worktrees_root() {
 
 app_repositories_root() {
   [ -f "$REPOSITORY_PATH_RESOLVER" ] || fail "canonical repository path resolver is unavailable: $REPOSITORY_PATH_RESOLVER"
-  if [ -n "$REPOSITORIES_ROOT" ]; then
-    python3 "$REPOSITORY_PATH_RESOLVER" root --root "$REPOSITORIES_ROOT"
-  else
-    python3 "$REPOSITORY_PATH_RESOLVER" root
-  fi
-}
-
-run_leftover_cleanup() {
-  mode="$1"
-
-  [ -d "$PRIMARY_REPO/.git" ] || [ -f "$PRIMARY_REPO/.git" ] || fail "primary repo is not a git checkout: $PRIMARY_REPO"
-  if ! git -C "$PRIMARY_REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    fail "primary repo is not a git work tree: $PRIMARY_REPO"
-  fi
-
-  info "Pivan worktree leftover scan"
-  info "Primary repo: $PRIMARY_REPO"
-  info "Worktree root: $WORKTREE_ROOT"
-
-  if [ ! -d "$WORKTREE_ROOT" ]; then
-    printf 'SUMMARY preserved=0 leftovers=0 deleted=0 skipped=0\n'
-    return 0
-  fi
-
-  root_real=$(resolve_existing_dir "$WORKTREE_ROOT")
-  registered_file=$(mktemp "${TMPDIR:-/tmp}/pivan-registered-worktrees.XXXXXX")
-  eligible_file=$(mktemp "${TMPDIR:-/tmp}/pivan-leftover-worktrees.XXXXXX")
-  trap 'rm -f "$registered_file" "$eligible_file"' EXIT
-
-  git -C "$PRIMARY_REPO" worktree list --porcelain | awk '/^worktree / { print substr($0, 10) }' | while IFS= read -r registered_path; do
-    if [ -d "$registered_path" ]; then
-      resolve_existing_dir "$registered_path"
-    else
-      printf '%s\n' "$registered_path"
-    fi
-  done > "$registered_file"
-
-  registered_count=$(wc -l < "$registered_file" | tr -d ' ')
-  info "Registered worktrees: $registered_count"
-
-  preserved=0
-  leftovers=0
-  deleted=0
-  skipped=0
-  ambiguous=0
-
-  for child in "$WORKTREE_ROOT"/*; do
-    [ -e "$child" ] || continue
-    name=$(basename "$child")
-
-    if [ ! -d "$child" ]; then
-      printf 'SKIP not-directory: %s\n' "$name"
-      skipped=$((skipped + 1))
-      continue
-    fi
-
-    if [ -L "$child" ]; then
-      printf 'SKIP ambiguous-symlink: %s\n' "$name"
-      skipped=$((skipped + 1))
-      ambiguous=$((ambiguous + 1))
-      continue
-    fi
-
-    child_real=$(resolve_existing_dir "$child")
-    case "$child_real/" in
-      "$root_real"/*) : ;;
-      *)
-        printf 'SKIP outside-root: %s -> %s\n' "$name" "$child_real"
-        skipped=$((skipped + 1))
-        ambiguous=$((ambiguous + 1))
-        continue
-        ;;
-    esac
-
-    if grep -Fx -- "$child_real" "$registered_file" >/dev/null 2>&1; then
-      printf 'PRESERVE registered: %s\n' "$name"
-      preserved=$((preserved + 1))
-      continue
-    fi
-
-    if [ -e "$child/.git" ]; then
-      printf 'PRESERVE has-git: %s\n' "$name"
-      preserved=$((preserved + 1))
-      continue
-    fi
-
-    printf '%s\n' "$child" >> "$eligible_file"
-    printf 'LEFTOVER no-git: %s\n' "$name"
-    leftovers=$((leftovers + 1))
-  done
-
-  printf 'SUMMARY preserved=%s leftovers=%s deleted=%s skipped=%s\n' "$preserved" "$leftovers" "$deleted" "$skipped"
+  python3 "$REPOSITORY_PATH_RESOLVER" root
 }
 
 while [ $# -gt 0 ]; do
@@ -225,20 +93,9 @@ while [ $# -gt 0 ]; do
       BRANCH="$2"
       shift
       ;;
-    --branch-prefix)
-      [ $# -ge 2 ] || fail "--branch-prefix requires a value"
-      BRANCH_PREFIX="$2"
-      BRANCH_PREFIX_EXPLICIT=1
-      shift
-      ;;
     --base)
       [ $# -ge 2 ] || fail "--base requires a value"
       BASE_REF="$2"
-      shift
-      ;;
-    --primary-branch)
-      [ $# -ge 2 ] || fail "--primary-branch requires a value"
-      EXPECTED_PRIMARY_BRANCH="$2"
       shift
       ;;
     --harness-root)
@@ -256,29 +113,6 @@ while [ $# -gt 0 ]; do
       PRIMARY_REPO=$(abspath "$2")
       shift
       ;;
-    --repositories-root)
-      [ $# -ge 2 ] || fail "--repositories-root requires a value"
-      REPOSITORIES_ROOT=$(abspath "$2")
-      shift
-      ;;
-    --root)
-      [ $# -ge 2 ] || fail "--root requires a value"
-      APP_WORKTREES_ROOT=$(abspath "$2")
-      APP_ROOT_EXPLICIT=1
-      shift
-      ;;
-    --check)
-      CHECK_ONLY=1
-      ;;
-    --list-leftovers)
-      LEFTOVER_MODE="list"
-      ;;
-    --dry-run)
-      DRY_RUN=1
-      ;;
-    --no-fetch)
-      NO_FETCH=1
-      ;;
     --allow-dirty-primary)
       ALLOW_DIRTY_PRIMARY=1
       ;;
@@ -291,32 +125,16 @@ while [ $# -gt 0 ]; do
       exit 2
       ;;
     *)
-      if [ -n "$TASK_INPUT" ]; then
-        fail "unexpected extra argument: $1"
-      fi
-      TASK_INPUT="$1"
+      fail "unexpected argument: $1"
       ;;
   esac
   shift
 done
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
-if [ -z "$HARNESS_ROOT" ] && [ -n "${PIVAN_WORKSPACE_ROOT:-}" ]; then
-  HARNESS_ROOT=$(abspath "$PIVAN_WORKSPACE_ROOT")
-fi
-if [ -z "$HARNESS_ROOT" ]; then
-  if HARNESS_ROOT=$(find_harness_root "$(pwd -P)"); then
-    :
-  elif HARNESS_ROOT=$(find_harness_root "$SCRIPT_DIR"); then
-    :
-  else
-    fail "harness root could not be inferred; pass --harness-root /path/to/workspace or set PIVAN_WORKSPACE_ROOT"
-  fi
-fi
-if [ "$DRY_RUN" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ]; then
-  if ! python3 "$SCRIPT_DIR/task_resource_fence.py" check "$HARNESS_ROOT"; then
-    exec python3 "$SCRIPT_DIR/task_resource_fence.py" run "$HARNESS_ROOT" /bin/bash "$0" "${original_args[@]}"
-  fi
+[ -n "$HARNESS_ROOT" ] || fail "provide --harness-root /path/to/workspace"
+if ! python3 "$SCRIPT_DIR/task_resource_fence.py" check "$HARNESS_ROOT"; then
+  exec python3 "$SCRIPT_DIR/task_resource_fence.py" run "$HARNESS_ROOT" /bin/bash "$0" "${original_args[@]}"
 fi
 
 if [ -z "$REPO_NAME" ] && [ -n "$PRIMARY_REPO" ]; then
@@ -329,18 +147,11 @@ if [ -z "$PRIMARY_REPO" ]; then
   REPOSITORIES_ROOT=$(app_repositories_root)
   PRIMARY_REPO="$REPOSITORIES_ROOT/$REPO_SEGMENT"
 fi
-if [ -z "$APP_WORKTREES_ROOT" ]; then
-  APP_WORKTREES_ROOT=$(app_worktrees_root)
-fi
+APP_WORKTREES_ROOT=$(app_worktrees_root)
 WORKTREE_ROOT="$APP_WORKTREES_ROOT/$REPO_SEGMENT"
 PRIMARY_REPO=$(abspath "$PRIMARY_REPO")
 WORKTREE_ROOT=$(abspath "$WORKTREE_ROOT")
 APP_WORKTREES_ROOT=$(abspath "$APP_WORKTREES_ROOT")
-
-if [ -n "$LEFTOVER_MODE" ]; then
-  run_leftover_cleanup "$LEFTOVER_MODE"
-  exit 0
-fi
 
 if [ -z "$BRANCH" ]; then
   [ -n "$TASK_INPUT" ] || fail "provide --task or --branch"
@@ -352,9 +163,6 @@ if [ -z "$BRANCH" ]; then
 fi
 identity_args=(--workspace "$HARNESS_ROOT" --selector "$TASK_INPUT" --context "${PIVAN_TASK_PATH:-}"
   --repo "$REPO_NAME" --primary "$PRIMARY_REPO" --explicit "$BRANCH")
-if [ "$BRANCH_PREFIX_EXPLICIT" -eq 1 ]; then
-  identity_args+=(--prefix "$BRANCH_PREFIX")
-fi
 resolved_identity=$(python3 "$SCRIPT_DIR/task_source_identity.py" "${identity_args[@]}") || exit 1
 owner_task=${resolved_identity%%$'\n'*}
 BRANCH=${resolved_identity#*$'\n'}
@@ -386,32 +194,7 @@ FETCH_BRANCH=""
 case "$BASE_REF" in
   origin/*) FETCH_BRANCH=${BASE_REF#origin/} ;;
 esac
-if [ -z "$EXPECTED_PRIMARY_BRANCH" ]; then
-  EXPECTED_PRIMARY_BRANCH=${FETCH_BRANCH:-main}
-fi
-
-if [ "$DRY_RUN" -eq 1 ]; then
-  info "Dry run only; identity probes are read-only; no mutating git commands will be executed."
-  if [ "$NO_FETCH" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ]; then
-    if [ -n "$FETCH_BRANCH" ]; then
-      printf 'Would run: git -C %s fetch origin %s --prune\n' "$PRIMARY_REPO" "$FETCH_BRANCH"
-    else
-      printf 'Would run: git -C %s fetch origin --prune\n' "$PRIMARY_REPO"
-    fi
-  fi
-  if [ "$CHECK_ONLY" -eq 1 ]; then
-    printf 'Would verify existing worktree: %s\n' "$WORKTREE_PATH"
-  else
-    printf 'Would run: mkdir -p %s\n' "$WORKTREE_ROOT"
-    printf 'Would run: git -C %s worktree add -b %s %s %s\n' "$PRIMARY_REPO" "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
-  fi
-  printf '\nNext steps after create/reuse:\n'
-  printf '  cd %s\n' "$WORKTREE_PATH"
-  printf '  Review repository-local development/setup instructions before validation.\n'
-  printf '  Record branch=%s, base=%s, worktree=%s in the task trace/checklist.\n' "$BRANCH" "$BASE_REF" "$WORKTREE_PATH"
-  printf '  Keep the primary checkout on main; commit only reviewed source deliverables on the feature branch.\n'
-  exit 0
-fi
+EXPECTED_PRIMARY_BRANCH=${FETCH_BRANCH:-main}
 
 [ -d "$PRIMARY_REPO/.git" ] || [ -f "$PRIMARY_REPO/.git" ] || fail "primary repo is not a git checkout: $PRIMARY_REPO"
 if ! git -C "$PRIMARY_REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -427,14 +210,12 @@ if [ "$ALLOW_DIRTY_PRIMARY" -eq 1 ]; then
 fi
 primary_status=$(python3 "$SCRIPT_DIR/task_worktree_preflight.py" "${preflight_args[@]}") || exit 1
 
-if [ "$CHECK_ONLY" -eq 0 ] && [ "$NO_FETCH" -eq 0 ]; then
-  if [ -n "$FETCH_BRANCH" ]; then
-    info "Fetching origin $FETCH_BRANCH"
-    git -C "$PRIMARY_REPO" fetch origin "$FETCH_BRANCH" --prune
-  else
-    info "Fetching origin"
-    git -C "$PRIMARY_REPO" fetch origin --prune
-  fi
+if [ -n "$FETCH_BRANCH" ]; then
+  info "Fetching origin $FETCH_BRANCH"
+  git -C "$PRIMARY_REPO" fetch origin "$FETCH_BRANCH" --prune
+else
+  info "Fetching origin"
+  git -C "$PRIMARY_REPO" fetch origin --prune
 fi
 
 if ! git -C "$PRIMARY_REPO" rev-parse --verify "$BASE_REF^{commit}" >/dev/null 2>&1; then
@@ -464,14 +245,10 @@ if [ -e "$WORKTREE_PATH" ]; then
   fi
   actual_branch=$(git -C "$WORKTREE_PATH" branch --show-current 2>/dev/null || true)
   [ "$actual_branch" = "$BRANCH" ] || fail "existing worktree branch mismatch: expected $BRANCH, got ${actual_branch:-detached}"
-  if [ "$CHECK_ONLY" -eq 1 ] && [ -n "$(git -C "$WORKTREE_PATH" status --porcelain)" ]; then
-    fail "existing worktree has uncommitted changes: $WORKTREE_PATH"
-  fi
   info "Reusing existing worktree on $BRANCH"
 else
-  [ "$CHECK_ONLY" -eq 0 ] || fail "worktree does not exist: $WORKTREE_PATH"
   mkdir -p "$WORKTREE_ROOT"
-  start_point=$(python3 "$SCRIPT_DIR/task_source_restore.py" "$PRIMARY_REPO" "$HARNESS_ROOT" "$owner_task" "$REPO_NAME" "$BRANCH" "$BASE_REF" "$NO_FETCH") || exit 1
+  start_point=$(python3 "$SCRIPT_DIR/task_source_restore.py" "$PRIMARY_REPO" "$HARNESS_ROOT" "$owner_task" "$REPO_NAME" "$BRANCH" "$BASE_REF") || exit 1
   if git -C "$PRIMARY_REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
     info "Adding existing local branch to canonical worktree path"
     git -C "$PRIMARY_REPO" worktree add "$WORKTREE_PATH" "$BRANCH"
@@ -482,9 +259,7 @@ else
   worktree_created=yes
 fi
 
-if [ "$CHECK_ONLY" -eq 0 ]; then
-  python3 "$SCRIPT_DIR/task_worktree_owner.py" "$WORKTREE_PATH" "$HARNESS_ROOT" "$owner_task" "$worktree_created"
-fi
+python3 "$SCRIPT_DIR/task_worktree_owner.py" "$WORKTREE_PATH" "$HARNESS_ROOT" "$owner_task" "$worktree_created"
 
 head_sha=$(git -C "$WORKTREE_PATH" rev-parse --short HEAD)
 status_line=$(git -C "$WORKTREE_PATH" status --short --branch | head -1)

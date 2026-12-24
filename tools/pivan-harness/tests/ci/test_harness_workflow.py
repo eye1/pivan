@@ -480,12 +480,13 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     enrolled = {line.removeprefix(prefix).split("[", 1)[0] for line in collected.stdout.splitlines()
                 if line.startswith(prefix)}
     assert {
-        "test_dry_run_absolute_spaced_path_and_default_branch_prefix",
         "test_allocation_writes_no_spotlight_marker",
-        "test_explicit_root_overrides_environment",
+        "test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees",
+        "test_worktree_root_environment_and_collision_safe_names",
+        "test_supported_cli_worktree_records_real_git_without_mutating_primary",
         "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
         "test_tracked_primary_is_refused_without_allocating",
-        "test_list_leftovers_preserves_everything", "test_delete_leftovers_option_is_removed",
+        "test_dirty_feature_reuse_preserves_content",
     } <= enrolled
 
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]

@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 
 import pytest
@@ -41,14 +40,17 @@ def fixture(tmp_path):
         write_raw(primary / "README.md", "fixture\n")
         repo_git(primary, "add", ".", env=env)
         repo_git(primary, "commit", "-qm", "fixture", env=env)
+        origin = layout / "origin.git"
+        repo_git(primary, "clone", "--bare", primary, origin, env=env)
+        repo_git(primary, "remote", "add", "origin", origin, env=env)
     if not copy_repository_layout(repo.parent, key="worktree-helper", build=initial_repository):
         initial_repository(repo.parent)
+    git("remote", "set-url", "origin", repo.parent / "origin.git")
 
     def run(*args):
         return run_child(
             ["/bin/bash", str(HELPER), "--repo", "pivan", "--harness-root", str(workspace),
-             "--repo-path", str(repo), "--root", str(root), "--base", "main",
-             "--no-fetch", *map(str, args)], cwd=workspace, env=env,
+             "--repo-path", str(repo), "--base", "main", *map(str, args)], cwd=workspace, env=env,
         )
 
     return repo, root, git, run, env
@@ -58,17 +60,6 @@ def test_scrubbed_seed_builder_finishes_maintenance_synchronously(fixture):
     _, _, git, _, _ = fixture
     for option in ("gc.autoDetach", "maintenance.autoDetach"):
         assert git("config", "--type=bool", "--get", option).stdout.strip() == "false"
-
-
-def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
-    _, root, _, run, _ = fixture
-    result = run("--dry-run", "--task", "T1009-helper")
-    assert result.returncode == 0, result.stderr
-    assert "Feature branch: t1009-helper" in result.stdout
-    assert str(root / "pivan/t1009-helper") in result.stdout
-    assert "worktree add -b t1009-helper" in result.stdout
-    assert "git -C" in result.stdout
-    assert not root.exists()
 
 
 def test_allocation_writes_no_spotlight_marker(fixture):
@@ -81,28 +72,13 @@ def test_allocation_writes_no_spotlight_marker(fixture):
     assert sorted(path.name for path in (root / "pivan").iterdir()) == ["t1009-helper"]
 
 
-def fixture_cli(workspace):
-    import shutil
-    package = workspace.parent / "fixture harness package"
-    if not package.exists():
-        shutil.copytree(ROOT / "tools/pivan-harness", package,
-                        ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-        cli = package / "cli.py"
-        cli.write_text(cli.read_text().replace(
-            "COMMANDS = {\n", "COMMANDS = {\n    'fixture-task-worktree': 'agent/rh-task-worktree.sh',\n", 1))
-    return package / "cli.py"
-
-
 def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixture):
-    repo, root, git, _, env = fixture
+    repo, _, git, _, env = fixture
     workspace = repo.parent.parent
-    (workspace / "AGENTS.md").write_text("# Fixture workspace\n")
-    (workspace / "README.md").write_text("# Fixture workspace\n")
-    (workspace / "epics").mkdir()
+    task = build_task(build_workspace(workspace, "E0001-tools") / "T1406-recording")
     before = (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
-    result = cli(fixture_cli(workspace), "--workspace", workspace,
-                 "fixture-task-worktree", "--harness-root", workspace, "--repo-path", repo,
-                 "--root", root, "--base", "main", "--no-fetch", "--task", "T1406-recording",
+    result = cli(ROOT / "tools/pivan-harness/cli.py", "--workspace", workspace,
+                 "task-source-setup", task, "--repo", "pivan", "--repo-path", repo,
                  env=env, cwd=workspace, timeout=30)
     assert result.returncode == 0, result.stderr
     records = [json.loads(p.read_text()) for p in (workspace / ".pivan-state-log/git-operations").glob("*.json")]
@@ -139,7 +115,7 @@ def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(
     assert git("worktree", "list", "--porcelain").stdout == inventory
 
 
-@pytest.mark.parametrize("choice,expected", [((), "e0001-t0208-owner"), (("--branch-prefix", "chosen-"), "chosen-t0208-owner"), (("--branch", "custom/old"), "custom/old")])
+@pytest.mark.parametrize("choice,expected", [((), "e0001-t0208-owner"), (("--branch", "custom/old"), "custom/old")])
 def test_canonical_context_and_explicit_choices_reuse_existing_source(fixture, choice, expected):
     repo, root, git, run, env = fixture
     workspace = repo.parent.parent
@@ -174,19 +150,23 @@ def test_unbound_worktree_cannot_be_adopted_by_canonical_task(fixture):
     assert json.loads(receipts[0].read_text())["exclusive"] is False
 
 
-def test_explicit_root_overrides_environment(fixture, tmp_path):
+def test_worktree_root_environment_and_collision_safe_names(fixture, tmp_path):
     _, default, git, run, env = fixture
-    explicit = tmp_path / "explicit worktrees"
-    unused = tmp_path / "unused env root"
-    env["PIVAN_WORKTREE_ROOT"] = str(unused)
-    result = run("--task", "T1009-helper", "--root", explicit)
-    assert result.returncode == 0, result.stderr
-    target = explicit / "pivan/t1009-helper"
-    assert target.is_dir()
+    configured = tmp_path / "configured worktrees"
+    env["PIVAN_WORKTREE_ROOT"] = str(configured)
+    for branch in ("feature/a", "feature-a", "feature/a"):
+        result = run("--repo", "km-payment", "--branch", branch)
+        assert result.returncode == 0, result.stderr
+    targets = sorted(path.name for path in (configured / "km-payment").iterdir())
+    assert len(targets) == 2 and targets[0] == "feature-a"
+    assert targets[1].startswith("feature-a-")
+    assert len(targets[1].removeprefix("feature-a-")) == 8
     inventory = git("worktree", "list", "--porcelain").stdout.splitlines()
-    assert f"worktree {target.resolve()}" in inventory
-    assert "branch refs/heads/t1009-helper" in inventory
-    assert not unused.exists() and not default.exists()
+    assert f"worktree {configured / 'km-payment' / targets[0]}" in inventory
+    assert f"worktree {configured / 'km-payment' / targets[1]}" in inventory
+    assert "branch refs/heads/feature-a" in inventory
+    assert "branch refs/heads/feature/a" in inventory
+    assert not default.exists()
 
 
 def primary_snapshot(repo, git):
@@ -215,10 +195,9 @@ def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
     assert not (worktree / "epics").exists()
     assert subprocess.check_output(["git", "-C", str(worktree), "rev-parse", "HEAD"],
                                    text=True).strip() == before[0].strip()
-    for args in ((), ("--check",)):
-        result = run("--task", "T1009-dirty", *args)
-        assert result.returncode == 0, result.stderr
-        assert primary_snapshot(repo, git) == before
+    result = run("--task", "T1009-dirty")
+    assert result.returncode == 0, result.stderr
+    assert primary_snapshot(repo, git) == before
 
 
 @pytest.mark.parametrize("staged", [False, True])
@@ -236,40 +215,6 @@ def test_tracked_primary_is_refused_without_allocating(fixture, staged):
     assert primary_snapshot(repo, git) == before
     assert not root.exists()
     assert git("show-ref", "--heads").stdout.count("t1009-dirty") == 0
-
-
-@pytest.fixture
-def leftovers(fixture):
-    _, root, git, run, _ = fixture
-    parent = root / "pivan"
-    parent.mkdir(parents=True)
-    registered = parent / "e0007-t0001-active-worktree"
-    stale = parent / "e0007-t0002-stale-leftover"
-    preserved = parent / "e0007-t0003-preserve-git-dir"
-    git("worktree", "add", "-b", registered.name, registered)
-    (stale / ".vite").mkdir(parents=True)
-    preserved.mkdir()
-    (preserved / ".git").write_text("gitdir: /fixture-only/nonexistent\n")
-    return parent, registered, stale, preserved, run
-
-
-def test_list_leftovers_preserves_everything(leftovers):
-    parent, registered, stale, preserved, run = leftovers
-    result = run("--list-leftovers")
-    assert result.returncode == 0, result.stderr
-    assert "PRESERVE registered: " + registered.name in result.stdout
-    assert "LEFTOVER no-git: " + stale.name in result.stdout
-    assert "PRESERVE has-git: " + preserved.name in result.stdout
-    assert "SUMMARY preserved=2 leftovers=1 deleted=0 skipped=0" in result.stdout
-    assert all(path.exists() for path in (registered, stale, preserved))
-
-
-def test_delete_leftovers_option_is_removed(leftovers):
-    parent, registered, stale, preserved, run = leftovers
-    for option in ("--delete-leftovers", "--worktree-root"):
-        result = run(option, str(parent)) if option == "--worktree-root" else run(option)
-        assert result.returncode != 0
-    assert all(path.exists() for path in (registered, stale, preserved))
 
 
 INDEX = "epics/E0010-fixture/INDEX.md"
@@ -318,8 +263,8 @@ def test_mixed_operational_fixture_smoke(fixture):
     untracked.parent.mkdir()
     untracked.write_bytes(b"never copy\x00\xff")
     before = primary_snapshot(repo, git)
-    for extra in ([], [], ["--check"]):
-        result = run("--branch", "t1354-smoke", *extra)
+    for _ in range(2):
+        result = run("--branch", "t1354-smoke")
         assert result.returncode == 0, result.stderr
         assert "task-state=2" in result.stderr
         assert "generated-summary=3" in result.stderr
@@ -484,17 +429,16 @@ def test_unmerged_index_cannot_be_overridden(fixture):
 
 @pytest.mark.parametrize("kind", ["direct-root", "aliased-root", "target-symlink", "foreign-target"])
 def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path, kind):
-    repo, root, git, run, _ = fixture
+    repo, root, git, run, env = fixture
     branch = "t1354-refuse"
     if kind == "direct-root":
-        args = ("--root", repo)
+        env["PIVAN_WORKTREE_ROOT"] = str(repo)
     elif kind == "aliased-root":
         alias = tmp_path / "alias"
         alias.symlink_to(repo, target_is_directory=True)
-        args = ("--root", alias)
+        env["PIVAN_WORKTREE_ROOT"] = str(alias)
     else:
         (root / "pivan").mkdir(parents=True)
-        args = ()
         if kind == "target-symlink":
             (root / "pivan" / branch).symlink_to(repo, target_is_directory=True)
         else:
@@ -502,7 +446,7 @@ def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path
             foreign.mkdir()
             subprocess.run(["git", "-C", str(foreign), "init", "-b", branch], check=True, capture_output=True)
     before = primary_snapshot(repo, git)
-    result = run("--branch", branch, "--allow-dirty-primary", *args)
+    result = run("--branch", branch, "--allow-dirty-primary")
     assert result.returncode != 0
     assert primary_snapshot(repo, git) == before
     assert "refs/heads/" + branch not in git("show-ref", "--heads").stdout
@@ -530,7 +474,7 @@ def test_independent_branch_base_target_checks(fixture, state, tmp_path):
     assert primary_snapshot(repo, git) == before
 
 
-def test_dirty_feature_reuse_preserves_content_but_check_refuses(fixture):
+def test_dirty_feature_reuse_preserves_content(fixture):
     repo, root, git, run, _ = fixture
     assert run("--branch", "t1354-reuse").returncode == 0
     path = root / "pivan/t1354-reuse/README.md"
@@ -538,23 +482,21 @@ def test_dirty_feature_reuse_preserves_content_but_check_refuses(fixture):
     (repo / "unrelated").write_text("keep\n")
     before = primary_snapshot(repo, git)
     assert run("--branch", "t1354-reuse").returncode == 0
-    result = run("--branch", "t1354-reuse", "--check")
-    assert result.returncode != 0
-    assert "existing worktree has uncommitted changes" in result.stderr
     assert path.read_text() == "feature work in progress\n"
     assert primary_snapshot(repo, git) == before
 
 
-def test_diagnostics_are_bounded_and_check_does_not_allocate(fixture):
+def test_diagnostics_are_bounded_and_tracked_dirt_prevents_allocation(fixture):
     repo, root, git, run, _ = fixture
     for index in range(20):
         (repo / (str(index) + "x" * 220)).write_text("synthetic\n")
+    (repo / "README.md").write_text("unexplained tracked edit\n")
     before = primary_snapshot(repo, git)
-    result = run("--branch", "t1354-check", "--check")
+    result = run("--branch", "t1354-check")
     assert result.returncode != 0
-    assert "worktree does not exist" in result.stderr
+    assert "tracked-unclassified=1" in result.stderr
     assert "untracked=20" in result.stderr
-    assert "10 additional entries omitted" in result.stderr
+    assert "11 additional entries omitted" in result.stderr
     assert max(map(len, result.stderr.splitlines())) < 280
     assert primary_snapshot(repo, git) == before
     assert not root.exists()
@@ -638,8 +580,8 @@ def test_workspace_itself_can_be_the_primary(fixture):
     before = primary_snapshot(repo, git)
     result = subprocess.run(
         ["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"),
-         "--harness-root", str(repo), "--repo-path", str(repo), "--root", str(root),
-         "--base", "main", "--no-fetch", "--branch", "t1354-workspace"],
+         "--harness-root", str(repo), "--repo-path", str(repo),
+         "--base", "main", "--branch", "t1354-workspace"],
         env=env, text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     assert primary_snapshot(repo, git) == before

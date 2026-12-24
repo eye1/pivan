@@ -39,17 +39,13 @@ def origin(primary):
     return value
 
 
-def start_point(primary, workspace, task, repo, branch, base, no_fetch):
+def start_point(primary, workspace, task, repo, branch, base):
     primary = Path(primary)
     known = bool(task and established_branch(Path(task), Path(workspace), repo, primary, branch))
     local = run(primary, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch + "^{commit}")
     if local.returncode not in (0, 1):
         raise ValueError("local feature ref is unavailable")
     local_head = local.stdout.strip() if local.returncode == 0 else None
-    if no_fetch:
-        if known and not local_head:
-            raise ValueError("established feature ref is missing locally; remote restoration requires fetch")
-        return local_head or base
     verified = origin(primary)
     ref = "refs/heads/" + branch
     remote = run(primary, "ls-remote", "--exit-code", "--heads", "origin", ref)
@@ -85,7 +81,7 @@ def start_point(primary, workspace, task, repo, branch, base, no_fetch):
 
 if __name__ == "__main__":
     try:
-        print(start_point(*sys.argv[1:-1], no_fetch=sys.argv[-1] == "1"))
+        print(start_point(*sys.argv[1:]))
     except (OSError, ValueError) as exc:
         print("source restoration: " + str(exc), file=sys.stderr)
         raise SystemExit(1)

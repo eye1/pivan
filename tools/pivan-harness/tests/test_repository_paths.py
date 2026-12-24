@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -36,37 +35,27 @@ def test_explicit_root_wins_over_environment(monkeypatch, tmp_path: Path):
     assert MODULE.repository_path("km-payment", explicit) == (explicit / "km-payment").resolve()
 
 
-def test_task_worktree_defaults_primary_clone_to_repositories_root(monkeypatch, tmp_path: Path):
+def test_task_worktree_defaults_primary_clone_to_repositories_root(tmp_path: Path):
+    from agent.harness_kit import isolated_env, seeded_remote_checkout, write_raw
+
     harness_root = tmp_path / "workspace"
     harness_root.mkdir()
     repositories_root = tmp_path / "Application Support/repositories"
-    env = os.environ.copy()
-    env.update(
-        {
-            "HOME": str(tmp_path / "home"),
-            "PIVAN_REPOSITORIES_ROOT": str(repositories_root),
-        }
-    )
-
+    worktree_root = tmp_path / "worktrees outside the primary"
+    primary, _ = seeded_remote_checkout(repositories_root, "km-payment",
+                                        lambda repo: write_raw(repo / "source.txt", "committed source\n"))
+    env = isolated_env({
+        "HOME": str(tmp_path / "home"),
+        "PIVAN_REPOSITORIES_ROOT": str(repositories_root),
+        "PIVAN_WORKTREE_ROOT": str(worktree_root),
+    })
     result = subprocess.run(
-        [
-            "/bin/bash",
-            str(RUNTIME_ROOT / "agent/rh-task-worktree.sh"),
-            "--harness-root",
-            str(harness_root),
-            "--repo",
-            "km-payment",
-            "--branch",
-            "feature/test",
-            "--dry-run",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        env=env,
+        ["/bin/bash", str(RUNTIME_ROOT / "agent/rh-task-worktree.sh"), "--harness-root",
+         str(harness_root), "--repo", "km-payment", "--branch", "feature/test"],
+        cwd=harness_root, check=False, capture_output=True, text=True, env=env, timeout=30,
     )
 
-    assert result.returncode == 0, result.stderr
-    assert f"Primary repo: {repositories_root}/km-payment" in result.stdout
-    assert f"{harness_root}/repos/km-payment" not in result.stdout
-    assert "repository-local development/setup instructions" in result.stdout
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"Primary repo: {primary}" in result.stdout
+    worktree, = (worktree_root / "km-payment").iterdir()
+    assert (worktree / "source.txt").read_text() == "committed source\n"
