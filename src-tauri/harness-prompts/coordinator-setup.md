@@ -6,7 +6,6 @@ Combine unresolved run questions from the template with only the applicable setu
 
 - **Models:** Propose one set of live planning, implementation, escalation and review models by difficulty, keeping settled choices. Ask the operator to accept or change the set, not to pick each model separately. If only Reviews is missing, include any unsettled review model in the Reviews choice instead.
 - **Reviews:** Ask which finished tasks get reviewed; offer the guide's fallback as a choice.
-- **Friction:** Ask whether to create and autostart follow-up tickets, propose them for approval, or leave them to the Friction wrench.
 - **Publishing:** Ask whether the coordinator may commit and push changes to this file only without asking, or must ask before publishing.
 
 Let the operator decline defaults setup and continue with run-only answers. Do not ask for extra stop conditions. Use one `pivan-questionnaire` code block, with only unresolved questions, and wait for `Questionnaire answers:`. Use prose outside the block for context, the proposed model set or a request to enable the grant. If every answer is known, skip the questionnaire. Follow the guide to write the defaults and record the run decisions.

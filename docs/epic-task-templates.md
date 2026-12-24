@@ -62,7 +62,7 @@ enter normal Guided Create. Launch and autostart choices do not approve follow-u
 In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template** (**No epic yet** offers none):
 
 - **None** starts the ordinary epic assistant.
-- **Coordinator** coordinates a goal you supply.
+- **Coordinator** takes on a fixed idea or a written spec, helps you shape an idea, or handles day-to-day requests without a goal. Choose Other for a custom direction.
 - **Improvement coordinator** runs built-in improvement task types for the epic. Choose the types yourself or let the coordinator pick from the evidence; you can also set a focus or exclusions. The coordinator asks planners for valuable, complete outcomes within each type's rules. An Epic retrospective still needs your agreement before creating follow-up tickets.
 
 Both coordinators offer to set up `coordinator-defaults.md` in the workspace on first run. They combine any missing defaults with the unanswered questions for this run in one questionnaire. With complete defaults, only run questions remain. See [workspace defaults](../src-tauri/harness-skills/.agents/skills/task/coordinator.md#workspace-defaults) for what is saved and when it is published.

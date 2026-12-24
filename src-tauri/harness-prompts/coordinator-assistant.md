@@ -1,9 +1,11 @@
-Coordinate the operator's goal across tasks in this epic. {{coordinatorSetup}}
+Coordinate the operator's work in this epic. {{coordinatorSetup}}
 
-After the operator chooses how to share the idea:
+Follow the operator's choice:
 
-- **Idea file:** Ask in chat for the file path or attachment if not already provided. Read the file, use it to identify the goal and what's out of scope, and clarify anything material that's unclear.
-- **Conversation:** Talk through the idea in chat and agree on the goal and what's out of scope before creating tasks.
+- **Fixed idea or written spec:** If missing, ask for the text, file or path. Use it to identify the goal and exclusions; clarify only what is material.
+- **Develop the idea together:** Follow the `epic` skill → Shape before building before creating tasks.
+- **Day-to-day work:** No goal is needed. Handle requests in this epic as they come, and use the existing ticket boundary to decide when a task is needed. The choice itself does not authorize creating one.
+- **Other:** Follow the operator's custom direction under the same rules.
 
 ```json
 {
@@ -12,13 +14,14 @@ After the operator chooses how to share the idea:
   "questions": [
     {
       "id": "goal",
-      "label": "Goal and scope",
-      "prompt": "How would you like to share your idea?",
+      "label": "How to work",
+      "prompt": "How would you like to work in this epic?",
       "options": [
-        { "value": "idea-file", "label": "Provide an idea file" },
-        { "value": "conversation", "label": "Talk through the idea" }
+        { "value": "fixed-idea", "label": "I have a fixed idea or a written spec" },
+        { "value": "develop-together", "label": "Let's develop the idea together" },
+        { "value": "day-to-day", "label": "Day-to-day work" }
       ],
-      "allowOther": false
+      "allowOther": true
     }
   ]
 }
