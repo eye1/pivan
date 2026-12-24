@@ -170,10 +170,30 @@ it("shows warnings without technical counters, keeps disclosure across polling a
   expect(within(row).getByText(/Raw outcome:/)).toBeVisible();
   expect(row).toHaveTextContent("stage walk; limit directories");
   expect(row).toHaveTextContent("1 unresolved");
+  invoke.mockResolvedValue([
+    observation("incomplete", {
+      failed: 2,
+      warned: 2,
+      warningCause: "shared-identities-full",
+      capacity: {
+        folders: { used: 20, limit: 4_096 },
+        directories: { used: 372_778, limit: 1_048_576 },
+        sharedFiles: { used: 262_144, limit: 262_144 },
+        sharedEntries: { used: 274_938, limit: 524_288 },
+      },
+    }),
+  ]);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2000);
   });
   expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  expect(within(row).getByText(/workspace-wide limit for shared files was reached/)).toBeVisible();
+  expect(within(row).queryByText(/too large for the scan/)).not.toBeInTheDocument();
+  const capacity = within(row).getByText(/Capacity:/);
+  expect(capacity).toBeVisible();
+  expect(capacity).toHaveTextContent("Shared files 262,144 / 262,144");
+  fireEvent.click(disclosure);
+  expect(capacity).not.toBeVisible();
   expect(value.latest!.outcome).toBe("incomplete");
   expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
     true,

@@ -1,9 +1,13 @@
-use super::super::accounting::{aggregate_allocations, Membership};
+use super::super::accounting::{
+    aggregate_allocations, committed_limit, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_MEMBERSHIPS,
+    MAX_ROOTS,
+};
 use super::super::{
     policy, shallow, ByCategory, Category, Cycle, Node, Provenance, Record, RefreshFacts,
     RootFailure, RootSession, Sample, ScanCategory,
 };
 use super::CycleVars;
+use crate::scheduler_observations::{StorageCapacity, StorageCapacityCount};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -22,6 +26,20 @@ struct CategoryStats {
 }
 
 impl RootSession {
+    fn storage_capacity(&self) -> StorageCapacity {
+        let (shared_files, shared_entries) = self.shared_recognition.borrow().committed_counts();
+        let count = |used, limit| StorageCapacityCount { used, limit };
+        StorageCapacity {
+            folders: count(self.records.len(), MAX_ROOTS),
+            directories: count(
+                self.directory_index.borrow().committed_count(),
+                MAX_DIRECTORY_IDS,
+            ),
+            shared_files: count(shared_files, MAX_IDENTITIES),
+            shared_entries: count(shared_entries, MAX_MEMBERSHIPS),
+        }
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "cycle result needs all scan phase outputs and budget"
@@ -50,12 +68,12 @@ impl RootSession {
         let warned = warnings.clone().count();
         let warning_cause = warnings
             .clone()
-            .next()
             .map(|(_, _, error)| error.reason())
-            .filter(|cause| {
-                warnings
-                    .clone()
-                    .all(|(_, _, error)| error.reason() == *cause)
+            .find(|cause| committed_limit(cause))
+            .or_else(|| {
+                let mut causes = warnings.clone().map(|(_, _, error)| error.reason());
+                let common = causes.next()?;
+                causes.all(|cause| cause == common).then_some(common)
             });
         Cycle {
             rows,
@@ -100,6 +118,7 @@ impl RootSession {
                     "maintenance"
                 },
                 discovered: self.records.len(),
+                capacity: self.storage_capacity(),
                 refreshed: vars.refreshed,
                 reused,
                 removed: vars.removed,
@@ -148,7 +167,7 @@ impl RootSession {
         usize,
         bool,
     ) {
-        let partial: BTreeMap<_, _> = self
+        let mut partial: BTreeMap<_, _> = self
             .cursors
             .iter()
             .filter(|w| self.records.get(&w.key).is_some_and(|r| r.sample.is_none()))
@@ -156,27 +175,9 @@ impl RootSession {
                 (
                     w.key.clone(),
                     Sample {
-                        shallow: None,
-                        identity: w.identity,
-                        start: w.start.min(observed_now),
-                        end: w.end.max(observed_now),
                         sequence: self.ordinal.saturating_add(1),
                         clock_changed: w.clock_changed || observed_now < w.last_wall,
-                        non_shared_sample_bytes: ByCategory::from_fn(|i| {
-                            w.walker.rows[i].allocated_bytes.unwrap_or(0)
-                        }),
-                        shared: w
-                            .walker
-                            .shared
-                            .values()
-                            .map(|s| Membership {
-                                node: s.node,
-                                category: s.owner,
-                                uncertain: s.uncertain,
-                            })
-                            .collect(),
-                        directories: vec![],
-                        churn: w.walker.flags.churn_observed,
+                        ..w.sample(observed_now, w.walker.flags.churn_observed)
                     },
                 )
             })
@@ -186,15 +187,22 @@ impl RootSession {
                 r.desc.category < i && (r.sample.is_none() || !r.admitted || r.error.is_some())
             })
         });
-        let totals = aggregate_allocations(
-            self.records.iter().filter_map(|(k, r)| {
-                r.sample
-                    .as_ref()
-                    .or_else(|| partial.get(k))
-                    .map(|s| (k.as_str(), s))
-            }),
-            |_| Ok(()),
-        );
+        let sum = |partial: &BTreeMap<String, Sample>| {
+            aggregate_allocations(
+                self.records.iter().filter_map(|(k, r)| {
+                    r.sample
+                        .as_ref()
+                        .or_else(|| partial.get(k))
+                        .map(|s| (k.as_str(), s))
+                }),
+                |_| Ok(()),
+            )
+        };
+        let mut totals = sum(&partial);
+        if !partial.is_empty() && totals.as_ref().is_err_and(|e| committed_limit(e)) {
+            partial.clear();
+            totals = sum(&partial);
+        }
         let mut shared = 0;
         let mut uncertain = 0;
         let mut churn = vars.cycle_churn;

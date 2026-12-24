@@ -52,6 +52,11 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.scheduler-capacity-count {
+  display: inline-block;
+  margin-inline-start: 0.3em;
+  white-space: nowrap;
+}
 .scheduler-disclosure {
   border: 0;
   padding: 0;

@@ -72,6 +72,24 @@ fn record() -> Record {
     }
 }
 #[test]
+fn workspace_capacity_refusals_keep_their_reason_across_reload() {
+    let scope = scope();
+    let flag = AtomicBool::new(false);
+    for reason in [
+        "directory-identities-full",
+        "shared-identities-full",
+        "shared-memberships-full",
+    ] {
+        let mut record = record();
+        record.error = Some(RootFailure::from_reason(reason));
+        let key = record.desc.key();
+        let bytes = encode(&scope, &BTreeMap::from([(key.clone(), record)]), &flag).unwrap();
+        let decoded = decode(&scope, &bytes, &flag).unwrap();
+        assert_eq!(decoded[&key].error.unwrap().reason(), reason);
+    }
+}
+
+#[test]
 fn exact_tags_lengths_eof_scope_and_cancellation_are_bounded() {
     let scope = scope();
     let r = record();

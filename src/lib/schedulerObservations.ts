@@ -16,6 +16,7 @@ const STORAGE_SMOKE_SCENARIOS = [
   "reuse",
   "partial",
   "warning",
+  "capacity",
   "failure",
   "memory-only",
   "clear",
@@ -30,7 +31,10 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
   const now = Date.now();
   const failure = scenario === "failure";
   const partial = scenario === "partial";
-  const warning = scenario === "warning";
+  const capacity = scenario === "capacity";
+  const warned = capacity ? 1 : scenario === "warning" ? 12 : 0;
+  const warning = warned > 0;
+  const warningCause = capacity ? "shared-identities-full" : "resource-bound";
   const memory = scenario === "memory-only";
   storageFixture = {
     jobId: "storage-usage",
@@ -57,28 +61,36 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
               : "no-work",
         steps: partial ? 5171 : 0,
         coveredSteps: 0,
-        sharedInodes: partial ? 12 : 0,
+        sharedInodes: capacity ? 262_144 : partial ? 12 : 0,
         unresolvedShared: partial ? 2 : 0,
         refresh: {
           version: 1,
           mode: "maintenance",
-          discovered: warning ? 19 : 4,
+          discovered: capacity ? 459 : warning ? 19 : 4,
+          ...(capacity
+            ? {
+                capacity: {
+                  folders: { used: 459, limit: 4_096 },
+                  directories: { used: 372_778, limit: 1_048_576 },
+                  sharedFiles: { used: 262_144, limit: 262_144 },
+                  sharedEntries: { used: 274_938, limit: 524_288 },
+                },
+              }
+            : {}),
           refreshed: partial ? 1 : 0,
-          reused: partial ? 2 : 4,
+          reused: capacity ? 458 : partial ? 2 : 4,
           removed: 0,
           pending: partial ? 1 : 0,
-          failed: warning ? 12 : 0,
-          warned: warning ? 12 : 0,
-          ...(warning ? { warningCause: "resource-bound" } : {}),
+          failed: warned,
+          warned,
+          ...(warning ? { warningCause } : {}),
           deferred: 0,
-          diagnostics: warning
-            ? Array.from({ length: 8 }, (_, index) => ({
-                rootId: `0:0:abcd${index}`,
-                cause: "resource-bound",
-                stage: "walk" as const,
-                resourceLimit: "directories" as const,
-              }))
-            : [],
+          diagnostics: Array.from({ length: Math.min(warned, 8) }, (_, index) => ({
+            rootId: `0:0:abcd${index}`,
+            cause: warningCause,
+            stage: capacity ? "commit" : "walk",
+            resourceLimit: capacity ? "accounting" : "directories",
+          })),
           cacheState: memory ? "memory-only" : "persisted",
           cacheWriteError: memory,
           ...(memory ? { cacheError: "cache-payload-bound" as const } : {}),

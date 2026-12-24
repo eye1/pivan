@@ -253,7 +253,7 @@ Escape, scrolling, Settings and About; inspect captures and retain textual local
 
 For storage presentation only, pass optional `storageScenario` to the same development/full
 command: `reuse`, `partial` (waiting only), `warning` (more failed folders than the diagnostic
-list shows), `failure`, `memory-only`, or `clear`. For example,
+list shows), `capacity` (workspace-wide shared-file limit), `failure`, `memory-only`, or `clear`. For example,
 `raw '{"type":"scheduler-smoke","storageScenario":"partial"}'` replaces one bounded,
 visibly `[fixture] storage … — presentation only` cell; `clear` removes it. Its synthetic
 latest ID intentionally wins the presentation while underlying native observations remain

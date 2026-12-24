@@ -27,7 +27,7 @@ fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
         .sample
         .as_mut()
         .unwrap();
-    sample.shared = (0..65_536)
+    sample.shared = (0..65_537)
         .map(|i| Membership {
             node: Node {
                 inode: i + 1,
@@ -142,14 +142,14 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
             .into_iter()
             .find(|d| d.root_id == key.chars().take(20).collect::<String>())
             .unwrap();
-        assert_eq!(diagnostic.cause, "resource-bound");
+        assert_eq!(diagnostic.cause, DIRECTORIES_FULL);
         assert_eq!(diagnostic.stage, Some("commit"));
         assert_eq!(diagnostic.resource_limit, Some("accounting"));
         assert_eq!(s.records[&key].sample.as_ref().unwrap().end, old);
         assert_eq!(s.records[&peer].sample.as_ref().unwrap().end, now);
         let retained = f.cycle(&mut s, now + 1, 4096);
         assert_ne!(retained.outcome, "success");
-        assert!(retained.rows[0].reasons.contains(&"resource-bound"));
+        assert!(retained.rows[0].reasons.contains(&DIRECTORIES_FULL));
         assert!(!s.records[&key].selectable(now + 1, Instant::now()));
     }
     s.directory_index.borrow_mut().remove("pressure", &pressure);

@@ -25,10 +25,26 @@ export const STORAGE_RESOURCE_LIMITS = [
   "allocation",
   "accounting",
 ] as const;
+export const STORAGE_CAPACITY_CAUSES = [
+  "directory-identities-full",
+  "shared-identities-full",
+  "shared-memberships-full",
+] as const;
+export const STORAGE_CAPACITY_KEYS = [
+  "folders",
+  "directories",
+  "sharedFiles",
+  "sharedEntries",
+] as const;
+export type StorageCapacity = Record<
+  (typeof STORAGE_CAPACITY_KEYS)[number],
+  { used: number; limit: number }
+>;
 export interface StorageRefreshFacts {
   version: 1;
   mode: "bootstrap" | "maintenance";
   discovered: number;
+  capacity?: StorageCapacity;
   refreshed: number;
   reused: number;
   removed: number;
@@ -73,7 +89,8 @@ interface StorageAttempt {
     | "catalog-error"
     | "folder-count-bound"
     | "task-index-bound"
-    | "cache-invalid";
+    | "cache-invalid"
+    | (typeof STORAGE_CAPACITY_CAUSES)[number];
   steps: number;
   coveredSteps: number;
   sharedInodes: number;

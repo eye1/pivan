@@ -12,11 +12,25 @@ pub(crate) struct StorageRootDiagnostic {
     pub resource_limit: Option<&'static str>,
 }
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct StorageCapacityCount {
+    pub used: usize,
+    pub limit: usize,
+}
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StorageCapacity {
+    pub folders: StorageCapacityCount,
+    pub directories: StorageCapacityCount,
+    pub shared_files: StorageCapacityCount,
+    pub shared_entries: StorageCapacityCount,
+}
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StorageRefreshFacts {
     pub version: u8,
     pub mode: &'static str,
     pub discovered: usize,
+    pub capacity: StorageCapacity,
     pub refreshed: usize,
     pub reused: usize,
     pub removed: usize,

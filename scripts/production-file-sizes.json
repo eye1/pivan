@@ -43,7 +43,7 @@
     },
     {
       "path": "src-tauri/src/storage_usage/scan/incremental/roots/cycle.rs",
-      "bytes": 34951,
+      "bytes": 34580,
       "reason": "Catalog, hint and walker phases stay with the scan coordinator; result assembly is separate."
     },
     {

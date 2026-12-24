@@ -423,6 +423,9 @@ fn decode_one_record(d: &mut Decoder, budget: &mut Budget) -> Result<(String, Re
         11 => Some(RootFailure::CacheInvalid),
         12 => Some(RootFailure::RepeatedIoError),
         13 => Some(RootFailure::RepeatedFilesystemChanged),
+        14 => Some(RootFailure::DirectoryIdentitiesFull),
+        15 => Some(RootFailure::SharedIdentitiesFull),
+        16 => Some(RootFailure::SharedMembershipsFull),
         _ => return Err("cache-invalid"),
     };
     let last_attempt = d.optional_time()?;

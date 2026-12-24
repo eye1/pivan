@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import {
+  STORAGE_CAPACITY_KEYS,
   storageCacheWarning,
   storageExecutionLabel,
   type JobObservation,
+  type StorageCapacity,
   type projectSchedulerRows,
 } from "../../../shared/schedulerObservations";
 import { useSchedulerObservations } from "../hooks/useSchedulerObservations";
@@ -17,7 +19,13 @@ const HIDDEN_JOB_IDS = new Set<SchedulerRow["id"]>([
   "memory",
   "task-reconcile",
 ]);
+const CAPACITY_PROBLEMS = {
+  "directory-identities-full": "The workspace-wide limit for directories was reached",
+  "shared-identities-full": "The workspace-wide limit for shared files was reached",
+  "shared-memberships-full": "The workspace-wide limit for shared-file entries was reached",
+} as const;
 const STORAGE_CAUSES = {
+  ...CAPACITY_PROBLEMS,
   complete: "Verified coverage complete",
   "verification-pending": "Metadata verification pending",
   "coverage-pending": "Estimated coverage in progress",
@@ -52,6 +60,11 @@ const FOLDER_PROBLEMS = new Map([
   ["filesystem-changed", "kept changing during the scan"],
   ["io-error", "still could not be read"],
 ]);
+function storageCapacityProblem(cause: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(CAPACITY_PROBLEMS, cause)
+    ? CAPACITY_PROBLEMS[cause as keyof typeof CAPACITY_PROBLEMS]
+    : undefined;
+}
 function timestamp(value: number | null | undefined) {
   return value == null ? "—" : new Date(value).toLocaleString();
 }
@@ -84,6 +97,7 @@ function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
   if (!detail || !refresh)
     return <p>Storage detail unavailable for this attempt (older or missing observation).</p>;
   const problem = refresh.warningCause && FOLDER_PROBLEMS.get(refresh.warningCause);
+  const capacityProblem = refresh.warningCause && storageCapacityProblem(refresh.warningCause);
   return (
     <div className="scheduler-storage-summary">
       <p>
@@ -102,13 +116,37 @@ function StorageSummary({ attempt }: { attempt: JobObservation["latest"] }) {
       {refresh.warned > 0 && (
         <p className="scheduler-attention">
           {refresh.warned.toLocaleString()} {refresh.warned === 1 ? "folder" : "folders"} can’t be
-          measured{problem ? `: ${problem}` : ""}. Sizes are missing or out of date.
+          measured{problem ? `: ${problem}` : ""}. {capacityProblem && `${capacityProblem}. `}Sizes
+          are missing or out of date.
         </p>
       )}
       {storageCacheWarning(refresh) && (
         <p className="scheduler-attention">Sizes were not saved to disk.</p>
       )}
     </div>
+  );
+}
+const CAPACITY_LABELS = {
+  folders: "Folders",
+  directories: "Directories",
+  sharedFiles: "Shared files",
+  sharedEntries: "Shared-file entries",
+} as const;
+function CapacityLine({ capacity }: { capacity: StorageCapacity | undefined }) {
+  if (!capacity) return null;
+  return (
+    <p>
+      Capacity:
+      {STORAGE_CAPACITY_KEYS.map((key, index) => {
+        const { used, limit } = capacity[key];
+        return (
+          <span key={key} className="scheduler-capacity-count">
+            {index === 0 ? " " : " · "}
+            {CAPACITY_LABELS[key]} {used.toLocaleString()} / {limit.toLocaleString()}
+          </span>
+        );
+      })}
+    </p>
   );
 }
 function JobRow({ row }: { row: SchedulerRow }) {
@@ -174,6 +212,7 @@ function JobRow({ row }: { row: SchedulerRow }) {
             Storage diagnostics
           </button>
           <div id="storage-diagnostics" hidden={!storageExpanded}>
+            <CapacityLine capacity={row.latest?.attempt.storageUsage?.refresh?.capacity} />
             <p>Raw outcome: {row.latest?.attempt.outcome ?? "unavailable"}.</p>
             <p>
               {row.latest?.attempt.storageUsage ? (
@@ -191,22 +230,28 @@ function JobRow({ row }: { row: SchedulerRow }) {
                   {row.latest.attempt.storageUsage.refresh
                     ? "in the longest active root cursor"
                     : "in this sweep"}
-                  ; {row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared
-                  identities, {row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()}{" "}
-                  unresolved.
+                  ;{" "}
+                  {row.latest.attempt.storageUsage.refresh?.capacity
+                    ? `${row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved shared identities`
+                    : `${row.latest.attempt.storageUsage.sharedInodes.toLocaleString()} shared identities, ${row.latest.attempt.storageUsage.unresolvedShared.toLocaleString()} unresolved`}
+                  .
                   {row.latest.attempt.storageUsage.refresh && (
                     <>
                       {" "}
                       {row.latest.attempt.storageUsage.refresh.mode}:{" "}
-                      {row.latest.attempt.storageUsage.refresh.discovered} roots;{" "}
+                      {!row.latest.attempt.storageUsage.refresh.capacity &&
+                        `${row.latest.attempt.storageUsage.refresh.discovered} roots; `}
                       {row.latest.attempt.storageUsage.refresh.refreshed} refreshed,{" "}
                       {row.latest.attempt.storageUsage.refresh.reused} reused,{" "}
                       {row.latest.attempt.storageUsage.refresh.removed} removed,{" "}
                       {row.latest.attempt.storageUsage.refresh.pending} pending,{" "}
                       {row.latest.attempt.storageUsage.refresh.failed} failed (
-                      {row.latest.attempt.storageUsage.refresh.warned} warnings),{" "}
-                      {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints deferred.
-                      Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
+                      {row.latest.attempt.storageUsage.refresh.warned}{" "}
+                      {row.latest.attempt.storageUsage.refresh.warned === 1
+                        ? "warning"
+                        : "warnings"}
+                      ), {row.latest.attempt.storageUsage.refresh.deferred} lifecycle hints
+                      deferred. Cache: {row.latest.attempt.storageUsage.refresh.cacheState}.
                       {row.latest.attempt.storageUsage.refresh.cacheError &&
                         ` Persistence cause: ${row.latest.attempt.storageUsage.refresh.cacheError}.`}
                       {row.latest.attempt.storageUsage.refresh.cacheWriteError &&
@@ -214,7 +259,8 @@ function JobRow({ row }: { row: SchedulerRow }) {
                       {row.latest.attempt.storageUsage.refresh.diagnostics.map((diagnostic) => (
                         <span key={diagnostic.rootId}>
                           {" "}
-                          {diagnostic.rootId}: {diagnostic.cause}
+                          {diagnostic.rootId}:{" "}
+                          {storageCapacityProblem(diagnostic.cause) ?? diagnostic.cause}
                           {diagnostic.stage && `; stage ${diagnostic.stage}`}
                           {diagnostic.resourceLimit && `; limit ${diagnostic.resourceLimit}`}.
                         </span>
