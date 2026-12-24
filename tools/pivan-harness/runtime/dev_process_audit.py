@@ -108,7 +108,7 @@ def inspect_group(
 
 
 def build_audit(workspace: Path) -> tuple[list[ProcessGroupAudit], list[str]]:
-    worktree_roots = (probes.worktree_root(), workspace / "repos" / "_worktrees")
+    worktree_roots = (probes.worktree_root(),)
     processes, ps_error = probes.ps_processes()
     if ps_error:
         return [], [ps_error]

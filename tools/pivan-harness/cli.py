@@ -137,29 +137,10 @@ BUILTIN_HELP = {
                "readiness. Read-only: it never creates or moves anything.\n"
                "Lists problems with a suggested fix and exits 1 when any are found; --json prints\n"
                "the full machine-readable report with the same exit status."),
-    "run": ("run", "Retired: use the named command (see pivan-harness --help)."),
-    "reserve-task-id": ("reserve-task-id", "Retired: use create-task-stub, which reserves the ID and publishes the task."),
-    "task-ready": ("task-ready", "Retired: use task-start (creator handoff); the app checks readiness via its JSON interface."),
-    "task-successor": ("task-successor", "Retired: successor registration is automatic; finish with task-finalize."),
-    "index-audit": ("index-audit", "Retired: run validate-harness [--scope <epic>] or sync-progress for one task."),
-    "validate-harness-core": ("validate-harness-core", "Retired: run validate-harness, which includes the core checks."),
-    "task-worktree": ("task-worktree", "Retired: use task-source-setup (add --repo pivan-workspace --repo-path <workspace> for workspace changes)."),
-    "task-merge": ("task-merge", "Retired: unattended merging is gone; historical merge controls are inert. Use task-pr-merge."),
-    "kanban-remote-ci": ("kanban-remote-ci", "Retired: CI registration is automatic via task-pr and task-finalize."),
-    "kanban-terminal-state": ("kanban-terminal-state", "Retired: close with task-finalize; it performs its own checks."),
-    "terminal-evidence": ("terminal-evidence", "Retired: optional terminal evidence reports are gone; record evidence in trace/PR."),
-    "scan-open-kanban": ("scan-open-kanban", "Retired: the Kanban board shows open-task state."),
-    "task-content": ("task-content", "Retired: retained task attachments live in artifacts/<epic>/<task>/."),
-    "script-tests": ("script-tests", "Retired: run pytest from a source checkout (see docs/development-testing.md)."),
-    "calc-proposal-cost": ("calc-proposal-cost", "Retired with the Proposed/cost-table workflow."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
-    "docs": ("docs", "Retired: reference schemas now live in the bundled task skill directory."),
 }
 ALIASES = {"pr-smoke-assets": "smoke-evidence"}
-NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
-                 "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
-                 "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
-                 "task-content", "script-tests", "calc-proposal-cost"}
+NOT_SUGGESTED = {"app"}
 WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session", "task-create-name"})
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
@@ -172,35 +153,6 @@ A record is diagnostic evidence of what was observed, not proof of cause or that
 Git had no other effect. Exit 0 when available; exit 1 with a reason and recovery
 hint when missing, expired or unreadable. JSON is indented on a terminal or with
 --pretty, and one compact line otherwise. Run doctor for overall store health."""
-
-
-def retired_docs() -> str:
-    skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
-    location = (str(Path(skills) / "task") if skills
-                else "the directory of the advertised task/SKILL.md")
-    return (
-        f"{CLI_NAME}: docs is retired; nothing was read or changed.\n"
-        f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"
-        "workspace-hygiene.md is retired; see worktree-audit --help and dev-process-audit --help."
-    )
-
-
-def retired_task_content(args: list[str], explicit_workspace: str | None) -> int:
-    if len(args) != 2 or args[0] not in {"status", "commit"}:
-        print(f"{CLI_NAME}: task-content is retired; use artifacts/<epic>/<task>/ for retained task files.",
-              file=sys.stderr)
-        return 2
-    task = Path(args[1])
-    if not task.is_absolute() or task.resolve() != task:
-        print("RESULT: refused; Use an absolute canonical task directory, without symlink/traversal aliases.")
-        return 3
-    workspace = optional_workspace(explicit_workspace) or task.parents[2]
-    destination = workspace / "artifacts" / task.parent.name[:5] / task.name[:5]
-    print(f"RESULT: retired; task-content no longer inspects or commits attachments. "
-          f"Use {destination}/ for retained task inputs and outputs.")
-    print("No files were copied or changed; no Git or network action occurred. Legacy content remains readable. "
-          "Artifacts are local-only and are not protected by Git sync.")
-    return 3
 
 
 def suggestions(command: str) -> list[str]:
@@ -360,8 +312,6 @@ def python_version() -> str:
 
 
 TOOLS_DIR = ".tools"
-LEGACY_TOOLS = Path("artifacts/tools")
-LEGACY_TOOLS_LIMIT = 20
 LAYOUT_DOC = "docs/workspace-artifacts.md (Shared local resources)"
 
 
@@ -385,16 +335,7 @@ def workspace_layout(workspace: Path, git_tool: dict) -> dict[str, object]:
         root = "missing"
     except OSError:
         root = "unknown"
-    legacy = []
-    try:
-        if stat.S_ISDIR(os.lstat(workspace / LEGACY_TOOLS).st_mode):
-            with os.scandir(workspace / LEGACY_TOOLS) as entries:
-                legacy = sorted(entry.name for entry in entries)
-    except OSError:
-        pass
-    return {"toolsRoot": root, "toolsIgnored": tools_ignored(workspace, git_tool),
-            "legacyTools": legacy[:LEGACY_TOOLS_LIMIT], "legacyToolsCount": len(legacy)}
-
+    return {"toolsRoot": root, "toolsIgnored": tools_ignored(workspace, git_tool)}
 
 def diagnostics(workspace: Path | None) -> dict[str, object]:
     tools = {}
@@ -456,24 +397,14 @@ def layout_problems(layout: dict[str, object]) -> list[str]:
         problems.append(f".tools is a symlink or file, not a directory: replace it by hand; see {LAYOUT_DOC}")
     if layout["toolsIgnored"] is False:
         problems.append(f".tools/ is not Git-ignored: add /.tools/ to the workspace .gitignore; see {LAYOUT_DOC}")
-    if layout["legacyToolsCount"]:
-        names = ", ".join(layout["legacyTools"]) + (", ..." if layout["legacyToolsCount"] > len(layout["legacyTools"]) else "")
-        problems.append(f"artifacts/tools/ still holds {entry_count(layout['legacyToolsCount'])} ({names}): "
-                        f"move shared tools to .tools/; see {LAYOUT_DOC}")
     return problems
-
-
-def entry_count(count: int) -> str:
-    return f"{count} entry" if count == 1 else f"{count} entries"
 
 
 def format_layout(layout: dict[str, object] | None) -> str:
     if not layout:
         return "not checked"
     ignored = {True: "ignored", False: "not ignored", None: "ignore unknown"}[layout["toolsIgnored"]]
-    count = layout["legacyToolsCount"]
-    legacy = f"{entry_count(count)} left in artifacts/tools" if count else "no legacy artifacts/tools"
-    return f".tools/ {layout['toolsRoot']}, {ignored}; {legacy}"
+    return f".tools/ {layout['toolsRoot']}, {ignored}"
 
 
 def format_doctor(report: dict[str, object], problems: list[str]) -> str:
@@ -506,49 +437,9 @@ def format_doctor(report: dict[str, object], problems: list[str]) -> str:
     return "\n".join(lines)
 
 
-RETIRED = {
-    "run": f"{CLI_NAME}: run is retired; nothing was executed. Use the named command (see: {CLI_NAME} --help).",
-    "calc-proposal-cost": f"{CLI_NAME}: calc-proposal-cost is retired with the Proposed/cost-table workflow; "
-                          "nothing was computed.",
-    "script-tests": f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
-                    "(see docs/development-testing.md).",
-    "scan-open-kanban": f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
-                        f"open-task state; use {CLI_NAME} validate-harness for consistency checks.",
-    "terminal-evidence": f"{CLI_NAME}: terminal-evidence is retired; nothing was recorded. Record validation and smoke "
-                         "evidence in the task trace and PR; existing report files are inert history.",
-    "kanban-terminal-state": f"{CLI_NAME}: kanban-terminal-state is retired; nothing was inspected. Close with "
-                             f"{CLI_NAME} task-finalize, which performs its own lifecycle checks.",
-    "kanban-remote-ci": f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "
-                        f"{CLI_NAME} task-pr registers the PR (rerun it for a PR made without it) and task-finalize "
-                        "registers the base branch.",
-    "task-merge": f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
-                  f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.",
-    "task-worktree": f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
-                     "(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).",
-    "validate-harness-core": f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
-                             "validate-harness, which includes the core checks.",
-    "index-audit": f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
-                   f"[--scope <epic>] (add --repair-generated-progress to repair) or "
-                   f"{CLI_NAME} sync-progress <epic> <task> for one task.",
-    "task-successor": f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
-                      f"is automatic; finish the task with {CLI_NAME} task-finalize.",
-    "task-ready": f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
-                  f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.",
-    "reserve-task-id": f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
-                       f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.",
-}
-RETIRED_UNLESS_DISPATCHED = frozenset({"kanban-terminal-state", "kanban-remote-ci"})
-BUILTIN_COMMANDS = frozenset({"app", "git-index-lock", "git-record", "doctor", "task-content"})
+BUILTIN_COMMANDS = frozenset({"app", "git-index-lock", "git-record", "doctor"})
 IDENTITY_INDEPENDENT = frozenset({"agent/rh-pi-session-friction-scan.py", "agent/rh-workspace-publish.py"})
 UNLEASED = frozenset({"agent/rh-task-retention.py"})
-
-
-def retired_message(command: str) -> str | None:
-    if command == "docs":
-        return retired_docs()
-    if command in RETIRED_UNLESS_DISPATCHED and command in COMMANDS:
-        return None
-    return RETIRED.get(command)
 
 
 def route(args: list[str]) -> tuple[str, str | None, list[str]]:
@@ -566,8 +457,6 @@ def route(args: list[str]) -> tuple[str, str | None, list[str]]:
     command, rest = args[0], args[1:]
     if command in BUILTIN_COMMANDS:
         return "builtin", command, rest
-    if retired_message(command) is not None:
-        return "retired", command, rest
     command = ALIASES.get(command, command)
     return ("runtime" if COMMANDS.get(command) else "unknown"), command, rest
 
@@ -609,8 +498,6 @@ def builtin(command: str, args: list[str], explicit_workspace: str | None) -> in
     if command == "git-index-lock":
         import git_index_lock
         return git_index_lock.main(args, dict(os.environ))
-    if command == "task-content":
-        return retired_task_content(args, explicit_workspace)
     if command == "git-record":
         if args in (["--help"], ["-h"]):
             print(GIT_RECORD_HELP)
@@ -656,9 +543,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if kind == "unknown":
         print(unknown_command(command), file=sys.stderr)
-        return 1
-    if kind == "retired":
-        print(retired_message(command), file=sys.stderr)
         return 1
     if kind == "builtin":
         return builtin(command, args, explicit_workspace)

@@ -20,7 +20,7 @@ def outcomes(value, state=None, expected_revision=None):
             and (expected_revision is None or item["revision"] == expected_revision) for scope, item in value.items()))
 
 def validate(value, workspace):
-    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] in {1, 2},
+    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 2,
             "unsupported branch-health store version; retain original state")
     require(value.get("workspace") == str(workspace), "branch-health workspace identity mismatch")
     require(type(value.get("generation")) is int and value["generation"] >= 0,

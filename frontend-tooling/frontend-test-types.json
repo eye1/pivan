@@ -588,7 +588,7 @@
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
-    "src/__tests__/kanbanScheduler.test.ts": 47291,
+    "src/__tests__/kanbanScheduler.test.ts": 46936,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6350,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2494,

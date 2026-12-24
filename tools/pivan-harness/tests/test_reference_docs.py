@@ -35,23 +35,6 @@ def run(package, cwd, *args, **extra_env):
                           env=env, capture_output=True, text=True, timeout=60)
 
 
-@pytest.mark.parametrize("args", [(), ("list",), ("show", "checklist-schema.md"), ("path", "kanban.schema.json"), ("--help",)])
-def test_retired_docs_refuses_without_effects_and_points_to_skill(installed, tmp_path, args):
-    before = sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
-    result = run(installed, tmp_path, "docs", *args)
-    assert result.returncode == 1 and result.stdout == ""
-    assert "docs is retired" in result.stderr and "task/SKILL.md" in result.stderr
-    skills = tmp_path / "skills root"
-    located = run(installed, tmp_path, "docs", *args, PIVAN_BUILTIN_SKILLS_ROOT=str(skills))
-    assert str(skills / "task") in located.stderr
-    assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
-    assert not list(tmp_path.glob("docs*"))
-    catalog = run(installed, tmp_path, "--help").stdout
-    assert "\n  docs " not in catalog and "docs list" not in catalog
-    explained = run(installed, tmp_path, "help", "docs")
-    assert explained.returncode == 0 and "Retired" in explained.stdout
-
-
 def test_bundled_references_are_registered_for_installed_sessions():
     native = (ROOT / "src-tauri/src/bundled_skills.rs").read_text()
     references = (
@@ -92,14 +75,12 @@ def guidance_command_errors(text, cli, command_help):
     commands = cli.COMMANDS.keys() | cli.BUILTIN_HELP.keys() | set(cli.BUILTINS_WITH_HELP)
     for number, line in enumerate(text.splitlines(), 1):
         for name in COMMAND_REFERENCE.findall(line):
-            if cli.retired_message(name) or cli.BUILTIN_HELP.get(name, ("", ""))[1].startswith("Retired"):
-                yield f"{number}: {name}: retired command"
-            elif name not in commands:
+            if name not in commands:
                 yield f"{number}: {name}: unknown command"
 
     for number, example in command_examples(text):
         _, name, *arguments = COMMAND_TOKEN.findall(example)
-        if name not in commands or name == "help" or cli.retired_message(name):
+        if name not in commands or name == "help":
             continue
         tokens = []
         for token in arguments:

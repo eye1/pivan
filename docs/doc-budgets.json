@@ -141,7 +141,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
-      "bytes": 18933,
+      "bytes": 18795,
       "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
     },
     {

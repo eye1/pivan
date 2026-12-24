@@ -11,27 +11,15 @@ from repository_paths import repository_path
 from audit_rules import WorktreeTaskReference, parse_worktree_cwds, relative_path, task_ids_for_needles
 
 
-def worktree_roots(app_root: Path, legacy_root: Path) -> list[Path]:
-    roots: list[Path] = []
-    for root in (app_root, legacy_root):
-        resolved = root.resolve() if root.exists() else root
-        if not any((candidate.resolve() if candidate.exists() else candidate) == resolved for candidate in roots):
-            roots.append(root)
-    return roots
-
-
-def discover_worktrees(root: Path, legacy_root: Path) -> list[tuple[str, Path]]:
+def discover_worktrees(root: Path) -> list[tuple[str, Path]]:
     if not root.exists():
         return []
-    found: list[tuple[str, Path]] = []
-    is_legacy = root.resolve() == legacy_root.resolve()
-    for repo_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        for candidate in sorted(repo_dir.iterdir()):
-            if candidate.is_dir():
-                found.append((repo_dir.name, candidate))
-            elif is_legacy and candidate.name != ".metadata_never_index":
-                found.append((repo_dir.name, candidate))
-    return found
+    return [
+        (repo_dir.name, candidate)
+        for repo_dir in sorted(p for p in root.iterdir() if p.is_dir())
+        for candidate in sorted(repo_dir.iterdir())
+        if candidate.is_dir()
+    ]
 
 
 def primary_repo_for(workspace: Path, repo_name: str) -> Path | None:

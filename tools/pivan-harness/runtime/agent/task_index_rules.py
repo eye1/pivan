@@ -107,9 +107,7 @@ def generated_task_row_pattern() -> bytes:
     template = re.escape(format_task_index_row("%s-%s", "%s", "%s", "%s"))
     canonical = template % (rf"(?P<task>{TASK_ID})", rf"(?P<slug>{slug})", r"(?P=task)", r"(?P=slug)",
                             rf"(?:{progress})", status)
-    legacy = (rf"\| \[(?P<id>{TASK_ID})\]\((?P=id)-{slug}/checklist\.md\) "
-              rf"\| (?:active|pending|done|{status}) \|")
-    return rf"(?:{canonical}|{legacy})(?:\r?\n)?".encode()
+    return rf"(?:{canonical})(?:\r?\n)?".encode()
 
 
 def status_emoji(status_line: str) -> str:
@@ -291,11 +289,6 @@ def insert_task_row(lines: list[str], task_id: str, row: str) -> tuple[list[str]
     result = list(lines)
     result.insert(insert_at, row)
     return result, True
-
-
-def remove_status_lines(lines: list[str]) -> tuple[list[str], bool]:
-    result = [line for line in lines if not line.startswith("**Status:**")]
-    return result, len(result) != len(lines)
 
 
 def update_row(lines: list[str], row_key: str, col_updates: dict[int, str]) -> tuple[list[str], bool]:

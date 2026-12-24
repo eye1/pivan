@@ -40,7 +40,7 @@ def with_latest(row):
 
 
 @pytest.mark.parametrize('fields, accepted', [
-    pytest.param({'schemaVersion': 1}, True, id='legacy-v1'),
+    pytest.param({'schemaVersion': 1}, False, id='earlier-version'),
     pytest.param({}, True, id='current-v2'),
     pytest.param({'schemaVersion': 99}, False, id='future-version'),
     pytest.param({'workspace': '/other'}, False, id='foreign-workspace'),

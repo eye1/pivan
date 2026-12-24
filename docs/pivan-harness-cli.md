@@ -52,9 +52,8 @@ Pivan owns and distributes the operational harness implementation. Workspaces ow
 
 <a id="categorized-task-scratch"></a>
 <a id="storage-cleanup-report-and-removal"></a>
-<a id="explicit-local-task-content-commits"></a>
 
-[Artifacts, scratch and storage](cli/storage.md): place or import task evidence, inspect cleanup candidates, and handle legacy content.
+[Artifacts, scratch and storage](cli/storage.md): place or import task evidence, and inspect cleanup candidates.
 
 <a id="installed-command"></a>
 <a id="relative-path-arguments"></a>

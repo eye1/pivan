@@ -24,14 +24,6 @@ LEGACY = PACKAGE.parents[1] / "src/__tests__/fixtures/task-run-legacy.json"
 sys.path.insert(0, str(PACKAGE))
 cli = load_module(CLI, "pivan_cli_under_test")
 sys.path.remove(str(PACKAGE))
-RETIRED = sorted(cli.RETIRED)
-POINTERS = {
-    "run": "named command", "calc-proposal-cost": "Proposed/cost-table", "script-tests": "development-testing.md",
-    "scan-open-kanban": "validate-harness", "terminal-evidence": "trace and PR", "kanban-terminal-state": "task-finalize",
-    "kanban-remote-ci": "task-pr registers", "task-merge": "task-pr-merge", "task-worktree": "task-source-setup",
-    "validate-harness-core": "Run pivan-harness validate", "index-audit": "sync-progress <epic>",
-    "task-successor": "task-finalize", "task-ready": "task-start <task>", "reserve-task-id": "create-task-stub",
-}
 
 
 @pytest.fixture(autouse=True)
@@ -70,8 +62,8 @@ def refusal(call, *args):
     ("-V", "version", None, ""), ("--version", "version", None, ""), ("version x", "version", None, ""),
     ("help git-index-lock", "builtin", "git-index-lock", "--help"),
     ("help trcae", "unknown", "trcae", ""), ("doctor --json", "builtin", "doctor", "--json"),
-    ("task-content status", "builtin", "task-content", "status"), ("pr-smoke-assets x", "runtime", "smoke-evidence", "x"),
-    ("run agent/x.py", "retired", "run", "agent/x.py"), ("artifact-backup --apply", "unknown", "artifact-backup", "--apply"),
+    ("pr-smoke-assets x", "runtime", "smoke-evidence", "x"),
+    ("artifact-backup --apply", "unknown", "artifact-backup", "--apply"),
     ("kanban-json-migrate", "unknown", "kanban-json-migrate", ""),
 ])
 def test_route(argv, kind, command, rest):
@@ -83,13 +75,6 @@ def test_every_catalog_entry_routes_to_its_kind(monkeypatch):
         assert cli.route([name, "a"]) == ("runtime", name, ["a"])
         assert cli.route(["help", name]) == ("runtime", name, ["--help"])
     assert all(cli.route(["help", name])[0] == "builtin-help" for name in cli.BUILTIN_HELP)
-    assert set(POINTERS) == set(cli.RETIRED)
-    for name in [*RETIRED, "docs", "task-content"]:
-        assert cli.route([name])[0] == ("builtin" if name == "task-content" else "retired")
-        assert name in cli.NOT_SUGGESTED and cli.BUILTIN_HELP[name][1].startswith("Retired")
-    for name in cli.RETIRED_UNLESS_DISPATCHED:
-        monkeypatch.setitem(cli.COMMANDS, name, "agent/fixture.py")
-        assert cli.retired_message(name) is None and cli.route([name]) == ("runtime", name, [])
 
 
 @pytest.mark.parametrize("typed, first", [
@@ -186,7 +171,6 @@ MAIN = {
     "doctor-arguments": (["doctor", "--verbose"], "exit", "", None),
     "git-record-arguments": (["git-record", "abc"], "exit", "", None),
     "missing-workspace-value": (["--workspace"], "exit", "", None),
-    **{f"retired-{name}": ([name, "--help"], 1, "", cli.retired_message(name) + "\n") for name in RETIRED},
 }
 
 
@@ -195,18 +179,6 @@ def test_main_outcomes(row):
     argv, code, out, err = MAIN[row]
     actual = outcome(argv)
     assert actual[:2] == (code, out) and err in (None, actual[2])
-
-
-@pytest.mark.parametrize("args, code, printed", [
-    (["push", "/x"], 2, "err"), (["status", "relative/T0001-x"], 3, "out"),
-    (["status", "{ws}/epics/E0001-x/../E0001-x/T0001-x"], 3, "out"), (["commit", "{ws}/epics/E0001-x/T0001-x"], 3, "out"),
-])
-def test_retired_task_content_branches(tmp_path, args, code, printed):
-    ws = tmp_path.resolve()
-    actual, out, err = outcome(["task-content", *[arg.format(ws=ws) for arg in args]])
-    assert (actual, bool(out), bool(err)) == (code, printed == "out", printed == "err")
-    if args[:1] == ["commit"]:
-        assert f"Use {ws}/artifacts/E0001/T0001/ " in out
 
 
 def healthy_report(**changes):
@@ -218,7 +190,7 @@ def healthy_report(**changes):
 
 
 def layout(**changes):
-    return {"toolsRoot": "present", "toolsIgnored": True, "legacyTools": [], "legacyToolsCount": 0, **changes}
+    return {"toolsRoot": "present", "toolsIgnored": True, **changes}
 
 
 DOCTOR = {
@@ -241,8 +213,6 @@ DOCTOR = {
                       ".tools/ is missing: run pivan-harness bootstrap"),
     "tools-unsafe": ({"workspaceLayout": layout(toolsRoot="unsafe")}, ".tools is a symlink or file"),
     "tools-unignored": ({"workspaceLayout": layout(toolsIgnored=False)}, "add /.tools/ to the workspace .gitignore"),
-    "legacy-tools": ({"workspaceLayout": layout(legacyTools=["a", "b"], legacyToolsCount=3)},
-                     "artifacts/tools/ still holds 3 entries (a, b, ...): move shared tools to .tools/"),
 }
 
 
@@ -257,23 +227,20 @@ def test_doctor_lists_actionable_problems_only(case):
     assert lines[-1] == (f"  - {problems[0]}" if problems else "No problems found.") and ("Problems:" in lines) == bool(problems)
 
 
-@pytest.mark.parametrize("case", ["missing", "ignored-with-legacy", "unignored", "symlink"])
+@pytest.mark.parametrize("case", ["missing", "ignored", "unignored", "symlink"])
 def test_doctor_reports_workspace_layout_read_only(tmp_path, case):
     ws = workspace(tmp_path / "workspace", ".gitignore")
     git(ws, "init", "-q")
     (ws / ".gitignore").write_text("" if case == "unignored" else "/.tools/\n")
-    if case in ("ignored-with-legacy", "unignored"):
+    if case in ("ignored", "unignored"):
         (ws / ".tools").mkdir()
-    if case == "ignored-with-legacy":
-        (ws / "artifacts/tools/docs-python").mkdir(parents=True)
-        (ws / "artifacts/tools/notes.txt").write_text("x")
     if case == "symlink":
         (ws / ".tools").symlink_to(tmp_path)
     before = sorted(str(path.relative_to(ws)) for path in ws.rglob("*") if ".git" not in path.parts)
     layout = invoke(CLI, "--workspace", ws, "doctor", "--json").json["workspaceLayout"]
-    expected = {"missing": ("missing", True, []), "ignored-with-legacy": ("present", True, ["docs-python", "notes.txt"]),
-                "unignored": ("present", False, []), "symlink": ("unsafe", None, [])}[case]
-    assert (layout["toolsRoot"], layout["toolsIgnored"], layout["legacyTools"]) == expected
+    expected = {"missing": ("missing", True), "ignored": ("present", True),
+                "unignored": ("present", False), "symlink": ("unsafe", None)}[case]
+    assert (layout["toolsRoot"], layout["toolsIgnored"]) == expected
     assert sorted(str(path.relative_to(ws)) for path in ws.rglob("*") if ".git" not in path.parts) == before
 
 
@@ -320,10 +287,6 @@ WORDING = {
     "workspace-value": ((["--workspace"], 2), "--workspace requires a path"),
     "doctor-arguments": ((["doctor", "-v"], 2), "doctor accepts only --json", "help doctor"),
     "git-record-arguments": ((["git-record", "x"], 2), "32-hex operation ID", "help git-record"),
-    "task-content-usage": ((["task-content"], 2), "use artifacts/<epic>/<task>/"),
-    "task-content-alias": ((["task-content", "status", "x"], 1), "RESULT: refused; Use an absolute"),
-    "task-content-retired": ((["task-content", "status", "/w/epics/E1/T1"], 1), "RESULT: retired;", "No files"),
-    **{f"retired-{name}": (cli.retired_message(name), f"{name} is retired", pointer) for name, pointer in POINTERS.items()},
     **{f"doctor-{case}": (cli.doctor_problems(healthy_report(**changes))[0], text)
        for case, (changes, text) in DOCTOR.items() if text},
 }
@@ -484,19 +447,6 @@ def test_checklist_item_round_trip_and_task_id_refusal(tmp_path, copied):
         assert (rejected.returncode, rejected.stdout, checklist.read_text()) == (1, "", checked)
         if unsafe:
             assert unsafe[:6] in rejected.stderr
-
-
-def test_retired_and_removed_commands_have_no_effects(tmp_path):
-    ws = workspace(tmp_path / "workspace", "artifacts/E0001/T0001/retained.bin", ".pivan/artifact-backup/rclone.conf",
-                   "../home/Library/Application Support/com.pivan.app/artifact-backup.json")
-    provider = executable(tmp_path / "bin/rclone", f": > {shlex.quote(str(tmp_path / 'provider-was-called'))}\n")
-    env = {**os.environ, "PATH": f"{provider.parent}{os.pathsep}{os.environ['PATH']}"}
-    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
-    for args in ("run agent/rh-artifact-backup.py", "artifact-backup --apply", "artifact-folder-backup --list-remotes",
-                 "task-worktree --repo x --branch x", "reserve-task-id epics/E9999-x slug"):
-        result = invoke(CLI, "--workspace", ws, *args.split(), cwd=ws, env=env)
-        assert (result.returncode, result.stdout) == (1, ""), args
-    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
 
 
 def test_doctor_json_reports_explicit_workspace_and_runtime(tmp_path):

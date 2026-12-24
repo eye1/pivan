@@ -77,7 +77,7 @@ use pi_rpc_ops::RpcGlobalState;
 use session_id_ops::SessionIdState;
 use state_log::{append_state_log_line, init_state_log};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Builder, Emitter, Manager, Runtime, Wry};
 use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
 use workspace_ops::current_workspace_root;
 
@@ -111,9 +111,7 @@ fn start_workspace_runtime(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[rustfmt::skip]
-fn register_invoke_handlers(
-    builder: tauri::Builder<tauri::Wry>,
-) -> tauri::Builder<tauri::Wry> {
+fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
     use transport::{ci_monitor, duty_switch, git, pi_rpc, workspace, workspace_entries, workspace_files};
 
     builder.invoke_handler(tauri::generate_handler![
@@ -166,7 +164,7 @@ fn register_invoke_handlers(
         task_start_ops::task_start_pending, task_start_ops::task_create_session_pending,
         task_start_ops::task_create_session_operation, task_start_ops::task_start_operation,
         task_start_ops::task_chain_snapshot, task_start_ops::task_chain_approve, task_start_ops::task_chain_revoke,
-        pi_rpc::pi_rpc_build_kanban_session_path, pi_rpc::pi_rpc_get_available_models_snapshot,
+        pi_rpc::pi_rpc_build_kanban_session_path, pi_rpc::read_task_sessions, pi_rpc::pi_rpc_get_available_models_snapshot,
         pi_rpc::pi_rpc_get_settings_snapshot, pi_rpc::pi_rpc_set_config_control,
         pi_rpc::pi_rpc_list_sessions_snapshot, pi_rpc::pi_rpc_session_relations,
         pi_rpc::pi_rpc_create_temp_image_attachment,
@@ -186,10 +184,8 @@ fn register_invoke_handlers(
 }
 
 pub fn run() {
-    let builder = lifecycle_diagnostics::configure(
-        tauri::Builder::default(),
-        app_paths::pivan_app_support_dir(),
-    );
+    let builder =
+        lifecycle_diagnostics::configure(Builder::default(), app_paths::pivan_app_support_dir());
     let app = register_invoke_handlers(
         builder
             .register_uri_scheme_protocol(
@@ -219,7 +215,7 @@ pub fn run() {
             .manage(pi_rpc_ops::chat_drop::DropIngress::default())
             .on_window_event(pi_rpc_ops::chat_drop::on_window_event)
             .manage(pi_auth_ops::PiAuthOperationRegistry::default())
-            .setup(|app| setup_app_runtime(app))
+            .setup(setup_app_runtime)
             .plugin(quit_confirmation::plugin())
             .plugin(tauri_plugin_opener::init())
             .plugin(tauri_plugin_dialog::init())

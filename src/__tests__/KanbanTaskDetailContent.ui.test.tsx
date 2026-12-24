@@ -114,9 +114,12 @@ it("orders sections and renders each field group once, with separate full-width 
   const summary = section("Task brief").querySelector("dl.kanban-detail-summary-classified")!;
   expect(summary.parentElement).toHaveClass("kanban-detail-box-scroller");
   expect(field("Execution")).toHaveClass("kanban-detail-summary-second-row-start");
-  expect(field("Planner model").nextElementSibling).toBe(field("Execution model"));
-  expect(field("Execution model").parentElement).toBe(summary);
-  expect(summary.querySelectorAll("dt, dd")).toHaveLength(20);
+  expect(field("Type").nextElementSibling).toBe(field("Area"));
+  expect(field("Execution").parentElement).toBe(summary);
+  expect(summary.querySelectorAll("dt, dd")).toHaveLength(12);
+  expect(screen.getByRole("region", { name: "Task sessions" }).parentElement).toBe(
+    section("Task brief"),
+  );
 
   const general = section("General info");
   const box = general.querySelector("dl.kanban-detail-compact-group")!;
@@ -151,22 +154,24 @@ it("measures bounded width preference again after values change", () => {
   const props = { onOpenArtifact: vi.fn() };
   try {
     const metadata = makeKanbanMetadata({
-      plannerModel: "p/" + "long".repeat(200),
+      classification: { workType: "Long type ".repeat(90), area: "Task details" },
       createdWithPivanVersion: "0.5.3",
     });
     const { rerender } = renderDetails({ ...props, card: cardFor({ kanban: metadata }) });
     const growth = (label: string) =>
       Number(field(label).style.getPropertyValue("--detail-value-grow"));
-    expect(growth("Planner model")).toBeGreaterThan(growth("Created with Pivan"));
-    expect(growth("Planner model")).toBeLessThanOrEqual(320);
-    expect(field("Planner model")).toHaveTextContent(metadata.plannerModel!);
+    expect(growth("Type")).toBeGreaterThan(growth("Created with Pivan"));
+    expect(growth("Type")).toBeLessThanOrEqual(320);
+    expect(field("Type")).toHaveTextContent(metadata.classification!.workType.trim());
     rerender(
       <KanbanTaskDetailContent
         {...props}
-        card={cardFor({ kanban: makeKanbanMetadata({ plannerModel: "p/x" }) })}
+        card={cardFor({
+          kanban: makeKanbanMetadata({ classification: { workType: "Fix", area: "Kanban" } }),
+        })}
       />,
     );
-    expect(growth("Planner model")).toBe(1);
+    expect(growth("Type")).toBe(1);
     expect(measureText).toHaveBeenCalled();
   } finally {
     getContext.mockRestore();
@@ -194,8 +199,10 @@ it("makes only the overflowing summary group focusable, and drops focusability a
   let width = 300;
   try {
     renderDetails({ card: cardFor({ kanban: null }) });
-    expect(field("Impl. Cost")).toHaveClass("kanban-detail-summary-second-row-start");
-    expect(section("Task brief").querySelectorAll("dt")).toHaveLength(8);
+    expect(field("Lane")).toHaveClass("kanban-detail-summary-second-row-start");
+    expect(section("Task brief").querySelectorAll(".kanban-detail-summary-group dt")).toHaveLength(
+      4,
+    );
     expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
     width = 580;
     act(() => observers.forEach((notify) => notify()));
