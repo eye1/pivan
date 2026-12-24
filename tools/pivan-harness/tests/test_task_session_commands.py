@@ -29,6 +29,9 @@ DUTY = SHELL.with_name("rh-duty.py")
     ("duty", ["list"], "", {"action": "duty-list"}, "ok"),
     ("duty", ["close", "--leave", "epics/E0001-fixture/T0001-busy"], "",
      {"action": "duty-close", "leave": ["T0001-busy"]}, "refused"),
+    ("duty", ["repair", "100"], "", {"action": "duty-repair", "runId": 100}, "ok"),
+    ("duty", ["decline", "101", "--reason", "Fixed on main"], "",
+     {"action": "duty-decline", "runId": 101, "reason": "Fixed on main"}, "ok"),
 ])
 def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action, status):
     origin = tmp_path.resolve() / "session-initial"

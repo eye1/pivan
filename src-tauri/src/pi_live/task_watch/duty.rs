@@ -2,9 +2,10 @@ use super::{
     store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
     WatchSession,
 };
-use crate::duty::{self, work, Lease, Trigger};
+use crate::duty::{self, runs, work, Lease, Trigger};
 use crate::pi_rpc_ops::RpcGlobalState;
 use pivan_application::workspace::task_path_for_hint;
+use pivan_domain::duty::runs::{RunItem, RunKey};
 use pivan_domain::duty::{check_start, ItemState, OpenItem, StartTarget};
 use pivan_domain::pi_live::task_watch::delivery::Queued;
 use pivan_domain::task_authority::CoordinatorGrant;
@@ -25,10 +26,17 @@ pub(crate) struct DutySession {
     started: BTreeSet<String>,
     seen: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
+    seen_runs: BTreeSet<RunKey>,
+    repairs: BTreeSet<String>,
 }
 
 impl DutySession {
-    pub(super) fn new(lease: Lease, session_id: &str, items: &[OpenItem]) -> Self {
+    pub(super) fn new(
+        lease: Lease,
+        session_id: &str,
+        items: &[OpenItem],
+        runs: &[RunItem],
+    ) -> Self {
         let mut duty = Self {
             lease,
             grant: CoordinatorGrant {
@@ -40,8 +48,11 @@ impl DutySession {
             started: BTreeSet::new(),
             seen: BTreeSet::new(),
             told: BTreeSet::new(),
+            seen_runs: BTreeSet::new(),
+            repairs: BTreeSet::new(),
         };
         duty.observe(items);
+        duty.observe_runs(runs);
         duty
     }
 
@@ -90,6 +101,32 @@ impl DutySession {
             })
             .cloned()
             .collect()
+    }
+
+    fn observe_runs(&mut self, items: &[RunItem]) -> Vec<RunItem> {
+        items
+            .iter()
+            .filter(|item| {
+                if let Some(task) = item.task.as_deref() {
+                    self.record_repair(task);
+                }
+                self.seen_runs.insert(item.run.key())
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn record_repair(&mut self, task: &str) {
+        match task_reference(Path::new(self.workspace()), task, true) {
+            Ok(reference) => {
+                self.repairs.insert(reference);
+            }
+            Err(error) => eprintln!("[duty] Cannot record a repair task: {error}"),
+        }
+    }
+
+    pub(super) fn told_runs(&self) -> BTreeSet<RunKey> {
+        self.seen_runs.clone()
     }
 }
 
@@ -142,6 +179,7 @@ pub(super) struct Snapshot {
     workspace: String,
     epic: String,
     seen: BTreeSet<String>,
+    repairs: BTreeSet<String>,
     coordinators: BTreeSet<String>,
     store: PathBuf,
 }
@@ -155,6 +193,7 @@ pub(super) fn snapshot(handles: &Handles, session_id: &str) -> Option<Snapshot> 
         workspace: duty.workspace().into(),
         epic: duty.epic().into(),
         seen: duty.seen.clone(),
+        repairs: duty.repairs.clone(),
         coordinators: coordinators(handles, duty.workspace()),
         store: handle.task_watch.binding()?.store.clone(),
     })
@@ -191,6 +230,8 @@ impl Snapshot {
                 item,
                 done: work::is_done(workspace, &task),
                 coordinator_watched,
+                unstarted_repair: self.repairs.contains(&task)
+                    && work::is_not_started(workspace, &task),
             },
         )
         .map_err(str::to_owned)
@@ -215,15 +256,21 @@ pub(super) enum Reconsidered {
     Live { session_id: String, notified: bool },
 }
 
+pub(super) struct Work {
+    pub(super) items: Vec<OpenItem>,
+    pub(super) runs: Vec<RunItem>,
+}
+
 pub(super) fn evaluate(
     handles: &mut Handles,
     slots: &std::sync::Arc<duty::Slots>,
     store: &Path,
     workspace: &str,
     epic: &str,
-    items: Vec<OpenItem>,
+    work: Work,
     select: bool,
 ) -> Reconsidered {
+    let Work { items, runs } = work;
     let items = unwatched(handles, store, workspace, items);
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
@@ -237,10 +284,13 @@ pub(super) fn evaluate(
         let mut notified = false;
         if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
             let new = duty.observe(&items);
-            if !new.is_empty() {
-                notified = handle
-                    .task_watch
-                    .enqueue(Queued::Notice(notice(epic, &new)));
+            let tasks = (!new.is_empty()).then(|| notice(epic, &new));
+            let failed = duty.observe_runs(&runs);
+            let notices = tasks
+                .into_iter()
+                .chain(failed.iter().map(|item| run_notice(epic, item)));
+            for text in notices {
+                notified |= handle.task_watch.enqueue(Queued::Notice(text));
             }
         }
         return Reconsidered::Live {
@@ -248,7 +298,7 @@ pub(super) fn evaluate(
             notified,
         };
     }
-    if items.is_empty() {
+    if items.is_empty() && runs.is_empty() {
         Reconsidered::Nothing
     } else if slots.request(workspace, epic, select) {
         Reconsidered::Requested
@@ -264,6 +314,14 @@ fn notice(epic: &str, items: &[OpenItem]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("New duty work in {epic}: {tasks}. Run `pivan-harness duty list`.")
+}
+
+fn run_notice(epic: &str, item: &RunItem) -> String {
+    let run = &item.run;
+    format!(
+        "New duty work in {epic}: {} failed on {} in {} (run {}). Run `pivan-harness duty list`.",
+        run.workflow, run.branch, run.repository, run.run_id
+    )
 }
 
 fn sessions_on(handles: &Handles, workspace: &str, task: &str) -> Vec<Value> {
@@ -283,7 +341,12 @@ fn sessions_on(handles: &Handles, workspace: &str, task: &str) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn list(handles: &mut Handles, sid: &str, store: &Path) -> Result<Value, String> {
+pub(super) fn list(
+    handles: &mut Handles,
+    sid: &str,
+    store: &Path,
+    runs: Result<Vec<RunItem>, String>,
+) -> Result<Value, String> {
     let duty = handles
         .get(sid)
         .and_then(|handle| handle.task_watch.duty.as_deref())
@@ -309,13 +372,107 @@ pub(super) fn list(handles: &mut Handles, sid: &str, store: &Path) -> Result<Val
             })
         })
         .collect();
+    let (runs, runs_error) = match runs {
+        Ok(runs) if on => (runs, None),
+        Ok(_) => (Vec::new(), None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
     if let Some(duty) = handles
         .get_mut(sid)
         .and_then(|handle| handle.task_watch.duty.as_mut())
     {
         duty.observe(&found);
+        duty.observe_runs(&runs);
     }
-    Ok(json!({"status":"ok", "epic":epic, "on":on, "items":items}))
+    let mut receipt =
+        json!({"status":"ok", "epic":epic, "on":on, "items":items, "failedRuns":runs});
+    if let Some((error, fields)) = runs_error.zip(receipt.as_object_mut()) {
+        fields.insert("failedRunsError".into(), error.into());
+    }
+    Ok(receipt)
+}
+
+pub(super) fn scope(handles: &Handles, sid: &str) -> Option<(String, String)> {
+    let duty = handles.get(sid)?.task_watch.duty.as_deref()?;
+    Some((duty.workspace().into(), duty.epic().into()))
+}
+
+fn active(handles: &Handles, sid: &str) -> Result<(String, String), String> {
+    let duty = handles
+        .get(sid)
+        .and_then(|handle| handle.task_watch.duty.as_deref())
+        .ok_or("Only a duty session can decide about a failed run")?;
+    if duty.grant().is_none() {
+        return Err("Duty is off for this epic or this session was stopped".into());
+    }
+    Ok((duty.workspace().into(), duty.epic().into()))
+}
+
+fn decisions_changed<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = app.emit("pivan:remote-ci-decisions-changed", ()) {
+        eprintln!("[duty] Could not notify the UI: {error}");
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum RunAction {
+    Repair,
+    Decline(String),
+}
+
+pub(super) fn decide_run<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &Sessions,
+    sid: &str,
+    run_id: u64,
+    action: RunAction,
+) -> Result<Value, String> {
+    let current = || {
+        let handles = state
+            .lock()
+            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+        active(&handles, sid)
+    };
+    let (workspace, epic) = current()?;
+    let item = runs::items(&workspace, &epic)?
+        .into_iter()
+        .find(|item| item.run.run_id == run_id)
+        .ok_or_else(|| {
+            format!("Run {run_id} is not an open duty item of {epic}; see `duty list`")
+        })?;
+    current()?;
+    let receipt = match action {
+        RunAction::Decline(reason) => {
+            runs::decline(&workspace, &item.run, &reason)?;
+            json!({"status":"ok", "runId":run_id, "declined":true})
+        }
+        RunAction::Repair => {
+            let result = runs::repair(&workspace, &epic, &item.run)?;
+            let text = |pointer: &str| result.pointer(pointer).and_then(Value::as_str);
+            let task = text("/taskPath")
+                .filter(|task| Path::new(task).join("checklist.md").is_file())
+                .ok_or_else(|| {
+                    text("/publication/failure")
+                        .or_else(|| text("/start/message"))
+                        .or_else(|| text("/nextAction"))
+                        .unwrap_or("The repair task was not created")
+                        .to_owned()
+                })?;
+            if let Some(duty) = state
+                .lock()
+                .map_err(|error| format!("Task session registry unavailable: {error}"))?
+                .get_mut(sid)
+                .and_then(|handle| handle.task_watch.duty.as_mut())
+            {
+                duty.record_repair(task);
+            }
+            json!({"status":"ok", "runId":run_id, "task":task,
+                "existing":result.get("replayed").and_then(Value::as_bool) == Some(true),
+                "publication":text("/publication/state")})
+        }
+    };
+    decisions_changed(app);
+    Ok(receipt)
 }
 
 pub(super) struct CreatorSources {
@@ -351,7 +508,12 @@ pub(super) fn creators(sources: Option<CreatorSources>) -> Value {
     Value::Array(creators)
 }
 
-pub(super) fn check_leave(handles: &Handles, sid: &str, leave: &[String]) -> Result<(), String> {
+pub(super) fn check_leave(
+    handles: &Handles,
+    sid: &str,
+    leave: &[String],
+    failed: &[RunItem],
+) -> Result<(), String> {
     let handle = handles
         .get(sid)
         .ok_or("Calling session is no longer live")?;
@@ -387,6 +549,13 @@ pub(super) fn check_leave(handles: &Handles, sid: &str, leave: &[String]) -> Res
             })
         })
         .map(|item| item.task)
+        .chain(
+            failed
+                .iter()
+                .map(|item| item.run.run_id.to_string())
+                .filter(|run| !leave.contains(run))
+                .map(|run| format!("run {run}")),
+        )
         .collect();
     if open.is_empty() {
         Ok(())
@@ -419,7 +588,13 @@ pub(super) fn record_started(handles: &mut Handles, caller: &str, child: &str) {
     }
 }
 
-pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, items: Vec<OpenItem>) {
+pub(super) fn attach(
+    handles: &mut Handles,
+    sid: &str,
+    lease: Lease,
+    items: Vec<OpenItem>,
+    runs: Vec<RunItem>,
+) {
     let store = handles
         .get(sid)
         .and_then(|handle| handle.task_watch.binding())
@@ -428,7 +603,7 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, items: Vec<
         unwatched(handles, &store, &lease.workspace, items)
     });
     if let Some(handle) = handles.get_mut(sid) {
-        handle.task_watch.duty = Some(Box::new(DutySession::new(lease, sid, &items)));
+        handle.task_watch.duty = Some(Box::new(DutySession::new(lease, sid, &items, &runs)));
     }
 }
 
@@ -444,6 +619,7 @@ pub(crate) fn reconsider<R: Runtime>(
     }
     let since = duty::on_since(workspace, epic).ok_or("Duty is off for this epic")?;
     let items = work::open_items(Path::new(workspace), epic, since);
+    let failed = runs::items_or_report(workspace, epic);
     let store = store::path()?;
     let outcome = {
         let mut handles = state
@@ -455,7 +631,10 @@ pub(crate) fn reconsider<R: Runtime>(
             &store,
             workspace,
             epic,
-            items,
+            Work {
+                items,
+                runs: failed,
+            },
             select,
         )
     };
@@ -506,6 +685,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             .and_then(|root| root.to_str().map(str::to_owned))
     };
     match trigger {
+        Trigger::DecisionsChanged => decisions_changed(app),
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
             for epic in duty::enabled_epics(&workspace).keys() {
@@ -534,10 +714,20 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
                 run(workspace, epic);
             }
         }
+        Trigger::RunsFailed {
+            workspace,
+            runs: new,
+        } => reconsider_each(&workspace, runs::holders(&workspace, &new), &run),
+        Trigger::SwitchedOff {
+            workspace,
+            epic,
+            since,
+        } => reconsider_each(&workspace, runs::heirs(&workspace, &epic, since), &run),
         Trigger::SessionLeft {
             workspace,
             epic,
             told,
+            told_runs,
         } => {
             let Some(since) = duty::on_since(&workspace, &epic) else {
                 return;
@@ -545,10 +735,20 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             if work::open_items(Path::new(&workspace), &epic, since)
                 .iter()
                 .any(|item| !told.contains(&(item.task.clone(), item.closed_at_ms)))
+                || runs::items_or_report(&workspace, &epic)
+                    .iter()
+                    .any(|item| !told_runs.contains(&item.run.key()))
             {
                 run(&workspace, &epic);
             }
         }
+    }
+}
+
+fn reconsider_each(workspace: &str, epics: Result<Vec<String>, String>, run: &impl Fn(&str, &str)) {
+    match epics {
+        Ok(epics) => epics.iter().for_each(|epic| run(workspace, epic)),
+        Err(error) => eprintln!("[duty] {error}"),
     }
 }
 

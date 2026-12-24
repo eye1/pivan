@@ -28,7 +28,7 @@
     {
       "path": "docs/app-operations.md",
       "section": "## Deterministic owning Remote CI Repair",
-      "bytes": 6562,
+      "bytes": 6547,
       "reason": "Read Remote CI Repair target binding and refusal cases with its launch response so a broker cannot infer authority from a receipt."
     },
     {

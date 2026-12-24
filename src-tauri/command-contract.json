@@ -184,6 +184,7 @@
   "duty_start_now": ["app", "workspace_root", "epic_id", "state"],
   "duty_take_launches": ["workspace_root"],
   "duty_launch_failed": ["workspace_root", "epic_id"],
+  "remote_ci_run_decisions": ["workspace_root"],
   "frontend_recovery_attach": ["lease", "session_id", "state"],
   "pi_rpc_load_session_activity": ["session_path", "stop_message_id"],
   "pi_rpc_hydrate_activity_entry": ["hydrate_ref", "original_type"],

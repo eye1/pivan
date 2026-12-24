@@ -241,11 +241,13 @@ The app tells the model when the mode changes without starting a run or granting
 
 ## Duty
 
-A duty session handles the reviews and friction of finished tasks that no coordinator watches. The operator turns **Duty** on per epic in the Epics list, or off again there or in the duty session's header. No command or session can set it. It is off by default.
+A duty session handles the reviews and friction of finished tasks that no coordinator watches, and failed CI runs on protected branches. The operator turns **Duty** on per epic in the Epics list, or off again there or in the duty session's header. No command or session can set it. It is off by default.
 
-**Open work** is computed from task files and live sessions when needed, never queued. An item is a task in the epic that is Done, was closed after Duty was switched on, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live session with Coordinator mode on.
+**Open work** is computed when needed, never queued. A task item is a task in the epic that is Done, was closed after Duty was switched on, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live session with Coordinator mode on.
 
-**Starting.** A finished task, a coordinator's grant or watch ending, app start or workspace selection, and **Start now** make the app look again. With items and no duty session it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
+**Failed runs.** A run item is a run that [Remote CI](monitoring-workflows.md) currently shows as failed on a protected branch. A newer run or attempt of the same workflow and branch replaces it; a refused or missing read keeps it, in memory only. It belongs to one epic: of those with Duty on whose `repos.json` lists the repository under `repositories`, the one on longest (lowest ID on a tie). If the catalog of any epic on Duty cannot be read, no run is an item. It counts only when the run was updated after that epic's switch-on, so a switch-off hands an open run to the next epic only if it failed after that epic's own switch-on. It stops being an item once it is declined for that attempt, or once a repair task exists for the run and has started (checklist no longer Not started, or its board card records an implementation start).
+
+**Starting.** A finished task, a newly failed run or attempt, a switch-off that hands a run over, a coordinator's grant or watch ending, app start or workspace selection, and **Start now** make the app look again. A run left open does not start a session at the next check. With items and no duty session it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
 
 **Permission** holds only in that session, while Duty is on and until **Stop**. It offers no Coordinator mode. Claim and spawn both refuse a task a coordinator now watches.
 
@@ -253,6 +255,9 @@ A duty session handles the reviews and friction of finished tasks that no coordi
 | --------------------- | ------------------------------------------------------------------------------------------- |
 | `task-start --review` | A current item.                                                                             |
 | `task-start`          | A task it reopened: an earlier item that is unfinished and has no live owner.               |
+| `task-start`          | The not-started repair task of a run item this session has seen.                            |
+| `duty repair`         | A current run item of this epic.                                                            |
+| `duty decline`        | A current run item of this epic without a repair task.                                      |
 | `task-message`        | Reviewers, workers and creators it started.                                                 |
 | `task-session-close`  | Reviewers and creators it started, and the settled, idle original worker of a current item. |
 
@@ -260,10 +265,12 @@ Resume, chains and merge approval stay outside it. A message reads **Decision fr
 
 ```bash
 pivan-harness duty list
-pivan-harness duty close [--leave <task>]
+pivan-harness duty repair <run-id>
+pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>"
+pivan-harness duty close [--leave <task or run ID>]
 ```
 
-`list` returns the open items with their live sessions, and live task creators in the epic with their briefs. `close` ends the calling session. It refuses while a reviewer or creator it started is open, input or a delivery is pending, or an item is open and not named by `--leave`. With Duty off it can always leave; after **Stop** only the operator closes the tab. Both need matching app and runtime versions.
+`list` returns the open task items with their live sessions, the open `failedRuns` (with any repair task created but not started) and live task creators in the epic with their briefs. `repair` creates the run's one repair task in the session's epic through the [Repair path](app-operations.md#deterministic-owning-remote-ci-repair) without starting a worker, and says whether it already existed. It can take minutes; after an unknown outcome check `list`, and repeating it is safe. `decline` saves the reason in the [repair records](app-operations.md#deterministic-owning-remote-ci-repair), and Remote CI shows it at the run. `close` ends the calling session. It refuses while a reviewer or creator it started is open, input or a delivery is pending, or an item is open and not named by `--leave`. With Duty off it can always leave; after **Stop** only the operator closes the tab. Both need matching app and runtime versions.
 
 ## Close a helper tab
 

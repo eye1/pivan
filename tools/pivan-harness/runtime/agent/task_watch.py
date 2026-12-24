@@ -22,6 +22,10 @@ CAPABILITIES = {
                   "Duty commands need a matching app/runtime upgrade."),
     "duty-close": ("duty.json", {"dutySession": 1},
                    "Duty commands need a matching app/runtime upgrade."),
+    "duty-repair": ("duty.json", {"dutySession": 1},
+                    "Duty commands need a matching app/runtime upgrade."),
+    "duty-decline": ("duty.json", {"dutySession": 1},
+                     "Duty commands need a matching app/runtime upgrade."),
 }
 
 

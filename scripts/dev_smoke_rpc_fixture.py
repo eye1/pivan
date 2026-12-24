@@ -1,5 +1,6 @@
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 TASK_MARKER = "# Disposable task-created smoke workspace\n"
@@ -13,14 +14,22 @@ RPC_FIXTURES = {
     "task-ready": ("task_ready_rpc_driver.py", TASK_MARKER),
     "task-create-session": ("task_create_session_rpc_driver.py", TASK_MARKER),
     "remote-ci-repair": ("task_ready_rpc_driver.py", TASK_MARKER),
+    "duty-failed-ci": ("duty_session_rpc_driver.py", TASK_MARKER),
     "task-start-selection": ("task_successor_rpc_driver.py", TASK_MARKER),
     "questionnaire-link": ("questionnaire_link_rpc_driver.py", "# Disposable questionnaire-link smoke\n"),
     "duty-session": ("duty_session_rpc_driver.py", "# Disposable duty-session smoke\n"),
 }
-GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "remote-ci-repair", "task-create-session"})
+REPAIR_PROVIDER_FIXTURES = {"remote-ci-repair": (), "duty-failed-ci": ("--live",)}
+GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "task-create-session"}) | set(REPAIR_PROVIDER_FIXTURES)
 GIT_ADAPTER_WAIT = 5
 GIT_VERSION_TIMEOUT = 10
 GIT_PREFLIGHT_BUDGET = GIT_ADAPTER_WAIT + GIT_VERSION_TIMEOUT
+
+
+def seed_repair_workspace(repo: Path, run: Path, fixture: Path, name: str, env: dict) -> None:
+    provider = repo / "tools/pivan-harness/tests/fixtures/remote_ci_repair_app.py"
+    subprocess.run([str(Path(sys.executable).resolve()), "-B", str(provider), "--environment", str(run), str(fixture),
+                    *REPAIR_PROVIDER_FIXTURES[name]], check=True, env=env, cwd=repo)
 
 
 def rpc_fixture_driver(repo: Path, fixture: Path, name: str, source_harness: bool) -> Path:

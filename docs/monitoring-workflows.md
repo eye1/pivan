@@ -443,6 +443,16 @@ it and compatible opaque data; absent witnesses stay absent. Representation is n
 proof, consent or success. Ordinary metadata writers preserve original timing and
 adverse/unknown fields; no render-time or historical recovery migration occurs.
 
+## Duty and failed runs
+
+A [duty session](session-event-workflows.md#duty) may create and start the
+[Repair](#explicit-remote-ci-repair) task for a failed run, or record that none
+is needed. The report then shows `No repair needed: <reason>` below that run's
+link and Repair button, also in Copy. It appears when the decision is recorded,
+without waiting for the next check, and lasts until a newer attempt or a repair
+task replaces it. It shows whether or not Duty is still on, and Repair stays
+enabled.
+
 ## Explicit Remote CI Repair
 
 Repair is an explicit ordinary owning task, not a branch-monitor effect. It is

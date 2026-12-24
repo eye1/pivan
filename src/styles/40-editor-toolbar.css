@@ -502,6 +502,10 @@ button.harness-divergence-indicator--repair:focus-visible {
   min-width: 0;
 }
 
+.remote-ci-declined {
+  flex-basis: 100%;
+}
+
 .remote-ci-repair-action {
   font: inherit;
   color: inherit;

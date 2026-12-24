@@ -230,6 +230,9 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
             crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
         })
     });
+    let duty_runs = duty_lease.as_ref().map_or_else(Vec::new, |lease| {
+        crate::duty::runs::items_or_report(&lease.workspace, &lease.epic)
+    });
     let emitter = EventLoopEmitter::new(
         startup.app_handle.clone(),
         startup.session_id.to_owned(),
@@ -270,7 +273,7 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
             duty::record_started(&mut handles, &claim.session_id, startup.session_id);
         }
         if let Some((lease, items)) = duty_lease.zip(duty_items) {
-            duty::attach(&mut handles, startup.session_id, lease, items);
+            duty::attach(&mut handles, startup.session_id, lease, items, duty_runs);
         }
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {

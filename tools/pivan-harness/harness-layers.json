@@ -431,6 +431,7 @@
         "remote_ci_observation",
         "remote_ci_registration",
         "remote_ci_repair_tasks",
+        "remote_ci_run_decisions",
         "remote_ci_repair_packet",
         "remote_ci_protected_repair",
         "branch_health",
@@ -453,11 +454,11 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17036, "reason": "Route read-only idle handoff inspection to the same target verifier as ready production."},
+    {"module": "app_interface", "bytes": 17591, "reason": "Route the duty run-facts read and decline operations beside read-only idle handoff inspection."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6343, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
-    {"module": "cli", "bytes": 27152, "reason": "Route and name the duty command."},
-    {"module": "rh-duty", "bytes": 1391, "reason": "Thin list and close shell of a duty session over the live session channel."},
+    {"module": "cli", "bytes": 27176, "reason": "Route and name the duty command, including failed-run decisions."},
+    {"module": "rh-duty", "bytes": 2343, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},
     {"module": "kanban_pr_record", "bytes": 2764, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "kanban_transition", "bytes": 5775, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
