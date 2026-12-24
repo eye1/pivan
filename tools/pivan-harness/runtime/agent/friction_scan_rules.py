@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from friction_read_paths import ReadPathRoots, normalize_read_path, rank_read_hotspots
+from friction_redaction import redact
 
 DEFAULT_LIMIT = 20
 DEFAULT_MIN_TOOLS = 5
@@ -74,19 +75,6 @@ EDIT_FAIL_RE = re.compile(
     r"could not|cannot edit|validation failed)",
     re.IGNORECASE,
 )
-
-SECRET_PATTERNS = [
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{16,}\b", re.IGNORECASE),
-    re.compile(r"\b[A-Za-z0-9._%+\-]{1,}@[A-Za-z0-9.\-]{3,}\.[A-Za-z]{2,}\b"),
-    re.compile(r"\b[0-9a-fA-F]{40,}\b"),
-    re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b"),
-]
-REDACT_REPLACEMENT = "[redacted]"
 
 TASK_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
 TASK_PROMPT_RE = re.compile(r"\bTask:\s*(T[0-9]{3,4})\s+([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
@@ -179,16 +167,6 @@ def summarize_thinking_parts(parts: list[Any], max_snippets: int = DEFAULT_MAX_S
         "signals_by_category": dict(signals),
         "snippets": snippets,
     }
-
-
-def redact(text: str, max_chars: int = DEFAULT_SNIPPET_CHARS) -> str:
-    if not text:
-        return ""
-    snippet = text[:max_chars]
-    for pattern in SECRET_PATTERNS:
-        snippet = pattern.sub(REDACT_REPLACEMENT, snippet)
-    snippet = re.sub(r"\s+", " ", snippet).strip()
-    return snippet
 
 
 def categorize_failure(tool_name: str | None, is_error: bool | None, text: str) -> str | None:
@@ -360,7 +338,8 @@ def _blank_friction_fields() -> dict[str, str]:
 
 
 def parse_friction_entries(path: Path, workspace_root: Path, text: str,
-                           snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[FrictionEntry]:
+                           snippet_chars: int = DEFAULT_SNIPPET_CHARS, *,
+                           strict_lines: bool = False) -> list[FrictionEntry]:
     ref = friction_ref_from_path(path, workspace_root)
     entries: list[FrictionEntry] = []
     timestamp = ""
@@ -394,7 +373,7 @@ def parse_friction_entries(path: Path, workspace_root: Path, text: str,
         entries.append(entry)
         fields = _blank_friction_fields()
 
-    for line in text.splitlines():
+    for line in text.split("\n") if strict_lines else text.splitlines():
         heading = FRICTION_HEADING_RE.match(line.strip())
         if heading:
             flush()
@@ -581,6 +560,7 @@ class AggregateSummary:
     friction_types: dict[str, int] = field(default_factory=dict)
     friction_layers: dict[str, int] = field(default_factory=dict)
     recent_friction_entries: list[dict[str, str]] = field(default_factory=list)
+    recent_requested: bool = False
 
 
 def session_public_dict(session: SessionSummary) -> dict[str, Any]:
@@ -714,6 +694,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
 
 def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
     data = asdict(summary)
+    data.pop("recent_requested")
     for optional in ("thinking_signals", "friction_types", "friction_layers", "recent_friction_entries"):
         if not data.get(optional):
             data.pop(optional, None)
@@ -772,8 +753,8 @@ def render_text(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"    - [{item['category']}] {item['snippet']}")
         lines.append("")
-    if summary.recent_friction_entries:
-        lines.append(f"Recent friction entries (newest {len(summary.recent_friction_entries)}):")
+    if summary.recent_requested or summary.recent_friction_entries:
+        lines.append(f"Recent unprocessed friction entries (newest {len(summary.recent_friction_entries)}):")
         for entry in summary.recent_friction_entries:
             lines.append(
                 f"  - {entry['timestamp']} {entry['task_id'] or '?'} [{entry['scope'] or '?'} / "
@@ -784,7 +765,7 @@ def render_text(summary: AggregateSummary) -> str:
             )
             lines.append(f"      file: {entry['file']}")
         lines.append("")
-    if summary.friction_entries and not summary.recent_friction_entries:
+    if summary.friction_entries and not (summary.recent_requested or summary.recent_friction_entries):
         lines.append("Friction files:")
         lines.append("  Categories:")
         for cat, count in sorted(summary.friction_categories.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -898,8 +879,8 @@ def render_markdown(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"- **{item['category']}** — {item['snippet']}")
         lines.append("")
-    if summary.recent_friction_entries:
-        lines.append(f"## Recent friction entries (newest {len(summary.recent_friction_entries)})")
+    if summary.recent_requested or summary.recent_friction_entries:
+        lines.append(f"## Recent unprocessed friction entries (newest {len(summary.recent_friction_entries)})")
         lines.append("")
         lines.append(f"Across {summary.friction_files_scanned} friction files with {summary.friction_entries} entries.")
         lines.append("")
@@ -919,7 +900,7 @@ def render_markdown(summary: AggregateSummary) -> str:
             ]
             lines.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
         lines.append("")
-    if summary.friction_entries and not summary.recent_friction_entries:
+    if summary.friction_entries and not (summary.recent_requested or summary.recent_friction_entries):
         lines.append("## Friction files")
         lines.append("")
         lines.append("### Friction categories")

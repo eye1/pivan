@@ -1,8 +1,10 @@
+import json
 from pathlib import Path
 
 import pytest
 
 import friction_scan
+import friction_scan_rules
 from friction_scan_rules import DEFAULT_FRICTION_GLOB
 
 WORKSPACE = Path("/ws")
@@ -77,6 +79,29 @@ def test_scan_effect_order_and_recent_pass(effects, recent):
     assert [session["skipped"] for session in report.sessions] == [False, True]
     assert [f["entries"][0]["label"] for f in report.friction_files] == ["read 1", "read 1"]
     assert [e["label"] for e in report.recent_friction_entries] == (["read 2"] if recent else [])
+
+
+@pytest.mark.parametrize("case", json.loads(
+    (Path(__file__).resolve().parents[4] / "test-fixtures/friction-entries.json").read_text(encoding="utf-8")
+), ids=lambda case: case["name"])
+def test_recent_unprocessed_matches_app_fixtures(effects, monkeypatch, case):
+    monkeypatch.setattr(friction_scan, "discover_friction_files", lambda *args: FRICTION_FILES[:1])
+    monkeypatch.setattr(friction_scan, "read_friction_text", lambda path: case["content"])
+    report = scan(recent_entries=50)
+    assert len(report.recent_friction_entries) == case["unprocessed"]
+    assert "Friction files:" not in friction_scan_rules.render_text(report)
+
+
+def test_recent_ignores_undated_and_processed_before_limiting(effects, monkeypatch):
+    contents = {
+        FRICTION_FILES[0]: "### Z old undated\n- Finding: old\n### 2026-01-01 10:00 — Older\n- Finding: older\n",
+        FRICTION_FILES[1]: "### 2026-03-01 10:00 — Decided\n- Processed: done\n"
+                           "### 2026-02-01 10:00 — Newer\n- Finding: newer\n",
+    }
+    monkeypatch.setattr(friction_scan, "read_friction_text", contents.__getitem__)
+    report = scan(recent_entries=2)
+    assert [entry["label"] for entry in report.recent_friction_entries] == ["Newer", "Older"]
+    assert report.friction_entries == 4
 
 
 def test_exact_file_and_no_friction_skip_other_effects(effects):

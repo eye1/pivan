@@ -10,9 +10,9 @@ def _markdown_whitespace(character: str) -> bool:
     return character == "\ufeff" or (character.isspace() and character not in "\x1c\x1d\x1e\x1f\x85")
 
 
-def count_entries(content: str) -> int:
+def entry_blocks(content: str):
     fence = ""
-    count = 0
+    block = None
     for line in _LINE_END.split(content):
         delimiter = _FENCE.fullmatch(line)
         if delimiter:
@@ -22,9 +22,20 @@ def count_entries(content: str) -> int:
                     fence = ""
             elif marker[0] == "~" or "`" not in rest:
                 fence = marker
+            if block is not None:
+                block.append((line, False))
             continue
         if not fence:
             heading = _ENTRY_HEADING.fullmatch(line)
             if heading and not _markdown_whitespace(heading[1][0]):
-                count += 1
-    return count
+                if block is not None:
+                    yield block
+                block = []
+        if block is not None:
+            block.append((line, not fence))
+    if block is not None:
+        yield block
+
+
+def count_entries(content: str) -> int:
+    return sum(1 for _ in entry_blocks(content))
