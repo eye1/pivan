@@ -108,16 +108,13 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   yields empty metadata and a diagnostic on the task summary. Checklist PR
   fallback reads only when no repository already has a PR. The summary carries
   read diagnostics separately from the persisted `warnings` array.
-- Completion requires successful Done status; latest valid Done transition wins
-  by RFC3339 instant without reading trace. Otherwise only affirmative dated
-  finalizer-result evidence is accepted, never arbitrary activity headings. See
-  [bounded historical compatibility](execution-time-evidence.md#completion-evidence).
+- [Completion evidence](execution-time-evidence.md#completion-evidence) comes from
+  the checklist status and Done transitions; it never reads the trace.
 - Read-only `terminalAt` age evidence applies only to lifecycle Done/Cancelled:
   latest valid Done/Cancelled transition by instant wins, otherwise latest canonical
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
   worker state or mtimes and never changes successful-only `completedAt` metrics.
-  Completion and board age use independent rules with one shared optional trace
-  read. [Board filters](kanban-workflows.md#friction-on-the-board) combine terminal age and unprocessed friction.
+  [Board filters](kanban-workflows.md#friction-on-the-board) combine terminal age and unprocessed friction.
 - `unprocessedFrictionCount` uses the same entry and processing rules as Cockpit, ignoring fenced examples. The native catalog reads only physical regular UTF-8 files within the Cockpit preview size limit. An unavailable file yields null; a readable file without unprocessed entries yields zero.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user lookup failure

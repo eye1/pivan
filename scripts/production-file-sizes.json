@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52807,
+      "bytes": 52736,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {

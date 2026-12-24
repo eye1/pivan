@@ -13,7 +13,7 @@ epics/*/*/tmp/
 /.pivan/artifact-backup/
 
 # Local launch/recovery state; retain on disk, never commit or purge as scratch.
-# Keep task-id-associations.json tracked and unknown .pivan siblings visible.
+# Unknown .pivan siblings remain visible.
 /.pivan/task-successors/
 /.pivan/kanban-start-claims/
 

@@ -1,6 +1,3 @@
-mod trace_compat;
-pub use trace_compat::trace_lifecycle_completed_at;
-
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

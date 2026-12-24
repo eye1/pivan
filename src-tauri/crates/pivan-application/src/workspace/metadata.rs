@@ -4,7 +4,7 @@ use pivan_domain::task::metadata::{
     latest_kanban_terminal_transition_at, latest_trace_heading_completed_at,
     looks_like_remote_published_stub, parse_epic_status, parse_kanban_metadata,
     parse_task_created_by, parse_task_created_date, parse_task_creation_state_marker,
-    parse_task_status, trace_lifecycle_completed_at, KanbanMetadata,
+    parse_task_status, KanbanMetadata,
 };
 use pivan_domain::workspace::TaskBriefSources;
 use std::path::Path;
@@ -82,21 +82,15 @@ pub fn derive_task_dates(
     if !is_terminal_task_status(status_text) {
         return (None, None);
     }
-    let successful = is_successful_done_status(status_text);
-    let mut completed = successful
+    let completed = is_successful_done_status(status_text)
         .then(|| latest_kanban_done_transition_at(kanban))
         .flatten();
-    let mut terminal = latest_kanban_terminal_transition_at(kanban);
-    if (successful && completed.is_none()) || terminal.is_none() {
-        if let Some(trace) = reader.read_text(&task_path.join("trace.md")) {
-            if successful && completed.is_none() {
-                completed = trace_lifecycle_completed_at(&trace);
-            }
-            if terminal.is_none() {
-                terminal = latest_trace_heading_completed_at(&trace);
-            }
-        }
-    }
+    let terminal = latest_kanban_terminal_transition_at(kanban).or_else(|| {
+        reader
+            .read_text(&task_path.join("trace.md"))
+            .as_deref()
+            .and_then(latest_trace_heading_completed_at)
+    });
     (completed, terminal)
 }
 

@@ -42,16 +42,16 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
     const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
     const now = new Date("2026-10-28T20:00:00Z");
     const before = deriveKanbanVelocity(workspace, mode, now);
-    expect(before.grandTotal).toBe(4);
-    expect(before.unbucketedDoneCount).toBe(2);
-    expect(before.executionTime).toMatchObject({ includedCount: 2, excludedCount: 2 });
+    expect(before.grandTotal).toBe(1);
+    expect(before.unbucketedDoneCount).toBe(1);
+    expect(before.executionTime).toMatchObject({ includedCount: 1, excludedCount: 0 });
     const oct28 = before.buckets.find((bucket) => bucket.key === "2026-10-28");
     if (mode === "daily") expect(oct28?.total).toBe(0);
-    expect(deriveTaskExecutionTimeDurationMs(tasks[3], now)).toBe(1500 * 60_000);
+    expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(1500 * 60_000);
     for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
     expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
     expect(deriveKanbanVelocity(workspace, mode, now, 1).period.offset).toBe(0);
-    expect(deriveKanbanVelocity(workspace, mode, now).grandTotal).toBe(4);
+    expect(deriveKanbanVelocity(workspace, mode, now).grandTotal).toBe(1);
     for (const bucket of before.buckets)
       expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
         bucket.total,
@@ -518,10 +518,7 @@ describe("migrated ordinary-v1 execution timing", () => {
   it("matches shared native projections and v1 per-task durations without mutation", () => {
     const before = JSON.stringify(tasks);
     tasks.forEach((task, index) => {
-      const expected = migratedFixtures[index].transitions.length
-        ? migratedFixtures[index].durationMs
-        : Date.parse(task.completedAt!) - Date.parse(task.kanban!.implementationStartedAt!);
-      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBe(expected);
+      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBe(migratedFixtures[index].durationMs);
     });
     expect(JSON.stringify(tasks)).toBe(before);
   });

@@ -16,12 +16,9 @@ Converted records use the ordinary v1 analytics path and the same display/timing
 Unsupported records retain metadata warnings and strict write/execution refusal;
 archive files are never loaded as current authority.
 
-Ordinary v1 completion uses the latest valid Done transition by RFC3339 instant
-before lazy trace fallback. Stored starts, transitions, PRs, failed CI and running/blocked scheduler claims
-retain their independent facts. Missing,
-invalid or inverted starts remain exclusions; completion bars, future-date guards,
-units and the five-sample floor are unchanged. Per-task details use the same path.
-Timing is not validation, closure, ownership, launch or deletion authority.
+Stored starts, transitions, PRs, failed CI and running/blocked scheduler claims
+retain their independent facts. Per-task details use the same timing path as the
+chart. Timing is not validation, closure, ownership, launch or deletion authority.
 
 Data adoption requires compatible installed readers and coordinated writers under
 [runtime delivery](components-overview.md#runtime-dependencies-and-delivery). Rollback requires matching converted
@@ -31,49 +28,14 @@ not blind overwrite of legitimate observations made after conversion.
 ## Completion evidence
 
 Successful checklist status is required. The latest valid `toLane: Done`
-transition still wins by offset-aware RFC3339 instant, including genuine reclose;
-invalid/missing alternatives and `phase: done` in another lane do not win.
-Without that evidence, the backend accepts only this bounded historical trace
-compatibility, not general natural-language inference:
-
-- A top-level `### YYYY-MM-DD HH:MM` entry, with or without ` — label`, must
-  contain an unindented affirmative result bullet beginning exactly
-  `- Canonical task-finalize returned RESULT: finalized` or
-  `- Canonical finalizer returned RESULT finalized`. `finalized-partial` also
-  qualifies only when the lifecycle itself persisted; the unfinished tail is not
-  certified successful.
-- The result must be followed by a comma/semicolon and an exact clause
-  `lifecycle persisted` or `lifecycle persisted and lock removed`, delimited by
-  comma, semicolon, period or end of line. Labels, Done handoffs, worker/CI/PR
-  success, intentions, quotes, indented/fenced examples and HTML comments do not
-  establish closure. Entries whose labels contain `example`, `hypothetical`,
-  `template` or `quoted` are excluded. Another heading ends the entry.
-- One supported close establishes the date. Multiple different close dates
-  without an explicit dated `- Canonical checklist status: 🟡 In progress.`
-  boundary are ambiguous, not an earliest/latest-heading shortcut. That boundary
-  clears the old close; a supported later close establishes the new cycle.
-  Same-minute duplicate observations are stable. Reversed event chronology,
-  malformed/undated event entries or an unreclosed boundary yield unknown.
-- Legacy minute precision keeps the existing unzoned summary convention
-  (`YYYY-MM-DDTHH:MM:00`), not an invented timezone or exact internal write instant.
-  This is a closure observation, not authority for historical start recovery.
-
-Cleanup, CI observations, lane reaffirmation and arbitrary later headings cannot
-change a supported completion. Unsupported history stays nullable/unbucketed;
-dated completions with missing/invalid/inverted starts still count as bars but
-exclude execution samples. The frontend has no second history parser. No scan or
-render rewrites task files, adds starts or backfills dates. Checklist `Closed at`
-and `Closure ID` facts are deliberately not a new display fallback here: proving
-their current lifecycle would require the separate committed-history contract.
-Retention continues using that independent proof; neither display date authorizes
-deletion. Board `terminalAt` retains its generic activity-heading compatibility,
-sharing one optional trace read with the stricter completion projection.
-
-The shared `test-fixtures/completion-evidence.json` is asserted through the
-native scanner and Daily/Weekly analytics regression boundaries. Content-only
-domain/application tests protect parsing, read-only scans and lazy reads. The
-historical examples are sanitized; no exact replacement live total is promised.
-Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) to the reader correction.
+transition by offset-aware RFC3339 instant supplies the completion time, including
+on reclose. Invalid timestamps and `phase: done` in another lane do not count.
+Done tasks without a valid transition stay undated in analytics. Trace prose,
+activity headings, CI or worker outcomes and checklist `Closed at`/`Closure ID`
+are not completion sources. No scan or render rewrites task files or backfills dates.
+[Board terminal age](backend-architecture.md#task-metadata-and-workspace-scanning)
+and [retention](task-scratch.md#automatic-terminal-task-retention) have independent
+rules; analytics dates do not authorize cleanup.
 
 ## Writers and compatibility
 
