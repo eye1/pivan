@@ -577,8 +577,11 @@ def test_storage_failure_at_each_stage_preserves_git_result(tmp_path, monkeypatc
     monkeypatch.setattr(tools.os, "environ", env)
     assert tools.run_git("/bin/sh", ["-c", "exit 23"]) == 23
     health = tools.recording_health(env)
-    assert health["availability"] == "degraded" and health["category"] == "recording-failed"
-    assert health["recovery"]
+    marker = tools.record_root(env) / "unavailable"
+    assert marker.exists() and health["lastRecordingFailureAt"]
+    if failed_snapshot != 2:
+        assert health["availability"] == "degraded" and health["category"] == "recording-failed"
+        assert health["recovery"]
     records = snapshots(tmp_path)
     if failed_snapshot == 1:
         assert not records
@@ -587,6 +590,38 @@ def test_storage_failure_at_each_stage_preserves_git_result(tmp_path, monkeypatc
         assert records[0]["git"]["pid"] is None
     else:
         assert records[0]["lifecycle"] == "running" and records[0]["exitCode"] is None
+
+
+def test_recording_health_keeps_failure_date_after_a_newer_readable_write(tmp_path):
+    env = environment(tmp_path)
+    store = tools.OperationStore(env)
+    marker = store.path / "unavailable"
+    older = 946684800
+    try:
+        writer = store.begin("status", {}, {}, None)
+        record = store.path / (writer.record["operationId"] + ".json")
+        writer.close()
+        os.utime(record, (older - 1, older - 1))
+        store.unavailable()
+        os.utime(marker, (older, older))
+        corrupt = store.path / ("f" * 32 + ".json")
+        corrupt.touch(mode=0o600)
+        warning = tools.recording_health(env)
+        assert warning["availability"] == "degraded" and warning["lastRecordingFailureAt"] == "2000-01-01T00:00:00Z"
+        assert corrupt.exists()
+        writer = store.begin("status", {}, {}, None)
+        newer_record = store.path / (writer.record["operationId"] + ".json")
+        writer.close()
+        os.utime(newer_record, (older + 1, older + 1))
+        recovered = tools.recording_health(env)
+        assert recovered["availability"] == "available" and "reason" not in recovered
+        assert recovered["lastRecordingFailureAt"] == warning["lastRecordingFailureAt"]
+        assert marker.exists() and newer_record.exists() and record.exists()
+        store.unavailable()
+        current = tools.recording_health(env)
+        assert current["availability"] == "degraded" and current["lastRecordingFailureAt"] > warning["lastRecordingFailureAt"]
+    finally:
+        store.close()
 
 
 def test_group_cancellation_and_child_signal_passthrough(tmp_path):

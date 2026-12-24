@@ -206,6 +206,7 @@ DOCTOR = {
     "records": ({"gitOperationRecords": {"availability": "degraded", "reason": "recording-failed",
                                          "recovery": "Inspect store access."}},
                 "degraded (recording-failed): Inspect store access."),
+    "recording-recovered": ({"gitOperationRecords": {"availability": "available", "lastRecordingFailureAt": "2000-01-01T00:00:00Z"}}, None),
     "ignore-unknown": ({"workspaceLayout": layout(toolsIgnored=None)}, None),
     "invalid-workspace-skips-layout": ({"workspaceValid": False, "workspaceLayout": layout(toolsRoot="missing")},
                                        "no valid workspace found"),
@@ -224,6 +225,8 @@ def test_doctor_lists_actionable_problems_only(case):
     assert lines[0] == f"{NAME} 1.2.3 (installed)" and "{" not in "\n".join(lines)
     assert all(len(line) <= 160 for line in lines if not line.startswith("  - "))
     assert len(problems) == (DOCTOR[case][1] is not None)
+    if case == "recording-recovered":
+        assert "  git operation records: available; last recording failure: 2000-01-01T00:00:00Z" in lines
     assert lines[-1] == (f"  - {problems[0]}" if problems else "No problems found.") and ("Problems:" in lines) == bool(problems)
 
 

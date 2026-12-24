@@ -739,11 +739,31 @@ class OperationStore:
 
     def unavailable(self):
         try:
-            fd = self._file("unavailable", create=True, exclusive=True)
-            os.close(fd)
+            fd = self._file("unavailable", create=True)
+            try:
+                os.utime(fd, None)
+            finally:
+                os.close(fd)
             self._sync_directory()
         except (OSError, RecordingUnavailable):
             pass
+
+    def has_record_after(self, cutoff):
+        deadline = time.monotonic() + LOCK_SECONDS
+        with os.scandir(self.fd) as entries:
+            for i, entry in enumerate(entries):
+                if i >= 2 * RECORD_LIMIT + 4 or time.monotonic() >= deadline:
+                    break
+                name = entry.name
+                if not name.endswith(".json") or not OPERATION_ID.fullmatch(name[:-5]):
+                    continue
+                try:
+                    if entry.stat(follow_symlinks=False).st_mtime_ns > cutoff:
+                        self._read(name[:-5])
+                        return True
+                except (OSError, ValueError, RecordingUnavailable):
+                    continue
+        return False
 
 
 def _operation_record(category: str, repository: dict, context: dict, parent: str | None,
@@ -1098,10 +1118,19 @@ def recording_health(env: dict | None = None) -> dict:
         with store.transaction():
             try:
                 fd = store._file("unavailable")
-                os.close(fd)
-                return dict(diagnostic_failure("recording-failed"), availability="degraded", store=str(store.path))
             except FileNotFoundError:
                 return {"availability": "available", "store": str(store.path)}
+            try:
+                before = os.fstat(fd)
+                overtaken = store.has_record_after(before.st_mtime_ns)
+                latest = os.fstat(fd)
+            finally:
+                os.close(fd)
+            result = {"availability": "available", "store": str(store.path),
+                      "lastRecordingFailureAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(latest.st_mtime))}
+            if not overtaken or latest.st_mtime_ns != before.st_mtime_ns:
+                result.update(diagnostic_failure("recording-failed"), availability="degraded")
+            return result
     except (OSError, ValueError, RecordingUnavailable) as error:
         return diagnostic_failure("store-unavailable", error)
     finally:

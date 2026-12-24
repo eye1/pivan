@@ -5,6 +5,7 @@ from subprocess import CompletedProcess
 
 import pytest
 
+from git_mutation_lock import GIT_MUTATION_WAIT
 from workspace_publish_fixture import publish_module as publish_module
 from workspace_publish_rules import MARKER, Refusal
 
@@ -76,7 +77,7 @@ def recovery_facts():
 
 
 def begin_locked(head, tip):
-    return [step("state", gives=(DIRECTORY, head)), step("git_mutation", DIRECTORY, anchor=ROOT),
+    return [step("lock_target", gives=DIRECTORY), step("git_mutation", DIRECTORY, anchor=ROOT, wait=GIT_MUTATION_WAIT),
             step("state", gives=(DIRECTORY, head)), step("paths", PATHS, gives=PATHS),
             step("snapshot", ROOT, PATHS, gives=INPUTS),
             step("index_writer", ROOT, INDEX, gives=(LOCK, FD)),
@@ -131,7 +132,7 @@ def sequence(monkeypatch, publish_module):
     script = Script()
     publisher = publish.Publisher(ROOT)
     publisher.remote = ORIGIN
-    script.patch(monkeypatch, publisher, ("state", "paths"))
+    script.patch(monkeypatch, publisher, ("lock_target", "state", "paths"))
     script.patch(monkeypatch, publish.files, ("snapshot", "index_bytes", "path_exists", "prepare_index",
                                              "install_index", "lock_identity_unchanged"))
     script.patch(monkeypatch, publish.git, ("publication_id",))
@@ -154,7 +155,7 @@ def sequence(monkeypatch, publish_module):
 ])
 def test_observe_validates_commit_before_readback_and_never_takes_index_lock(sequence, tip, extra, state):
     publisher, expect = sequence
-    expect([step("state", gives=(DIRECTORY, HEAD)), step("git_mutation", DIRECTORY, anchor=ROOT),
+    expect([step("lock_target", gives=DIRECTORY), step("git_mutation", DIRECTORY, anchor=ROOT, wait=GIT_MUTATION_WAIT),
             step("state", gives=(DIRECTORY, HEAD)), *recovery_facts(), remote(tip), *extra, step("leave git_mutation")])
     result = publisher.publish([], None, observe=COMMIT)
     assert (result["state"], result["commit"], result["pushAttempted"], result["indexReconciled"]) == (state, COMMIT, False, False)

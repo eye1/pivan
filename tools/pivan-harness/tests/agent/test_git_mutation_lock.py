@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 import subprocess
-import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -10,12 +9,9 @@ import pytest
 
 import git_mutation_lock as contract
 from git_mutation_lock import INDEX, LOCK_NAME, MUTATION, GitMutationBusy, GitMutationUnsafe, git_mutation, index_writer
+from harness_kit import git_mutation_holder
 
 AGENT = Path(contract.__file__).resolve().parent
-HOLDER = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
-          "from git_mutation_lock import git_mutation\n"
-          "with git_mutation(Path(sys.argv[2]), anchor=Path(sys.argv[3])):\n"
-          " print('held', flush=True); sys.stdin.readline()")
 
 
 @pytest.fixture
@@ -28,13 +24,6 @@ def common(tmp_path):
 def identity(path):
     info = path.lstat()
     return info.st_dev, info.st_ino
-
-
-def holder(common, anchor):
-    child = subprocess.Popen([sys.executable, "-c", HOLDER, str(AGENT), str(common), str(anchor)],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    assert child.stdout.readline().strip() == "held"
-    return child
 
 
 def test_guard_excludes_other_descriptions_and_releases_on_exit(common, tmp_path):
@@ -143,8 +132,7 @@ def test_identity_change_while_waiting_refuses(common, tmp_path, monkeypatch, ch
 
 
 def test_python_holder_crash_releases_without_unlink(common, tmp_path):
-    child = holder(common, tmp_path)
-    try:
+    with git_mutation_holder(common, tmp_path) as child:
         before = identity(common / LOCK_NAME)
         with pytest.raises(GitMutationBusy):
             with git_mutation(common, anchor=tmp_path):
@@ -153,10 +141,6 @@ def test_python_holder_crash_releases_without_unlink(common, tmp_path):
         child.wait(60)
         with git_mutation(common, anchor=tmp_path):
             assert identity(common / LOCK_NAME) == before
-    finally:
-        if child.poll() is None:
-            child.kill()
-            child.wait(60)
 
 
 def test_index_writer_refuses_existing_lock_and_removes_only_its_own(tmp_path, monkeypatch):
