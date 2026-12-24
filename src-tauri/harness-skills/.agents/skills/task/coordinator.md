@@ -6,7 +6,7 @@ This is the epic assistant's work, and **Coordinator mode** is the switch that l
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep each coordinated run's current state and next steps in one `briefs/<feature>.md`, including day-to-day work; use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
 
 ### Workspace defaults
 
@@ -93,4 +93,4 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 
 The reason may be read aloud. Follow the wording guidance in `pivan-harness notify --help` and keep secrets out. The caller session and task are the defaults; pass an explicit target only when the operator should land elsewhere. Read the receipt; only `delivered` means macOS accepted it, not that anyone saw it. Do not retry automatically, including on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
 
-Keep the run's current state and next steps in the feature's brief; [Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.
+[Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.
