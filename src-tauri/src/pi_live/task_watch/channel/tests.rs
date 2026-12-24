@@ -934,6 +934,20 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     }
 }
 
+fn put_caller_on_duty(state: &RpcGlobalState, workspace: &str) {
+    crate::duty::open_workspace(workspace).unwrap();
+    let slots = Arc::<crate::duty::Slots>::default();
+    assert!(slots.request(workspace, "E0001"));
+    let lease = slots.admit(workspace, "E0001").unwrap();
+    super::super::duty::attach(
+        &mut state.0.lock().unwrap(),
+        "caller",
+        lease,
+        Vec::new(),
+        Vec::new(),
+    );
+}
+
 #[test]
 fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     let _env = crate::test_support::env_guard();
@@ -979,17 +993,7 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
         )
     })
     .unwrap();
-    crate::duty::open_workspace(&binding.workspace).unwrap();
-    let slots = Arc::<crate::duty::Slots>::default();
-    assert!(slots.request(&binding.workspace, "E0001"));
-    let lease = slots.admit(&binding.workspace, "E0001").unwrap();
-    super::super::duty::attach(
-        &mut state.0.lock().unwrap(),
-        "caller",
-        lease,
-        Vec::new(),
-        Vec::new(),
-    );
+    put_caller_on_duty(&state, &binding.workspace);
     let send = || {
         apply(
             &mut state.0.lock().unwrap(),
