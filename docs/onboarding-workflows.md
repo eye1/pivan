@@ -54,3 +54,14 @@ Already-admitted native work is not cancelled or rolled back. A frontend generat
 is not native freshness, authorization or atomicity: native confirmation revalidation
 is unchanged. Current preparation/confirmation failures remain visible. Continue
 anyway remains launch-local and never marks failed checks healthy.
+
+## Workspace selection diagnostics
+
+If setup unexpectedly asks for a workspace again, open **Workspace selection diagnostics** before choosing a folder. Use **Copy workspace diagnostics**, or select the visible text if copying fails; no Finder navigation is needed. If the main window is already open, use **About → Copy diagnostics**.
+
+The report keeps the first and latest completed reads of the saved selection for that process, even if a later read succeeds. It is not a live filesystem probe: an in-memory selection can satisfy later requests without another read, and restarting clears these snapshots.
+
+- It reports the resolved `workspace.json` path or unresolved HOME; a missing file versus a metadata or read error (with the OS error when available); and malformed JSON versus a missing or invalid `workspaceRoot`.
+- It reports the selected path and whether workspace markers were valid and accessible at read time. A successful read does not prove that readiness checks or scans passed. Invalid or inaccessible markers do not distinguish a moved folder from a permissions issue.
+
+Diagnostics neither inspect unrelated directories nor export raw JSON, change selection, reset permissions or bypass macOS access checks. Review local paths before sharing. If the report shows an invalid temporary root, retain the evidence, then reconnect the intended workspace once. Do not invent a fallback or reset permissions to hide the failure. The path alone does not establish a cause; installing a build or restarting an active operator app still needs explicit authorization.
