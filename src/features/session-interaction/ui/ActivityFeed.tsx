@@ -5,14 +5,16 @@ import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { useActivityFeedPlan } from "../hooks/useActivityFeedPlan";
 import { ActivityFeedEventTurn } from "./ActivityFeedEventTurn";
 import {
-  QuestionnaireProtocolEntry,
+  InteractionProtocolEntry,
   QuestionnaireToolPairEntry,
   type ActivityQuestionnaireProps,
+  type ActivityQuickReplyProps,
 } from "./ActivityFeedQuestionnaireEntries";
 import { GenericToolPairEntry, ReadFileToolPairEntry } from "./ActivityFeedToolPairEntries";
 import { ActivityEntry, type PiMarkdownLinkHandler } from "./PiActivityEntry";
 
-export interface ActivityFeedProps extends ActivityQuestionnaireProps {
+export interface ActivityFeedProps extends ActivityQuestionnaireProps, ActivityQuickReplyProps {
+  queuedQuickReplyKey?: string;
   activityLog: PiRpcActivityEntry[];
   copyAssistantReply?: boolean;
   onInspectTool?: (toolId: string) => void;
@@ -34,6 +36,8 @@ export const ActivityFeed = React.memo(function ActivityFeed({
   isRunning,
   hideThinking,
   openQuestionnaireRef,
+  openRepliesRef,
+  onQuickReply,
   onOpenMarkdownLink,
   resolveFileReference,
   onSubmitQuestionnaireAnswers,
@@ -45,10 +49,8 @@ export const ActivityFeed = React.memo(function ActivityFeed({
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
 }: ActivityFeedProps & { plan?: ReturnType<typeof useActivityFeedPlan> }) {
-  const { rows, collapsedQuestionnaireKeys, openQuestion, answersByKey } = useActivityFeedPlan(
-    { activityLog, isRunning, hideThinking },
-    plan,
-  );
+  const { rows, collapsedQuestionnaireKeys, openQuestion, openReplies, answersByKey } =
+    useActivityFeedPlan({ activityLog, isRunning, hideThinking }, plan);
   const collapsedQuestionnaireKeySignature = collapsedQuestionnaireKeys.join("\u0000");
   const lastCollapsedQuestionnaireKeySignatureRef = useRef("");
   useEffect(() => {
@@ -92,16 +94,20 @@ export const ActivityFeed = React.memo(function ActivityFeed({
             {...questionnaireProps}
           />
         );
-      case "questionnaire-protocol":
+      case "interaction-protocol":
         return (
-          <QuestionnaireProtocolEntry
+          <InteractionProtocolEntry
             key={row.index}
             entry={row.entry}
             index={row.index}
             protocolParts={row.protocolParts}
             copyAssistantReply={copyAssistantReply && !row.isStreaming}
-            collapseQuestionnaire={row.collapsed}
+            collapsed={row.collapsed}
             recent={row.recent}
+            repliesActive={row.repliesActive}
+            openRepliesKey={openReplies?.key}
+            openRepliesRef={openRepliesRef}
+            onQuickReply={onQuickReply}
             onInspectMessage={onInspectMessage}
             {...questionnaireProps}
           />

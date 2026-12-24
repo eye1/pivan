@@ -883,6 +883,31 @@
   padding-left: 10px;
 }
 
+.pi-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.pi-quick-replies button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-surface));
+}
+
+.pi-quick-replies button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+.pi-quick-replies button:disabled {
+  opacity: 1;
+  color: var(--text-muted);
+  background: var(--bg-surface-soft);
+  border-color: var(--border-strong);
+}
+
 .pi-questionnaire-widget {
   display: flex;
   min-width: 0;

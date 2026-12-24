@@ -556,7 +556,15 @@ it.each([
 );
 
 it("jumps and focuses without snapping back, and dismisses a reminder without closing the form", async () => {
-  function Transcript({ log, visible = true }: { log: PiRpcActivityEntry[]; visible?: boolean }) {
+  function Transcript({
+    log,
+    visible = true,
+    queuedQuickReplyKey,
+  }: {
+    log: PiRpcActivityEntry[];
+    visible?: boolean;
+    queuedQuickReplyKey?: string;
+  }) {
     const scroll = useActivityAutoScroll({ activityVersion: log, enabled: visible });
     const [dismissedQuestions, dismiss] = useState<ReadonlySet<string>>(() => new Set());
     return (
@@ -565,7 +573,7 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
         status="connected"
         hasModels
         scroll={scroll}
-        feed={{ activityLog: log, isRunning: false }}
+        feed={{ activityLog: log, isRunning: false, onQuickReply: () => true, queuedQuickReplyKey }}
         dismissedQuestions={dismissedQuestions}
         onDismissQuestion={(key) => dismiss((prev) => new Set(prev).add(key))}
       />
@@ -616,6 +624,26 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
   replacement.getBoundingClientRect = () => new DOMRect(0, -300, 450, 180);
   fireEvent.scroll(viewport);
   expect(screen.getByRole("button", { name: "Open question: Replacement question" })).toBeVisible();
+  const replies =
+    '```json\n{"type":"pivan-replies","replies":["Shorten it","Remove the section"]}\n```';
+  const withReplies = [...updated, { ...text(replies), traceId: "quick" }];
+  rerender(<Transcript log={withReplies} />);
+  const row = container.querySelector<HTMLDivElement>(".pi-quick-replies")!;
+  row.getBoundingClientRect = () => new DOMRect(0, -180, 400, 40);
+  fireEvent.scroll(viewport);
+  const quickReminder = () =>
+    screen.queryByRole("button", { name: "Open question: Shorten it / Remove the section" });
+  expect(quickReminder()).toBeVisible();
+  rerender(<Transcript log={withReplies} queuedQuickReplyKey="protocol:quick:part:0" />);
+  expect(quickReminder()).toBeNull();
+  rerender(<Transcript log={withReplies} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open question: Shorten it / Remove the section" }),
+  );
+  expect(screen.getByRole("button", { name: "Shorten it" })).toHaveFocus();
+  rerender(<Transcript log={[...withReplies, user("I'll do it myself.")]} />);
+  expect(quickReminder()).toBeNull();
+  expect(screen.getByRole("button", { name: "Shorten it" })).toBeDisabled();
   rerender(<Transcript log={updated} visible={false} />);
   expect(screen.queryByRole("button", { name: /Open question:/ })).toBeNull();
 });

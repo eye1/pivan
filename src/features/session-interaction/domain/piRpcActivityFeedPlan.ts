@@ -2,11 +2,8 @@ import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { planEventTurns } from "./eventTurnPlan";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
-import {
-  planQuestionnaires,
-  questionnaireProtocolInstanceKey,
-  type QuestionnaireMessageParts,
-} from "./openQuestionnaire";
+import { interactionProtocolKey, planOpenInteractions } from "./openQuestionnaire";
+import type { InteractionMessagePart } from "./questionnaire";
 import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
 
 export interface ActivityFeedRenderPlan {
@@ -24,7 +21,7 @@ function buildActivityFeedExpansionPlan(
   activityLog: PiRpcActivityEntry[],
   renderPlan: ActivityFeedRenderPlan,
   isRunning: boolean,
-  protocolPartsByIndex: ReadonlyMap<number, QuestionnaireMessageParts>,
+  protocolPartsByIndex: ReadonlyMap<number, InteractionMessagePart[]>,
   hideThinking: boolean,
 ) {
   const visibleNonUserIndexes: number[] = [];
@@ -234,9 +231,10 @@ type ActivityFeedRow = { index: number } & (
       instanceKey: string;
     } & ToolPair)
   | {
-      kind: "questionnaire-protocol";
+      kind: "interaction-protocol";
       entry: Extract<PiRpcActivityEntry, { type: "text" }>;
-      protocolParts: QuestionnaireMessageParts;
+      protocolParts: InteractionMessagePart[];
+      repliesActive: boolean;
       isStreaming: boolean;
       collapsed: boolean;
       recent: boolean;
@@ -257,7 +255,8 @@ export function buildActivityFeedPresentationPlan(
   isRunning: boolean,
   hideThinking = false,
 ) {
-  const { openQuestion, partsByIndex, answersByKey } = planQuestionnaires(activityLog);
+  const { openQuestion, openReplies, activeReplyRows, partsByIndex, answersByKey } =
+    planOpenInteractions(activityLog);
   const {
     completedActivityIndex,
     streamingIndexes,
@@ -330,9 +329,7 @@ export function buildActivityFeedPresentationPlan(
       const protocolParts = partsByIndex.get(index);
       if (protocolParts) {
         const keys = protocolParts.flatMap((part, partIndex) =>
-          part.type === "questionnaire"
-            ? [questionnaireProtocolInstanceKey(entry, index, partIndex)]
-            : [],
+          part.type === "questionnaire" ? [interactionProtocolKey(entry, index, partIndex)] : [],
         );
         collapsedQuestionnaireKeys.push(
           ...keys.filter(
@@ -340,15 +337,19 @@ export function buildActivityFeedPresentationPlan(
               openQuestion?.key !== key && (!recent || answersByKey.get(key) === "coordinator"),
           ),
         );
+        const repliesActive = activeReplyRows.has(index);
         rows.push({
-          kind: "questionnaire-protocol",
+          kind: "interaction-protocol",
           index,
           entry,
           protocolParts,
+          repliesActive,
           isStreaming: streamingIndexes.has(index),
           collapsed:
+            !repliesActive &&
             openQuestion?.index !== index &&
-            (!recent || keys.every((key) => answersByKey.get(key) === "coordinator")),
+            (!recent ||
+              (keys.length > 0 && keys.every((key) => answersByKey.get(key) === "coordinator"))),
           recent,
         });
         continue;
@@ -385,6 +386,7 @@ export function buildActivityFeedPresentationPlan(
     rows: groupEventTurnRows(rows, turns),
     collapsedQuestionnaireKeys,
     openQuestion,
+    openReplies,
     answersByKey,
   };
 }

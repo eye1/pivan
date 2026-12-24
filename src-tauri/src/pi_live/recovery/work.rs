@@ -36,7 +36,7 @@ impl LiveRecovery {
                 .work
                 .unfinished(!self.tools.is_empty() || self.flags.compacting);
             let waiting =
-                self.question.is_some() || self.ui_prompt || self.work.questionnaire_pending();
+                self.question.is_some() || self.ui_prompt || self.work.operator_reply_pending();
             let activity = if waiting {
                 Activity::Waiting { unfinished }
             } else if unfinished {

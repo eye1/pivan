@@ -1,6 +1,7 @@
 use super::{recovery, RpcGlobalState};
 use crate::pi_protocol::assistant_connection_failure;
 use pivan_domain::pi_live::connection_recovery::{Phase, Recovery};
+use pivan_domain::pi_live::work::contains_operator_reply_marker;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -200,18 +201,7 @@ impl SessionRecovery {
     }
     fn assistant(&mut self, message: &Value) {
         if message.get("stopReason").and_then(Value::as_str) == Some("error") {
-            if message
-                .get("content")
-                .and_then(Value::as_array)
-                .is_some_and(|blocks| {
-                    blocks.iter().any(|block| {
-                        block
-                            .get("text")
-                            .and_then(Value::as_str)
-                            .is_some_and(|text| text.contains("pivan-questionnaire"))
-                    })
-                })
-            {
+            if contains_operator_reply_marker(message) {
                 self.exclude();
                 return;
             }

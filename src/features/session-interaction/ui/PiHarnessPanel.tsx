@@ -502,7 +502,7 @@ export function PiHarnessPanel({
 
   const {
     handleSend,
-    handleQuestionnaireAnswers,
+    transcriptReplies,
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
@@ -512,6 +512,7 @@ export function PiHarnessPanel({
     sessionId,
     attachmentIdentity,
     dropEnabled: isActive && !isCompacting,
+    transcriptActive: isActive,
     inputText,
     setInputText,
     inputRef,
@@ -543,16 +544,6 @@ export function PiHarnessPanel({
         ),
       ),
     [hasUnsentAttachments, inputText, questionnaireDrafts, registerCloseInputCheck],
-  );
-
-  const submitQuestionnaireRef = useRef<typeof handleQuestionnaireAnswers | null>(null);
-  useLayoutEffect(() => {
-    submitQuestionnaireRef.current = isActive ? handleQuestionnaireAnswers : null;
-  }, [handleQuestionnaireAnswers, isActive]);
-  const submitFromTranscript = useCallback(
-    (message: string, instanceKey: string, confirmation: boolean) =>
-      submitQuestionnaireRef.current?.(message, instanceKey, confirmation) ?? false,
-    [],
   );
 
   const handleAnswer = useCallback(
@@ -656,14 +647,13 @@ export function PiHarnessPanel({
           hideThinking: settingsData?.hideThinking as boolean | undefined,
           onOpenMarkdownLink: handleActivityMarkdownLinkClick,
           resolveFileReference,
-          onSubmitQuestionnaireAnswers: inputBarState.dropPreparing
-            ? undefined
-            : submitFromTranscript,
+          ...transcriptReplies,
           onHydrateCompactEntry: handleHydrateCompactEntry,
           onReleaseCompactEntry: handleReleaseCompactEntry,
           canHydrateCompactEntry,
           questionnaireDrafts,
           queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
+          queuedQuickReplyKey: inputBarState.queue.entry?.quickReplyKey,
           onQuestionnaireDraftChange,
           onClearQuestionnaireDraft,
         }}
