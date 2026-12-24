@@ -614,12 +614,29 @@ pub(crate) fn reconsider<R: Runtime>(
     epic: &str,
     select: bool,
 ) -> Result<Value, String> {
+    reconsider_with_runs(app, state, workspace, epic, select, || {
+        if select {
+            runs::items(workspace, epic)
+        } else {
+            Ok(runs::items_or_report(workspace, epic))
+        }
+    })
+}
+
+fn reconsider_with_runs<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &Sessions,
+    workspace: &str,
+    epic: &str,
+    select: bool,
+    failed_runs: impl FnOnce() -> Result<Vec<RunItem>, String>,
+) -> Result<Value, String> {
     if crate::workspace_ops::current_workspace_root()?.as_os_str() != workspace {
         return Err("The workspace is no longer active".into());
     }
     let since = duty::on_since(workspace, epic).ok_or("Duty is off for this epic")?;
     let items = work::open_items(Path::new(workspace), epic, since);
-    let failed = runs::items_or_report(workspace, epic);
+    let failed = failed_runs()?;
     let store = store::path()?;
     let outcome = {
         let mut handles = state
@@ -717,7 +734,18 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         Trigger::RunsFailed {
             workspace,
             runs: new,
-        } => reconsider_each(&workspace, runs::holders(&workspace, &new), &run),
+        } => match runs::take_new_work(&workspace, &new) {
+            Ok(work) => {
+                for (epic, runs) in work {
+                    if let Err(error) =
+                        reconsider_with_runs(app, state, &workspace, &epic, false, || Ok(runs))
+                    {
+                        eprintln!("[duty] Could not reconsider {epic}: {error}");
+                    }
+                }
+            }
+            Err(error) => eprintln!("[duty] {error}"),
+        },
         Trigger::SwitchedOff {
             workspace,
             epic,

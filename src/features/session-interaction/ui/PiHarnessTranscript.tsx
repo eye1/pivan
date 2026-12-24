@@ -34,9 +34,27 @@ export function PiHarnessTranscript({
   onDismissQuestion: (key: string) => void;
 }) {
   const plan = useActivityFeedPlan(feed);
-  const [target, setTarget] = useState<HTMLDetailsElement | null>(null);
-  const question =
-    plan.openQuestion?.key === feed.queuedQuestionnaireKey ? undefined : plan.openQuestion;
+  const [formTarget, setFormTarget] = useState<HTMLDetailsElement | null>(null);
+  const [repliesTarget, setRepliesTarget] = useState<HTMLDivElement | null>(null);
+  const { openQuestion, openReplies } = plan;
+  const repliesAreNewer =
+    openReplies &&
+    (!openQuestion ||
+      openReplies.index > openQuestion.index ||
+      (openReplies.index === openQuestion.index && openReplies.partIndex > openQuestion.partIndex));
+  const reminder = repliesAreNewer
+    ? {
+        key: openReplies.key,
+        title: openReplies.labels.join(" / "),
+        target: repliesTarget,
+        queuedKey: feed.queuedQuickReplyKey,
+      }
+    : openQuestion && {
+        key: openQuestion.key,
+        title: openQuestion.payload.title || openQuestion.payload.questions[0].label,
+        target: formTarget,
+        queuedKey: feed.queuedQuestionnaireKey,
+      };
   return (
     <Activity mode={visible ? "visible" : "hidden"}>
       <div
@@ -79,18 +97,27 @@ export function PiHarnessTranscript({
               )}
             </div>
           )}
-          <ActivityFeed {...feed} plan={plan} openQuestionnaireRef={setTarget} />
+          <ActivityFeed
+            {...feed}
+            plan={plan}
+            openQuestionnaireRef={setFormTarget}
+            openRepliesRef={setRepliesTarget}
+          />
           <div ref={activityFeedBottomRef} aria-hidden="true" />
         </div>
       </div>
-      {visible && question && viewport && target && !dismissedQuestions.has(question.key) ? (
+      {visible &&
+      viewport &&
+      reminder?.target &&
+      reminder.key !== reminder.queuedKey &&
+      !dismissedQuestions.has(reminder.key) ? (
         <OpenQuestionLine
-          key={question.key}
-          title={question.payload.title || question.payload.questions[0].label}
+          key={reminder.key}
+          title={reminder.title}
           viewport={viewport}
-          target={target}
+          target={reminder.target}
           onJump={jumpToActivity}
-          onDismiss={() => onDismissQuestion(question.key)}
+          onDismiss={() => onDismissQuestion(reminder.key)}
         />
       ) : null}
     </Activity>

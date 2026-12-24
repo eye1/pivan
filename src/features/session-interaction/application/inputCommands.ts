@@ -127,6 +127,31 @@ export function sendComposerQuestionnaire<Attachment extends ComposerAttachmentR
   return true;
 }
 
+export function sendComposerQuickReply(
+  label: string,
+  key: string,
+  availability: ComposerAvailability & { queueOccupied: boolean },
+  ports: {
+    prompt: (text: string, attachments: []) => void;
+    queue: (
+      text: string,
+      mode: QueuedInputMode,
+      attachments: [],
+      options: { preserveDraft: true; quickReplyKey: string },
+    ) => boolean;
+  },
+): boolean {
+  const text = label.trim();
+  if (!text || text.startsWith("/") || !canSubmit(availability) || availability.queueOccupied) {
+    return false;
+  }
+  if (availability.isRunning) {
+    return ports.queue(text, "followUp", [], { preserveDraft: true, quickReplyKey: key });
+  }
+  ports.prompt(text, []);
+  return true;
+}
+
 export function submitComposerPrompt<Attachment extends ComposerAttachmentRef>(
   input: { sessionId: string; text: string; attachments: Attachment[] },
   ports: {

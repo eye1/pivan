@@ -16,7 +16,6 @@ import {
   composerCompactionPorts,
   executeSessionCommand,
   sendComposerInput,
-  sendComposerQuestionnaire,
   submitComposerPrompt,
   type QueuedInputMode,
 } from "../application/inputCommands";
@@ -31,6 +30,7 @@ import {
 import { piRpcSendAbort, piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
 import { useQueuedInput } from "./useQueuedInput";
+import { useTranscriptReplies } from "./useTranscriptReplies";
 import type { AppDispatch } from "../../../store/store";
 import {
   sessionError,
@@ -53,6 +53,7 @@ interface UsePiHarnessInputControllerArgs {
   sessionId: string;
   attachmentIdentity?: string;
   dropEnabled?: boolean;
+  transcriptActive?: boolean;
   inputText: string;
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
@@ -77,6 +78,7 @@ export function usePiHarnessInputController({
   sessionId,
   attachmentIdentity = sessionId,
   dropEnabled = false,
+  transcriptActive = true,
   inputText,
   setInputText,
   inputRef,
@@ -258,20 +260,18 @@ export function usePiHarnessInputController({
   });
 
   const { queueMessage, cancelQueued } = queue;
-
-  function handleQuestionnaireAnswers(
-    message: string,
-    questionnaireAnswerKey: string,
-    confirmation: boolean,
-  ) {
-    if (isPreparing()) return false;
-    return sendComposerQuestionnaire(
-      message,
-      { canSend, isRunning, isCompacting, confirmation, questionnaireAnswerKey },
-      pendingAttachments.current,
-      { prompt: submitPrompt, queue: queueMessage, take },
-    );
-  }
+  const transcriptReplies = useTranscriptReplies({
+    sessionId,
+    session,
+    availability: { canSend, isRunning, isCompacting },
+    active: transcriptActive,
+    preparing: dropPreparing,
+    queue,
+    isPreparing,
+    attachments: pendingAttachments,
+    prompt: submitPrompt,
+    take,
+  });
 
   const handleSend = useCallback(
     (forceText?: string, queueMode: QueuedInputMode = "followUp") => {
@@ -392,7 +392,7 @@ export function usePiHarnessInputController({
 
   return {
     handleSend,
-    handleQuestionnaireAnswers,
+    transcriptReplies,
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,

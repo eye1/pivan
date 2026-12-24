@@ -54,7 +54,7 @@ function isQuestionnaireTool(entry: PiRpcActivityEntry) {
 
 export function planEventTurns(
   log: PiRpcActivityEntry[],
-  questionnaireTextIndexes: ReadonlyMap<number, unknown>,
+  interactionTextIndexes: ReadonlyMap<number, unknown>,
   isRunning: boolean,
 ) {
   const turns: EventTurn[] = [];
@@ -68,7 +68,7 @@ export function planEventTurns(
     opening = undefined;
     let lastText: number | undefined;
     const visibleIndexes = new Set<number>();
-    let hasQuestionnaire = false;
+    let hasInteraction = false;
     for (let i = start + 1; i < end; i += 1) {
       const entry = log[i];
       const kind = entryType(entry);
@@ -83,13 +83,13 @@ export function planEventTurns(
           visibleIndexes.add(i);
         }
       }
-      if (questionnaireTextIndexes.has(i) || isQuestionnaireTool(entry)) {
-        hasQuestionnaire = true;
+      if (interactionTextIndexes.has(i) || isQuestionnaireTool(entry)) {
+        hasInteraction = true;
         visibleIndexes.add(i);
       }
       if (kind === "question" || kind === "status") visibleIndexes.add(i);
     }
-    if (followedByOperator && lastText === undefined && !hasQuestionnaire) return;
+    if (followedByOperator && lastText === undefined && !hasInteraction) return;
 
     let inlineReply: string | null = null;
     if (!running && lastText !== undefined) {
@@ -106,7 +106,7 @@ export function planEventTurns(
         replyIndexes.length === 1 &&
         entry.type === "text" &&
         isFinalizedAssistantEntry(entry) &&
-        !questionnaireTextIndexes.has(lastText) &&
+        !interactionTextIndexes.has(lastText) &&
         !hasAssistantLineBreak(text)
       ) {
         inlineReply = text;
@@ -146,7 +146,7 @@ export function planEventTurns(
       }
     } else if (
       isQuestionnaireTool(entry) ||
-      questionnaireTextIndexes.has(index) ||
+      interactionTextIndexes.has(index) ||
       (entry.type === "text" && isAssistantText(entry) && isFinalizedAssistantEntry(entry)) ||
       (entry.type === "compact" && type === "text" && isFinalizedAssistantEntry(entry))
     ) {

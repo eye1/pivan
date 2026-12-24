@@ -435,6 +435,29 @@ pub(super) fn subscribe(binding: &Binding, task: &str) -> Result<String, String>
     Ok(path)
 }
 
+fn list_subscriptions(binding: &Binding) -> Result<Value, String> {
+    let workspace = Path::new(&binding.workspace);
+    let subscriptions = store::read(&binding.store, &binding.workspace, |w| {
+        w.tasks(&binding.transcript)
+            .map(|task| {
+                json!({
+                    "task": task,
+                    "stale": task_reference(workspace, task, true).is_err(),
+                    "creator": false
+                })
+            })
+            .chain(
+                w.creator_requests(&binding.transcript)
+                    .map(|id| json!({"creatorRequestId": id, "creator": true})),
+            )
+            .collect::<Vec<_>>()
+    })?;
+    let duty_epics: Vec<_> = crate::duty::read_enabled_epics(&binding.workspace)?
+        .into_keys()
+        .collect();
+    Ok(json!({"status":"ok", "subscriptions":subscriptions, "dutyEpics":duty_epics}))
+}
+
 fn apply(
     handles: &mut std::collections::HashMap<String, PiRpcSessionHandle>,
     sid: &str,
@@ -457,24 +480,7 @@ fn apply(
             }
             json!({"status":"ok", "task":task, "removed":removed})
         }
-        Request::List => {
-            let subscriptions = store::read(&binding.store, &binding.workspace, |w| {
-                w.tasks(&binding.transcript)
-                    .map(|task| {
-                        json!({
-                            "task": task,
-                            "stale": task_reference(workspace, task, true).is_err(),
-                            "creator": false
-                        })
-                    })
-                    .chain(
-                        w.creator_requests(&binding.transcript)
-                            .map(|id| json!({"creatorRequestId": id, "creator": true})),
-                    )
-                    .collect::<Vec<_>>()
-            })?;
-            json!({"status":"ok", "subscriptions":subscriptions})
-        }
+        Request::List => list_subscriptions(binding)?,
         Request::Delegation => {
             let grant = handles
                 .get(sid)

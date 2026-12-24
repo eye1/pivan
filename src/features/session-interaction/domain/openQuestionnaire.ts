@@ -3,25 +3,25 @@ import { trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
 import {
   QUESTIONNAIRE_ANSWERS_PREFIX,
   matchesQuestionnaireAnswers,
-  parsePivanQuestionnaireMessageParts,
+  parseInteractionMessageParts,
   parseQuestionnairePayload,
   questionnaireAnswerRows,
+  type InteractionMessagePart,
   type QuestionnairePayload,
 } from "./questionnaire";
 
-export type QuestionnaireMessageParts = NonNullable<
-  ReturnType<typeof parsePivanQuestionnaireMessageParts>
->;
-
-interface OpenQuestionnaire {
+interface InteractionLocation {
   index: number;
+  partIndex: number;
   key: string;
-  payload: QuestionnairePayload;
 }
+
+type OpenQuestionnaire = InteractionLocation & { payload: QuestionnairePayload };
+type OpenQuickReplies = InteractionLocation & { labels: string[] };
 
 type AnswerSource = "operator" | "coordinator";
 
-export function questionnaireProtocolInstanceKey(
+export function interactionProtocolKey(
   entry: Extract<PiRpcActivityEntry, { type: "text" }>,
   index: number,
   partIndex: number,
@@ -29,22 +29,28 @@ export function questionnaireProtocolInstanceKey(
   return `protocol:${entry.traceId ?? `${index}:${entry.ts}`}:part:${partIndex}`;
 }
 
-function coordinatorAnswers(entry: PiRpcActivityEntry): string[] {
+function deliveryDecisions(entry: PiRpcActivityEntry) {
   if (entry.type !== "status" && !(entry.type === "compact" && entry.originalType === "status"))
     return [];
   if (entry.delivery) {
     return entry.delivery.inputs.flatMap((input) =>
-      input.kind === "message" && input.decision && input.answers?.length ? [input.text] : [],
+      input.kind === "message" && input.decision
+        ? [{ text: input.text, questionnaire: Boolean(input.answers?.length) }]
+        : [],
     );
   }
   const status = entry.type === "status" ? entry.status : entry.detail;
   if (!status?.startsWith("[Pivan session delivery]\n")) return [];
   return Array.from(
-    status.matchAll(/\nOperator decision via coordinator [^\n]+:\n(\{[^\n]+\})/g),
-  ).flatMap(([, raw]) => {
+    status.matchAll(
+      /\n(Operator decision via coordinator|Decision from duty session) [^\n]+:\n(\{[^\n]+\})/g,
+    ),
+  ).flatMap(([, source, raw]) => {
     try {
       const message = JSON.parse(raw) as { text?: unknown };
-      return typeof message.text === "string" ? [message.text] : [];
+      return typeof message?.text === "string"
+        ? [{ text: message.text, questionnaire: source === "Operator decision via coordinator" }]
+        : [];
     } catch {
       return [];
     }
@@ -71,16 +77,24 @@ function matchTranscriptAnswer(
   return key;
 }
 
-export function planQuestionnaires(log: PiRpcActivityEntry[]) {
-  const partsByIndex = new Map<number, QuestionnaireMessageParts>();
+export function planOpenInteractions(log: PiRpcActivityEntry[]) {
+  const partsByIndex = new Map<number, InteractionMessagePart[]>();
+  const questionnaireIndexes = new Set<number>();
+  const activeReplyRows = new Set<number>();
+  let openReplies: OpenQuickReplies | undefined;
   const pending = new Map<string, OpenQuestionnaire>();
   const answersByKey = new Map<string, AnswerSource>();
   const questionnaireAnswerKeys = new Map<number, string>();
   let latestKey: string | undefined;
 
-  function register(index: number, key: string, payload: QuestionnairePayload) {
-    latestKey = key;
-    pending.set(key, { index, key, payload });
+  function register(location: InteractionLocation, payload: QuestionnairePayload) {
+    latestKey = location.key;
+    pending.set(location.key, { ...location, payload });
+  }
+
+  function retireReplies() {
+    activeReplyRows.clear();
+    openReplies = undefined;
   }
 
   function settle(key: string | undefined, source: AnswerSource, index: number) {
@@ -91,17 +105,22 @@ export function planQuestionnaires(log: PiRpcActivityEntry[]) {
 
   for (const [index, entry] of log.entries()) {
     if (entry.type === "text") {
-      const parts = parsePivanQuestionnaireMessageParts(entry.delta);
+      const parts = parseInteractionMessageParts(entry.delta);
       if (!parts) continue;
       partsByIndex.set(index, parts);
       for (const [partIndex, part] of parts.entries()) {
+        const location = { index, partIndex, key: interactionProtocolKey(entry, index, partIndex) };
         if (part.type === "questionnaire") {
-          register(index, questionnaireProtocolInstanceKey(entry, index, partIndex), part.payload);
+          questionnaireIndexes.add(index);
+          register(location, part.payload);
+        } else if (part.type === "replies") {
+          activeReplyRows.add(index);
+          openReplies = { ...location, labels: part.labels };
         }
       }
     } else if (entry.type === "tool-use" && entry.name === "questionnaire") {
       const payload = parseQuestionnairePayload(entry.input);
-      if (payload) register(index, `tool:${entry.id}`, payload);
+      if (payload) register({ index, partIndex: 0, key: `tool:${entry.id}` }, payload);
       else latestKey = undefined;
     } else if (
       entry.type === "compact" &&
@@ -109,18 +128,24 @@ export function planQuestionnaires(log: PiRpcActivityEntry[]) {
         (entry.originalType === "tool-use" && entry.toolName === "questionnaire"))
     ) {
       latestKey = undefined;
-    } else if (pending.size) {
-      if (entry.type === "user-input") {
+    } else if (entry.type === "user-input") {
+      retireReplies();
+      if (pending.size) {
         settle(
           entry.questionnaireAnswerKey ??
             matchTranscriptAnswer(pending.values(), entry.text, "operator"),
           "operator",
           index,
         );
-      } else if (entry.type === "compact" && entry.originalType === "user-input") {
-        settle(entry.questionnaireAnswerKey, "operator", index);
-      } else {
-        for (const text of coordinatorAnswers(entry)) {
+      }
+    } else if (entry.type === "compact" && entry.originalType === "user-input") {
+      retireReplies();
+      settle(entry.questionnaireAnswerKey, "operator", index);
+    } else if (pending.size || openReplies) {
+      const decisions = deliveryDecisions(entry);
+      if (decisions.length) retireReplies();
+      for (const { text, questionnaire } of decisions) {
+        if (questionnaire) {
           settle(
             matchTranscriptAnswer(pending.values(), text, "coordinator"),
             "coordinator",
@@ -131,19 +156,28 @@ export function planQuestionnaires(log: PiRpcActivityEntry[]) {
     }
   }
   const openQuestion = latestKey === undefined ? undefined : pending.get(latestKey);
-  return { openQuestion, partsByIndex, answersByKey, questionnaireAnswerKeys };
+  return {
+    openQuestion,
+    openReplies,
+    activeReplyRows,
+    partsByIndex,
+    answersByKey,
+    questionnaireAnswerKeys,
+    questionnaireIndexes,
+  };
 }
 
 export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
   const {
     openQuestion,
-    partsByIndex: questionnaireIndexes,
+    activeReplyRows: keepFull,
+    questionnaireIndexes,
     questionnaireAnswerKeys,
-  } = planQuestionnaires(log);
-  const options = { questionnaireIndexes, questionnaireAnswerKeys };
+  } = planOpenInteractions(log);
+  const options = { questionnaireIndexes, questionnaireAnswerKeys, keepFull };
   if (!openQuestion) return trimAndCompactActivity(log, options);
   const { index } = openQuestion;
-  const keepFull = new Set([index]);
+  keepFull.add(index);
   const use = log[index];
   if (use.type === "tool-use") {
     const result = log.findIndex(
@@ -151,5 +185,5 @@ export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivity
     );
     if (result !== -1) keepFull.add(result);
   }
-  return trimAndCompactActivity(log, { ...options, keepFull });
+  return trimAndCompactActivity(log, options);
 }

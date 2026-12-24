@@ -143,7 +143,7 @@ it.each(["live", "history"])(
       [10, "entry"],
       [11, "entry"],
       [12, "questionnaire-pair"],
-      [14, "questionnaire-protocol"],
+      [14, "interaction-protocol"],
     ]);
     expect(short.inlineReply).toBe("**CI running**");
     expect(closedEntries(short)).toHaveLength(0);
@@ -266,7 +266,7 @@ it("does not fold a mid-turn prelude, and stops waiting for operator replies at 
     "tool-pair",
     "entry",
     "entry",
-    "questionnaire-protocol",
+    "interaction-protocol",
     "event-turn",
   ]);
 });
@@ -304,7 +304,7 @@ it("does not spend visible Markdown slots on folded work, and keeps an open ques
   const { rows, collapsedQuestionnaireKeys } = present(log);
   expect(rows[1]).toMatchObject({ kind: "entry", renderMarkdown: true, collapsed: false });
   expect(closedEntries(openedTurns(log)[0])).toMatchObject([
-    { kind: "questionnaire-protocol", collapsed: false },
+    { kind: "interaction-protocol", collapsed: false },
     { kind: "entry", renderMarkdown: true, collapsed: false },
   ]);
   expect(collapsedQuestionnaireKeys).toEqual([]);
@@ -533,14 +533,14 @@ it("plans stale draft clears for paired/unpaired native tools and each separate 
   for (const newer of [0, 3]) {
     const recent = present([...log, ...backlog(newer)]);
     expect(recent.rows[0]).toMatchObject({ kind: "questionnaire-pair", collapsed: false });
-    expect(recent.rows[2]).toMatchObject({ kind: "questionnaire-protocol", collapsed: false });
+    expect(recent.rows[2]).toMatchObject({ kind: "interaction-protocol", collapsed: false });
     expect(recent.collapsedQuestionnaireKeys).toEqual([]);
   }
   const aged = present([...log, ...backlog(40)]);
   expect(aged.rows.slice(0, 3)).toMatchObject([
     { kind: "questionnaire-pair", collapsed: true, instanceKey: "tool:a" },
     { kind: "entry", entry: { id: "b" } },
-    { kind: "questionnaire-protocol", collapsed: false },
+    { kind: "interaction-protocol", collapsed: false },
   ]);
   expect(aged.openQuestion?.key).toBe("protocol:3:1:part:3");
   expect(aged.collapsedQuestionnaireKeys).toEqual(["tool:a", "tool:b", "protocol:3:1:part:1"]);

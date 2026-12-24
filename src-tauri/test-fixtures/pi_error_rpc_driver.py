@@ -110,10 +110,12 @@ def rpc():
             print(json.dumps(event), flush=True)
 
 
-    def assistant(error=None):
+    def assistant(error=None, *, text=None):
         if context_usage and not error:
             state["contextPct"] = 17
-        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": model["provider"], "model": model["id"], "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
+        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": text if text is not None else "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": model["provider"], "model": model["id"], "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
+        if text is not None:
+            message["id"] = str(uuid.uuid4())
         if error:
             message["errorMessage"] = error
         emit({"type": "message_end", "message": message})
@@ -190,6 +192,24 @@ def rpc():
         persist({"type": "message", "message": user})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if message in {"quick-replies", "quick-replies-backlog", "Shorten the section without removing examples", "Use different wording"}:
+            text = "The fixture received the reply."
+            if message.startswith("quick-replies"):
+                block = {"type": "pivan-replies", "replies": [
+                    "Shorten the section without removing examples",
+                    "Remove the section and its examples",
+                    "Keep the section and clarify the headings",
+                    "Move the section to the end of the document",
+                ]}
+                text = f"How should I edit the section?\n\n```json\n{json.dumps(block)}\n```"
+            attempt = assistant(text=text)
+            if message == "quick-replies-backlog":
+                paragraphs = [f"**Fixture update {index}.** The draft remains unchanged." for index in range(1, 41)]
+                attempt = assistant(text="\n\n".join(paragraphs))
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message.startswith("Automatic connection recovery:"):
             if lookup_provider in CONNECTION_FAILURES:
                 deadline = time.monotonic() + 90

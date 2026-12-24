@@ -9,6 +9,7 @@ export interface QueuedInput {
   mode: QueuedInputMode;
   text: string;
   questionnaireAnswerKey?: string;
+  quickReplyKey?: string;
   imageCount?: number;
   fileCount?: number;
   status: "pending" | "queued" | "cancelling";
@@ -175,6 +176,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
         mode: QueuedInputMode;
         text: string;
         questionnaireAnswerKey?: string;
+        quickReplyKey?: string;
         imageCount?: number;
         fileCount?: number;
       }>,
