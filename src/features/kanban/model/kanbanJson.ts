@@ -729,7 +729,6 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const scheduler =
     item.scheduler === null ? null : { ...record(item.scheduler, "kanban.json.scheduler") };
   if (scheduler) {
-    delete scheduler.deadline;
     requiredKeys(scheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
     const runState = nullableString(scheduler.runState, "kanban.json.scheduler.runState");
     if (runState !== null && !RUN_STATES.has(runState as KanbanSchedulerRunState)) {

@@ -24,45 +24,6 @@ function formatKanbanCostFieldValue(cost: number): number | null {
   return Number(cost.toFixed(6));
 }
 
-function isLegacyPlanningCostOnlyIntakeMetadata(metadata: KanbanMetadata): boolean {
-  return (
-    metadata.modeType === null &&
-    metadata.autonomyLevel === null &&
-    metadata.ownerSession === null &&
-    metadata.hitlGates === null &&
-    metadata.currentLane === "Intake" &&
-    metadata.substate === "Ready" &&
-    metadata.returnCount === null &&
-    metadata.targetReturnLane === null &&
-    metadata.scheduler === null &&
-    metadata.repositories.length === 0 &&
-    metadata.transitions.length === 0 &&
-    metadata.guardrails.length === 0 &&
-    metadata.allowedActions.length === 0 &&
-    metadata.forbiddenActions.length === 0 &&
-    metadata.stopConditions.length === 0 &&
-    metadata.warnings.length === 0 &&
-    metadata.historicalExecutionEvidence.length === 0 &&
-    metadata.lanePersona === null &&
-    metadata.timeBudget === null &&
-    metadata.handoffNextAction === null &&
-    metadata.handoffResumePrompt === null &&
-    metadata.handoffEvidence === null &&
-    metadata.pushback === null
-  );
-}
-
-function ensurePlanningCostStartEligibility(metadata: KanbanMetadata): KanbanMetadata {
-  if (!isLegacyPlanningCostOnlyIntakeMetadata(metadata)) return metadata;
-  return {
-    ...metadata,
-    modeType: "Dispatcher-managed",
-    autonomyLevel: "A3",
-    hitlGates: normalizeKanbanStartHitlGates(null),
-    returnCount: metadata.returnCount ?? 0,
-  };
-}
-
 export function updateKanbanSchedulerSessionCostContent({
   existingKanbanContent,
   cost,
@@ -99,10 +60,8 @@ export function updateKanbanPlanningSessionCostContent({
   const costValue = formatKanbanCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
   if (existingKanbanContent === null) return null;
-  const parsedMetadata = requireExistingKanbanMetadata(existingKanbanContent);
-  const metadata = ensurePlanningCostStartEligibility(parsedMetadata);
-  if (metadata === parsedMetadata && metadata.planningSessionCostUsd === costValue)
-    return existingKanbanContent;
+  const metadata = requireExistingKanbanMetadata(existingKanbanContent);
+  if (metadata.planningSessionCostUsd === costValue) return existingKanbanContent;
   metadata.planningSessionCostUsd = costValue;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   return stringifyKanbanMetadata(metadata);

@@ -6,6 +6,8 @@ import {
 
 const sample = (mb: number, seconds: number) => ({
   valueKb: mb * 1024,
+  backendKb: 0,
+  frontendKb: mb * 1024,
   collectedAtMs: seconds * 1000,
 });
 

@@ -30,8 +30,8 @@ const template: BundledPromptTemplate = {
 const role =
   "You are a dedicated Pivan storage cleanup session launched from the Storage widget wrench.";
 const read = vi.mocked(readBundledPromptTemplate);
-const observed = { allocatedBytes: 0, status: "complete", issues: 0 } as const;
-const partial = { allocatedBytes: 2048, status: "partial", issues: 1 } as const;
+const observed = { allocatedBytes: 0, status: "complete", issues: 0, observedAt: 1 } as const;
+const partial = { allocatedBytes: 2048, status: "partial", issues: 1, observedAt: 1 } as const;
 const snapshot: StorageUsageSnapshot = {
   workspaceRoot,
   generation: 1,
@@ -39,7 +39,6 @@ const snapshot: StorageUsageSnapshot = {
   refreshing: false,
   stale: false,
   durationMs: 1,
-  scratchDefinition: "physical-v1",
   error: null,
   categories: [
     observed,

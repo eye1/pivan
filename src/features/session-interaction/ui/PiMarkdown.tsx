@@ -289,18 +289,23 @@ function SimplePiMarkdown({
           done={handoff.done}
         />
       );
-      if (handoff.text.trim()) {
+      if (handoff.text.trim() || handoff.needsYou.trim()) {
+        const markdown = (body: string) =>
+          body.trim() && (
+            <SimplePiMarkdown
+              text={body}
+              copyCode={copyCode}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
+            />
+          );
         blocks.push(
           <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
             <DoneHandoffContext.Provider value={handoff.done}>
-              <SimplePiMarkdown
-                text={handoff.text}
-                copyCode={copyCode}
-                onOpenMarkdownLink={onOpenMarkdownLink}
-                resolveFileReference={resolveFileReference}
-              />
+              {markdown(handoff.text)}
+              {changeSize}
+              {markdown(handoff.needsYou)}
             </DoneHandoffContext.Provider>
-            {changeSize}
           </TaskHandoff>,
         );
       } else {

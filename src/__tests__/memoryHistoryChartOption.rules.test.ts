@@ -5,12 +5,11 @@ import {
   memoryHistoryAriaLabel,
 } from "../features/preferences/ui/memoryHistoryChartOption";
 
-const sample = (mb: number, seconds: number, backendMb?: number) => ({
+const sample = (mb: number, seconds: number, backendMb: number) => ({
   valueKb: mb * 1024,
   collectedAtMs: seconds * 1000,
-  ...(backendMb === undefined
-    ? {}
-    : { backendKb: backendMb * 1024, frontendKb: (mb - backendMb) * 1024 }),
+  backendKb: backendMb * 1024,
+  frontendKb: (mb - backendMb) * 1024,
 });
 
 describe("memory history chart", () => {
@@ -18,36 +17,30 @@ describe("memory history chart", () => {
     expect(buildMemoryHistoryChartOption(null)).toEqual({ animation: false, series: [] });
   });
 
-  it("stacks measured absolute components and keeps legacy gaps and one total marker", () => {
+  it("stacks measured absolute components with one total marker", () => {
     const model = memoryHistoryChartModel(
-      [sample(500, 0, 100), sample(520, 30), sample(510, 60, 0)],
+      [sample(500, 0, 100), sample(520, 30, 120), sample(510, 60, 0)],
       60_000,
       [{ sequence: 1, atMs: 30_000 }],
     )!;
     const option = buildMemoryHistoryChartOption(model) as Record<string, any>;
-    const [backend, frontend, legacy] = option.series;
+    const [backend, frontend] = option.series;
     expect(backend.stack).toBe("memory");
     expect(frontend.stack).toBe("memory");
     expect(backend.data).toEqual([
       [0, 100],
-      [30_000, null],
+      [30_000, 120],
       [60_000, 0],
     ]);
     expect(frontend.data).toEqual([
       [0, 400],
-      [30_000, null],
+      [30_000, 400],
       [60_000, 510],
     ]);
-    expect(legacy.data).toEqual([
-      [0, null],
-      [30_000, 520],
-      [60_000, null],
-    ]);
-    expect(legacy.stack).toBeUndefined();
-    expect(legacy.markPoint.data).toEqual([{ name: "latest", coord: model.latest }]);
-    expect(legacy.markLine.data).toEqual([{ xAxis: 30_000 }]);
-    expect(legacy.markLine.lineStyle.type).toBe("dashed");
-    expect(legacy.markLine.label.show).toBe(false);
+    expect(frontend.markPoint.data).toEqual([{ name: "latest", coord: model.latest }]);
+    expect(frontend.markLine.data).toEqual([{ xAxis: 30_000 }]);
+    expect(frontend.markLine.lineStyle.type).toBe("dashed");
+    expect(frontend.markLine.label.show).toBe(false);
     expect(option.animation).toBe(false);
     expect(option.tooltip).toMatchObject({ trigger: "axis", confine: true });
     expect(option.xAxis).toMatchObject({ min: model.start, max: model.end });
@@ -59,10 +52,9 @@ describe("memory history chart", () => {
     expect(split).toContain("Frontend: 400 MB");
     expect(split).toContain("Total: 500 MB");
     expect(split).not.toContain("UI reload");
-    const old = option.tooltip.formatter([{ value: [30_000, 520] }]);
-    expect(old).toContain("Breakdown unavailable");
-    expect(old).toContain("Total: 520 MB");
-    expect(old).toContain("UI reload 1");
+    const reloaded = option.tooltip.formatter([{ value: [30_000, 120] }]);
+    expect(reloaded).toContain("Total: 520 MB");
+    expect(reloaded).toContain("UI reload 1");
     expect(memoryHistoryAriaLabel(model)).toContain("Backend and Frontend stacked");
     expect(memoryHistoryAriaLabel(model)).toContain("UI reload 1");
     expect(option.xAxis.axisLabel.formatter(60_000)).toBe("now");

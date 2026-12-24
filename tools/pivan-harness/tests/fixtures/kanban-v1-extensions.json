@@ -174,8 +174,7 @@
     "stopRequested": true,
     "stopReason": "Known stop",
     "lastOutcome": "Known failure",
-    "future": { "runState": "succeeded", "stopRequested": false },
-    "deadline": { "ignored": true }
+    "future": { "runState": "succeeded", "stopRequested": false }
   },
   "warnings": [],
   "historicalExecutionEvidence": [

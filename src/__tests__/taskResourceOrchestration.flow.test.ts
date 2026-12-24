@@ -44,7 +44,7 @@ const worktree = projectTaskSources(
   { phase: "ready", statuses: [status], error: null },
   null,
 )[1];
-const [scratch, artifacts, legacy] = projectTaskLocalFolders(summary, task);
+const [scratch, artifacts] = projectTaskLocalFolders(summary, task);
 const entry = (path: string, isDirectory = true): FileTreeEntry => ({
   path,
   name: path.split("/").at(-1)!,
@@ -53,7 +53,7 @@ const entry = (path: string, isDirectory = true): FileTreeEntry => ({
 });
 const parent = (row: TaskResource) => row.path!.slice(0, row.path!.lastIndexOf("/"));
 const localEntries = async (path: string) => {
-  const child = [scratch, artifacts, legacy].find((row) => parent(row) === path);
+  const child = [scratch, artifacts].find((row) => parent(row) === path);
   return child ? [entry(child.path!)] : [];
 };
 const readLocal = vi.mocked(workspace.readWorkspaceDirectory);
@@ -132,7 +132,7 @@ describe("directory observations", () => {
     expect(source.readSourceCatalog).not.toHaveBeenCalled();
   });
 
-  it.each([worktree, scratch, artifacts, legacy])(
+  it.each([worktree, scratch, artifacts])(
     "hides only confirmed missing $role and refreshes hidden targets",
     async (row) => {
       const view = setup();
@@ -171,17 +171,15 @@ describe("directory observations", () => {
 
   it.each([
     [artifacts, "absent"],
-    [legacy, "absent"],
     [artifacts, "file"],
-    [legacy, "file"],
     [artifacts, "Permission denied"],
-    [legacy, "Path is outside workspace root"],
+    [artifacts, "Path is outside workspace root"],
   ])("checks parent membership before $0.role listing (%s)", async (row, failure) => {
     const view = setup();
     const pending = deferred<FileTreeEntry[]>();
     readLocal.mockReturnValueOnce(pending.promise);
     const observation = view.observe([row]);
-    expect(view.availability(row)).toEqual({ hidden: row === legacy, reason: checking });
+    expect(view.availability(row)).toEqual({ hidden: false, reason: checking });
     if (failure === "absent") pending.resolve([]);
     else if (failure === "file") pending.resolve([entry(row.path!, false)]);
     else pending.reject(new Error(failure));
@@ -218,15 +216,15 @@ describe("directory observations", () => {
     },
   );
 
-  it("retains a projected reason over missing and waits for pending legacy independently of source IO", async () => {
+  it("retains a projected reason over missing and reads local folders independently of source IO", async () => {
     const view = setup();
     const pending = deferred<FileTreeEntry[]>();
     readSource.mockReturnValueOnce(pending.promise);
     sourceMissing.mockResolvedValueOnce(true);
     const reason = "Conflicting checkout evidence";
     const projected = { ...worktree, reason };
-    const observations = view.observe([projected, legacy, scratch]);
-    await vi.waitFor(() => expect(view.availability(legacy)).toEqual(available));
+    const observations = view.observe([projected, artifacts, scratch]);
+    await vi.waitFor(() => expect(view.availability(artifacts)).toEqual(available));
     expect(view.availability(scratch)).toEqual(available);
     expect(view.availability(projected)).toEqual({ hidden: false, reason });
     pending.reject(new Error("Missing"));

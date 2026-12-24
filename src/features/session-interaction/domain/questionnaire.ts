@@ -69,7 +69,6 @@ export type QuestionnairePayload = {
 const DEFAULT_CONFIRMATION_MESSAGE = "Confirmation: create the task ticket as drafted.";
 
 const PIVAN_QUESTIONNAIRE_TYPE = "pivan-questionnaire";
-const LEGACY_QUESTIONNAIRE_TYPE = "repohub-questionnaire";
 const CONFIRMATION_STYLE_VALUES = new Set(["confirmation", "confirm", "final-confirmation"]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -176,9 +175,7 @@ export function parseQuestionnairePayload(input: unknown): QuestionnairePayload 
 
 function parsePivanQuestionnaireObject(value: unknown): QuestionnairePayload | null {
   const raw = asRecord(value);
-  if (!raw || (raw.type !== PIVAN_QUESTIONNAIRE_TYPE && raw.type !== LEGACY_QUESTIONNAIRE_TYPE)) {
-    return null;
-  }
+  if (!raw || raw.type !== PIVAN_QUESTIONNAIRE_TYPE) return null;
   return parseQuestionnairePayload(raw);
 }
 
@@ -229,11 +226,7 @@ function parsePivanQuestionnaireBlocks(text: string) {
 export function parsePivanQuestionnaireMessageParts(
   text: string,
 ): PivanQuestionnaireMessagePart[] | null {
-  if (
-    !text.includes(PIVAN_QUESTIONNAIRE_TYPE) &&
-    !text.includes(LEGACY_QUESTIONNAIRE_TYPE) &&
-    !text.includes("\\")
-  ) {
+  if (!text.includes(PIVAN_QUESTIONNAIRE_TYPE) && !text.includes("\\")) {
     return null;
   }
   const blocks = parsePivanQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
