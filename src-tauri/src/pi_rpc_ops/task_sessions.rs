@@ -150,9 +150,9 @@ fn read_from(
     sessions_root: &Path,
     directory: &Path,
 ) -> Result<TaskSessionDetails, String> {
-    let relative = task_path
-        .strip_prefix(workspace)
-        .map_err(|_| "Task is outside the selected workspace")?;
+    let Ok(relative) = task_path.strip_prefix(workspace) else {
+        return Err("Task is outside the selected workspace".into());
+    };
     if !valid_task_folder_path(relative) {
         return Err("Expected a canonical task folder".into());
     }

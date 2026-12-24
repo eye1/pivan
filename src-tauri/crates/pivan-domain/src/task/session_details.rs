@@ -56,9 +56,10 @@ pub fn saved_workers(metadata: &KanbanMetadata) -> BTreeMap<String, SavedWorker>
         .historical_execution_evidence
         .iter()
         .filter_map(|entry| {
-            (entry["field"] == "scheduler")
-                .then(|| serde_json::from_value::<SavedWorker>(entry["value"].clone()).ok())
-                .flatten()
+            if entry.get("field")?.as_str()? != "scheduler" {
+                return None;
+            }
+            SavedWorker::deserialize(entry.get("value")?).ok()
         });
     let current = metadata.scheduler.as_ref().map(|worker| SavedWorker {
         pi_session_path: worker.pi_session_path.clone(),
@@ -89,9 +90,13 @@ fn worker_kind(started: Option<i64>, reopened: Option<i64>) -> SessionKind {
 }
 
 fn model(value: &Value, id_key: &str) -> Option<String> {
-    let provider = value["provider"].as_str()?.trim();
-    let id = value[id_key].as_str()?.trim();
+    let provider = value.get("provider")?.as_str()?.trim();
+    let id = value.get(id_key)?.as_str()?.trim();
     (!provider.is_empty() && !id.is_empty()).then(|| format!("{provider}/{id}"))
+}
+
+fn has_usage(value: &Value) -> bool {
+    value.get("usage").is_some_and(|usage| !usage.is_null())
 }
 
 pub struct SessionDetailsBuilder {
@@ -175,14 +180,14 @@ impl SessionDetailsBuilder {
         let mut session_start = None;
         for entry in entries {
             let entry = entry?;
-            let message = &entry["message"];
-            let entry_type = entry["type"].as_str();
-            let role = message["role"].as_str();
+            let message = entry.get("message").unwrap_or(&Value::Null);
+            let entry_type = entry.get("type").and_then(Value::as_str);
+            let role = message.get("role").and_then(Value::as_str);
             let assistant = entry_type == Some("message") && role == Some("assistant");
             let time = (entry_type == Some("message"))
-                .then(|| message["timestamp"].as_i64())
+                .then(|| message.get("timestamp")?.as_i64())
                 .flatten()
-                .or_else(|| timestamp(entry["timestamp"].as_str()?))
+                .or_else(|| timestamp(entry.get("timestamp")?.as_str()?))
                 .or(last_time);
             last_time = time;
             session_start = session_start.or(time);
@@ -194,24 +199,21 @@ impl SessionDetailsBuilder {
                     model_reply = true;
                 }
             }
-            let (owner, usage) = match (entry_type, role) {
-                (Some("message"), Some("assistant")) => (message, &message["usage"]),
-                (Some("message"), Some("toolResult")) if !message["usage"].is_null() => {
-                    (message, &message["usage"])
-                }
-                (Some("usage"), _) => (&entry, &entry["usage"]),
-                (Some("compaction" | "branch_summary"), _) if !entry["usage"].is_null() => {
-                    (&entry, &entry["usage"])
-                }
+            let owner = match (entry_type, role) {
+                (Some("message"), Some("assistant")) => message,
+                (Some("message"), Some("toolResult")) if has_usage(message) => message,
+                (Some("usage"), _) => &entry,
+                (Some("compaction" | "branch_summary"), _) if has_usage(&entry) => &entry,
                 _ => continue,
             };
+            let usage = owner.get("usage");
             let kind = if review {
                 SessionKind::Review
             } else {
                 worker_kind(time, self.reopened)
             };
             let model = model(owner, "model")
-                .or_else(|| model(usage, "model"))
+                .or_else(|| model(usage?, "model"))
                 .or_else(|| current_model.clone());
             let started = if kind == SessionKind::FollowUpFixes {
                 session_start.max(self.reopened)
@@ -225,7 +227,7 @@ impl SessionDetailsBuilder {
                 incomplete: false,
                 started,
             });
-            match cost(usage["cost"]["total"].as_f64()) {
+            match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
                 Some(amount) => {
                     row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount)
                 }
