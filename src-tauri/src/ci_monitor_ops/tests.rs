@@ -1,31 +1,13 @@
 use super::github::{gh_command_failure_message, gh_not_found_message};
 use super::*;
-use crate::test_support::{env_guard, HomeGuard};
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use pivan_domain::ci_monitor::local_history_observation;
 use pivan_domain::ci_monitor::{local_check_error_stage, parse_pr_ci_status, HarnessCiStatus};
-use std::ffi::OsString;
 use std::fs;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
-
-struct PathGuard(Option<OsString>);
-impl PathGuard {
-    fn set(value: &str) -> Self {
-        let previous = std::env::var_os("PATH");
-        std::env::set_var("PATH", value);
-        Self(previous)
-    }
-}
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match &self.0 {
-            Some(previous) => std::env::set_var("PATH", previous),
-            None => std::env::remove_var("PATH"),
-        }
-    }
-}
 
 fn write_fake_gh(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -461,7 +443,7 @@ fn query_pr_ci_status_resolves_gh_from_known_location_with_limited_path() {
     let _env = env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
-    let _path = PathGuard::set("/bin");
+    let _path = EnvVarGuard::set("PATH", "/bin");
     let fake_gh = home.path().join(".local/bin/gh");
     write_fake_gh(
         &fake_gh,
@@ -496,7 +478,7 @@ fn one_time_pr_state_query_uses_the_minimal_gh_request_and_reports_errors() {
     let home = tempfile::tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
     let bin = home.path().join("bin");
-    let _path = PathGuard::set(&format!("{}:/usr/bin:/bin", bin.display()));
+    let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin.display()));
     write_fake_gh(
         &bin.join("gh"),
         r#"#!/bin/sh

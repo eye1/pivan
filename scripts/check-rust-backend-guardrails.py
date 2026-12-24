@@ -15,7 +15,9 @@ if str(ROOT) not in sys.path:
 
 from scripts import rust_atomic_writes, rust_layers, rust_locking
 from scripts.check_production_file_sizes import CheckError
-from scripts.rust_source_syntax import cfg_test_only, declaration_list, group_end, rust_tokens, skip_test_item, use_leaves
+from scripts.rust_source_syntax import (after_generic_parameters, cfg_test_only, declaration_list,
+                                        group_end, path_tail, rust_tokens, single_token_first_arguments,
+                                        skip_test_item, use_leaves)
 
 TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
@@ -452,34 +454,6 @@ def protected_derives(tokens: list[str]):
             yield tokens[i+1]
 
 
-def after_generic_parameters(tokens: list[str], start: int) -> int:
-    if tokens[start:start+1] != ['<']:
-        return start
-    depth = 1
-    i = start + 1
-    while i < len(tokens):
-        if tokens[i] in ('{', '(', '['):
-            i = group_end(tokens, i) + 1
-            continue
-        if tokens[i] == '<':
-            depth += 1
-        if tokens[i] == '>' and tokens[i-1] != '-':
-            depth -= 1
-            if not depth:
-                return i + 1
-        i += 1
-    return i
-
-
-def path_tail(tokens: list[str], start: int) -> tuple[str, int]:
-    i = start + (tokens[start:start+1] == ['::'])
-    if i == len(tokens) or not re.fullmatch(r'[^\W\d]\w*', tokens[i]):
-        return '', i
-    while tokens[i+1:i+2] == ['::'] and i+2 < len(tokens) and re.fullmatch(r'[^\W\d]\w*', tokens[i+2]):
-        i += 2
-    return tokens[i], i+1
-
-
 def protected_impls(tokens: list[str]):
     for i, token in enumerate(tokens):
         if token != 'impl':
@@ -640,10 +614,9 @@ def check_unsafe_invariants(paths: list[Path], root: Path = ROOT,
 
 
 def check_app_support_literal(paths: list[Path]) -> list[str]:
-    tests = nested_test_modules()
     violations = []
     for path in paths:
-        if path == TAURI_SRC / 'app_paths.rs' or path in tests:
+        if path == TAURI_SRC / 'app_paths.rs':
             continue
         for number, line in production_lines(path):
             if 'com.pivan.app' in line:
@@ -674,13 +647,10 @@ def check_task_file_literals(paths: list[Path], test_modules: set[Path]) -> list
     return violations
 
 
-def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
+def check_ops_boundaries(paths: list[Path], inventory: dict | None = None) -> list[str]:
     edges = (inventory or {}).get("nativeOpsEdges", {})
     violations = []
-    tests = nested_test_modules()
-    for path in sorted(TAURI_SRC.rglob("*.rs")):
-        if path in tests:
-            continue
+    for path in paths:
         rel = str(path.relative_to(ROOT / "src-tauri"))
         observed = native_ops_edges(path)
         declared = edges.get(rel, {})
@@ -953,9 +923,20 @@ def test_placement(paths: list[Path]) -> TestPlacement:
     return TestPlacement(paths, roots)
 
 
-def nested_test_modules() -> set[Path]:
-    placement = test_placement([*TAURI_SRC.rglob('*.rs'), *CORE.rglob('*.rs')])
-    return placement.tests - placement.production
+PATH_LITERAL = re.compile(r'"PATH"|r(\#*)"PATH"\1')
+
+
+def check_literal_path_writes(placement: TestPlacement) -> list[str]:
+    violations = []
+    for path, (tokens, offsets, newlines) in placement.parsed.items():
+        for i, argument in single_token_first_arguments(tokens, {'set_var', 'remove_var'}):
+            if not PATH_LITERAL.fullmatch(argument):
+                continue
+            line = bisect_left(newlines, offsets[i]) + 1
+            violations.append(f'{path.relative_to(ROOT)}:{line}: {tokens[i]} must not change process PATH directly '
+                              '— in tests, use relaunch_for_env_isolation() and EnvVarGuard::set; '
+                              'for child processes, use Command::env')
+    return violations
 
 
 def check_core_sources(core: Path = CORE) -> list[str]:
@@ -1202,12 +1183,12 @@ def main(argv=None) -> int:
     rust_paths = outer_paths + sorted(CORE.rglob('*.rs')) + [BUILD_RS]
     violations = []
     placement = test_placement(rust_paths)
+    integration = TestPlacement(sorted((ROOT / 'src-tauri/tests').rglob('*.rs')), [])
     if args.report:
         try:
             inventory = load_inventory(OWNERSHIP.read_text())
             if errors := check_ownership(inventory, rust_paths):
                 raise ValueError('\n'.join(errors))
-            integration = TestPlacement(sorted((ROOT / 'src-tauri/tests').rglob('*.rs')), [])
             data = rust_layers.report(ROOT, placement, inventory, unit_of, test_attribute, integration)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, CheckError) as error:
             print(f'cannot report Rust layers: {error}', file=sys.stderr)
@@ -1215,8 +1196,11 @@ def main(argv=None) -> int:
         rust_layers.emit_report(data, args.json)
         return 0
     violations.extend(sorted(placement.violations))
+    violations.extend(check_literal_path_writes(placement))
+    violations.extend(check_literal_path_writes(integration))
     test_modules = placement.tests - placement.production
     production_paths = [p for p in rust_paths if p not in test_modules]
+    production_outer_paths = [p for p in outer_paths if p not in test_modules]
     violations.extend(check_forbidden_production_patterns(production_paths))
     violations.extend(check_unsafe_invariants(production_paths))
     try:
@@ -1230,18 +1214,18 @@ def main(argv=None) -> int:
         inventory = load_inventory(OWNERSHIP.read_text())
         violations.extend(check_ownership(inventory, rust_paths))
         violations.extend(rust_layers.check(ROOT, placement, inventory, unit_of, test_attribute))
-        violations.extend(check_ops_boundaries(inventory))
+        violations.extend(check_ops_boundaries(production_outer_paths, inventory))
         violations.extend(CapabilityGraph(ROOT / 'src-tauri', inventory).check())
     except (OSError, ValueError, TypeError, KeyError) as error:
         violations.append(f"cannot verify backend ownership: {error}")
-    violations.extend(check_app_support_literal(outer_paths))
+    violations.extend(check_app_support_literal(production_outer_paths))
     violations.extend(check_task_file_literals(rust_paths, test_modules))
     violations.extend(check_composition())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(outer_paths))
     violations.extend(check_source_watch_boundaries(outer_paths))
     violations.extend(check_git_inspection_boundaries(outer_paths))
-    violations.extend(check_git_sync_boundaries([p for p in outer_paths if p not in test_modules]))
+    violations.extend(check_git_sync_boundaries(production_outer_paths))
     violations.extend(check_readiness_boundaries(outer_paths))
     violations.extend(check_pi_history_boundaries(outer_paths))
     violations.extend(check_pi_live_boundaries(outer_paths))

@@ -1,24 +1,7 @@
 use super::*;
-use crate::test_support::{env_guard, HomeGuard};
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use std::fs;
 use tempfile::tempdir;
-
-struct PathGuard(Option<std::ffi::OsString>);
-impl PathGuard {
-    fn set(value: &str) -> Self {
-        let previous = env::var_os("PATH");
-        env::set_var("PATH", value);
-        Self(previous)
-    }
-}
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match &self.0 {
-            Some(previous) => env::set_var("PATH", previous),
-            None => env::remove_var("PATH"),
-        }
-    }
-}
 
 fn touch_exec(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -51,7 +34,7 @@ fn startup_safe_augmented_path_does_not_query_login_shell() {
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
-    let _path = PathGuard::set("/usr/bin:/bin");
+    let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
     let shell_dir = tempdir().unwrap();
     let shell_path = shell_dir.path().join("login-shell");
     let marker_path = shell_dir.path().join("queried-marker");
@@ -90,7 +73,7 @@ fn resolve_prefers_inherited_path() {
     let _env = env_guard();
     let dir = tempdir().unwrap();
     touch_exec(&dir.path().join("gadget"));
-    let _path = PathGuard::set(&format!("{}:/usr/bin:/bin", dir.path().display()));
+    let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", dir.path().display()));
 
     match resolve_executable("gadget") {
         ExecResolution::InPath(path) => {
@@ -110,7 +93,7 @@ fn resolve_falls_back_to_known_nvm_location() {
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
-    let _path = PathGuard::set("/usr/bin:/bin");
+    let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
     touch_exec(&home.path().join(".nvm/versions/node/v20.0.0/bin/widget"));
     touch_exec(&home.path().join(".nvm/versions/node/v22.0.0/bin/widget"));
 
@@ -137,7 +120,7 @@ fn resolve_reports_not_found_for_unknown_binary() {
     let _env = env_guard();
     let home = tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
-    let _path = PathGuard::set("/usr/bin:/bin");
+    let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
 
     assert_eq!(
         resolve_executable("pivan-nonexistent-binary-xyz"),
