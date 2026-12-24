@@ -65,7 +65,7 @@ In **New AI Session → Epic assistant**, choose an epic, then optionally choose
 - **Coordinator** takes on a fixed idea or a written spec, helps you shape an idea, or handles day-to-day requests without a goal. Choose Other for a custom direction.
 - **Improvement coordinator** runs built-in improvement task types for the epic. Choose the types yourself or let the coordinator pick from the evidence; you can also set a focus or exclusions. The coordinator asks planners for valuable, complete outcomes within each type's rules. An Epic retrospective still needs your agreement before creating follow-up tickets.
 
-Both coordinators offer to set up `coordinator-defaults.md` in the workspace on first run. They combine any missing defaults with the unanswered questions for this run in one questionnaire. With complete defaults, only run questions remain. See [workspace defaults](../src-tauri/harness-skills/.agents/skills/task/coordinator.md#workspace-defaults) for what is saved and when it is published.
+Both templates combine unanswered run questions with any missing [workspace defaults](../src-tauri/harness-skills/.agents/skills/task/coordinator.md#workspace-defaults) in one questionnaire. The defaults setup also works without a template when Coordinator mode is on and the operator delegates work.
 
 Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. Built-ins list first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection does not turn on [Coordinator mode](session-event-workflows.md#coordinator-mode). Resume restores the session history without reapplying a template.
 
