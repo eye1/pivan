@@ -37,10 +37,12 @@ fn reopen(minute: u8) -> KanbanTransition {
 
 #[test]
 fn sums_all_pi_usage_by_model_and_splits_resumed_work_at_first_reopening() {
-    let mut metadata = KanbanMetadata::default();
-    metadata.planner_model = Some("p/planner".into());
-    metadata.planning_session_cost_usd = Some(0.5);
-    metadata.transitions = vec![reopen(20), reopen(30)];
+    let metadata = KanbanMetadata {
+        planner_model: Some("p/planner".into()),
+        planning_session_cost_usd: Some(0.5),
+        transitions: vec![reopen(20), reopen(30)],
+        ..Default::default()
+    };
     let mut builder = SessionDetailsBuilder::new(&metadata);
     add(
         &mut builder,
@@ -121,20 +123,22 @@ fn missing_usage_is_not_zero_and_model_changes_alone_do_not_count_as_reviews() {
 #[test]
 fn uses_latest_saved_observation_for_a_missing_worker_and_respects_review_precedence() {
     let path = "/pi/sessions/one.jsonl";
-    let mut metadata = KanbanMetadata::default();
-    metadata.transitions = vec![reopen(20)];
-    metadata.historical_execution_evidence = vec![json(
-        r#"{"field":"scheduler","value":{
-        "piSessionPath":"/pi/sessions/one.jsonl","sessionCostUsd":0.125,"executionModel":"p/old"
-    }}"#,
-    )];
-    metadata.scheduler = Some(KanbanScheduler {
-        pi_session_path: Some(path.into()),
-        execution_model: Some("p/last".into()),
-        session_cost_usd: Some(0.25),
-        started: Some(at(21)),
+    let metadata = KanbanMetadata {
+        transitions: vec![reopen(20)],
+        historical_execution_evidence: vec![json(
+            r#"{"field":"scheduler","value":{
+                "piSessionPath":"/pi/sessions/one.jsonl","sessionCostUsd":0.125,"executionModel":"p/old"
+            }}"#,
+        )],
+        scheduler: Some(KanbanScheduler {
+            pi_session_path: Some(path.into()),
+            execution_model: Some("p/last".into()),
+            session_cost_usd: Some(0.25),
+            started: Some(at(21)),
+            ..Default::default()
+        }),
         ..Default::default()
-    });
+    };
     let saved = saved_workers(&metadata);
     assert_eq!(saved.len(), 1);
     for (trace, reviewed) in [
