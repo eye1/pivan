@@ -110,10 +110,12 @@ def rpc():
             print(json.dumps(event), flush=True)
 
 
-    def assistant(error=None, *, text="Recovery succeeded; session is idle."):
+    def assistant(error=None, *, text=None):
         if context_usage and not error:
             state["contextPct"] = 17
-        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": text}], "api": "openai-responses", "provider": model["provider"], "model": model["id"], "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
+        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": text if text is not None else "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": model["provider"], "model": model["id"], "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
+        if text is not None:
+            message["id"] = str(uuid.uuid4())
         if error:
             message["errorMessage"] = error
         emit({"type": "message_end", "message": message})
