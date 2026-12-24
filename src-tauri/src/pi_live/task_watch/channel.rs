@@ -41,6 +41,15 @@ enum Request {
     DutyClose {
         leave: Vec<String>,
     },
+    DutyRepair {
+        #[serde(rename = "runId")]
+        run_id: u64,
+    },
+    DutyDecline {
+        #[serde(rename = "runId")]
+        run_id: u64,
+        reason: String,
+    },
     Close {
         task: Option<String>,
         #[serde(rename = "creatorRequestId")]
@@ -96,6 +105,10 @@ enum FollowUp {
     Deliver(String),
     Close(close::Offer),
     Notify(crate::needs_you::Notification),
+    Run {
+        run_id: u64,
+        action: super::duty::RunAction,
+    },
 }
 
 pub(super) fn read_json(path: &Path, limit: usize) -> Result<Value, String> {
@@ -288,6 +301,17 @@ fn drain<R: Runtime>(
                 });
                 continue;
             }
+            Some(FollowUp::Run { run_id, action }) => {
+                let (app, state, sid) = (emitter.app.clone(), state.clone(), emitter.sid.clone());
+                tauri::async_runtime::spawn_blocking(move || {
+                    let body = super::duty::decide_run(&app, &state, &sid, run_id, action)
+                        .unwrap_or_else(|error| json!({"status":"rejected", "message":error}));
+                    if let Err(error) = write_json(&outcome, &body) {
+                        eprintln!("[duty] {error}");
+                    }
+                });
+                continue;
+            }
             None => {}
         }
         write_json(&outcome, &body)?;
@@ -324,14 +348,25 @@ fn process<R: Runtime>(
     {
         return Err("The calling conversation's workspace is no longer active".into());
     }
-    if let Request::DutyList = &request {
-        let mut receipt = super::duty::list(&mut handles, &emitter.sid, &binding.store)?;
-        let creators = super::duty::creator_sources(&handles, &emitter.sid);
-        drop(handles);
-        if let Some(fields) = receipt.as_object_mut() {
-            fields.insert("creators".into(), super::duty::creators(creators));
+    match request {
+        Request::DutyList | Request::DutyClose { .. } => {
+            drop(handles);
+            return duty_read(state, &emitter.sid, &binding, request);
         }
-        return Ok((receipt, None));
+        Request::DutyRepair { run_id } => {
+            return Ok(decide(run_id, super::duty::RunAction::Repair));
+        }
+        Request::DutyDecline { run_id, reason } => {
+            return Ok(decide(run_id, super::duty::RunAction::Decline(reason)));
+        }
+        Request::Subscribe { .. }
+        | Request::Unsubscribe { .. }
+        | Request::List
+        | Request::Delegation
+        | Request::Close { .. }
+        | Request::Message(_)
+        | Request::SessionEpic { .. }
+        | Request::Notify { .. } => {}
     }
     if let Request::SessionEpic { epic_id } = &request {
         drop(handles);
@@ -352,6 +387,44 @@ fn process<R: Runtime>(
         }
     }
     apply(&mut handles, &emitter.sid, &binding, request)
+}
+
+fn duty_read(
+    state: &Sessions,
+    sid: &str,
+    binding: &Binding,
+    request: Request,
+) -> Result<(Value, Option<FollowUp>), String> {
+    let lock = || {
+        state
+            .lock()
+            .map_err(|error| format!("Task session registry unavailable: {error}"))
+    };
+    let scope = super::duty::scope(&*lock()?, sid);
+    let failed = scope.map_or_else(
+        || Ok(Vec::new()),
+        |(workspace, epic)| crate::duty::runs::items(&workspace, &epic),
+    );
+    let mut handles = lock()?;
+    let Request::DutyClose { leave } = request else {
+        let mut receipt = super::duty::list(&mut handles, sid, &binding.store, failed)?;
+        let creators = super::duty::creator_sources(&handles, sid);
+        drop(handles);
+        if let Some(fields) = receipt.as_object_mut() {
+            fields.insert("creators".into(), super::duty::creators(creators));
+        }
+        return Ok((receipt, None));
+    };
+    let failed = failed.unwrap_or_else(|error| {
+        eprintln!("[duty] {error}");
+        Vec::new()
+    });
+    Ok(
+        match close::prepare_leave(&mut handles, sid, binding, leave, failed) {
+            Ok(offer) => (Value::Null, Some(FollowUp::Close(offer))),
+            Err(reason) => (close::refused(None, &reason), None),
+        },
+    )
 }
 
 pub(super) fn subscribe(binding: &Binding, task: &str) -> Result<String, String> {
@@ -423,11 +496,12 @@ fn apply(
                 Err(reason) => close::refused(None, &reason),
             }
         }
-        Request::DutyClose { leave } => match close::prepare_leave(handles, sid, binding, leave) {
-            Ok(offer) => return Ok((Value::Null, Some(FollowUp::Close(offer)))),
-            Err(reason) => close::refused(None, &reason),
-        },
-        Request::DutyList => return Err("Duty work is listed outside the session registry".into()),
+        Request::DutyList
+        | Request::DutyClose { .. }
+        | Request::DutyRepair { .. }
+        | Request::DutyDecline { .. } => {
+            return Err("Duty work is handled before the other requests".into());
+        }
         Request::Notify {
             task,
             session,
@@ -466,6 +540,10 @@ fn apply(
         }
     };
     Ok((result, None))
+}
+
+fn decide(run_id: u64, action: super::duty::RunAction) -> (Value, Option<FollowUp>) {
+    (Value::Null, Some(FollowUp::Run { run_id, action }))
 }
 
 fn notification_target(

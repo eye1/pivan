@@ -41,8 +41,7 @@ what the action needs:
 
 ## Task command choice
 
-Before choosing operational commands, read [command choice](task-execution.md#task-command-choice)
-for session orientation, canonical writers and refusal/recovery handling.
+Before choosing operational commands, read [command choice](task-execution.md#task-command-choice).
 
 ## Task selection and activation
 
@@ -61,7 +60,7 @@ For another task's Start or chain change, cite live operator chat explicitly nam
 
 `task-message` and `task-session-close` require the caller's live **Coordinator mode** grant. They target only created or subscribed tasks or a watched delegated creator. Watches and `notify` do not require the grant. A native **Operator decision via coordinator S** notice carries scoped operator input, including `Questionnaire answers:`; record `Decision: … (operator via coordinator S)` in the task trace. Watch events and legacy direction-only notices are not decisions. An explicit coordinator instruction to merge the task's PR approves the responsible worker's normal checked `task-pr-merge` path, not direct or batch merge by the coordinator. Keep required CI, protection, credentials and guardrails intact; saved per-PR merge controls are unchanged.
 
-While **Duty** is on for an epic, its one duty session decides for finished tasks there that no coordinator watches: review, reopen for accepted findings, start workers, create autostart tasks from friction, message sessions it started, and close its reviewers, creators, itself and an idle original worker. It never approves a merge or an operator gate. If Duty started your session, accept native **Decision from duty session S** notices as answers only within that scope.
+While **Duty** is on for an epic, its one duty session decides for finished tasks there that no coordinator watches: review, reopen for accepted findings, start workers, create autostart tasks from friction, message sessions it started, and close its reviewers, creators, itself and an idle original worker. A failed protected-branch run may also start or tell it; for an open one it may create and start the one repair task in its epic through Repair, or record why none is needed. It never approves a merge or an operator gate. If Duty started your session, accept native **Decision from duty session S** notices as answers only within that scope.
 
 ### Coordinator work
 
@@ -79,8 +78,7 @@ Use resolved roots, bounded output and `bash-cli` for non-trivial shell work or 
 ## Changing a documented rule
 
 Read [documentation](../documentation/SKILL.md) before changing docs, skills,
-prompts, `AGENTS.md`, epic guidance or task packets. It owns placement, current-rule
-writing, history, size and publication review.
+prompts, `AGENTS.md`, epic guidance or task packets.
 
 ## Explicit workspace maintenance
 

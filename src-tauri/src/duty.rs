@@ -1,9 +1,11 @@
+pub(crate) mod runs;
 mod slots;
 mod switch;
 pub(crate) mod work;
 
 pub(crate) use slots::{Lease, Slots};
 
+use pivan_domain::duty::runs::RunKey;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -15,14 +17,25 @@ static NOTIFIER: OnceLock<Box<dyn Fn(Trigger) + Send + Sync>> = OnceLock::new();
 
 pub(crate) enum Trigger {
     AllEpics,
+    DecisionsChanged,
     TaskChanged {
         workspace: PathBuf,
         path: PathBuf,
+    },
+    RunsFailed {
+        workspace: String,
+        runs: BTreeSet<RunKey>,
+    },
+    SwitchedOff {
+        workspace: String,
+        epic: String,
+        since: i64,
     },
     SessionLeft {
         workspace: String,
         epic: String,
         told: BTreeSet<(String, i64)>,
+        told_runs: BTreeSet<RunKey>,
     },
 }
 
@@ -69,9 +82,17 @@ pub(crate) fn set_switch(workspace: &str, epic: &str, enabled: bool) -> Result<(
         return Err(format!("No epic {epic} in this workspace"));
     }
     let now = chrono::Utc::now().timestamp_millis();
+    let since = on_since(workspace, epic);
     switch::save(&switch::path()?, workspace, epic, enabled, now)?;
     if !enabled {
         slots().withdraw(workspace, epic);
+        if let Some(since) = since {
+            trigger(Trigger::SwitchedOff {
+                workspace: workspace.into(),
+                epic: epic.into(),
+                since,
+            });
+        }
     }
     Ok(())
 }

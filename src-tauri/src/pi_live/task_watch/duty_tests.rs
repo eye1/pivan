@@ -1,6 +1,7 @@
 use super::*;
 use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
+use pivan_domain::duty::runs::FailedRun;
 use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use std::{
     fs,
@@ -110,7 +111,25 @@ impl World {
             &self.store(),
             &self.name,
             EPIC,
-            items,
+            Work {
+                items,
+                runs: Vec::new(),
+            },
+            false,
+        )
+    }
+
+    fn evaluate_runs(&self, runs: Vec<RunItem>) -> Reconsidered {
+        evaluate(
+            &mut self.handles(),
+            &self.slots,
+            &self.store(),
+            &self.name,
+            EPIC,
+            Work {
+                items: Vec::new(),
+                runs,
+            },
             false,
         )
     }
@@ -121,7 +140,7 @@ impl World {
         self.session("duty", false);
         let since = duty::on_since(&self.name, EPIC).unwrap();
         let items = work::open_items(&self.workspace, EPIC, since);
-        attach(&mut self.handles(), "duty", lease, items);
+        attach(&mut self.handles(), "duty", lease, items, Vec::new());
     }
 
     fn coordinator(&mut self) {
@@ -162,7 +181,7 @@ impl World {
 
     fn leave(&self, leave: &[&str]) -> Result<(), String> {
         let leave: Vec<_> = leave.iter().map(|task| (*task).to_owned()).collect();
-        check_leave(&self.handles(), "duty", &leave)
+        check_leave(&self.handles(), "duty", &leave, &[])
     }
 
     fn close(&self, role: &str) -> Result<(), String> {
@@ -361,7 +380,7 @@ fn lists_open_items_with_their_sessions() {
     world.duty();
     world.session("worker", true);
     let store = world.store();
-    let listed = list(&mut world.handles(), "duty", &store).unwrap();
+    let listed = list(&mut world.handles(), "duty", &store, Ok(Vec::new())).unwrap();
     assert_eq!(listed["epic"], EPIC);
     assert_eq!(listed["on"], true);
     assert_eq!(listed["items"][0]["task"], TASK);
@@ -370,7 +389,7 @@ fn lists_open_items_with_their_sessions() {
         listed["items"][0]["sessions"],
         json!([{"sessionId":"worker","role":"implementation"}])
     );
-    assert!(list(&mut world.handles(), "worker", &store).is_err());
+    assert!(list(&mut world.handles(), "worker", &store, Ok(Vec::new())).is_err());
 }
 
 #[test]
@@ -416,11 +435,130 @@ fn closing_itself_asks_again_only_for_work_it_never_heard_of() {
         workspace: world.name.clone(),
         epic: EPIC.into(),
         told,
+        told_runs: Default::default(),
     };
     super::handle_trigger(world.app.handle(), &world.state.0, left(told.clone()));
     assert!(duty::slots().requested(&world.name).is_empty());
     let earlier_finish = told.into_iter().map(|(task, at)| (task, at - 1)).collect();
     super::handle_trigger(world.app.handle(), &world.state.0, left(earlier_finish));
     assert_eq!(duty::slots().requested(&world.name).len(), 1);
+    duty::set_switch(&world.name, EPIC, false).unwrap();
+}
+
+fn failed_run(run_id: u64) -> FailedRun {
+    FailedRun {
+        run_id,
+        attempt: 1,
+        repository: "example/source".into(),
+        repository_id: 9,
+        branch: "main".into(),
+        workflow_id: 42,
+        workflow: "CI".into(),
+        workflow_path: ".github/workflows/ci.yaml".into(),
+        event: "push".into(),
+        revision: "a".repeat(40),
+        url: format!("https://github.com/example/source/actions/runs/{run_id}"),
+        failed_at: (chrono::Utc::now() + chrono::Duration::seconds(5))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    }
+}
+
+fn run_item(run_id: u64, task: Option<String>) -> RunItem {
+    RunItem {
+        run: failed_run(run_id),
+        task,
+    }
+}
+
+#[test]
+fn a_run_is_told_once_holds_the_session_open_and_its_repair_task_may_start() {
+    let _env = env_guard();
+    let mut world = World::new();
+    world.status("🟡 Not started");
+    assert!(matches!(
+        world.evaluate_runs(vec![run_item(100, None)]),
+        Reconsidered::Requested
+    ));
+    let lease = world.slots.admit(&world.name, EPIC).unwrap();
+    world.session("duty", false);
+    let first = vec![run_item(100, None)];
+    attach(
+        &mut world.handles(),
+        "duty",
+        lease,
+        Vec::new(),
+        first.clone(),
+    );
+    world.evaluate_runs(first.clone());
+    assert_eq!(notices(&world), 0);
+    assert!(world.check("start").is_err());
+
+    let task = world.workspace.join(TASK).to_str().unwrap().to_owned();
+    let second = vec![run_item(100, Some(task)), run_item(101, None)];
+    for _ in 0..2 {
+        world.evaluate_runs(second.clone());
+    }
+    assert_eq!(notices(&world), 1);
+    world.check("start").unwrap();
+    assert!(world.check("review").is_err());
+    world.coordinator();
+    world.enable_coordinator();
+    world.watch("coordinator");
+    assert!(world.check("start").unwrap_err().contains("coordinator"));
+    world.on("coordinator", |handle| {
+        handle.task_watch.clear_operator_grant();
+    });
+    world.status("🟡 In progress");
+    assert!(world.check("start").is_err());
+
+    let leave = |leave: &[&str]| {
+        let leave: Vec<_> = leave.iter().map(|item| (*item).to_owned()).collect();
+        check_leave(&world.handles(), "duty", &leave, &second)
+    };
+    assert!(leave(&["100"]).unwrap_err().contains("run 101"));
+    leave(&["100", "101"]).unwrap();
+}
+
+#[test]
+fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
+    let _env = env_guard();
+    let world = World::new();
+    world.status("🟡 Not started");
+    let helper = world.workspace.join(".test-bin/pivan-harness");
+    fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    fs::write(
+        &helper,
+        r#"#!/usr/bin/env python3
+import json, sys
+request = json.load(sys.stdin)
+query = json.loads(request["payload"]["query"])
+result = {"epics": {epic: {"repositories": ["example/source"]} for epic in query["epics"]},
+          "runs": [{**run, "repair": None, "declined": None} for run in query["runs"]]}
+print(json.dumps({"version": 1, "id": request["id"], "operation": request["operation"],
+                  "ok": True, "result": result, "effects": [], "error": None}))
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&helper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100)]);
+    let left = || Trigger::SessionLeft {
+        workspace: world.name.clone(),
+        epic: EPIC.into(),
+        told: Default::default(),
+        told_runs: [failed_run(100).key()].into(),
+    };
+    super::handle_trigger(world.app.handle(), &world.state.0, left());
+    assert!(duty::slots().requested(&world.name).is_empty());
+
+    crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100), failed_run(101)]);
+    let new = Trigger::RunsFailed {
+        workspace: world.name.clone(),
+        runs: [failed_run(101).key()].into(),
+    };
+    super::handle_trigger(world.app.handle(), &world.state.0, new);
+    assert_eq!(
+        duty::slots().requested(&world.name),
+        [(EPIC.to_owned(), false)]
+    );
     duty::set_switch(&world.name, EPIC, false).unwrap();
 }

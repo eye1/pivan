@@ -28,6 +28,8 @@ OPERATIONS = {
     "remote-ci.repair-create": ["exact-task-publication"],
     "remote-ci.repair-start": ["repair-start-commitment"],
     "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record"],
+    "remote-ci.run-facts": [],
+    "remote-ci.run-decline": ["repair-decision-record"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
@@ -50,6 +52,8 @@ PAYLOAD_KEYS = {
     "remote-ci.repair-inspect": {"runLocator"},
     "remote-ci.repair-create": {"epicPath", "selection", "action"},
     "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
+    "remote-ci.run-facts": {"query"},
+    "remote-ci.run-decline": {"decision"},
     "summaries.regenerate": {"epic", "task"},
 }
 
@@ -110,7 +114,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
                        and set(payload) == expected | {"intent"} and payload["intent"] == "idle-handoff")
     if not isinstance(payload, dict) or (set(payload) != expected and not scoped and not refresh and not idle_inspection):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
-    if any(not isinstance(value, str) or not value or len(value) > (16000 if key == "selection" else 4096)
+    if any(not isinstance(value, str) or not value or len(value) > (16000 if key in ("selection", "query") else 4096)
            for key, value in payload.items() if not (refresh and key == "refreshMetadata")):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
     if operation == "source-worktree.remove-destructive" and payload["confirmation"] != "discard-worktree":
@@ -205,6 +209,12 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             if operation == "remote-ci.repair-inspect":
                 return repair.inspect_protected(workspace, payload["runLocator"])
             return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
+    if operation in ("remote-ci.run-facts", "remote-ci.run-decline"):
+        decisions = load_domain("agent/remote_ci_run_decisions.py")
+        with redirect_stdout(io.StringIO()):
+            if operation == "remote-ci.run-facts":
+                return decisions.run_facts(workspace, payload["query"])
+            return decisions.decline(workspace, payload["decision"])
     if operation == "remote-ci.observe":
         import remote_ci_registration as remote
         return remote.observe_workspace_result(workspace, refresh_metadata=payload.get("refreshMetadata", False))

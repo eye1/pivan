@@ -106,7 +106,7 @@ fn current_branch_row(row: &Value) -> bool {
         && row.get("state").and_then(Value::as_str) != Some("not-configured")
 }
 
-fn current_context_row(row: &Value, branches: &serde_json::Map<String, Value>) -> bool {
+pub(crate) fn current_context_row(row: &Value, branches: &serde_json::Map<String, Value>) -> bool {
     let context = row.get("context").unwrap_or(&Value::Null);
     row.get("current").and_then(Value::as_bool) != Some(false)
         && context.get("pr").is_none_or(Value::is_null)

@@ -177,6 +177,7 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
         duty_switch::duty_view, duty_switch::duty_set_switch, duty_switch::duty_start_now,
         duty_switch::duty_take_launches, duty_switch::duty_launch_failed,
+        duty_switch::remote_ci_run_decisions,
         transport::frontend_recovery_attach, pi_rpc::pi_rpc_load_session_activity,
         pi_rpc::pi_rpc_hydrate_activity_entry, pi_rpc::pi_rpc_close_session,
         append_state_log_line,

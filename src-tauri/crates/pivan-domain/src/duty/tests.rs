@@ -44,6 +44,7 @@ fn duty_starts_only_reviews_of_items_and_workers_for_what_it_reopened() {
         item: ItemState::Current,
         done: true,
         coordinator_watched: false,
+        unstarted_repair: false,
     };
     let reopened = StartTarget {
         item: ItemState::Earlier,
@@ -67,6 +68,21 @@ fn duty_starts_only_reviews_of_items_and_workers_for_what_it_reopened() {
         ..item
     };
     assert!(check_start("review", watched).is_err());
+    let repair = StartTarget {
+        item: ItemState::Never,
+        done: false,
+        unstarted_repair: true,
+        ..item
+    };
+    assert!(check_start("start", repair).is_ok());
+    for action in ["review", "resume"] {
+        assert!(check_start(action, repair).is_err(), "{action}");
+    }
+    let watched_repair = StartTarget {
+        coordinator_watched: true,
+        ..repair
+    };
+    assert!(check_start("start", watched_repair).is_err());
 }
 
 #[test]
