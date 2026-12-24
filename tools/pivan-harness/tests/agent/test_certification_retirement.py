@@ -8,7 +8,7 @@ import pytest
 
 from harness_kit import HARNESS_ROOT, git, init_repo_with_remote
 from test_attributed_task_completion import public_finalize
-import terminal_gate_facts as gates
+from kanban_transition_rules import empty_scheduler
 
 FILES = ("terminal-evidence.json", "terminal-readiness.json")
 
@@ -56,7 +56,7 @@ def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp
     if dispatcher:
         metadata = dict(created)
         metadata.update(currentLane="Coding", substate="Running")
-        metadata["scheduler"] = gates.owner("kanban_transition_rules").empty_scheduler()
+        metadata["scheduler"] = empty_scheduler()
         metadata["scheduler"].update(runState="failed", lastOutcome="Original failed engineering observation")
         (task / "kanban.json").write_text(json.dumps(metadata))
     if reports != "absent":

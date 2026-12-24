@@ -154,8 +154,8 @@ patch against the fetched base. A changed patch (even overlapping work already
 on the base) needs review. A failed verification leaves the result in place:
 inspect the reported heads, history and base-relative diff before proceeding.
 Do not push feature-authored task state. This check is not a push hook or a
-substitute for reviewing later changes. For an older helper's attempt, see
-[recovery inspection](#recover-a-workspace-task-state-refusal).
+substitute for reviewing later changes. See
+[task-state refusals](#recover-a-workspace-task-state-refusal).
 
 | Status           | Exit | Meaning                                                                                                                                                                      |
 | ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -180,33 +180,10 @@ the incoming paths and decide which validation to repeat before publishing.
 
 ## Recover a workspace task-state refusal
 
-`task-base-recover` is read-only. For a refusal about **incoming** task state
-from an older helper, use [base sync](#pre-pr-task-base-sync) on the original
-allocation with a compatible runtime. For a refusal about **feature** state,
-review the listed paths and reconcile the offending commits before delivery;
-recovery does not transfer them.
-
-Inspect an existing schema-v1 attempt using its exact task and replacement:
-
-```bash
-pivan-harness task-base-recover "$PIVAN_TASK_PATH" \
-  --inspect --replacement workspace-feature-fresh --json
-```
-
-`inspected` (exit 0) means the record was read, not that recovery succeeded.
-`recordedStatus` (`allocating`, `transferring`, `conflicted` or `recovered`),
-source and pinned heads, `replacementHead`, `requestedCommits`, `applied`,
-`pendingCommit` and path lists describe the saved attempt. `observed` reports
-current replacement HEAD, operations and staged or conflicted paths when the
-checkout can be verified. Missing or changed targets can leave facts unknown.
-An unresolved index need not have an active cherry-pick. Leave the allocation
-and its [receipt](storage.md#categorized-task-scratch) in place for reconciliation.
-
-Legacy `--branch` requests (including repeated `--commit` options) return
-`refused` (exit 1): `attempt-exists` with the retained facts, or `recovery-retired`
-for a new request. An absent inspection record returns `no-attempt`; invalid
-or mismatched records refuse. No invocation fetches, allocates, changes the
-selection, resolves or replays. `--json` emits one result; syntax errors exit 2.
+If an older helper refused **incoming** task state, run [base sync](#pre-pr-task-base-sync)
+on the original allocation with a compatible runtime. If the current helper
+refuses **feature-authored** task state, review the listed paths and reconcile the
+feature commits before delivery. Do not copy task state onto another feature branch.
 
 ## Task PR selection and remote-CI outcomes
 

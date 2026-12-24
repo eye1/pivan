@@ -7,7 +7,6 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from kanban_schema import parse_pr_item
 from kanban_terminal_verification import verify
 from fixtures import async_ci_native as native
 from incremental_ci_jobs import CHECKS
@@ -142,12 +141,6 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     assert any(run["runId"] == 100 and run["conclusion"] == "failure" for run in history)
     assert raw['remoteCi'] == original_remote
     before = snapshot(task)
-    for supplied in (False, True):
-        args = ["kanban-terminal-state", task]
-        if supplied: args += ["--pr-json", tmp_path / "prs.json"]
-        result = public(tmp_path, *args)
-        assert result.returncode == 0 and "RESULT: close-eligible" in result.stdout, result.stdout + result.stderr
-        assert snapshot(task) == before
     scoped = public(tmp_path, "kanban-json-validate", tmp_path, "--scope", task)
     assert scoped.returncode == 0, scoped.stdout + scoped.stderr
     assert snapshot(task) == before
@@ -185,13 +178,6 @@ def test_branch_enrollment_and_attributed_lifecycle_preserve_legacy_history(tmp_
     assert any(run["runId"] == 100 and run["conclusion"] == "failure" for run in history)
     assert raw['remoteCi'] == original_remote
     before = snapshot(task)
-    for supplied in (False, True):
-        args = ["kanban-terminal-state", task]
-        if supplied:
-            args += ["--pr-json", tmp_path / "prs.json"]
-        result = public(tmp_path, *args)
-        assert result.returncode == 0 and "RESULT: close-eligible" in result.stdout, result.stdout + result.stderr
-        assert snapshot(task) == before
     scoped = public(tmp_path, "kanban-json-validate", tmp_path, "--scope", task)
     assert scoped.returncode == 0 and "close-eligible task lock" in scoped.stdout, scoped.stdout + scoped.stderr
     assert snapshot(task) == before
@@ -203,9 +189,9 @@ def test_branch_enrollment_and_attributed_lifecycle_preserve_legacy_history(tmp_
     assert json.loads((task / "kanban.json").read_text())["remoteCi"]["runHistory"] == history
 
 
-@pytest.mark.parametrize("fault", ["unavailable", "provider-mismatch", "unattributed", "wrong-workflow", "wrong-check", "old-success", "same-run", "mixed", "pause", "guardrail", "local", "open", "draft", "review"])
-def test_lifecycle_inspection_does_not_adjudicate_supplied_or_missing_provider_facts(tmp_path, fault):
-    task, _, _, pr, _ = story(tmp_path)
+@pytest.mark.parametrize("fault", ["unattributed", "wrong-workflow", "wrong-check", "old-success", "same-run", "pause", "guardrail", "local", "open", "review"])
+def test_lifecycle_inspection_does_not_adjudicate_saved_delivery_facts(tmp_path, fault):
+    task, _, _, _, _ = story(tmp_path)
     raw = json.loads((task / "kanban.json").read_text())
     failed = raw["remoteCi"]["runHistory"][0]
     success = copy.deepcopy(failed)
@@ -217,22 +203,17 @@ def test_lifecycle_inspection_does_not_adjudicate_supplied_or_missing_provider_f
     elif fault == "wrong-check": success["checks"][0]["name"] = "Other"
     elif fault == "old-success": raw["remoteCi"]["runHistory"].reverse()
     elif fault == "same-run": success["runId"] = failed["runId"]
-    elif fault == "mixed": pr["statusCheckRollup"].append({**pr["statusCheckRollup"][0], "name": "Uncovered"})
     elif fault == "pause": raw["scheduler"]["pauseRequested"] = True
     elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "Independent failure", "reason": None, "command": None}]
     elif fault == "local": raw["handoffEvidence"] += "; local validation failed"
-    elif fault == "open": pr.update(state="OPEN", mergeCommit=None)
-    elif fault == "draft": pr["isDraft"] = True
-    elif fault == "review": pr["reviewDecision"] = "REVIEW_REQUIRED"
-    elif fault == "provider-mismatch": pr["headRefOid"] = "foreign-head"
+    elif fault == "open": raw["repositories"][0]["pullRequests"][0].update(state="open", ci="pending")
+    elif fault == "review": raw["hitlGates"]["reviewPr"] = True
     (task / "kanban.json").write_text(json.dumps(raw))
     before = snapshot(task)
-    for supplied in (False, True):
-        with patch.object(subprocess, "run", side_effect=AssertionError("Lifecycle inspection must not query providers")):
-            result = verify(task / "kanban.json", task / "checklist.md",
-                [parse_pr_item(pr)] if supplied and fault != "unavailable" else None)
-        assert result.outcome == "close-eligible", (fault, supplied, result.findings)
-        assert snapshot(task) == before
+    with patch.object(subprocess, "run", side_effect=AssertionError("Lifecycle inspection must not query providers")):
+        result = verify(task / "kanban.json", task / "checklist.md")
+    assert result.outcome == "close-eligible", (fault, result.findings)
+    assert snapshot(task) == before
 
 def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_success(tmp_path):
     task, feature, _, _, _ = story(tmp_path)

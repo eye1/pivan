@@ -3,7 +3,7 @@ import json
 import pytest
 
 from fixtures.task_completion_workspace import make_workspace
-from terminal_gate_facts import owner
+from harness_kit import HARNESS_ROOT, load_module
 from test_rh_task_finalize import finish
 from test_scratch_hygiene import cargo, inject_bulk, justification, snapshot
 from task_scratch import task_scratch_path
@@ -11,7 +11,7 @@ from task_scratch_categories import resolve
 from test_scratch_executable_groups import native, native_bulk, group_justification
 import task_scratch_hygiene as hygiene
 
-finalize_cli = owner("rh-task-finalize")
+finalize_cli = load_module(HARNESS_ROOT / "runtime/agent/rh-task-finalize.py", "finalize_cli")
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
