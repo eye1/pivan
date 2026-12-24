@@ -31,7 +31,7 @@ vi.mock("../services/workspace", () => ({
   openWorkspacePathInDefaultApp: vi.fn(),
 }));
 
-vi.mock("@monaco-editor/react", () => {
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => {
   function MockEditor(props: {
     onMount?: (editor: NonNullable<typeof editorMock.current>) => void;
   }) {

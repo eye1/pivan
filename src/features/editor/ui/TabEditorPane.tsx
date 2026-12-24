@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { recentsSlice } from "../state/recentsSlice";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import type { OnMount } from "@monaco-editor/react";
+import Editor from "./LocalMonacoEditor";
 import type { MarkdownMode, OpenTab, TabEditorViewState } from "../../../shared/editorTabs";
 import { openMarkdownLink, saveTabContent } from "../commands";
 import { tabContentDirtied, tabEditorSnapshotCaptured } from "../state/tabsSlice";
