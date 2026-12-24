@@ -130,6 +130,22 @@ class TestCiPathClassifier(unittest.TestCase):
             node=True,
         )
 
+    def test_frontend_manifests_select_node_only(self):
+        for manifest in ('frontend-tooling/frontend-decisions.json', 'frontend-tooling/frontend-test-types.json'):
+            for companions in ([], ['src/App.tsx'], ['docs/dev-bridge.md'], ['release-notes/unreleased/note.md']):
+                with self.subTest(manifest=manifest, companions=companions):
+                    self.assert_jobs([manifest, *companions], full=True, docs=False, node=True,
+                                     release_notes=companions == ['release-notes/unreleased/note.md'])
+
+    def test_frontend_manifests_do_not_narrow_ambiguous_mixes(self):
+        for manifest in ('frontend-tooling/frontend-decisions.json', 'frontend-tooling/frontend-test-types.json'):
+            for companion in ('frontend-tooling/frontend-test-types.mjs', 'scripts/check_frontend_decisions.mjs',
+                              '.github/workflows/ci.yaml', 'frontend-tooling/frontend-ownership.json',
+                              manifest + '.bak'):
+                with self.subTest(manifest=manifest, companion=companion):
+                    self.assert_jobs([manifest, companion], full=True, docs=False,
+                                     node=True, rust=True, harness=True)
+
     def test_launcher_inputs_keep_harness_coverage_without_the_frontend_wrapper(self):
         launcher_inputs = (
             "launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py",

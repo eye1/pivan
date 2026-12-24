@@ -25,6 +25,23 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assertNotIn("Rust clippy", result.stages_for("final"))
         self.assertNotIn("Frontend coverage", result.stages_for("final"))
 
+    def test_frontend_manifests_select_frontend_profile_without_app_build(self):
+        for manifest in ('frontend-tooling/frontend-decisions.json', 'frontend-tooling/frontend-test-types.json'):
+            for companions in ([], ['src/App.tsx'], ['docs/dev-bridge.md'], ['release-notes/unreleased/note.md']):
+                with self.subTest(manifest=manifest, companions=companions):
+                    result = self.assert_decision([manifest, *companions], profile='frontend', domains=('frontend',))
+                    self.assertFalse(result.app_build_required, result)
+
+    def test_frontend_manifests_do_not_narrow_ambiguous_mixes(self):
+        for manifest in ('frontend-tooling/frontend-decisions.json', 'frontend-tooling/frontend-test-types.json'):
+            for companion in ('frontend-tooling/frontend-test-types.mjs', 'scripts/check_frontend_decisions.mjs',
+                              '.github/workflows/ci.yaml', 'frontend-tooling/frontend-ownership.json',
+                              manifest + '.bak'):
+                with self.subTest(manifest=manifest, companion=companion):
+                    result = local_ci.evaluate([manifest, companion])
+                    self.assertEqual(result.profile, 'full', result)
+                    self.assertTrue(result.app_build_required, result)
+
     def test_rust_only_selects_rust_profile(self):
         result = self.assert_decision(["src-tauri/src/lib.rs"], profile="rust", domains=("rust",))
         self.assertIn("Rust clippy", result.stages_for("final"))
