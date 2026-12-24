@@ -173,7 +173,13 @@ describe("native history", () => {
       history: {
         ...retained,
         samples: [
-          { sampleId: "legacy", valueKb: mb, collectedAtMs: now - 2 * minute },
+          {
+            sampleId: "earlier",
+            valueKb: mb,
+            backendKb: 0,
+            frontendKb: mb,
+            collectedAtMs: now - 2 * minute,
+          },
           ...retained.samples,
         ],
         reloads: [
@@ -184,7 +190,7 @@ describe("native history", () => {
     });
     const first = accept(sample);
     expect(first.trend.samples).toEqual([
-      { valueKb: mb, collectedAtMs: now - 2 * minute },
+      { valueKb: mb, backendKb: 0, frontendKb: mb, collectedAtMs: now - 2 * minute },
       { valueKb: mb, backendKb: 0, frontendKb: mb, collectedAtMs: now - minute },
       { valueKb: 96 * mb, backendKb: 32 * mb, frontendKb: 64 * mb, collectedAtMs: now },
     ]);
@@ -205,7 +211,10 @@ describe("native history", () => {
     ["foreign birth", { appIdentity: "foreign" }],
     ["nonfinite revision", { revision: NaN }],
     ["nonfinite point", { samples: [{ ...retained.samples[0], valueKb: Infinity }] }],
-    ["incomplete split", { samples: [{ ...retained.samples[0], frontendKb: undefined }] }],
+    [
+      "incomplete split",
+      { samples: [{ ...retained.samples[0], frontendKb: undefined as unknown as number }] },
+    ],
     ["mismatched split", { samples: [{ ...retained.samples[0], backendKb: 1 }] }],
     ["too many points", { samples: Array.from({ length: 362 }, () => retained.samples[0]) }],
     ["invalid reload sequence", { reloads: [{ sequence: 0, atMs: now }] }],
@@ -227,6 +236,8 @@ describe("native history", () => {
       samples: Array.from({ length: 361 }, (_, i) => ({
         sampleId: `retained-${i}`,
         valueKb: mb,
+        backendKb: 0,
+        frontendKb: mb,
         collectedAtMs: cutoff + i * minute,
       })),
       reloads: [{ sequence: 1, atMs: cutoff }],

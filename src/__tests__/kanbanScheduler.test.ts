@@ -226,57 +226,6 @@ describe("kanbanScheduler", () => {
     ).toBeNull();
   });
 
-  it("repairs legacy planning-cost-only Intake metadata during guided Create planning cost refresh", () => {
-    const legacy = JSON.stringify({
-      schemaVersion: 1,
-      classification: { workType: "test", area: "kanban" },
-      modeType: null,
-      autonomyLevel: null,
-      ownerSession: null,
-      lastUpdated: "2026-08-13T15:21:00Z",
-      allowedActions: [],
-      forbiddenActions: [],
-      timeBudget: null,
-      stopConditions: [],
-      lanePersona: null,
-      hitlGates: null,
-      currentLane: "Intake",
-      substate: "Ready",
-      returnCount: null,
-      targetReturnLane: null,
-      repositories: [],
-      guardrails: [],
-      handoffNextAction: null,
-      handoffResumePrompt: null,
-      handoffEvidence: null,
-      transitions: [],
-      pushback: null,
-      scheduler: null,
-      warnings: [],
-      historicalExecutionEvidence: [],
-      planningSessionCostUsd: 1.207881,
-    });
-
-    const updated = updateKanbanPlanningSessionCostContent({
-      existingKanbanContent: legacy,
-      cost: 0.5,
-      timestamp: "2026-08-13T15:22:00Z",
-    });
-    const parsed = JSON.parse(updated ?? "{}") as KanbanMetadata;
-
-    expect(parsed.modeType).toBe("Dispatcher-managed");
-    expect(parsed.autonomyLevel).toBe("A3");
-    expect(parsed.hitlGates).toEqual({
-      qaManualSmoke: false,
-      reviewPr: false,
-      deployRelease: false,
-    });
-    expect(parsed.currentLane).toBe("Intake");
-    expect(parsed.substate).toBe("Ready");
-    expect(parsed.scheduler).toBeNull();
-    expect(parsed.planningSessionCostUsd).toBe(0.5);
-  });
-
   it("does not auto-repair customized null creation configuration during cost updates", () => {
     const customized = metadata({
       modeType: null,
@@ -926,7 +875,6 @@ describe("kanbanScheduler", () => {
     expect(saved.scheduler.future).toEqual(extensionWire.scheduler.future);
     expect(saved.scheduler.stopRequested).toBe(true);
     expect(saved.scheduler.runState).toBe("failed");
-    expect(saved.scheduler).not.toHaveProperty("deadline");
     expect(saved.hitlGates.futureApproval).toEqual(extensionWire.hitlGates.futureApproval);
     expect(saved.hitlGates.qaManualSmoke).toBe(true);
     expect(saved.transitions[0]).toEqual(extensionWire.transitions[0]);

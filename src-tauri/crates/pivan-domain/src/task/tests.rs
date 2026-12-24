@@ -367,14 +367,9 @@ fn kanban_serialization_fallback_and_completion_remain_tolerant() {
         ..Default::default()
     })
     .unwrap();
-    let mut scheduler = serde_json::to_value(KanbanScheduler::default()).unwrap();
-    scheduler["deadline"] = serde_json::Value::String("not a timestamp".into());
-    value["scheduler"] = scheduler;
+    value["scheduler"] = serde_json::to_value(KanbanScheduler::default()).unwrap();
     let parsed = parse_kanban_metadata(&value.to_string());
     assert!(parsed.read_warnings.is_empty());
-    assert!(serde_json::to_value(parsed).unwrap()["scheduler"]
-        .get("deadline")
-        .is_none());
     value["successor"] = serde_json::Value::Null;
     assert!(parse_kanban_metadata(&value.to_string()).read_warnings[0]
         .starts_with("Could not parse schemaVersion 1 kanban.json:"));

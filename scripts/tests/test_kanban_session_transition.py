@@ -246,23 +246,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual((task / "kanban.json").read_bytes(), before)
 
-    def test_legacy_deadline_round_trip_omits_only_obsolete_field(self):
-        fixture = json.loads((REPO / "src/__tests__/fixtures/task-run-legacy.json").read_text())
-        for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
-            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
-                task = self.make_workspace(Path(tmp))
-                data = json.loads(json.dumps(fixture))
-                data["scheduler"]["deadline"] = value
-                (task / "kanban.json").write_text(json.dumps(data))
-                result = self.run_transition(task, "needs-operator")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                output = json.loads((task / "kanban.json").read_text())
-                self.assertNotIn("deadline", output["scheduler"])
-                for key in ("hitlGates", "repositories", "historicalExecutionEvidence", "forbiddenActions"):
-                    self.assertEqual(output[key], fixture[key])
-                result = self.run_transition(task, "needs-operator")
-                self.assertEqual(result.returncode, 0, result.stderr)
-
     def test_multi_repo_and_multi_pr_updates_preserve_relationships(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))

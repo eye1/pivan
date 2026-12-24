@@ -10,8 +10,8 @@ type MemoryMetric = "footprint" | "unavailable";
 
 interface MemoryTrendSample {
   valueKb: number;
-  backendKb?: number;
-  frontendKb?: number;
+  backendKb: number;
+  frontendKb: number;
   collectedAtMs: number;
 }
 
@@ -34,7 +34,6 @@ export function validMemoryComponents(
   backendKb?: number,
   frontendKb?: number,
 ): boolean {
-  if (backendKb === undefined && frontendKb === undefined) return true;
   return (
     Number.isSafeInteger(backendKb) &&
     Number.isSafeInteger(frontendKb) &&
@@ -110,9 +109,8 @@ export function recordMemoryObservation(
     {
       valueKb: observation.valueKb as number,
       collectedAtMs,
-      ...(observation.backendKb !== undefined
-        ? { backendKb: observation.backendKb, frontendKb: observation.frontendKb }
-        : {}),
+      backendKb: observation.backendKb as number,
+      frontendKb: observation.frontendKb as number,
     },
   ].slice(-MEMORY_TREND_CONSTANTS.maxSamples);
 

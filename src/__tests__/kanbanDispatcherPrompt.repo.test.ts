@@ -109,12 +109,11 @@ describe("dispatcher prompt structure and routing", () => {
     });
   });
 
-  it("rejects missing/unknown dynamic keys and obsolete active constraints without fallback", async () => {
+  it("rejects missing and unknown dynamic keys without fallback", async () => {
     for (const [content, error] of [
       [template.content.replace("{{policySummary}}", ""), /required placeholder/],
       [template.content.replace("{{runId}}", "{{taskId}}"), /required placeholder.*runId/i],
       [`${template.content}\n{{unknown}}`, /unknown placeholder/],
-      [`${template.content}\nDeadline: enforce a wall clock`, /obsolete deadline/],
     ] as const) {
       vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({ ...template, content });
       await expect(

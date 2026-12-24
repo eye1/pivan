@@ -24,9 +24,9 @@ Metadata badges and Details diagnostics show current read errors, including unsu
 
 Python, Rust and TypeScript share `kanban-v1-{extensions,invalid,profiles}.json` under `tools/pivan-harness/tests/fixtures/`; the frontend also checks the Draft 2020-12 schema against the corpus. Structural, runtime and deliberate projection/profile cases are distinct. Shape validity is not writer or action admission. Use [matching participants](#supported-adoption); older writers may drop extras and older readers may reject them. Inspect persisted data before rollback, never delete unknown fields or patch an installation.
 
-## Task-run duration and legacy deadline
+## Task-run duration
 
-Runs have no Pivan wall-clock deadline. Unfinished work, interruption, Stop/Pause and policy govern Start/Resume; request/process/network/bridge/CI-probe timeouts still apply. Inert v1 `scheduler.deadline` is readable even when malformed, omitted by normal writers, never active or an opaque extension. Validation does not write; historical timeout evidence stays, and stopped tasks require explicit Resume. The app corpus renderer refuses obsolete constraints with a source-correction/rebuild diagnostic; no workspace fallback edits or changes to delivered transcripts.
+Runs have no Pivan wall-clock deadline. Unfinished work, interruption, Stop/Pause and policy govern Start/Resume; request/process/network/bridge/CI-probe timeouts still apply. Stopped tasks require explicit Resume.
 
 ## Current QA failure projection
 
@@ -183,7 +183,7 @@ Receipt-less targets require independent unique concrete task attribution and cu
 
 ### Lossless updates and compatible participants
 
-Follow [ADR 0018](adr/0018-kanban-json-wire-handling.md#decision). Unrelated writes and same-identity repository/PR (including reorder), cost, scheduler, remote-CI and finalization preserve extensions and adverse facts. Explicit removal/replacement is scoped to its target; omitted known coverage is not restored from older receipts. Reads/scans do not mutate. Historical execution evidence stays opaque and non-authoritative; see [deadline omission](#task-run-duration-and-legacy-deadline).
+Follow [ADR 0018](adr/0018-kanban-json-wire-handling.md#decision). Unrelated writes and same-identity repository/PR (including reorder), cost, scheduler, remote-CI and finalization preserve extensions and adverse facts. Explicit removal/replacement is scoped to its target; omitted known coverage is not restored from older receipts. Reads/scans do not mutate. Historical execution evidence stays opaque and non-authoritative.
 
 ### Supported adoption
 

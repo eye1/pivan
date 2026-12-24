@@ -247,7 +247,7 @@ it("leaves current text and incomplete thinking streaming while opening only the
 
 it("plans stale draft clears for paired/unpaired native tools and each separate protocol part", () => {
   const block =
-    '```json\n{"type":"repohub-questionnaire","title":"Scope","questions":[{"id":"scope","prompt":"Scope?","options":["A"]}]}\n```';
+    '```json\n{"type":"pivan-questionnaire","title":"Scope","questions":[{"id":"scope","prompt":"Scope?","options":["A"]}]}\n```';
   const log = [
     use("a", "questionnaire"),
     result("a"),

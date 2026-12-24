@@ -4,7 +4,7 @@ export type PromptRenderValues = Record<string, string | number | boolean | null
 
 const PLACEHOLDER_PATTERN = /{{\s*([A-Za-z0-9_]+)\s*}}/g;
 
-export class PromptTemplateRenderError extends Error {
+class PromptTemplateRenderError extends Error {
   constructor(
     message: string,
     readonly templateId: PromptTemplateId,

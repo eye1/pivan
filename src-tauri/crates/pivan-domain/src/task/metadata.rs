@@ -141,8 +141,6 @@ pub struct KanbanScheduler {
     pub session_cost_usd: Option<f64>,
     #[serde(deserialize_with = "required_nullable")]
     pub started: Option<String>,
-    #[serde(default, rename = "deadline", skip_serializing)]
-    pub _legacy_deadline: serde::de::IgnoredAny,
     #[serde(deserialize_with = "required_nullable")]
     pub last_heartbeat: Option<String>,
     #[serde(deserialize_with = "required_nullable")]

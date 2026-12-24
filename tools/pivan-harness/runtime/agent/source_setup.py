@@ -7,7 +7,6 @@ from typing import Callable
 
 import source_setup_io as effects
 import source_setup_rules as rules
-from kanban_transition_rules import omit_legacy_scheduler_deadline
 from repo_ci_expectations import Snapshot
 from task_resource_fence import invalidate
 from task_scratch import task_scratch_path
@@ -106,7 +105,6 @@ def upsert_kanban(task: Path, *, repo: str, base: str, branch: str) -> bool:
     from task_completion import read_regular, replace
     expected, data = effects.read_kanban_snapshot(path, read_regular)
     rules.update_repository(data, path, repo=repo, base=base, branch=branch)
-    omit_legacy_scheduler_deadline(data)
     effects.write_kanban_snapshot(path, expected, data, replace)
     return True
 

@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52921,
+      "bytes": 52811,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "path": "src/features/kanban/model/kanbanJson.ts",
-      "bytes": 34420,
+      "bytes": 34389,
       "reason": "Existing Kanban model handles validation and compatibility for saved card state."
     },
     {
