@@ -93,18 +93,32 @@ export function sendComposerInput<Attachment extends ComposerAttachmentRef>(
   return true;
 }
 
-export function sendComposerQuestionnaire(
+export function sendComposerQuestionnaire<Attachment extends ComposerAttachmentRef>(
   message: string,
   availability: ComposerAvailability & { confirmation?: boolean },
-  {
-    submit,
-    queueFollowUp,
-  }: { submit: (text: string) => void; queueFollowUp: (text: string) => boolean },
+  attachments: readonly Attachment[],
+  ports: {
+    prompt: (text: string, attachments: Attachment[]) => void;
+    queue: (
+      text: string,
+      mode: QueuedInputMode,
+      attachments: Attachment[],
+      options: { preserveDraft: true },
+    ) => boolean;
+    take: (attachments: readonly Attachment[]) => void;
+  },
 ): boolean {
   const text = message.trim();
   if (!text || !canSubmit(availability)) return false;
-  if (availability.isRunning) return !availability.confirmation && queueFollowUp(text);
-  submit(text);
+  const images = attachments.filter((item) => item.mimeType);
+  if (availability.isRunning) {
+    if (
+      availability.confirmation ||
+      !ports.queue(text, "followUp", images, { preserveDraft: true })
+    )
+      return false;
+    ports.take(images);
+  } else ports.prompt(text, images);
   return true;
 }
 

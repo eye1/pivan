@@ -14,7 +14,7 @@ export type QuestionnaireMessageParts = NonNullable<
   ReturnType<typeof parsePivanQuestionnaireMessageParts>
 >;
 
-export interface OpenQuestionnaire {
+interface OpenQuestionnaire {
   index: number;
   key: string;
   payload: QuestionnairePayload;

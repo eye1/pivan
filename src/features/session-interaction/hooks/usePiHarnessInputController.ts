@@ -220,8 +220,6 @@ export function usePiHarnessInputController({
     ],
   );
 
-  const clearAttachments = useCallback(() => take(), [take]);
-
   const submitPrompt = useCallback(
     (text: string, attachments: ComposerAttachment[]) => {
       void submitComposerPrompt(
@@ -262,22 +260,13 @@ export function usePiHarnessInputController({
   const { queueMessage, cancelQueued } = queue;
 
   const handleQuestionnaireAnswers = useCallback(
-    (message: string, confirmation = false) => {
-      if (isPreparing()) return false;
-      const images = pendingAttachments.current.filter((item) => item.mimeType);
-      return sendComposerQuestionnaire(
+    (message: string, confirmation?: boolean) =>
+      sendComposerQuestionnaire(
         message,
-        { canSend, isRunning, isCompacting, confirmation },
-        {
-          submit: (text) => submitPrompt(text, images),
-          queueFollowUp: (text) => {
-            if (!queueMessage(text, "followUp", images, { preserveDraft: true })) return false;
-            take(images);
-            return true;
-          },
-        },
-      );
-    },
+        { canSend: canSend && !isPreparing(), isRunning, isCompacting, confirmation },
+        pendingAttachments.current,
+        { prompt: submitPrompt, queue: queueMessage, take },
+      ),
     [
       canSend,
       isRunning,
@@ -304,7 +293,7 @@ export function usePiHarnessInputController({
         },
         {
           clearDraft: () => setInputText(""),
-          clearAttachments,
+          clearAttachments: () => take(),
           resetHistory: resetPromptHistoryNavigation,
           queue: queueMessage,
           command: executeAction,
@@ -315,7 +304,7 @@ export function usePiHarnessInputController({
     },
     [
       canSend,
-      clearAttachments,
+      take,
       isPreparing,
       pendingAttachments,
       dispatch,
@@ -368,7 +357,7 @@ export function usePiHarnessInputController({
         if (inputText.length > 0) setInputText("");
         discardPreparation();
         release(pendingAttachments.current);
-        clearAttachments();
+        take();
         return;
       }
       if (event.key === "Escape") {
@@ -393,7 +382,7 @@ export function usePiHarnessInputController({
       cancelQueued,
       dispatch,
       handlePromptHistoryNavigation,
-      clearAttachments,
+      take,
       discardPreparation,
       handleSend,
       inputText,
