@@ -80,7 +80,10 @@ export const ActivityFeed = React.memo(function ActivityFeed({
     onOpenMarkdownLink,
     resolveFileReference,
   };
-  function renderRow(row: Exclude<(typeof rows)[number], { kind: "event-turn" }>) {
+  function renderRow(
+    row: Exclude<(typeof rows)[number], { kind: "event-turn" }>,
+    eventTurnTask?: string | null,
+  ) {
     switch (row.kind) {
       case "questionnaire-pair":
         return (
@@ -140,6 +143,7 @@ export const ActivityFeed = React.memo(function ActivityFeed({
             key={row.index}
             entry={row.entry}
             sessionOutputPreview
+            eventTurnTask={eventTurnTask}
             copyAssistantReply={copyAssistantReply}
             onInspectTool={onInspectTool}
             onInspectMessage={onInspectMessage}
@@ -169,10 +173,19 @@ export const ActivityFeed = React.memo(function ActivityFeed({
             inlineReply={row.inlineReply}
             onOpenMarkdownLink={onOpenMarkdownLink}
             resolveFileReference={resolveFileReference}
-            renderEntries={(open) =>
-              row.entries.map((entry) =>
-                open || row.visibleIndexes.has(entry.index) ? renderRow(entry) : null,
-              )
+            renderEntries={(open, hasOpened, singleTask) =>
+              row.entries.map((entry) => {
+                const alwaysVisible = row.visibleIndexes.has(entry.index);
+                return alwaysVisible || hasOpened ? (
+                  <div
+                    key={entry.index}
+                    className={alwaysVisible ? undefined : "pi-event-turn-detail"}
+                    hidden={!alwaysVisible && !open}
+                  >
+                    {renderRow(entry, singleTask)}
+                  </div>
+                ) : null;
+              })
             }
           />
         ) : (

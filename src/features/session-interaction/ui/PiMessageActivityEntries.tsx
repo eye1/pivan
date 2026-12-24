@@ -246,7 +246,7 @@ export function StatusEntry({
   ...links
 }: {
   entry: Pick<Extract<PiRpcActivityEntry, { type: "status" }>, "status" | "delivery">;
-} & Pick<EntryProps, "onOpenMarkdownLink" | "resolveFileReference">) {
+} & Pick<EntryProps, "eventTurnTask" | "onOpenMarkdownLink" | "resolveFileReference">) {
   if (entry.delivery) return <SessionDeliveryCards delivery={entry.delivery} {...links} />;
   return (
     <div className="pi-entry pi-entry-status">

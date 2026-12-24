@@ -48,7 +48,8 @@ it("opens event work without duplicating replies and keeps disclosure through hi
     />
   );
   const { container, rerender, unmount } = render(feed(log, true));
-  const toggle = screen.getByRole("button", { name: /event work.*T0001/i });
+  const turnName = "Work in response to T0001";
+  const toggle = screen.getByRole("button", { name: turnName });
   expect(screen.getByRole("status")).toBeVisible();
   expect(screen.queryByRole("button", { name: "the PR" })).toBeNull();
   expect(container.querySelector(".pi-session-delivery")).toBeNull();
@@ -60,8 +61,17 @@ it("opens event work without duplicating replies and keeps disclosure through hi
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(container.querySelector(".pi-session-delivery")).toBeVisible();
+  const summary = container.querySelector(".pi-session-delivery summary")! as HTMLElement;
+  expect(summary).toBeVisible();
+  expect(summary).toHaveAccessibleName("Message from worker · Review/PR");
+  const card = expand(summary);
+  expect(card.getByText("Review ready")).toBeVisible();
   expect(screen.getAllByRole("button", { name: "the PR" })).toHaveLength(1);
+
+  fireEvent.click(toggle);
+  expect(summary).not.toBeVisible();
+  fireEvent.click(toggle);
+  expect(card.getByText("Review ready")).toBeVisible();
 
   const agedLog = trimAndCompactActivity([
     ...log,
@@ -73,15 +83,12 @@ it("opens event work without duplicating replies and keeps disclosure through hi
   ]);
   expect(agedLog[0]).toMatchObject({ type: "compact", originalType: "status" });
   rerender(feed(agedLog));
-  expect(screen.getByRole("button", { name: /event work.*T0001/i })).toBe(toggle);
+  expect(screen.getByRole("button", { name: turnName })).toBe(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(container.querySelector(".pi-session-delivery")).toBeVisible();
+  expect(card.getByText("Review ready")).toBeVisible();
   unmount();
   const reopened = render(feed(agedLog));
-  expect(screen.getByRole("button", { name: /event work.*T0001/i })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  expect(screen.getByRole("button", { name: turnName })).toHaveAttribute("aria-expanded", "false");
   expect(reopened.container.querySelector(".pi-session-delivery")).toBeNull();
   expect(screen.getByText(/Waiting for/)).toBeVisible();
 });
@@ -129,7 +136,7 @@ it("discloses each grouped input in order", () => {
     />,
   );
   const [event, direction, answer] = Array.from(container.querySelectorAll("summary"));
-  expect(event).toHaveTextContent(/T0001.*Implementation.*Review\/PR/);
+  expect(event).toHaveAccessibleName("Message from worker · T0001 · Review/PR");
   expect(event).not.toHaveTextContent("normal");
   expect(direction).toHaveTextContent(/Direction.*Session 22/);
   expect(answer).toHaveTextContent(/Operator decision.*Session 31/);

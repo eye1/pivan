@@ -15,25 +15,26 @@ export function ActivityFeedEventTurn({
   events: PiSessionDeliveryEvent[];
   running: boolean;
   inlineReply: string | null;
-  renderEntries: (open: boolean) => ReactNode;
+  renderEntries: (open: boolean, hasOpened: boolean, singleTask: string | null) => ReactNode;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
 }) {
-  const [open, setOpen] = useState(false);
+  const [disclosure, setDisclosure] = useState<"unopened" | "open" | "closed">("unopened");
+  const open = disclosure === "open";
   const contentId = useId();
-  const { tasks, badges } = presentEventTurn(events);
+  const { tasks, badges, singleTask } = presentEventTurn(events);
   return (
     <div className="pi-event-turn">
       <div className="pi-event-turn-header">
         <button
           className="pi-event-turn-toggle"
           type="button"
-          aria-label={`Event work: ${tasks}`}
+          aria-label={`Work in response to ${tasks}`}
           aria-expanded={open}
           aria-controls={contentId}
-          onClick={() => setOpen(!open)}
+          onClick={() => setDisclosure(open ? "closed" : "open")}
         >
-          <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+          <span className="pi-event-disclosure-arrow" aria-hidden="true" />
           <strong>{tasks}</strong>
         </button>
         {badges.map((badge) => (
@@ -52,7 +53,7 @@ export function ActivityFeedEventTurn({
           />
         ) : null}
       </div>
-      <div id={contentId}>{renderEntries(open)}</div>
+      <div id={contentId}>{renderEntries(open, disclosure !== "unopened", singleTask)}</div>
     </div>
   );
 }
