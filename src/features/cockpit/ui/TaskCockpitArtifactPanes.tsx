@@ -10,7 +10,7 @@ import type { CockpitFrictionProposalAction } from "../hooks/useCockpitFrictionP
 
 export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
 
-function MarkdownArtifactPreview({
+export function MarkdownArtifactPreview({
   tab,
   content,
   className,

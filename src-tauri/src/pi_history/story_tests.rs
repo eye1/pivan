@@ -41,6 +41,50 @@ fn operator_originals_survive_tail_bounds_and_cold_reads_without_rewriting_bytes
 }
 
 #[test]
+fn saved_brief_accesses_survive_the_display_tail_and_use_the_recorded_cwd() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("briefs.jsonl");
+    let mut records =
+        vec![serde_json::json!({"type":"session","version":3,"id":"header","cwd":"/fixture"})];
+    for (id, tool, file, failed) in [
+        ("a", "read", "epics/E0001-demo/briefs/first.md", false),
+        ("b", "edit", "./epics/E0001-demo/briefs/second.md", false),
+        ("c", "write", "epics/E0001-demo/briefs/failed.md", true),
+        ("d", "read", "epics/E0001-demo/briefs/second.md", false),
+        ("e", "bash", "epics/E0001-demo/briefs/mentioned.md", false),
+    ] {
+        records.push(serde_json::json!({"type":"message","id":format!("call-{id}"),"message":{"role":"assistant","content":[{"type":"toolCall","id":id,"name":tool,"arguments":{"path":file}}]}}));
+        records.push(serde_json::json!({"type":"message","id":format!("res-{id}"),"message":{"role":"toolResult","toolCallId":id,"toolName":tool,"content":"result","isError":failed}}));
+    }
+    for n in 0..405 {
+        records.push(serde_json::json!({"type":"message","id":format!("tail-{n}"),"message":{"role":"assistant","content":[{"type":"text","text":"later"}]}}));
+    }
+    let bytes = records
+        .iter()
+        .map(|entry| format!("{entry}\n"))
+        .collect::<String>();
+    std::fs::write(&path, bytes).unwrap();
+    let history = load_session_activity(&path, 400, None).unwrap();
+    let tail = history["entries"].as_array().unwrap();
+    assert_eq!(tail.len(), 400);
+    assert!(tail.iter().all(|entry| entry["type"] == "text"));
+    assert_eq!(
+        history["briefAccesses"],
+        serde_json::json!([
+            {"path":"/fixture/epics/E0001-demo/briefs/first.md","written":false},
+            {"path":"/fixture/epics/E0001-demo/briefs/second.md","written":true}
+        ])
+    );
+    let cut = load_session_activity(&path, 400, Some("res-a")).unwrap();
+    assert_eq!(
+        cut["briefAccesses"],
+        serde_json::json!([
+            {"path":"/fixture/epics/E0001-demo/briefs/first.md","written":false}
+        ])
+    );
+}
+
+#[test]
 fn saved_resume_settings_survive_cold_reads_branching_and_tail_bounds() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("resume.jsonl");

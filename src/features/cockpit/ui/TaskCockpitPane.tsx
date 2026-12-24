@@ -10,6 +10,8 @@ import { useCockpitCommands } from "../hooks/useCockpitCommands";
 import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydration";
 import { useCockpitDetailsDispatcher } from "../hooks/useCockpitDetailsDispatcher";
 import { useCockpitEpicTrace } from "../hooks/useCockpitEpicTrace";
+import { useCockpitEpicBrief } from "../hooks/useCockpitEpicBrief";
+import { EpicBriefTab } from "./EpicBriefTab";
 import { selectCockpitActivity } from "../state/cockpitActivitySelectors";
 import type { RootState } from "../../../store/store";
 import {
@@ -186,13 +188,20 @@ export function TaskCockpitPane() {
     [checklistPath, frictionPath, hasReadableTechSpec, planPath, techSpecPath, tracePath],
   );
 
-  const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
+  const requestedRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
+  const workspaceRoot = workspace?.root ?? null;
+  const epicBrief = useCockpitEpicBrief(workspaceRoot, {
+    taskPath: cockpitTaskPath,
+    tabs: piSessionTabs,
+    epics: workspace?.epics ?? [],
+  });
+  const activeCockpitRailPanel =
+    requestedRailPanel === "brief" && !epicBrief.active ? "session" : requestedRailPanel;
   const epicTracePath = useCockpitEpicTrace({
     taskPath: cockpitTaskPath,
     tabs: piSessionTabs,
     epics: workspace?.epics,
   });
-  const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
   const hasTaskFeatureBranch = taskHasRecordedFeatureBranch(cockpitKanbanCard?.task.kanban);
   const tabAvailability = deriveCockpitTabAvailability({
@@ -200,6 +209,7 @@ export function TaskCockpitPane() {
     hasReadableTechSpec,
     hasTaskFeatureBranch,
     hasEpicTrace: epicTracePath !== null,
+    hasEpicBrief: epicBrief.path !== null,
     friction: frictionContentState,
     smoke: smokeContentState(smokeMetadata.known, smokeMetadata.files.length),
   });
@@ -438,6 +448,15 @@ export function TaskCockpitPane() {
     switch (activeCockpitTab) {
       case "session":
         return null;
+      case "brief":
+        return epicBrief.path ? (
+          <EpicBriefTab
+            {...epicBrief}
+            path={epicBrief.path}
+            onOpen={handleReadFileOpen}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        ) : null;
       case "checklist":
         return (
           <TaskCockpitChecklistTab
@@ -571,7 +590,15 @@ export function TaskCockpitPane() {
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
         gitBadgeCount={gitBadge}
-        onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
+        onSelectTab={(tabId) =>
+          dispatch(
+            cockpitRailPanelSet(
+              tabId === "brief" && epicBrief.rpcSessionId
+                ? { panel: "brief", rpcSessionId: epicBrief.rpcSessionId }
+                : tabId,
+            ),
+          )
+        }
       />
 
       <section
