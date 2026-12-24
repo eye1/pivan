@@ -1,5 +1,5 @@
-#[path = "measurement_storage/snapshot_compat.rs"]
-mod snapshot_compat;
+#[path = "measurement_storage/snapshot_load.rs"]
+mod snapshot_load;
 use super::measurement::ReceiptMeasurements;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::{
@@ -9,7 +9,7 @@ use pivan_domain::pi_live::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use snapshot_compat::load;
+use snapshot_load::load;
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Read, Write},

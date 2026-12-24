@@ -1,7 +1,6 @@
 use super::{asset_paths_for, real_directory, ASSETS};
-mod generation_compat;
-pub(super) use generation_compat::historical_preview_asset;
-use generation_compat::{allowed_paths, owned};
+mod ownership;
+use ownership::{allowed_paths, owned};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -9,7 +8,7 @@ use std::time::SystemTime;
 
 const LIMIT: usize = 10;
 pub(super) fn generation_name(name: &str) -> bool {
-    matches!(name.len(), 12 | 64)
+    name.len() == 12
         && name
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))

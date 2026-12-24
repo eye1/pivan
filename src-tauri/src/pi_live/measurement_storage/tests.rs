@@ -276,90 +276,6 @@ fn streamed_chunks_do_not_queue_numeric_io_or_update_scalar_revision() {
 }
 
 #[test]
-fn legacy_bytes_and_evicted_scalars_survive_prospective_text_save() {
-    use pivan_domain::pi_live::call_statistics::{
-        Answer, Key, Outcome, Record, Statistics, TextOutput,
-    };
-    for version in [1, 2] {
-        let temp = tempfile::tempdir().unwrap();
-        let (_, identity) = session(temp.path(), "legacy");
-        let root = temp.path().join("metadata");
-        fs::create_dir(&root).unwrap();
-        let mut old = Statistics::default();
-        for attempt in 1..=250 {
-            old.start();
-            old.finish(Record {
-                key: Key {
-                    generation: 1,
-                    attempt,
-                },
-                outcome: Outcome::Completed,
-                duration_ms: Some(1000),
-                first_ms: Some(200),
-                output_tokens: Some(999.0),
-                answer: (version == 2).then_some(Answer {
-                    first_ms: Some(200),
-                    output_ms: 800,
-                    output_tokens: Some(99.0),
-                }),
-                text: None,
-            });
-        }
-        let mut value = serde_json::to_value(Envelope {
-            schema_version: version,
-            identity: identity.clone(),
-            revision: 1,
-            statistics: old.saved(),
-        })
-        .unwrap();
-        value["statistics"]["summary"]
-            .as_object_mut()
-            .unwrap()
-            .remove("text");
-        let bytes = serde_json::to_vec(&value).unwrap();
-        fs::write(root.join(identity.filename()), &bytes).unwrap();
-        let saved = load(&root, &identity).unwrap().unwrap();
-        assert_eq!(saved.summary.calls, 250);
-        assert_eq!(saved.summary.text.rate_measured_count, 0);
-        assert_eq!(saved.summary.output_tokens_sum, 249750.0);
-        let mut current = Statistics::default();
-        assert!(current.restore(saved));
-        current.start();
-        current.finish(Record {
-            key: Key {
-                generation: 2,
-                attempt: 1,
-            },
-            outcome: Outcome::Completed,
-            duration_ms: Some(401),
-            first_ms: Some(350),
-            output_tokens: None,
-            answer: Some(Answer {
-                first_ms: Some(350),
-                output_ms: 0,
-                output_tokens: None,
-            }),
-            text: Some(TextOutput {
-                output_ms: 300,
-                output_tokens: Some(6.0),
-            }),
-        });
-        save(&root, &identity, 2, current.saved()).unwrap();
-        let restored = load(&root, &identity).unwrap().unwrap();
-        assert_eq!(restored.summary.calls, 251);
-        assert_eq!(restored.summary.text.output_tokens_sum, 6.0);
-        assert_eq!(restored.summary.text.output_ms_sum, 300.0);
-        assert_eq!(
-            restored.summary.answer.output_tokens_sum,
-            if version == 2 { 24750.0 } else { 0.0 }
-        );
-        assert_eq!(fs::read(root.join(identity.filename())).unwrap(), bytes);
-        fs::write(root.join(identity.text_filename()), b"corrupt prospective").unwrap();
-        assert!(load(&root, &identity).is_err());
-    }
-}
-
-#[test]
 fn write_failure_preserves_previous_atomic_snapshot() {
     let temp = tempfile::tempdir().unwrap();
     let (_, identity) = session(temp.path(), "a");
@@ -376,7 +292,7 @@ fn corrupt_storage_is_unavailable_and_never_overwritten_by_delivery() {
     let (path, identity) = session(temp.path(), "a");
     let root = temp.path().join("metadata");
     fs::create_dir(&root).unwrap();
-    let file = root.join(identity.filename());
+    let file = root.join(identity.text_filename());
     fs::write(&file, b"corrupt").unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     let mut runtime = StoredMeasurements::new(

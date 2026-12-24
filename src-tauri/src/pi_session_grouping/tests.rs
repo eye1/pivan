@@ -41,7 +41,7 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         let identity = Identity::read(&path, &workspace).unwrap();
         fs::create_dir(&root).unwrap();
         let target = root.join(identity.filename());
-        let legacy = serde_json::json!({"schemaVersion":1,"identity":identity,"generation":1,"epicId":"E0007"});
+        let legacy = serde_json::json!({"schemaVersion":2,"identity":identity,"generation":1,"epicId":"E0007"});
         fs::write(&target, serde_json::to_vec(&legacy).unwrap()).unwrap();
         let old = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert_eq!(old["epicId"], "E0007");
@@ -282,14 +282,14 @@ fn picker_projection_uses_current_identity_and_not_role_name_or_catalog_metadata
 }
 
 #[test]
-fn picker_projection_matches_selected_reader_legacy_precedence_and_optional_failures() {
+fn picker_projection_matches_selected_reader_and_optional_failures() {
     let (_dir, workspace, path, root) = fixture();
     let workspace = workspace.canonicalize().unwrap();
     let path = path.canonicalize().unwrap();
     let paths = HashSet::from([path.clone()]);
     let project = || picker_epics(&root, &workspace, &paths, &|| false).unwrap();
     let identity = Identity::read(&path, &workspace).unwrap();
-    write_legacy(&root, &identity, 123, 1, "E0007");
+    super::save(&root, &identity, 1, Some(Some("E0007")), None).unwrap();
     assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
     super::save(&root, &identity, 2, Some(Some("E0005")), None).unwrap();
     assert_eq!(project().get(&path).map(String::as_str), Some("E0005"));
@@ -305,77 +305,4 @@ fn picker_projection_matches_selected_reader_legacy_precedence_and_optional_fail
             .unwrap()
             .is_empty()
     );
-}
-
-fn write_legacy(
-    root: &Path,
-    identity: &Identity,
-    device: u64,
-    generation: u64,
-    epic: &str,
-) -> PathBuf {
-    fs::create_dir_all(root).unwrap();
-    let mut digest = Sha256::new();
-    for value in [
-        identity.transcript.as_os_str().as_encoded_bytes(),
-        identity.workspace.as_os_str().as_encoded_bytes(),
-        identity.header_id.as_bytes(),
-    ] {
-        digest.update((value.len() as u64).to_le_bytes());
-        digest.update(value);
-    }
-    digest.update(device.to_le_bytes());
-    digest.update(identity.inode.to_le_bytes());
-    let target = root.join(format!("{:x}.json", digest.finalize()));
-    fs::write(
-        &target,
-        serde_json::json!({"schemaVersion": 2, "generation": generation, "epicId": epic,
-            "identity": {"transcript": identity.transcript, "workspace": identity.workspace,
-                "headerId": identity.header_id, "device": device, "inode": identity.inode}})
-        .to_string(),
-    )
-    .unwrap();
-    target
-}
-
-#[test]
-fn legacy_device_keyed_sidecar_is_recovered_after_device_renumbering_and_stays_ordered() {
-    let (_dir, workspace, path, root) = fixture();
-    let identity = Identity::read(&path, &workspace).unwrap();
-    let legacy = write_legacy(&root, &identity, 0x0100_0010, 10, "E0007");
-    let before = fs::read(&legacy).unwrap();
-    let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
-    assert_eq!(fact["epicId"], "E0007");
-    assert_eq!(
-        fs::read(&legacy).unwrap(),
-        before,
-        "read never rewrites history"
-    );
-    assert!(save(&root, &identity, 10, Some("E0005")).is_err());
-    save(&root, &identity, 11, Some("E0005")).unwrap();
-    assert_eq!(
-        read_from(&root, &path, &workspace).unwrap().unwrap()["epicId"],
-        "E0005"
-    );
-    let written: Value =
-        serde_json::from_slice(&fs::read(root.join(identity.filename())).unwrap()).unwrap();
-    assert!(written["identity"].get("device").is_none());
-}
-
-#[test]
-fn legacy_sidecar_for_replaced_or_foreign_history_and_conflicts_never_inherit() {
-    let (dir, workspace, path, root) = fixture();
-    let identity = Identity::read(&path, &workspace).unwrap();
-    write_legacy(&root, &identity, 7, 10, "E0007");
-    let duplicate = dir.path().join("duplicate.jsonl");
-    fs::copy(&path, &duplicate).unwrap();
-    assert!(read_from(&root, &duplicate, &workspace).unwrap().is_none());
-    let replacement = dir.path().join("replacement.jsonl");
-    fs::copy(&path, &replacement).unwrap();
-    fs::rename(replacement, &path).unwrap();
-    assert!(read_from(&root, &path, &workspace).unwrap().is_none());
-    let current = Identity::read(&path, &workspace).unwrap();
-    write_legacy(&root, &current, 8, 10, "E0007");
-    write_legacy(&root, &current, 9, 10, "E0005");
-    assert!(read_from(&root, &path, &workspace).is_err());
 }

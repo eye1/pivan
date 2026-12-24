@@ -132,11 +132,6 @@ pub(super) fn discover_git_repo_candidates(
         }
     }
 
-    let legacy_worktrees_root = workspace_root.join("repos/_worktrees");
-    if legacy_worktrees_root.is_dir() {
-        discover_worktree_candidates(&legacy_worktrees_root, &mut candidates, &mut seen_roots)?;
-    }
-
     if let Some(app_worktrees_root) = worktrees_root {
         discover_worktree_candidates(app_worktrees_root, &mut candidates, &mut seen_roots)?;
     }

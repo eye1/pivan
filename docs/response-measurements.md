@@ -113,7 +113,7 @@ Counters update at semantic boundaries without history scans; the latest 200
 numeric records are kept in a FIFO, and eviction never subtracts lifetime totals.
 Retry ordinals deduplicate within a cycle.
 
-**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. The writer uses envelope v3 in `<identity-hash>.text.json`; the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Existing optional numeric fields remain readable in their original schema. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
+**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. The writer and reader use envelope v3 in `<identity-hash>.text.json`. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
 
 ## Recorded Nohup calls
 
@@ -294,7 +294,7 @@ activity wall span, not continuous uptime, provider work or a sum of measured ph
 two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
 snapshots, separate from response-measurement statistics and Pi transcripts.
 The writer uses envelope v2 with an optional validated stream-only thinking/text/argument
-split on the same identity/revision/cut; strict v1 remains readable as coarse-only history.
+split on the same identity/revision/cut; without it, history reads as coarse-only.
 They are not historically backfilled and may differ from both this activity interval
 and restored native call statistics. Exact canonical transcript/workspace/header identity,
 live-handle observed association/epoch, per-read lease and on-disk revision checks fence
