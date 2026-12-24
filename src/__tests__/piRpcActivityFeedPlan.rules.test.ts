@@ -4,6 +4,7 @@ import {
   buildActivityFeedRenderPlan,
 } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiSessionDeliveryEvent, PiSessionDeliveryMessage } from "../shared/piSessionDelivery";
 
 const status = (text: string): PiRpcActivityEntry => ({ type: "status", status: text, ts: 1 });
 const text = (delta: string) => ({ type: "text", delta, ts: 1 }) as const;
@@ -33,6 +34,248 @@ const compact = (id: string): PiRpcActivityEntry => ({
 const backlog = (count: number) => Array.from({ length: count }, (_, i) => compact(`old-${i}`));
 const present = (log: PiRpcActivityEntry[], isRunning = false, hideThinking = false) =>
   buildActivityFeedPresentationPlan(log, buildActivityFeedRenderPlan(log), isRunning, hideThinking);
+
+const event = (id: string, endedWith = "normal"): PiSessionDeliveryEvent => ({
+  kind: "event",
+  id,
+  task: `epics/E0001-demo/${id}-sample`,
+  taskId: id,
+  time: "2026-12-24T11:00:00Z",
+  role: "implementation",
+  sessionId: id,
+  lane: null,
+  endedWith,
+  reply: "Worker reply",
+  truncated: false,
+  transcript: "",
+  raw: "",
+});
+const direction: PiSessionDeliveryMessage = {
+  kind: "message",
+  sender: "7",
+  decision: false,
+  text: "Direction",
+  raw: "",
+};
+const delivery = (...inputs: Array<PiSessionDeliveryEvent | PiSessionDeliveryMessage>) =>
+  ({
+    type: "status",
+    status: "[Pivan session delivery]\nEnvelope",
+    delivery: { inputs },
+    ts: 1,
+  }) as const;
+const operator = { type: "user-input", text: "Operator asks", ts: 1 } as const;
+const initial = {
+  type: "initial-prompt",
+  text: "Initial prompt",
+  source: "manual",
+  ts: 1,
+} as const;
+const protocol =
+  '```json\n{"type":"pivan-questionnaire","title":"Scope","questions":[{"id":"scope","prompt":"Scope?","options":["A"]}]}\n```';
+const openedTurns = (log: PiRpcActivityEntry[], running = false) =>
+  present(log, running).rows.filter((row) => row.kind === "event-turn");
+const closedEntries = (row: ReturnType<typeof openedTurns>[number]) =>
+  row.entries.filter(({ index }) => row.visibleIndexes.has(index));
+
+it.each(["live", "history"])(
+  "folds only event work while retaining forms, questions and rendered statuses (%s)",
+  (shape) => {
+    const first = delivery(event("T0001", "error"), event("T0002", "stop"));
+    const beginning: PiRpcActivityEntry =
+      shape === "history"
+        ? {
+            type: "compact",
+            originalType: "status",
+            title: "Status",
+            detail: first.status,
+            delivery: first.delivery,
+            ts: 1,
+            id: "compacted-first-delivery",
+          }
+        : first;
+    const answer = (delta: string) =>
+      shape === "history"
+        ? { ...text(delta), hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: 9 } }
+        : finalized(delta);
+    const log: PiRpcActivityEntry[] = [
+      operator,
+      finalized("Reply to operator"),
+      beginning,
+      use("work"),
+      result("work"),
+      finalized("Intermediate"),
+      status("connected"),
+      status("error: interrupted"),
+      status("Stopped by operator"),
+      status("Provider diagnostic"),
+      status("Coordinator mode enabled"),
+      { type: "question", id: "q", label: "Question", method: "select", ts: 1 },
+      use("form", "questionnaire"),
+      result("form"),
+      answer(protocol),
+      delivery(event("T0003")),
+      answer("  **CI running**  "),
+      delivery(event("T0004")),
+      answer("Task finished.\n\nSee the [PR](https://example.test/pr)."),
+    ];
+    const { rows } = present(log);
+    expect(rows.map(({ kind, index }) => [kind, index])).toEqual([
+      ["entry", 0],
+      ["entry", 1],
+      ["event-turn", 2],
+      ["event-turn", 15],
+      ["event-turn", 17],
+    ]);
+    const [form, short, long] = openedTurns(log);
+    expect(form.events.map(({ taskId, endedWith }) => [taskId, endedWith])).toEqual([
+      ["T0001", "error"],
+      ["T0002", "stop"],
+    ]);
+    expect(form.inlineReply).toBeNull();
+    expect(form.entries.map(({ index }) => index)).toEqual([2, 3, 5, 7, 8, 9, 10, 11, 12, 14]);
+    expect(closedEntries(form).map(({ index, kind }) => [index, kind])).toEqual([
+      [7, "entry"],
+      [8, "entry"],
+      [9, "entry"],
+      [10, "entry"],
+      [11, "entry"],
+      [12, "questionnaire-pair"],
+      [14, "questionnaire-protocol"],
+    ]);
+    expect(short.inlineReply).toBe("**CI running**");
+    expect(closedEntries(short)).toHaveLength(0);
+    expect(long.inlineReply).toBeNull();
+    expect(closedEntries(long)).toMatchObject([{ index: 18, collapsed: false }]);
+  },
+);
+
+it("retains all final saved text blocks in order, even when the last is a compact preview", () => {
+  const ref = { sessionPath: "/fixture.jsonl", messageId: "final" };
+  const log: PiRpcActivityEntry[] = [
+    delivery(event("T0001")),
+    finalized("Intermediate"),
+    { ...text("Part one"), hydrateRef: { ...ref, blockIndex: 0 } },
+    {
+      type: "thinking",
+      delta: "Thinking",
+      complete: true,
+      ts: 2,
+      hydrateRef: { ...ref, blockIndex: 1 },
+    },
+    { ...text(protocol), hydrateRef: { ...ref, blockIndex: 2 } },
+    {
+      type: "compact",
+      id: "last",
+      originalType: "text",
+      title: "Assistant",
+      detail: "Part three…",
+      ts: 2,
+      hydrateRef: { ...ref, blockIndex: 3 },
+    },
+  ];
+  const [turn] = openedTurns(log);
+  expect(turn.inlineReply).toBeNull();
+  expect(closedEntries(turn).map(({ index }) => index)).toEqual([2, 4, 5]);
+});
+
+it.each([
+  ["operator before event", [operator, delivery(event("T0001"))]],
+  ["operator after event", [delivery(event("T0001")), operator]],
+  ["initial prompt", [initial, delivery(event("T0001"))]],
+  [
+    "compacted operator",
+    [
+      { type: "compact", id: "user", originalType: "user-input", title: "User", ts: 1 } as const,
+      delivery(event("T0001")),
+    ],
+  ],
+  ["direction before event", [delivery(direction), delivery(event("T0001"))]],
+  ["direction after event", [delivery(event("T0001")), delivery(direction)]],
+  ["mixed input", [delivery(event("T0001"), direction)]],
+  ["unstructured delivery", [status("[Pivan session delivery]\nUnstructured")]],
+  ["empty delivery", [delivery()]],
+  ["ordinary conversation", [operator]],
+])("does not fold a shared or unknown turn: %s", (_label, inputs) => {
+  const log = [...inputs, finalized("Do not fold this response")];
+  expect(openedTurns(log)).toEqual([]);
+  expect(present(log).rows.at(-1)).toMatchObject({ kind: "entry", collapsed: false });
+});
+
+it.each([operator, delivery(direction)])(
+  "leaves new input and its reply outside a settled event row",
+  (input) => {
+    const log = [
+      delivery(event("T0001")),
+      finalized("CI pending"),
+      input,
+      finalized("Answer to direction"),
+    ];
+    expect(present(log).rows.map(({ kind, index }) => [kind, index])).toEqual([
+      ["event-turn", 0],
+      ["entry", 2],
+      ["entry", 3],
+    ]);
+  },
+);
+
+it("does not fold a mid-turn prelude, and stops waiting for operator replies at a questionnaire", () => {
+  const log = [
+    use("older"),
+    result("older"),
+    finalized("Preceding answer"),
+    operator,
+    finalized(protocol),
+    delivery(event("T0001")),
+    finalized("CI pending"),
+  ];
+  expect(present(log).rows.map(({ kind }) => kind)).toEqual([
+    "tool-pair",
+    "entry",
+    "entry",
+    "questionnaire-protocol",
+    "event-turn",
+  ]);
+});
+
+it("shows the last event turn working without hiding a concurrent question, form or diagnostic", () => {
+  const log: PiRpcActivityEntry[] = [
+    delivery(event("T0001")),
+    finalized("First reply"),
+    delivery(event("T0002")),
+    finalized(protocol),
+    { type: "question", id: "q", method: "select", label: "Pick", ts: 1 },
+    status("Stopped by operator"),
+    finalized("Second reply"),
+  ];
+  const [first, last] = openedTurns(log, true);
+  expect(first).toMatchObject({ running: false, inlineReply: "First reply" });
+  expect(last).toMatchObject({ running: true, inlineReply: null });
+  expect(closedEntries(last).map(({ index }) => index)).toEqual([3, 4, 5]);
+  expect(openedTurns(log)[1]).toMatchObject({ running: false, inlineReply: "Second reply" });
+});
+
+it("does not spend visible Markdown slots on folded work, or change the questionnaire age limit", () => {
+  const log = [
+    operator,
+    finalized("Operator answer"),
+    delivery(event("setup")),
+    finalized(protocol),
+    finalized("A problem.\n\nKeep this expanded."),
+    ...Array.from({ length: 19 }, (_, i) => [
+      delivery(event(`T${i}`)),
+      finalized("Interim"),
+      finalized("Routine"),
+    ]).flat(),
+  ];
+  const { rows, collapsedQuestionnaireKeys } = present(log);
+  expect(rows[1]).toMatchObject({ kind: "entry", renderMarkdown: true, collapsed: false });
+  expect(closedEntries(openedTurns(log)[0])).toMatchObject([
+    { kind: "questionnaire-protocol", collapsed: true },
+    { kind: "entry", renderMarkdown: true, collapsed: false },
+  ]);
+  expect(collapsedQuestionnaireKeys).toHaveLength(1);
+});
 
 it.each([
   ["", true],
