@@ -9,6 +9,7 @@ import time
 
 COMMAND = 5.0
 BACKGROUND = 0.0
+GIT_MUTATION_WAIT = 10.0
 KANBAN = "Kanban"
 TASK = "Task folder"
 CHECKLIST = "Checklist"
@@ -23,13 +24,14 @@ LOCK_NAME = "pivan-creation-mutation.lock"
 MUTATION = "git-mutation"
 INDEX = "git-index"
 POLL_SECONDS = 0.02
+GIT_MUTATION_RETRY = "Run the same command again shortly."
 BUSY = {
     CREATOR_NAME: "Creator name is being updated; retry if the new slug is still needed.",
     RESERVATION: "Task ID reservation is busy; no ID reserved. Recheck the epic before retrying.",
     SEQUENCE: "Publication receipt sequence is busy.",
     READY: "Ready request writer is busy; inspect the originating session before recovery.",
     MODEL_CLIENT: "Model discovery is already in progress in this session.",
-    MUTATION: "managed creation mutation owner busy; no effects admitted",
+    MUTATION: "Another Pivan Git operation is running. Nothing was changed. " + GIT_MUTATION_RETRY,
     INDEX: "Git index writer is busy; reconcile the current operation, never remove its lock.",
 }
 UNSAFE = "managed creation mutation workspace/lock identity changed or unsafe"

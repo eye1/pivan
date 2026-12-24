@@ -53,8 +53,8 @@
     },
     {
       "path": "tools/pivan-harness/managed_tools.py",
-      "bytes": 69771,
-      "reason": "Existing managed tool adapter resolves tools and coordinates invocation and results."
+      "bytes": 71028,
+      "reason": "The managed tool adapter checks the last recording failure against newer readable snapshots within the existing store bounds."
     },
     {
       "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",

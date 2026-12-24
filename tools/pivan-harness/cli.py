@@ -429,6 +429,8 @@ def format_doctor(report: dict[str, object], problems: list[str]) -> str:
         state = "no records yet"
     elif state != "available" and records.get("reason"):
         state += f" ({records['reason']})"
+    if records.get("lastRecordingFailureAt"):
+        state += f"; last recording failure: {records['lastRecordingFailureAt']}"
     lines.append(f"  git operation records: {state}")
     if report["workspaceValid"]:
         lines.append(f"  layout:    {format_layout(report.get('workspaceLayout'))}")

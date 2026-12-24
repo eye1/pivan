@@ -4,7 +4,8 @@ import shutil
 import pytest
 
 from fixture_git import policy as managed_tools
-from harness_kit import cli, git as setup_git, isolated_env, write_raw
+import git_mutation_lock as locks
+from harness_kit import FakeClock, cli, git as setup_git, git_mutation_holder, isolated_env, lock_clock_env, lock_clock_waits, write_raw
 from workspace_publish_fixture import PACKAGE, REF, git, invoke
 from workspace_publish_fixture import publish_module as publish_module, repository as repository
 
@@ -133,6 +134,63 @@ fi
     assert result.returncode == 0 and observed["state"] == "published" and not observed["pushAttempted"]
     result, resumed = invoke(root, "--resume", commit, "--path", REF)
     assert result.returncode == 0 and not resumed["pushAttempted"] and not resumed["localCreated"]
+
+
+def test_publish_waits_out_transient_git_operation(repository, publish_module, monkeypatch):
+    root, remote = repository
+    monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(root))
+    common = root / ".git"
+    merge = common / "MERGE_HEAD"
+    write_raw(root / REF, "approved\n")
+    clock = FakeClock()
+    with git_mutation_holder(common, root) as child:
+        merge.write_bytes(git(root, "rev-parse", "HEAD") + b"\n")
+
+        def finish_merge(delay):
+            FakeClock.sleep(clock, delay)
+            merge.unlink()
+            child.communicate(timeout=60)
+            assert child.returncode == 0
+
+        monkeypatch.setattr(clock, "sleep", finish_merge)
+        monkeypatch.setattr(locks, "time", clock)
+        result = publish_module.Publisher(root).publish([REF], "Approved")
+    assert clock.delays and result["state"] == "published", result
+    assert git(remote, "rev-parse", "refs/heads/main").decode() == result["commit"]
+    assert git(remote, "show", f"main:{REF}") == b"approved"
+
+
+@pytest.mark.parametrize("resource", ["mutation", "index"])
+def test_operator_wording_for_busy_publication(repository, tmp_path, resource):
+    root, remote = repository
+    common = root / ".git"
+    index = common / "index"
+    before = git(root, "rev-parse", "HEAD")
+    original_index = index.read_bytes()
+    write_raw(root / REF, "approved\n")
+    if resource == "mutation":
+        clock = tmp_path / "clock"
+        merge = common / "MERGE_HEAD"
+        merge.write_bytes(before + b"\n")
+        with locks.git_mutation(common, anchor=root):
+            result, data = invoke(root, "--message", "Approved", "--path", REF, env=lock_clock_env(clock), managed_helper=True)
+        assert result.returncode == 3 and lock_clock_waits(clock) == [10.0]
+        assert not data["operationIds"] and not (common / "index.lock").exists()
+        assert "Another Pivan Git operation is running. Nothing was changed." in data["failure"]
+        assert data["nextAction"] == "Run the same command again shortly."
+        active_result, active = invoke(root, "--message", "Approved", "--path", REF)
+        assert active_result.returncode == 3 and active["state"] == "refused" and "MERGE_HEAD" in active["failure"]
+        assert merge.read_bytes() == before + b"\n"
+    else:
+        lock = common / "index.lock"
+        lock.write_bytes(b"foreign lock")
+        result, data = invoke(root, "--message", "Approved", "--path", REF)
+        assert lock.read_bytes() == b"foreign lock"
+        assert "Git index writer is busy" in data["failure"] and "never blindly recommit" in data["nextAction"]
+    assert result.returncode == 3 and data["state"] == "refused"
+    assert not (data["localCreated"] or data["pushAttempted"] or data["indexReconciled"] or data["commit"])
+    assert git(root, "rev-parse", "HEAD") == before == git(remote, "rev-parse", "refs/heads/main")
+    assert index.read_bytes() == original_index and (root / REF).read_text() == "approved\n"
 
 
 def test_redirected_environment_has_no_effect(repository):

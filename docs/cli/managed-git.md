@@ -359,12 +359,14 @@ no replay or timeout added to the actual Git execution. Diagnostic probes alone
 have independent one-second/output bounds and cannot consume stdin or hooks.
 
 Diagnostic failures do not change Git's result or interleave messages into its
-parse-sensitive stdout/stderr. A monotonic bounded `unavailable` presence marker
-in this store exposes observed degradation via `doctor.gitOperationRecords` when
-writable; it is advisory fault state, not a second operation history. Doctor
-reports inaccessible/unsafe stores unavailable. A total storage failure may also
-prevent that marker; readable-store availability is never a completeness claim or
-proof that a missing operation had no effect. Finite terminal recovery improves
+parse-sensitive stdout/stderr. An `unavailable` marker is refreshed on each
+recording failure when writable. Doctor shows `lastRecordingFailureAt` when the
+marker is readable. Its bounded read-only check treats the failure as current
+unless it finds a newer readable operation snapshot. It does not remove the
+marker or repair history. Doctor reports inaccessible/unsafe stores unavailable.
+A total storage failure may also prevent marking it; readable-store availability
+is never a completeness claim or proof that a missing operation had no effect.
+Finite terminal recovery improves
 observed-result persistence, not guaranteed terminalization: permanent contention,
 full/unwritable/unsafe storage or supervisor SIGKILL can leave an older intent or
 running snapshot. That is an incomplete observation, never current liveness or a
@@ -456,8 +458,9 @@ Admission requires a physical primary `.git` directory, existing main HEAD, no
 merge/rebase/unmerged state, safe Git environment/metadata, one matching origin
 fetch/push URL and **HEAD equal to actual remote main**. Every unpublished ancestor
 refuses, even operational-only history; this command never imports automatic-sync
-eligibility. Native/task helpers share the common-directory mutation flock; the
-real index lock remains held through commit, push and readback. Target/HEAD/index,
+eligibility. Native/task helpers share the [common-directory mutation flock](../git-workflows.md#managed-git-mutation-locking).
+Publication checks mutable Git state after acquiring it. The real index lock remains
+held through commit, push and readback. Target/HEAD/index,
 selected inputs, URL and remote ancestry are rechecked around effects. Same-user
 unmanaged processes are not universally serialized; detected interference refuses,
 not rollback. Ordinary hooks, non-force Git and provider protections remain intact.

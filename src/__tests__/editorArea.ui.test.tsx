@@ -40,7 +40,9 @@ vi.mock("../services/about", async (original) => ({
   ...(await original<typeof import("../services/about")>()),
   onShowAbout: native.onShowAbout,
 }));
-vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="monaco" /> }));
+vi.mock("../features/editor/ui/LocalMonacoEditor", () => ({
+  default: () => <div data-testid="monaco" />,
+}));
 vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
 vi.mock("../features/cockpit/ui/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <h2>Cockpit body</h2>,
