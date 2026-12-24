@@ -32,9 +32,10 @@ vi.mock("../services/nativeTransport", async (original) => ({
 }));
 
 vi.mock("../features/session-interaction/ui/ActivityFeed", async (original) => {
-  const { ActivityFeed: RealFeed } =
-    await original<typeof import("../features/session-interaction/ui/ActivityFeed")>();
+  const actual = await original<typeof import("../features/session-interaction/ui/ActivityFeed")>();
+  const { ActivityFeed: RealFeed } = actual;
   return {
+    ...actual,
     ActivityFeed: vi.fn((props: React.ComponentProps<typeof RealFeed>) => <RealFeed {...props} />),
   };
 });

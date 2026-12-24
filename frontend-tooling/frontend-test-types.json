@@ -336,7 +336,7 @@
     "src/__tests__/NotificationBanner.test.tsx": 2133,
     "src/__tests__/PiAuthDialog.test.tsx": 10634,
     "src/__tests__/PiHarnessInputBar.test.tsx": 11104,
-    "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6266,
+    "src/__tests__/PiHarnessPanelForkConfirm.test.tsx": 6127,
     "src/__tests__/PiHarnessPanelStreamingRegression.test.tsx": {
       "bytes": 21516,
       "reason": "Exercises questionnaire follow-up admission, occupied-queue refusal, and rejected answer recovery through the connected composer."
