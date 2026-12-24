@@ -1,9 +1,9 @@
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
 
 const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
-  planning: "Planning",
-  implementation: "Implementation",
-  review: "Reviewer",
+  planning: "planner",
+  implementation: "worker",
+  review: "reviewer",
 };
 
 function eventTaskLabel({ task, taskId }: Pick<PiSessionDeliveryEvent, "task" | "taskId">) {
@@ -15,7 +15,9 @@ function eventBadge({ endedWith }: Pick<PiSessionDeliveryEvent, "endedWith">) {
 }
 
 export function presentEventTurn(events: PiSessionDeliveryEvent[]) {
+  const firstTask = events[0]?.task;
   return {
+    singleTask: firstTask && events.every(({ task }) => task === firstTask) ? firstTask : null,
     tasks: [...new Set(events.map(eventTaskLabel))].join(", "),
     badges: [...new Set(events.map(eventBadge).filter((badge) => badge !== null))],
   };
@@ -32,7 +34,7 @@ export function presentSessionDeliveryEvent(
   return {
     taskLabel: eventTaskLabel(event),
     role: roleLabels[event.role],
-    lane: event.lane || "No lane",
+    lane: event.lane || null,
     ending: event.endedWith || "Unknown ending",
     badge,
     reply: event.reply.trim() ? event.reply : null,
