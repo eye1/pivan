@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 import re
 
 
@@ -92,6 +93,49 @@ def _angle_end(tokens: list[str], start: int) -> int:
                 return i + 1
         i += 1
     raise ValueError('unterminated Rust generic arguments')
+
+
+def single_token_first_arguments(tokens: list[str], names: set[str]) -> Iterator[tuple[int, str]]:
+    for i, token in enumerate(tokens):
+        if token not in names or (i and tokens[i - 1] == '.'):
+            continue
+        opening = i + 1
+        if tokens[opening:opening + 2] == ['::', '<']:
+            try:
+                opening = _angle_end(tokens, opening + 1)
+            except ValueError:
+                continue
+        if (tokens[opening:opening + 1] == ['('] and opening + 2 < len(tokens)
+                and tokens[opening + 2] in {',', ')'}):
+            yield i, tokens[opening + 1]
+
+
+def after_generic_parameters(tokens: list[str], start: int) -> int:
+    if tokens[start:start+1] != ['<']:
+        return start
+    depth = 1
+    i = start + 1
+    while i < len(tokens):
+        if tokens[i] in ('{', '(', '['):
+            i = group_end(tokens, i) + 1
+            continue
+        if tokens[i] == '<':
+            depth += 1
+        if tokens[i] == '>' and tokens[i-1] != '-':
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return i
+
+
+def path_tail(tokens: list[str], start: int) -> tuple[str, int]:
+    i = start + (tokens[start:start+1] == ['::'])
+    if i == len(tokens) or not re.fullmatch(r'[^\W\d]\w*', tokens[i]):
+        return '', i
+    while tokens[i+1:i+2] == ['::'] and i+2 < len(tokens) and re.fullmatch(r'[^\W\d]\w*', tokens[i+2]):
+        i += 2
+    return tokens[i], i+1
 
 
 def declaration_list(tokens: list[str], start: int) -> dict[int, str]:

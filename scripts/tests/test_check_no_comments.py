@@ -220,7 +220,8 @@ class PrePushHook(unittest.TestCase):
         "scripts/check_frontend_decisions.mjs": "frontend decisions",
         "scripts/check_frontend_test_types.mjs": "frontend test types",
     }
-    ratchets = (*ratchet_paths, *frontend_records.values())
+    rust_guards = ("Rust formatting", "Rust backend guardrails")
+    ratchets = (*ratchet_paths, *frontend_records.values(), *rust_guards)
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="pre-push ")
@@ -284,7 +285,7 @@ class PrePushHook(unittest.TestCase):
         self.ratchet_log = root / "ratchets.log"
         self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"],
                         FIXTURE_PYTHON=sys.executable, RATCHET_LOG=str(self.ratchet_log),
-                        RATCHET_TOOLS="missing", RATCHET_STATUS="0")
+                        RATCHET_TOOLS="missing", RATCHET_STATUS="0", RUST_GUARD_FAILURE="")
         for command, script in {
             "python3": '''if [ "$*" = '-I -c import vulture' ]; then
   test "$RATCHET_TOOLS" = installed
@@ -292,7 +293,15 @@ class PrePushHook(unittest.TestCase):
 fi
 exec "$FIXTURE_PYTHON" "$@"
 ''',
-            "cargo": '''test "$RUSTUP_AUTO_INSTALL" = 0 && test "$*" = 'clippy --version' && test "$RATCHET_TOOLS" = installed
+            "cargo": '''test "$RUSTUP_AUTO_INSTALL" = 0 && test "$RATCHET_TOOLS" = installed || exit 2
+case "$*" in
+  'clippy --version'|'fmt --version') exit 0 ;;
+  'fmt --all --manifest-path src-tauri/Cargo.toml -- --check')
+    printf '%s\\n' 'Rust formatting' >> "$RATCHET_LOG"
+    printf '%s\\n' 'Rust formatting fixture finding' >&2
+    test "$RUST_GUARD_FAILURE" != 'Rust formatting' && exit "$RATCHET_STATUS" ;;
+esac
+exit 1
 ''',
             "node": '''if [ "$1" = -e ]; then
   test "$RATCHET_TOOLS" = installed
@@ -314,14 +323,15 @@ exit "$RATCHET_STATUS"
         self.write(".gitignore", "node_modules/\n*.pyc\n")
         self.write("node_modules/.bin/knip", "")
         (self.repo / "node_modules/.bin/knip").chmod(0o755)
-        for name, label in (("check_python_dead_code", "Python dead code"), ("check_rust_lint", "Rust Clippy")):
+        for name, label in (("check_python_dead_code", "Python dead code"), ("check_rust_lint", "Rust Clippy"),
+                            ("check-rust-backend-guardrails", "Rust backend guardrails")):
             self.write(f"scripts/{name}.py", f'''import os
 from pathlib import Path
 
 with Path(os.environ["RATCHET_LOG"]).open("a") as log:
     print({label!r}, file=log)
 print({label + " fixture finding"!r})
-raise SystemExit(int(os.environ["RATCHET_STATUS"]))
+raise SystemExit(1 if os.environ["RUST_GUARD_FAILURE"] == {label!r} else int(os.environ["RATCHET_STATUS"]))
 ''')
 
     def assert_ratchets(self, *expected):
@@ -329,11 +339,13 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.ratchet_log.unlink(missing_ok=True)
         if "production Knip" in expected:
             expected += tuple(self.frontend_records.values())
+        if "Rust Clippy" in expected:
+            expected += self.rust_guards
         self.assertCountEqual([self.frontend_records.get(call, call) for call in calls], expected)
 
-    def assert_repository_checks(self, result, *expected):
+    def assert_repository_checks(self, result, *expected, status=0):
         output = result.stdout + result.stderr
-        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(result.returncode, status, output)
         seen = [name for name, marker in self.repo_check_output.items() if marker in output]
         self.assertCountEqual(seen, expected, output)
 
@@ -396,6 +408,19 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assert_ratchets("Python dead code", "production Knip")
 
+    def test_either_rust_guard_refuses_the_push_without_skipping_other_checks(self):
+        self.env["RATCHET_TOOLS"] = "installed"
+        self.write(self.ratchet_paths["Rust Clippy"], "\n")
+        self.commit("Rust change")
+        for guard in self.rust_guards:
+            with self.subTest(guard=guard):
+                self.env["RUST_GUARD_FAILURE"] = guard
+                result = self.push("HEAD:refs/heads/topic")
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"{guard} check failed;", result.stderr)
+                self.assert_ratchets("Rust Clippy")
+                self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
+
     def test_scoped_repository_checks_for_single_and_mixed_ranges(self):
         self.env["RATCHET_TOOLS"] = "installed"
         self.write(self.fragment, "---\ntask: T0123\ncategory: Changed\nrelease_note_required: true\n---\n\n- Fixture\n")
@@ -427,6 +452,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         self.assert_ratchets()
 
     def test_nightly_macos_inventory_checks_rust_added_renamed_and_deleted(self):
+        self.env["RATCHET_TOOLS"] = "installed"
         topic = "HEAD:refs/heads/topic"
         self.write(self.cfg_file, '#[cfg(target_os = "macos")]\npub fn probe() {}\n')
         self.commit("add macOS cfg file without owner")
@@ -463,6 +489,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
                          self.git("rev-parse", "HEAD").stdout)
 
     def test_nightly_macos_inventory_runs_for_its_test_or_selection_and_skips_frontend(self):
+        self.env["RATCHET_TOOLS"] = "installed"
         topic = "HEAD:refs/heads/topic"
         self.write("src/view.ts", "export {};\n")
         self.commit("frontend only")
@@ -542,18 +569,21 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
         result = self.push("HEAD:refs/heads/topic")
         self.assertNotEqual(result.returncode, 0, result.stderr)
         output = result.stdout + result.stderr
-        for label in (*self.ratchet_paths, *self.frontend_records):
+        for label in (*self.ratchet_paths, *self.frontend_records, *self.rust_guards):
             self.assertIn(f"{label} fixture finding", output)
         for marker in self.repo_check_output.values():
             self.assertIn(marker, output)
         self.assert_ratchets(*self.ratchet_paths)
         self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
 
-    def test_missing_base_and_tools_print_one_install_hint_per_ratchet_without_refusing(self):
+    def test_missing_base_and_tools_report_skips_and_refuse_without_rustfmt(self):
         self.git("update-ref", "-d", "refs/remotes/origin/main")
         result = self.push("HEAD:refs/heads/topic")
-        self.assert_repository_checks(result, "fragments", "inputs", "macos")
+        self.assert_repository_checks(result, "fragments", "inputs", "macos", status=1)
         self.assertIn("Could not determine pushed paths", result.stderr)
+        self.assertIn("Cannot check Rust formatting:", result.stderr)
+        self.assertIn("rustup toolchain install", result.stderr)
+        self.assertEqual(self.git("for-each-ref", cwd=self.remote).stdout, "")
         for label, recipe in (("script test enrollment", "git fetch origin"),
                               ("Python dead code", "-r scripts/python-dead-code-requirements.txt"),
                               ("production Knip", "npm ci --no-audit --no-fund"),
@@ -562,7 +592,7 @@ raise SystemExit(int(os.environ["RATCHET_STATUS"]))
             skips = [line for line in result.stderr.splitlines() if line.startswith(f"Skipping {label}:")]
             self.assertEqual(len(skips), 1, result.stderr)
             self.assertIn(recipe, skips[0])
-        self.assert_ratchets()
+        self.assert_ratchets("Rust backend guardrails")
 
     def test_committed_comments_are_refused_with_path_and_line(self):
         cases = {"bad.mjs": "export {};\n// note\n", "bad.py": "x = 1\n# note\n",

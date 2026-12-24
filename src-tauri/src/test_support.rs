@@ -1,4 +1,6 @@
 pub(crate) mod task_world;
+#[cfg(test)]
+mod tests;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -64,12 +66,17 @@ pub(crate) fn env_guard() -> TestEnvironmentGuard {
     }
 }
 
+const CHILD_TEST: &str = "PIVAN_TEST_ISOLATED_ENV";
+
+fn is_isolated_child(name: &str) -> bool {
+    std::env::var_os(CHILD_TEST).as_deref() == Some(std::ffi::OsStr::new(name))
+}
+
 pub(crate) fn relaunch_for_env_isolation() -> bool {
-    const CHILD_TEST: &str = "PIVAN_TEST_ISOLATED_ENV";
     const ENTERED: &str = "Pivan test entered its isolated environment";
     let thread = std::thread::current();
     let name = thread.name().expect("libtest must supply the test name");
-    if std::env::var_os(CHILD_TEST).as_deref() == Some(std::ffi::OsStr::new(name)) {
+    if is_isolated_child(name) {
         println!("{ENTERED}");
         return false;
     }
@@ -97,6 +104,10 @@ pub(crate) struct EnvVarGuard {
 
 impl EnvVarGuard {
     pub(crate) fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+        assert!(
+            key != "PATH" || std::thread::current().name().is_some_and(is_isolated_child),
+            "Tests must not change process PATH without isolation; use relaunch_for_env_isolation()"
+        );
         let previous = std::env::var_os(key);
         std::env::set_var(key, value);
         Self { key, previous }

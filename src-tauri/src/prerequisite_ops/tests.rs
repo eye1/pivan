@@ -1,24 +1,6 @@
 use super::*;
-use crate::test_support::{env_guard, HomeGuard};
-use std::ffi::OsString;
+use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use std::fs;
-
-struct PathGuard(Option<OsString>);
-impl PathGuard {
-    fn set(value: &str) -> Self {
-        let previous = env::var_os("PATH");
-        env::set_var("PATH", value);
-        Self(previous)
-    }
-}
-impl Drop for PathGuard {
-    fn drop(&mut self) {
-        match &self.0 {
-            Some(previous) => env::set_var("PATH", previous),
-            None => env::remove_var("PATH"),
-        }
-    }
-}
 
 fn write_executable(path: &Path, body: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -538,7 +520,7 @@ fn test_check_gh_auth_reports_known_location_with_limited_path() {
     let _env = env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = HomeGuard::set(home.path());
-    let _path = PathGuard::set("/bin");
+    let _path = EnvVarGuard::set("PATH", "/bin");
     write_executable(
         &home.path().join(".local/bin/gh"),
         r#"#!/bin/sh

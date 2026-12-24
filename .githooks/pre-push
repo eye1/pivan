@@ -87,6 +87,16 @@ case " $checks " in
 esac
 case " $checks " in
   *' rust '*)
+    if RUSTUP_AUTO_INSTALL=0 cargo fmt --version >/dev/null 2>&1; then
+      if ! RUSTUP_AUTO_INSTALL=0 cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check; then
+        printf '%s\n' 'Rust formatting check failed; run cargo fmt --all --manifest-path src-tauri/Cargo.toml before pushing.' >&2
+        status=1
+      fi
+    else
+      printf '%s\n' 'Cannot check Rust formatting: the Rust/rustfmt toolchain is unavailable. Run rustup toolchain install from the checkout (see docs/contributor-setup.md#prepare-a-checkout).' >&2
+      status=1
+    fi
+    RUSTUP_AUTO_INSTALL=0 run_repository_guard 'Rust backend guardrails' scripts/check-rust-backend-guardrails.py
     if RUSTUP_AUTO_INSTALL=0 cargo clippy --version >/dev/null 2>&1; then
       (
         . scripts/cargo_worktree.sh || exit $?
