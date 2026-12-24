@@ -91,6 +91,7 @@ describe("guided implementation selections", () => {
     expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
       planner: { model: null, thinking: null },
       implementation: { model: null, thinking: null },
+      epic: { model: null, thinking: null },
     });
     expect(JSON.stringify(localStorage)).not.toMatch(/worker|planner|adaptive/);
     rerender(<></>);

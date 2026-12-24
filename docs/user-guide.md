@@ -32,7 +32,7 @@ Startup setup asks for three things, in this order:
 2. **Readiness.** Pivan checks what it needs, such as Git and access to your Git host. Each failed check has a **Copy fix** action with the command to run. You can continue past warnings; blockers have to be fixed.
 3. **A model provider.** Use **Open Pi login** and sign in to the provider you want to use. You can change the provider later by typing `/login` in any session.
 
-In **App Settings → AI sessions**, set a **Model** and **Thinking level** for **Planner** (including Create task and Epic assistants) and for **Implementation** (Kanban workers). Leave either field at **Use Pi default** to let Pi choose. These settings don't change open sessions; individual launches can still override them.
+In **App Settings → AI sessions**, set a **Model** and **Thinking level** separately for **Planner** (plain sessions, Create task and side sessions), **Implementation** (Kanban workers) and **Epic assistant** (any template). Leave either field at **Use Pi default** to let Pi choose. These settings don't change open sessions; individual launches can still override them.
 
 ## Finding your way around
 

@@ -21,9 +21,11 @@ export function resumeDefaultsForHistory(
   workspace: Parameters<typeof validatedResumeGrouping>[1],
 ) {
   const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspace);
-  return history.sessionPath === targetPath && grouping?.displayType === "task"
-    ? defaults.implementation
-    : defaults.planner;
+  if (history.sessionPath === targetPath) {
+    if (grouping?.displayType === "task") return defaults.implementation;
+    if (grouping?.displayType === "epic") return defaults.epic;
+  }
+  return defaults.planner;
 }
 
 export async function restorePiResumePreferences({

@@ -65,7 +65,7 @@ App Settings → AI sessions holds the **Reopen AI sessions on launch** toggle, 
 
 ## Model and thinking defaults
 
-**App Settings → AI sessions** keeps independent Planner and Implementation model/thinking pairs in app-wide `pivan.ai-session-defaults`. If the record is absent on upgrade, both pairs seed from the usable legacy model and thinking values independently; explicit `off` is a choice, not a reset. Resetting a field stores `null` for that role only, so legacy values are not restored on reload. These are local preferences, not Pi global settings or updates to running sessions. [Launch and Resume routing](session-launch-workflows.md#launch-preference-precedence) owns when each pair is used.
+**App Settings → AI sessions** keeps independent Planner, Implementation and Epic assistant model/thinking pairs in app-wide `pivan.ai-session-defaults`. If the record is absent on upgrade, only Planner and Implementation seed from usable legacy values; Epic assistant starts unset. Resetting a field stores `null` for that role only, so legacy values are not restored on reload. Explicit `off` is a choice, not a reset. These are local preferences, not Pi global settings or updates to running sessions. [Launch and Resume routing](session-launch-workflows.md#launch-preference-precedence) owns when each pair is used.
 
 Settings prepares future-process model choices while open through the existing
 [shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation).

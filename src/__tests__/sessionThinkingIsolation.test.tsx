@@ -117,6 +117,7 @@ it("keeps two real session state owners isolated across global replies, ack, cla
   expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
     planner: { model: null, thinking: null },
     implementation: { model: null, thinking: null },
+    epic: { model: null, thinking: null },
   });
   const live = store.getState().piRpc.sessions;
   act(() => {

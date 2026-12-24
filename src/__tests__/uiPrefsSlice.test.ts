@@ -383,13 +383,14 @@ describe("AI session defaults storage", () => {
       oldThinking: "high",
       pair: { model: null, thinking: "high" },
     },
-  ])("initializes both roles with $description", ({ oldModel, oldThinking, pair }) => {
+  ])("initializes defaults with $description", ({ oldModel, oldThinking, pair }) => {
     if (oldModel !== null) storage["pivan.default-pi-model"] = JSON.stringify(oldModel);
     if (oldThinking !== null)
       storage["pivan.default-pi-thinking-level"] = JSON.stringify(oldThinking);
     expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
       planner: pair,
       implementation: pair,
+      epic: unset,
     });
   });
 
@@ -409,6 +410,7 @@ describe("AI session defaults storage", () => {
     expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
       planner: { model: null, thinking: "off" },
       implementation: { model, thinking: null },
+      epic: unset,
     });
   });
 
@@ -421,6 +423,7 @@ describe("AI session defaults storage", () => {
     expect(uiPrefsSlice.getInitialState().aiSessionDefaults).toEqual({
       planner: { model: null, thinking: "off" },
       implementation: { model, thinking: null },
+      epic: unset,
     });
   });
 });
