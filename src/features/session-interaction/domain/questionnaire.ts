@@ -1,4 +1,4 @@
-import { QUESTIONNAIRE_ANSWERS_PREFIX } from "../../../shared/piRpcActivityLog";
+export const QUESTIONNAIRE_ANSWERS_PREFIX = "Questionnaire answers:\n";
 
 type QuestionnaireOption = {
   value: string;

@@ -54,6 +54,9 @@ vi.mock("../hooks/usePiRpcEvents", () => ({
     },
   ),
 }));
+vi.mock("../features/session-interaction/ui/ActivityFeed", () => ({
+  ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
+}));
 
 const TASK_PATH = "/ws/epics/E0001-x/T0001-job";
 const entries: TreeEntry[] = [

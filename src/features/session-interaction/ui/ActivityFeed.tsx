@@ -1,11 +1,8 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
-import {
-  buildActivityFeedPresentationPlan,
-  buildActivityFeedRenderPlan,
-} from "../domain/piRpcActivityFeedPlan";
+import { useActivityFeedPlan } from "../hooks/useActivityFeedPlan";
 import { ActivityFeedEventTurn } from "./ActivityFeedEventTurn";
 import {
   QuestionnaireProtocolEntry,
@@ -26,24 +23,6 @@ export interface ActivityFeedProps extends ActivityQuestionnaireProps {
   onHydrateCompactEntry?: (compactId: string) => void;
   onReleaseCompactEntry?: (compactId: string) => void;
   canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
-}
-
-export function useActivityFeedPlan(
-  { activityLog, isRunning, hideThinking, sentQuestionnaires }: ActivityFeedProps,
-  suppliedPlan?: ReturnType<typeof buildActivityFeedPresentationPlan>,
-) {
-  return useMemo(
-    () =>
-      suppliedPlan ??
-      buildActivityFeedPresentationPlan(
-        activityLog,
-        buildActivityFeedRenderPlan(activityLog),
-        isRunning,
-        hideThinking,
-        sentQuestionnaires,
-      ),
-    [activityLog, isRunning, hideThinking, sentQuestionnaires, suppliedPlan],
-  );
 }
 
 export const ActivityFeed = React.memo(function ActivityFeed({

@@ -1,10 +1,7 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
 import {
-  operatorInputKey,
   QUESTIONNAIRE_ANSWERS_PREFIX,
-  trimAndCompactActivity,
-} from "../../../shared/piRpcActivityLog";
-import {
   parsePivanQuestionnaireMessageParts,
   parseQuestionnairePayload,
   type QuestionnairePayload,
@@ -39,13 +36,12 @@ function answerSource(
     if (entry.text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX) || entry.text === confirmation)
       return "operator";
   }
-  if (entry.type === "compact" && entry.originalType === "user-input") {
-    if (
-      entry.questionnaireAnswer ||
-      (confirmation && entry.operatorKey === operatorInputKey(confirmation))
-    ) {
-      return "operator";
-    }
+  if (
+    entry.type === "compact" &&
+    entry.originalType === "user-input" &&
+    entry.questionnaireAnswer
+  ) {
+    return "operator";
   }
   if (entry.type !== "status" && !(entry.type === "compact" && entry.originalType === "status"))
     return;
@@ -70,6 +66,7 @@ function answerSource(
 export function planQuestionnaires(log: PiRpcActivityEntry[]) {
   const partsByIndex = new Map<number, QuestionnaireMessageParts>();
   const answersByKey = new Map<string, AnswerSource>();
+  const questionnaireAnswerIndexes = new Set<number>();
   let openQuestion: OpenQuestionnaire | undefined;
 
   for (const [index, entry] of log.entries()) {
@@ -99,16 +96,22 @@ export function planQuestionnaires(log: PiRpcActivityEntry[]) {
       const source = answerSource(entry, openQuestion.payload);
       if (source) {
         answersByKey.set(openQuestion.key, source);
+        if (source === "operator") questionnaireAnswerIndexes.add(index);
         openQuestion = undefined;
       }
     }
   }
-  return { openQuestion, partsByIndex, answersByKey };
+  return { openQuestion, partsByIndex, answersByKey, questionnaireAnswerIndexes };
 }
 
 export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
-  const { openQuestion, partsByIndex: questionnaireIndexes } = planQuestionnaires(log);
-  if (!openQuestion) return trimAndCompactActivity(log, { questionnaireIndexes });
+  const {
+    openQuestion,
+    partsByIndex: questionnaireIndexes,
+    questionnaireAnswerIndexes,
+  } = planQuestionnaires(log);
+  const options = { questionnaireIndexes, questionnaireAnswerIndexes };
+  if (!openQuestion) return trimAndCompactActivity(log, options);
   const { index } = openQuestion;
   const keepFull = new Set([index]);
   const use = log[index];
@@ -118,5 +121,5 @@ export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivity
     );
     if (result !== -1) keepFull.add(result);
   }
-  return trimAndCompactActivity(log, { keepFull, questionnaireIndexes });
+  return trimAndCompactActivity(log, { ...options, keepFull });
 }

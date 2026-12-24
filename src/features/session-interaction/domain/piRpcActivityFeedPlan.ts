@@ -337,11 +337,12 @@ export function buildActivityFeedPresentationPlan(
             ? [questionnaireProtocolInstanceKey(entry, index, partIndex)]
             : [],
         );
-        for (const key of keys) {
-          if (openQuestion?.key !== key && (!recent || answersByKey.get(key) === "coordinator")) {
-            collapsedQuestionnaireKeys.push(key);
-          }
-        }
+        collapsedQuestionnaireKeys.push(
+          ...keys.filter(
+            (key) =>
+              openQuestion?.key !== key && (!recent || answersByKey.get(key) === "coordinator"),
+          ),
+        );
         rows.push({
           kind: "questionnaire-protocol",
           index,

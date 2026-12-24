@@ -8,6 +8,16 @@ function visibleDisclosure(target: HTMLDetailsElement): HTMLElement {
   return visible;
 }
 
+function expandDisclosures(target: HTMLElement, viewport: HTMLElement) {
+  for (
+    let element: HTMLElement | null = target;
+    element && element !== viewport;
+    element = element.parentElement
+  ) {
+    if (element instanceof HTMLDetailsElement) element.open = true;
+  }
+}
+
 export function OpenQuestionLine({
   title,
   viewport,
@@ -49,13 +59,7 @@ export function OpenQuestionLine({
   if (!above) return null;
 
   function jump() {
-    for (
-      let element: HTMLElement | null = target;
-      element && element !== viewport;
-      element = element.parentElement
-    ) {
-      if (element instanceof HTMLDetailsElement) element.open = true;
-    }
+    expandDisclosures(target, viewport);
     onJump(target);
     target.querySelector<HTMLElement>(":scope > summary")?.focus({ preventScroll: true });
   }

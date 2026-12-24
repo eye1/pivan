@@ -1,5 +1,3 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import type {
   PiRpcActivityEntry,
   PiRpcActivityHydrateRef,
@@ -12,12 +10,6 @@ export function isHydratableActivityType(type: string): boolean {
   return ["text", "thinking", "tool-use", "tool-result", "user-input", "initial-prompt"].includes(
     type,
   );
-}
-
-export const QUESTIONNAIRE_ANSWERS_PREFIX = "Questionnaire answers:\n";
-
-export function operatorInputKey(text: string): string {
-  return bytesToHex(sha256(new TextEncoder().encode(text)));
 }
 
 function operatorKey(entry: PiRpcActivityEntry): string | undefined {
@@ -163,6 +155,7 @@ function compactHydrationFields(entry: PiRpcActivityEntry) {
 function compactActivityEntry(
   entry: PiRpcActivityEntry,
   containsQuestionnaire = false,
+  questionnaireAnswer = false,
 ): PiRpcActivityEntry {
   if (entry.type === "compact") return entry;
   switch (entry.type) {
@@ -267,9 +260,7 @@ function compactActivityEntry(
         traceId: entry.traceId,
         title: "User",
         operatorKey: operatorKey(entry),
-        ...(entry.text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)
-          ? { questionnaireAnswer: true }
-          : {}),
+        ...(questionnaireAnswer ? { questionnaireAnswer: true } : {}),
         ...compactHydrationFields(entry),
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
@@ -415,11 +406,12 @@ function attachHydrateRef(
 interface ActivityCompactionOptions {
   keepFull?: ReadonlySet<number>;
   questionnaireIndexes?: { has(index: number): boolean };
+  questionnaireAnswerIndexes?: ReadonlySet<number>;
 }
 
 function compactHistoricalActivity(
   log: PiRpcActivityEntry[],
-  { keepFull, questionnaireIndexes }: ActivityCompactionOptions = {},
+  { keepFull, questionnaireIndexes, questionnaireAnswerIndexes }: ActivityCompactionOptions = {},
 ): PiRpcActivityEntry[] {
   let recentEntriesSeenFromNewest = 0;
   let diffEntriesSeenFromNewest = 0;
@@ -459,7 +451,11 @@ function compactHistoricalActivity(
   return log.map((entry, index) =>
     keepRaw[index] || keepFull?.has(index)
       ? entry
-      : compactActivityEntry(entry, questionnaireIndexes?.has(index)),
+      : compactActivityEntry(
+          entry,
+          questionnaireIndexes?.has(index),
+          questionnaireAnswerIndexes?.has(index),
+        ),
   );
 }
 

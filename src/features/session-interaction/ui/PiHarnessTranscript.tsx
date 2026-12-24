@@ -1,6 +1,7 @@
 import { Activity, useState } from "react";
 import type { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
-import { ActivityFeed, useActivityFeedPlan, type ActivityFeedProps } from "./ActivityFeed";
+import { useActivityFeedPlan } from "../hooks/useActivityFeedPlan";
+import { ActivityFeed, type ActivityFeedProps } from "./ActivityFeed";
 import { OpenQuestionLine } from "./OpenQuestionLine";
 
 export function PiHarnessTranscript({

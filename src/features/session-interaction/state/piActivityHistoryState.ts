@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
 import type {
@@ -5,7 +7,7 @@ import type {
   PiRpcActivityEntry,
   PiSessionActivityRange,
 } from "../../../shared/piActivity";
-import { normalizeToolDurationMs, operatorInputKey } from "../../../shared/piRpcActivityLog";
+import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
 import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { acceptActivityHistory } from "./piSessionActivityRangeState";
 import { replaceSessionPath } from "./piSessionInitialization";
@@ -17,7 +19,7 @@ export function identifyMessage(
 ): PiRpcActivityEntry {
   if (!isIdentifiableActivityMessage(entry)) return entry;
   if ((entry.type === "user-input" || entry.type === "initial-prompt") && !entry.operatorKey)
-    entry = { ...entry, operatorKey: operatorInputKey(entry.text) };
+    entry = { ...entry, operatorKey: bytesToHex(sha256(new TextEncoder().encode(entry.text))) };
   if (entry.traceId) return entry;
   const sequence = session.nextTraceId ?? 0;
   session.nextTraceId = sequence + 1;

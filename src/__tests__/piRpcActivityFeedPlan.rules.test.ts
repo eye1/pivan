@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { compactSessionActivity } from "../features/session-interaction/domain/openQuestionnaire";
-import { operatorInputKey, trimAndCompactActivity } from "../shared/piRpcActivityLog";
 import {
   buildActivityFeedPresentationPlan,
   buildActivityFeedRenderPlan,
@@ -582,16 +581,14 @@ it.each(["ordinary", "confirmation", "coordinator"] as const)(
     const answerText =
       form === "confirmation" ? confirmation : "Questionnaire answers:\n- Scope: A";
     const decision = { ...direction, decision: true, text: answerText, answers: ["Scope: A"] };
-    const answer =
-      form === "coordinator"
-        ? delivery(decision)
-        : { ...operator, text: answerText, operatorKey: operatorInputKey(answerText) };
-    const compactAnswer = trimAndCompactActivity([answer, ...backlog(220)])[0];
+    const answer = form === "coordinator" ? delivery(decision) : { ...operator, text: answerText };
     const question = {
       ...finalized(block),
       hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: 5 },
     };
     expect(present([question, operator]).openQuestion?.index).toBe(0);
+    const compactAnswer = compactSessionActivity([question, operator, answer, ...backlog(220)])[2];
+    expect(compactAnswer.type).toBe("compact");
     for (const entry of [answer, compactAnswer]) {
       const plan = present([question, operator, entry]);
       expect(plan.openQuestion).toBeUndefined();
