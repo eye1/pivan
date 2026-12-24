@@ -3,6 +3,7 @@ use super::{
     PiRpcSessionHandle, PiRpcShellContextInput, APP_SUPPORT_HOME_ERROR,
 };
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
+use pivan_domain::pi_live::task_watch::Role;
 use std::{
     collections::HashMap,
     path::Path,
@@ -14,7 +15,7 @@ pub(crate) fn update_pi_rpc_shell_context(
     context: Option<PiRpcShellContextInput>,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
-    let (path, owner, creator_channel, reviewer) = {
+    let (path, owner, role) = {
         let sessions = state
             .lock()
             .map_err(|error| format!("Lock error: {error}"))?;
@@ -25,16 +26,10 @@ pub(crate) fn update_pi_rpc_shell_context(
                 .clone()
                 .ok_or("Session has no shell context")?,
             handle.ownership.clone(),
-            handle.task_created_channel.clone(),
-            handle.task_watch.reviewer,
+            handle.watch_role(),
         )
     };
-    let planner = creator_channel.as_ref().is_some_and(|channel| {
-        channel
-            .lock()
-            .is_ok_and(|channel| channel.is_live_planner())
-    });
-    if !planner && !reviewer {
+    if role == Role::Implementation {
         if let (Some(owner), Some(task)) = (
             owner,
             context

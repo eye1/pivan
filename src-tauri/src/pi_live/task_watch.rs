@@ -152,7 +152,7 @@ impl Drop for WatchSession {
 }
 
 impl PiRpcSessionHandle {
-    fn watch_role(&self) -> Role {
+    pub(crate) fn watch_role(&self) -> Role {
         if self.task_watch.reviewer {
             Role::Review
         } else if self.task_created_channel.as_ref().is_some_and(|channel| {
