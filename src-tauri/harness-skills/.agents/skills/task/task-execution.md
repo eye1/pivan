@@ -51,7 +51,7 @@ Before publishing or recovering, read the [workspace-publish contract](https://g
 
 ## Ticket boundary for operational actions
 
-Use the selected workspace's `AGENTS.md` ticket boundary. Ignored build output, rerunning validation and mirroring unchanged material with approval do not in themselves need a task. For a repair discovered during diagnosis, stop at that boundary and use or ask for its owning task, or offer a [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery) for confirmation. Route harness improvements through [intake](task-create.md#where-improvements-belong), not inline. A task does not authorize bypassing a gate.
+Use the selected workspace's `AGENTS.md` ticket boundary. Ignored build output, rerunning validation and mirroring unchanged material with approval do not in themselves need a task. For a repair discovered during diagnosis, stop at that boundary and use or ask for its owning task, or, in eligible sessions, offer a [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery) for operator confirmation. Route harness improvements through [intake](task-create.md#where-improvements-belong), not inline. A task does not authorize bypassing a gate.
 
 A task-free request authorizes only the bounded action: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs [separate approval](#explicit-workspace-maintenance). See [Epic trace](../epic/SKILL.md#epic-trace) for what epic assistants record.
 
@@ -160,7 +160,7 @@ Refresh with `pivan-harness lock <task>/.lock` on activation. Same-owner locks m
 
 ## Checklist shape
 
-Use the [checklist schema and commands](checklist-schema.md#notes-optional--free-form). Take 1-based addresses (e.g. `2/3`) from a fresh `checklist list`; ticking a parent does not tick its children. [Verify every edit](task-state.md#2-sync-checklistmd-to-reality).
+Use the [checklist schema and commands](checklist-schema.md#notes-optional--free-form). Use `pivan-harness checklist check <file> <phase>/<item>` with 1-based addresses (e.g. `2/3`) from a fresh `checklist list`; ticking a parent does not tick its children. [Verify every edit](task-state.md#2-sync-checklistmd-to-reality).
 
 ## Compatibility
 
