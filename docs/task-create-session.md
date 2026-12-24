@@ -75,17 +75,16 @@ private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
 }
 ```
 
-| Field                      | Contract                                                                                                                                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.       |
-| `idea`                     | Required detailed input for the guided creator: nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                              |
-| `brief`                    | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown. |
-| `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
-| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
-| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                                |
-| `planningOverrides`        | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                    |
-| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                             |
-| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                        |
+| Field                     | Contract                                                                                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epicId`                  | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.       |
+| `idea`                    | Required detailed input for the guided creator: nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                              |
+| `brief`                   | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown. |
+| `slug`                    | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
+| `taskType`                | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
+| `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                    |
+| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                             |
+| `implementationOverrides` | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                        |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps
@@ -97,10 +96,10 @@ the helper refuses before submission. Upgrade the app and runtime together or
 omit `brief`. It is not creator prompt context. Include the outcome in `idea`
 if the creator should reuse it as the [stub brief](cli/task.md#initial-task-stub-status).
 
-Built-in IDs are `friction-scan`, `epic-retrospective`, `improve-code-abstraction-refactoring`,
+Besides `general`, built-in IDs are `epic-retrospective`, `improve-code-abstraction-refactoring`,
 `improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,
-`remove-dormant-code` and `dependency-audit`; only `friction-scan` needs
-`frictionLookbackSessions`. For a default [Epic retrospective](epic-task-templates.md#epic-retrospective),
+`remove-dormant-code` and `dependency-audit`. To review recent friction, [ask an epic assistant](features.md#epic-assistant).
+For a default [Epic retrospective](epic-task-templates.md#epic-retrospective),
 set `taskType` to `epic-retrospective` and use a nonblank `idea` such as
 `Review this epic`; add a question or focus only if wanted.
 

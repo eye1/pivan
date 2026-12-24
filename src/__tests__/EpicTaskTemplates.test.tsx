@@ -28,7 +28,7 @@ const workspace = makeWorkspaceSummary({
 const template = makeReleaseTemplate();
 const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
-const builtInCount = 9;
+const builtInCount = 8;
 const templateLoadingStatus = () =>
   screen.getByRole("dialog", { name: "New AI Session" }).querySelector(':scope > [role="status"]');
 function epic(name = "E0005 — pivan") {
@@ -194,8 +194,7 @@ describe("epic-local task picker", () => {
     await waitFor(() => expect(templateLoadingStatus()).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("Task type"));
     expect(screen.getAllByRole("option")).toHaveLength(builtInCount);
-    fireEvent.click(screen.getByRole("option", { name: /Friction scan/ }));
-    expect(screen.getByLabelText("Recent AI session lookback")).toHaveValue("10");
+    fireEvent.click(screen.getByRole("option", { name: "Optimize CI" }));
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
     expect(listEpicTaskTemplates).toHaveBeenCalledTimes(2);
   });

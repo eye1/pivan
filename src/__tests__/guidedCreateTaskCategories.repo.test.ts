@@ -3,7 +3,6 @@ import { buildGuidedCreateTaskPrompt } from "../features/session-launch/prompts/
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
   guidedCreateTaskCategoryGuidance,
-  guidedCreateTaskCategorySpec,
   type GuidedCreateTaskIntake,
 } from "../features/session-launch/prompts/guidedTaskCreation";
 import { makeEpicSummary } from "./factories/epic";
@@ -20,7 +19,6 @@ const general = {
   epicId: epic.id,
 } as const;
 const categories = [
-  ["friction-scan", "Friction scan"],
   ["epic-retrospective", "Epic retrospective"],
   ["improve-code-abstraction-refactoring", "Improve code abstraction/refactoring"],
   ["improve-documentation", "Improve documentation"],
@@ -37,18 +35,15 @@ function promptFor(
   return buildGuidedCreateTaskPrompt(assets, {
     workspace,
     now,
-    intake: { ...general, category, frictionLookbackSessions: 10, ...overrides },
+    intake: { ...general, category, ...overrides },
   });
 }
 
 describe("Guided Create category routing", () => {
-  it("keeps ordered picker labels, metadata and rendered category guidance aligned", () => {
+  it("keeps ordered picker labels and rendered category guidance aligned", () => {
     expect(GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => [id, label])).toEqual(categories);
     expect(guidedCreateTaskCategoryGuidance({ category: "general" })).toBe("");
     for (const spec of GUIDED_CREATE_TASK_CATEGORIES) {
-      const metadata = guidedCreateTaskCategorySpec(spec.id);
-      expect(metadata).toBe(spec);
-      expect(Boolean(metadata?.requiresFrictionLookback)).toBe(spec.id === "friction-scan");
       expect(spec.description.trim()).not.toBe("");
       const prompt = promptFor(spec.id);
       expect(prompt).toContain(`Task template: ${spec.label}`);
@@ -62,16 +57,12 @@ describe("Guided Create category routing", () => {
     (category) => {
       const prompt = promptFor(category);
       for (const [id] of categories) {
-        const guidance = guidedCreateTaskCategoryGuidance({
-          category: id,
-          frictionLookbackSessions: 10,
-        });
+        const guidance = guidedCreateTaskCategoryGuidance({ category: id });
         expect(
           prompt.includes(guidance),
           `Create must not apply ${id} to a different launch category`,
         ).toBe(id === category);
       }
-      expect(prompt.includes("Friction lookback:")).toBe(category === "friction-scan");
     },
   );
 });
@@ -92,24 +83,4 @@ describe("Guided Create retrospective contract", () => {
     expect(prompt).toContain(`Target: Existing epic ${epic.id}-${epic.slug}`);
     expect(prompt).toContain("Autostart implementation — captured operator opt-in");
   });
-});
-
-describe("Guided Create friction-scan contract", () => {
-  it.each([5, 10, 20])(
-    "projects lookback %i consistently in metadata, guidance and the scan command",
-    (lookback) => {
-      const prompt = promptFor("friction-scan", { frictionLookbackSessions: lookback });
-      const lookbackFacts = [
-        [
-          `Friction lookback: ${lookback}`,
-          "The launch metadata can misstate the operator's selected history range",
-        ],
-        [
-          `pivan-harness pi-session-friction-scan --limit ${lookback}`,
-          "The scan can read more sessions than requested",
-        ],
-      ] as const;
-      for (const [value, failure] of lookbackFacts) expect(prompt, failure).toContain(value);
-    },
-  );
 });

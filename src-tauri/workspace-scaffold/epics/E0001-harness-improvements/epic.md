@@ -16,4 +16,4 @@ With **Pivan source available for changes** On, deliver bundled skills and scaff
 
 ## Intake
 
-Operator-requested improvements, including Cockpit friction proposals and Friction scans, enter as ordinary Not started tasks when warranted. Implementation sweeps only record findings. Use the bundled `task` skill’s **Where improvements belong** for destination and operator overrides.
+Operator-requested improvements, including those from Cockpit friction proposals or an epic assistant’s review of recent friction, enter as ordinary Not started tasks when warranted. Implementation sweeps only record findings. Use the bundled `task` skill’s **Where improvements belong** for destination and operator overrides.

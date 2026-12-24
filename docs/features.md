@@ -20,6 +20,7 @@ The dialog opens on **Epic assistant** every time. New sessions can take a model
 - **Epic.** The one you used last, otherwise **No epic yet**.
 - **No epic yet** starts a session that discusses your idea. It can end with tasks in an existing epic, a new epic (created only when you agree) or nothing. The same session then becomes that epic's assistant: it moves under the epic in the sidebar, shows the epic's trace in the Cockpit and can delegate and watch tasks.
 - **Template.** Offered for an existing epic: see [epic assistant templates](epic-task-templates.md#epic-assistant-templates).
+- **Friction review.** Ask an epic assistant to [review recent friction](../src-tauri/harness-skills/.agents/skills/epic/SKILL.md#reviews-on-request) across sessions.
 
 ### Create task
 
@@ -30,7 +31,6 @@ The dialog opens on **Epic assistant** every time. New sessions can take a model
 
   | Type                                 | What it looks for                                         |
   | ------------------------------------ | --------------------------------------------------------- |
-  | Friction scan                        | Task ideas from trouble recorded in recent sessions       |
   | Epic retrospective                   | What worked and what to change in an existing epic        |
   | Improve code abstraction/refactoring | Bounded refactors that do not change behavior             |
   | Improve documentation                | Less documentation within size limits, easier to navigate |

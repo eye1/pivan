@@ -15,7 +15,6 @@ Run improvements for the selected epic: deliver at least one ticket unless no el
       "allowOther": false,
       "options": [
         { "value": "coordinator-picks", "label": "Coordinator picks" },
-        { "value": "friction-scan", "label": "Friction scan" },
         { "value": "epic-retrospective", "label": "Epic retrospective" },
         { "value": "improve-code-abstraction-refactoring", "label": "Improve code abstraction/refactoring" },
         { "value": "improve-documentation", "label": "Improve documentation" },
@@ -40,7 +39,7 @@ Run improvements for the selected epic: deliver at least one ticket unless no el
 
 Run every selected type. With **Coordinator picks**, choose at least one type based on epic evidence. Use only the built-in improvement types above, never General or epic presets. `coordinator-picks` is not a `taskType`.
 
-Delegate with `pivan-harness task-create-session --input <JSON-file>` using the selected `epicId` and matching `taskType` value. For `friction-scan`, set `frictionLookbackSessions` to 10 unless the operator chooses 5 or 20. For `epic-retrospective`, relay the review and ask which follow-ups the operator explicitly agrees to create. Do not agree for them.
+Delegate with `pivan-harness task-create-session --input <JSON-file>` using the selected `epicId` and matching `taskType` value. For `epic-retrospective`, relay the review and ask which follow-ups the operator explicitly agrees to create. Do not agree for them.
 
 In every planner's `idea`, pass focus and exclusions and ask for the most valuable complete outcome the evidence supports, not a minimal slice. Avoid extra machinery and unrelated work; material expansion still requires approval. Keep the type's own rules (Optimize CI still picks one investment).
 

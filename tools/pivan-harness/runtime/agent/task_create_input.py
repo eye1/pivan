@@ -4,7 +4,7 @@ import re
 LIMIT = 32768
 EPIC_ERROR = "epicId must identify an existing, unambiguous epic by ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"
 BRIEF_ERROR = "brief must be nonblank, on one line without control characters, and at most 320 UTF-8 bytes"
-FIELDS = {"epicId", "idea", "brief", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+FIELDS = {"epicId", "idea", "brief", "slug", "taskType", "planningOverrides", "autostartImplementation", "implementationOverrides"}
 OVERRIDES = ("planningOverrides", "implementationOverrides")
 
 
@@ -70,10 +70,6 @@ def validate(value, *, valid_slug, slug_error):
         raise ValueError("taskType must be a supported creator type or epic preset ID")
     if "autostartImplementation" in value and type(value["autostartImplementation"]) is not bool:
         raise ValueError("autostartImplementation must be Boolean")
-    if "frictionLookbackSessions" in value and (type(value["frictionLookbackSessions"]) is not int or value["frictionLookbackSessions"] not in (5, 10, 20)):
-        raise ValueError("frictionLookbackSessions must be 5, 10 or 20")
-    if value.get("taskType") == "friction-scan" and "frictionLookbackSessions" not in value:
-        raise ValueError("friction-scan requires frictionLookbackSessions")
     for key in OVERRIDES:
         selection = value.get(key)
         if selection is None:

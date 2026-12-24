@@ -490,7 +490,7 @@
     {"module": "rh-task-base-sync", "bytes": 2553, "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
-    {"module": "rh-task-create-session", "bytes": 5834, "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."},
+    {"module": "rh-task-create-session", "bytes": 5808, "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."},
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-finalize", "bytes": 5289, "reason": "Render the post-close friction count and LLM turn line at the existing caller-relative CLI boundary without replacing result fields."},
     {"module": "rh-task-pr-brief", "bytes": 2296, "reason": "Read and stage the creation body or render a read-only preview; reference matching and composition live in the domain."},

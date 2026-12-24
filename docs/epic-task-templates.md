@@ -50,8 +50,8 @@ valid no-task outcome; analysis deletes nothing and selecting the type grants no
 
 ## Epic retrospective
 
-Choose **Epic retrospective** to review one existing epic rather than scan for
-workspace-wide session friction. Leave **Rough idea** blank for a bounded recent sample, or add a
+Choose **Epic retrospective** to review one existing epic. For workspace-wide friction,
+[ask an epic assistant](features.md#epic-assistant). Leave **Rough idea** blank for a bounded recent sample, or add a
 workstream, time range or question. The review links evidence for what worked, what
 recurs and whether earlier changes reached comparable work. It may find nothing worth
 changing. It creates no report ticket; only follow-ups you explicitly agree to create

@@ -2,7 +2,7 @@
 """Request a background guided Create session from a live Pivan GUI session.
 
 Pass JSON via --input FILE or --input - (stdin): epicId, detailed idea,
-optional slug, taskType (general), frictionLookbackSessions, planningOverrides,
+optional slug, taskType (general), planningOverrides,
 autostartImplementation (false), implementationOverrides and optional brief
 (one short Cockpit outcome sentence, not creator context; maximum 320 UTF-8 bytes).
 Pass a proposed slug to name the tab from launch (1–64 lowercase letters or digits, optional single

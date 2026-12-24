@@ -112,7 +112,6 @@ describe("Guided Create supplied inputs", () => {
       expect(prompt).toContain(field);
     for (const extra of [
       "Category-specific analysis",
-      "Friction lookback:",
       "private-task-detail",
       "unrelated-epic",
       "unrelated-task-noise",

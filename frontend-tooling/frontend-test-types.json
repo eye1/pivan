@@ -296,13 +296,13 @@
     "src/__tests__/EntryModals.test.tsx": 5351,
     "src/__tests__/EpicTaskGroup.test.tsx": 7423,
     "src/__tests__/EpicTaskTemplates.test.tsx": {
-      "bytes": 12017,
+      "bytes": 11932,
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
     },
     "src/__tests__/ErrorMessagePreview.test.tsx": 3029,
     "src/__tests__/FileContextMenu.test.tsx": 1572,
     "src/__tests__/FileSearchResults.test.tsx": 3877,
-    "src/__tests__/FilterableSingleSelectField.test.tsx": 6330,
+    "src/__tests__/FilterableSingleSelectField.test.tsx": 6316,
     "src/__tests__/FrictionPresentation.test.tsx": 9621,
     "src/__tests__/GeneralToolInspection.test.tsx": {
       "bytes": 14579,
@@ -311,7 +311,7 @@
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
     "src/__tests__/GuidedImplementationOverrides.test.tsx": {
-      "bytes": 9606,
+      "bytes": 9604,
       "reason": "Verify that neither role's defaults are changed by one-off guided overrides, after selecting Create task explicitly."
     },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,

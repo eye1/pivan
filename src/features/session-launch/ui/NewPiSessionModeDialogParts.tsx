@@ -1,8 +1,6 @@
 import type { ClipboardEventHandler, ReactNode, RefObject } from "react";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import {
-  GUIDED_CREATE_TASK_FRICTION_CATEGORY,
-  GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
   GUIDED_CREATE_TASK_RETROSPECTIVE_CATEGORY,
   type GuidedCreateTaskTemplateId,
 } from "../model/guidedCreateTaskIntake";
@@ -135,7 +133,6 @@ export function NewPiSessionCreateTaskFields({
   taskTypeOptions,
   selectedTaskTypeOption,
   createTaskCategory,
-  frictionLookbackSessions,
   createTaskEpicId,
   createTaskIdea,
   roughIdeaOptional,
@@ -144,7 +141,6 @@ export function NewPiSessionCreateTaskFields({
   imageDraft,
   starting,
   onCreateTaskCategoryChange,
-  onFrictionLookbackSessionsChange,
   onCreateTaskEpicIdChange,
   onCreateTaskIdeaChange,
   onPickerOpenChange,
@@ -153,7 +149,6 @@ export function NewPiSessionCreateTaskFields({
   taskTypeOptions: TaskTypeOption[];
   selectedTaskTypeOption: TaskTypeOption;
   createTaskCategory: GuidedCreateTaskTemplateId;
-  frictionLookbackSessions: number;
   createTaskEpicId: string;
   createTaskIdea: string;
   roughIdeaOptional: boolean;
@@ -162,7 +157,6 @@ export function NewPiSessionCreateTaskFields({
   imageDraft?: ReactNode;
   starting: boolean;
   onCreateTaskCategoryChange: (category: GuidedCreateTaskTemplateId) => void;
-  onFrictionLookbackSessionsChange: (sessions: number) => void;
   onCreateTaskEpicIdChange: (epicId: string) => void;
   onCreateTaskIdeaChange: (idea: string) => void;
   onPickerOpenChange: (open: boolean) => void;
@@ -216,28 +210,6 @@ export function NewPiSessionCreateTaskFields({
       <p className="modal-help-text guided-create-task-category-help">
         {selectedTaskTypeOption.description}
       </p>
-
-      {createTaskCategory === GUIDED_CREATE_TASK_FRICTION_CATEGORY ? (
-        <label
-          className="modal-label guided-create-task-friction-lookback-field"
-          htmlFor="guided-task-friction-lookback"
-        >
-          Recent AI session lookback
-          <select
-            id="guided-task-friction-lookback"
-            className="modal-input"
-            value={frictionLookbackSessions}
-            onChange={(event) => onFrictionLookbackSessionsChange(Number(event.target.value))}
-            disabled={starting}
-          >
-            {GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.map((lookback) => (
-              <option key={lookback} value={lookback}>
-                Last {lookback} sessions
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
 
       <div className="guided-create-task-rough-idea-field">
         <label className="modal-label" htmlFor="guided-task-idea">

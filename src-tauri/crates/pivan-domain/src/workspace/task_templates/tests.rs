@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn literal_metadata_and_body_are_not_interpreted() {
     assert_eq!(parse_template("---\r\nname: Full release\r\ndescription: A: release\r\n---\r\nUse {{idea}} literally.\r\n").unwrap(), ("Full release".into(), "A: release".into(), "Use {{idea}} literally.".into()));
-    for stem in ["general", "friction-scan", "Full_release"] {
+    for stem in ["general", "ci-audit", "Full_release"] {
         assert!(valid_template_stem(stem));
     }
     for stem in ["", "..", "../escape", "a b", "a:b", "é"] {
