@@ -95,15 +95,15 @@ export function sendComposerInput<Attachment extends ComposerAttachmentRef>(
 
 export function sendComposerQuestionnaire<Attachment extends ComposerAttachmentRef>(
   message: string,
-  availability: ComposerAvailability & { confirmation?: boolean },
+  availability: ComposerAvailability & { confirmation?: boolean; questionnaireAnswerKey?: string },
   attachments: readonly Attachment[],
   ports: {
-    prompt: (text: string, attachments: Attachment[]) => void;
+    prompt: (text: string, attachments: Attachment[], questionnaireAnswerKey?: string) => void;
     queue: (
       text: string,
       mode: QueuedInputMode,
       attachments: Attachment[],
-      options: { preserveDraft: true },
+      options: { preserveDraft: true; questionnaireAnswerKey?: string },
     ) => boolean;
     take: (attachments: readonly Attachment[]) => void;
   },
@@ -111,14 +111,19 @@ export function sendComposerQuestionnaire<Attachment extends ComposerAttachmentR
   const text = message.trim();
   if (!text || !canSubmit(availability)) return false;
   const images = attachments.filter((item) => item.mimeType);
+  const { questionnaireAnswerKey } = availability;
   if (availability.isRunning) {
     if (
       availability.confirmation ||
-      !ports.queue(text, "followUp", images, { preserveDraft: true })
+      !ports.queue(text, "followUp", images, {
+        preserveDraft: true,
+        ...(questionnaireAnswerKey ? { questionnaireAnswerKey } : {}),
+      })
     )
       return false;
     ports.take(images);
-  } else ports.prompt(text, images);
+  } else if (questionnaireAnswerKey) ports.prompt(text, images, questionnaireAnswerKey);
+  else ports.prompt(text, images);
   return true;
 }
 

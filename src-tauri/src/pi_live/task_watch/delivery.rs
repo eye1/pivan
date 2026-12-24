@@ -54,7 +54,7 @@ impl WatchSession {
         let events: Vec<_> = pending
             .filter_map(|item| match item {
                 Queued::Event(event) => Some(*event),
-                Queued::Message { .. } => None,
+                Queued::Message { .. } | Queued::Notice(_) => None,
             })
             .collect();
         if let Some(binding) = self.binding().filter(|_| !events.is_empty()) {

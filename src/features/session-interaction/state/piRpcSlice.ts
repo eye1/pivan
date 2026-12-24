@@ -77,7 +77,10 @@ import {
 import type { PiBriefAccess, PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
-type UserInputPayload = { sessionId: string; text: string; imageCount?: number };
+type UserInputPayload = Pick<
+  Extract<PiRpcActivityEntry, { type: "user-input" }>,
+  "text" | "imageCount" | "questionnaireAnswerKey"
+> & { sessionId: string };
 
 export type PiRpcSessionState = ContextFacts &
   PiTimingState &
@@ -638,11 +641,17 @@ export const piRpcSlice = createSlice({
     },
 
     userInputSent({ sessions: byId }, action: PayloadAction<UserInputPayload>) {
-      const { sessionId: sid, ...input } = action.payload;
+      const { sessionId: sid, text, imageCount, questionnaireAnswerKey } = action.payload;
       const session = byId[sid];
       if (!session) return;
       clearConnectionRecovery(session);
-      addActivity(session, { type: "user-input", ...input, ts: Date.now() });
+      addActivity(session, {
+        type: "user-input",
+        text,
+        ...(imageCount ? { imageCount } : {}),
+        ...(questionnaireAnswerKey ? { questionnaireAnswerKey } : {}),
+        ts: Date.now(),
+      });
     },
 
     initialPromptSent(

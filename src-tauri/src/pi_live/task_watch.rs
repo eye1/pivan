@@ -26,6 +26,8 @@ pub(crate) mod close;
 pub(crate) mod coordinator;
 #[path = "task_watch/delivery.rs"]
 mod delivery;
+#[path = "task_watch/duty.rs"]
+pub(crate) mod duty;
 #[path = "task_watch/notice.rs"]
 mod notice;
 #[path = "task_watch/relations.rs"]
@@ -66,6 +68,7 @@ pub(crate) struct WatchSession {
     restore_pending: bool,
     identity_probe: Option<String>,
     pub(crate) reviewer: bool,
+    pub(crate) duty: Option<Box<duty::DutySession>>,
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
@@ -106,6 +109,7 @@ impl WatchSession {
             binding.transcript.clear();
         }
         self.identity_probe = None;
+        self.duty = None;
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.notices = notice::Notices::default();
@@ -219,7 +223,13 @@ pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, e
     progress(emitter, sid, "task_session_diagnostic", error, None);
 }
 
-pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str) {
+pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: &str) {
+    let duty_lease = startup.duty.take();
+    let duty_items = duty_lease.as_ref().map(|lease| {
+        crate::duty::on_since(&lease.workspace, &lease.epic).map_or_else(Vec::new, |since| {
+            crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
+        })
+    });
     let emitter = EventLoopEmitter::new(
         startup.app_handle.clone(),
         startup.session_id.to_owned(),
@@ -256,6 +266,12 @@ pub(super) fn start<R: Runtime>(startup: &NativeStartup<'_, R>, transcript: &str
         } else {
             InputHold::None
         };
+        if let LaunchOrigin::TaskStart(claim) | LaunchOrigin::Creator(claim) = startup.origin {
+            duty::record_started(&mut handles, &claim.session_id, startup.session_id);
+        }
+        if let Some((lease, items)) = duty_lease.zip(duty_items) {
+            duty::attach(&mut handles, startup.session_id, lease, items);
+        }
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
                 let binding = origin.task_watch.binding()?;

@@ -230,6 +230,7 @@ fn refuses_each_native_mechanical_blocker() {
         target.task_watch.queued.push(Queued::Message {
             sender: "caller".into(),
             text: "Waiting".into(),
+            duty: false,
         });
     });
     assert_eq!(

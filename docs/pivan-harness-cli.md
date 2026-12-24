@@ -106,6 +106,7 @@ Use `pivan-harness <command> --help` for options.
 | `session-epic`        | [Attach an epic assistant](session-event-workflows.md#attach-an-epic-assistant-to-its-epic) started without an epic. |
 | `task-session-close`  | [Close one helper tab](session-event-workflows.md#close-a-helper-tab) as coordinator. |
 | `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
+| `duty` | [Duty session](session-event-workflows.md#duty) work and close. |
 | `models`              | List the live GUI model catalog as JSON (read-only).              |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail.  |
 | `task-reopen`         | Reopen a Done task with follow-up work without starting a worker. |

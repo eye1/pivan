@@ -466,6 +466,7 @@ pub(crate) async fn frontend_recovery_attach(
 }
 
 pub(crate) mod ci_monitor;
+pub(crate) mod duty_switch;
 pub(crate) mod git;
 pub(crate) mod pi_rpc;
 pub(crate) mod web_inspector;

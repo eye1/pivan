@@ -31,6 +31,7 @@ pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) session_file_path: Option<&'a str>,
     pub(crate) fresh_conversation: bool,
     pub(crate) task_guidance_role: Option<&'a str>,
+    pub(crate) duty_epic_id: Option<&'a str>,
     pub(crate) authority: LaunchOriginInput<'a>,
 }
 
@@ -49,6 +50,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_file_path,
         fresh_conversation,
         task_guidance_role,
+        duty_epic_id,
         authority,
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
@@ -78,7 +80,19 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     ) {
         let task = task_path(shell_context.as_ref()).ok_or("Missing successor task context")?;
         check_task_is_free(&state, task, reviewer)?;
+        if let LaunchOrigin::TaskStart(claim) = origin {
+            let sessions = state.lock().map_err(|e| e.to_string())?;
+            task_watch::duty::check_spawn(&sessions, &claim.session_id, task, reviewer)?;
+        }
     }
+    let duty = duty_epic_id
+        .map(|epic| admit_duty(origin, session_file_path, &workspace_root, epic))
+        .transpose()?;
+    let display_type = if duty.is_some() {
+        Some(PiSessionDisplayType::Duty)
+    } else {
+        display_type
+    };
 
     pi_live::start(&mut NativeStartup {
         session_id,
@@ -96,7 +110,22 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         numeric_id,
         workspace_root,
         ownership: Some(ownership),
+        duty,
     })
+}
+
+fn admit_duty(
+    origin: LaunchOrigin<'_>,
+    session_file: Option<&str>,
+    workspace_root: &Path,
+    epic: &str,
+) -> Result<crate::duty::Lease, String> {
+    if !matches!(origin, LaunchOrigin::Ordinary) || session_file.is_some() {
+        return Err("A duty session starts fresh and carries no other authority".into());
+    }
+    let workspace = workspace_root.to_str().ok_or("Invalid workspace path")?;
+    crate::duty::on_since(workspace, epic).ok_or("Duty is off for this epic")?;
+    crate::duty::slots().admit(workspace, epic)
 }
 
 fn is_reviewer_launch(
@@ -155,6 +184,7 @@ pub(super) struct NativeStartup<'a, R: Runtime> {
     pub(super) numeric_id: u32,
     pub(super) workspace_root: PathBuf,
     pub(super) ownership: Option<Arc<ownership::Ownership>>,
+    pub(super) duty: Option<crate::duty::Lease>,
 }
 
 pub(super) struct PreparedSession {

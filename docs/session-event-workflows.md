@@ -239,6 +239,32 @@ The app tells the model when the mode changes without starting a run or granting
 
 `task-message` requires the caller's live grant for every form. With the grant off, nothing is queued or switched. With it on, target a created or watched task or a watched delegated creator. A delivered message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
 
+## Duty
+
+A duty session handles the reviews and friction of finished tasks that no coordinator watches. The operator turns **Duty** on per epic in the Epics list, or off again there or in the duty session's header. No command or session can set it. It is off by default.
+
+**Open work** is computed from task files and live sessions when needed, never queued. An item is a task in the epic that is Done, was closed after Duty was switched on, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live session with Coordinator mode on.
+
+**Starting.** A finished task, a coordinator's grant or watch ending, app start or workspace selection, and **Start now** make the app look again. With items and no duty session it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
+
+**Permission** holds only in that session, while Duty is on and until **Stop**. It offers no Coordinator mode. Claim and spawn both refuse a task a coordinator now watches.
+
+| Command               | Allowed target                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `task-start --review` | A current item.                                                                             |
+| `task-start`          | A task it reopened: an earlier item that is unfinished and has no live owner.               |
+| `task-message`        | Reviewers, workers and creators it started.                                                 |
+| `task-session-close`  | Reviewers and creators it started, and the settled, idle original worker of a current item. |
+
+Resume, chains and merge approval stay outside it. A message reads **Decision from duty session S** and its Start records name that session.
+
+```bash
+pivan-harness duty list
+pivan-harness duty close [--leave <task>]
+```
+
+`list` returns the open items with their live sessions, and live task creators in the epic with their briefs. `close` ends the calling session. It refuses while a reviewer or creator it started is open, input or a delivery is pending, or an item is open and not named by `--leave`. With Duty off it can always leave; after **Stop** only the operator closes the tab. Both need matching app and runtime versions.
+
 ## Close a helper tab
 
 After reading the helper's final reply, a coordinator with **Coordinator mode** can close it from that conversation:

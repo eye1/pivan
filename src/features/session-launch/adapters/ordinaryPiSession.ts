@@ -68,7 +68,18 @@ export function generateDefaultSessionName() {
 }
 
 function defaultsForFreshSession(defaults: AiSessionDefaults, identity?: PiSessionLaunchIdentity) {
-  return identity?.role === "epic" ? defaults.epic : defaults.planner;
+  return identity?.role === "epic" || identity?.role === "duty" ? defaults.epic : defaults.planner;
+}
+
+function identityStartOptions(identity?: PiSessionLaunchIdentity): {
+  displayType?: PiSessionLaunchIdentity["role"];
+  dutyEpicId?: string;
+} {
+  if (!identity) return {};
+  return {
+    displayType: identity.role,
+    ...(identity.role === "duty" && identity.epicId ? { dutyEpicId: identity.epicId } : {}),
+  };
 }
 
 export interface OrdinarySessionBindings {
@@ -148,7 +159,7 @@ export function openOrdinaryPiSession(
   const selectedResumeSessionStartOptions = {
     sessionContext: shellContext,
     ...(!resumeSession && !openResumePicker ? { freshConversation: true } : {}),
-    ...(launchIdentity ? { displayType: launchIdentity.role } : {}),
+    ...identityStartOptions(launchIdentity),
     ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
   };
   const finishBackgroundStart = backgroundStartLabel

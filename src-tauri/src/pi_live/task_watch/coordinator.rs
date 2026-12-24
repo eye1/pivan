@@ -15,6 +15,17 @@ use uuid::Uuid;
 pub(crate) struct View {
     revision: String,
     enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duty: Option<DutyView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DutyView {
+    workspace_root: String,
+    epic_id: String,
+    on: bool,
+    stopped: bool,
 }
 
 struct StateValue {
@@ -74,6 +85,9 @@ impl Control {
             state.grant.take().is_some()
         });
         self.notify();
+        if existed {
+            crate::duty::trigger(crate::duty::Trigger::AllEpics);
+        }
         existed
     }
 
@@ -87,6 +101,7 @@ impl Control {
         Ok(View {
             revision: state.revision.to_string(),
             enabled: state.grant.is_some(),
+            duty: None,
         })
     }
 
@@ -97,6 +112,7 @@ impl Control {
         }
         state.revision = Uuid::new_v4();
         state.ended = None;
+        let ended = state.grant.is_some() && !enabled;
         state.grant = enabled.then(|| Grant {
             session_id: session_id.into(),
             grant_id: Uuid::new_v4().simple().to_string(),
@@ -104,11 +120,21 @@ impl Control {
         });
         drop(state);
         self.notify();
+        if ended {
+            crate::duty::trigger(crate::duty::Trigger::AllEpics);
+        }
         Ok(())
     }
 }
 
 impl WatchSession {
+    pub(super) fn authority(&self) -> Option<Grant> {
+        match &self.duty {
+            Some(duty) => duty.grant(),
+            None => self.coordinator.as_ref().and_then(Control::grant),
+        }
+    }
+
     pub(crate) fn clear_operator_grant(&self) -> bool {
         self.coordinator.as_ref().is_some_and(Control::revoke)
     }
@@ -125,6 +151,9 @@ impl WatchSession {
     }
 
     pub(crate) fn revoke_operator(&self, reason: GrantEnd) {
+        if reason == GrantEnd::Stop {
+            self.stop_duty();
+        }
         if self.clear_operator_grant() {
             self.announce_grant_end(reason);
         }
@@ -195,6 +224,19 @@ pub(crate) fn view_or_set(
     {
         return Err("The conversation's workspace is no longer active".into());
     }
+    if let Some(duty) = watch.duty.as_deref() {
+        if change.is_some() {
+            return Err("A duty session has no Coordinator mode".into());
+        }
+        let mut view = control.view()?;
+        view.duty = Some(DutyView {
+            workspace_root: duty.workspace().into(),
+            epic_id: duty.epic().into(),
+            on: duty.since().is_some(),
+            stopped: duty.stopped(),
+        });
+        return Ok(Some(view));
+    }
     let view = if let Some(change) = change {
         control.set(&change.revision, change.enabled, session_id)?;
         let view = control.view()?;
@@ -218,6 +260,7 @@ struct LiveSession {
 pub(crate) struct StartWatch {
     binding: Binding,
     control: Option<Control>,
+    duty: Option<super::duty::Snapshot>,
     origin_task: Option<String>,
     sessions: Vec<LiveSession>,
 }
@@ -267,6 +310,7 @@ impl StartWatch {
         Some(Self {
             binding,
             control: handle.task_watch.coordinator.clone(),
+            duty: super::duty::snapshot(&handles, sid),
             origin_task: handle.task_path.clone(),
             sessions,
         })
@@ -285,6 +329,13 @@ impl StartWatch {
 
 impl crate::task_start::CoordinatorAuthority for StartWatch {
     fn authorize(&self, request: &StartRequest) -> Result<Grant, String> {
+        if let Some(duty) = &self.duty {
+            if request.coordinator_grant_id.as_ref() != Some(&duty.grant.grant_id) {
+                return Err("This duty grant is no longer current".into());
+            }
+            duty.check_start(&request.action, &request.target)?;
+            return Ok(duty.grant.clone());
+        }
         let require_grant = || {
             self.control
                 .as_ref()

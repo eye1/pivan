@@ -1,4 +1,5 @@
 pub mod ci_monitor;
+pub mod duty;
 pub mod frontend_recovery;
 pub mod git_comparison;
 pub mod git_inspection;

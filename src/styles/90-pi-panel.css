@@ -321,12 +321,13 @@
 }
 
 .pi-open-question-jump {
+  display: flex;
   min-width: 0;
   padding: 1px 6px;
 }
 
 .pi-open-question-jump span {
-  display: block;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

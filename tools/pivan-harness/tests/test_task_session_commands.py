@@ -9,6 +9,7 @@ from task_channel_records import publish
 
 SHELL = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-subscriptions.py"
 CLOSE = SHELL.with_name("rh-task-session-close.py")
+DUTY = SHELL.with_name("rh-duty.py")
 
 
 @pytest.mark.parametrize(("command", "args", "body", "action", "status"), [
@@ -25,6 +26,9 @@ CLOSE = SHELL.with_name("rh-task-session-close.py")
     ("task-session-close", ["task", "--role", "review"], "", {"action": "close", "role": "review"}, "closed"),
     ("task-session-close", ["--creator", "a" * 32], "", {"action": "close", "creatorRequestId": "a" * 32}, "refused"),
     ("task-session-close", ["task"], "", {"action": "close", "role": None}, "unknown"),
+    ("duty", ["list"], "", {"action": "duty-list"}, "ok"),
+    ("duty", ["close", "--leave", "epics/E0001-fixture/T0001-busy"], "",
+     {"action": "duty-close", "leave": ["T0001-busy"]}, "refused"),
 ])
 def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, command, args, body, action, status):
     origin = tmp_path.resolve() / "session-initial"
@@ -39,12 +43,15 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
     if action["action"] == "close":
         publish(inbox / "session-close.json", {"sessionClose": 1})
         markers.add("session-close.json")
+    if command == "duty":
+        publish(inbox / "duty.json", {"dutySession": 1})
+        markers.add("duty.json")
     if "creatorRequestId" in action:
         publish(inbox / "creator-message.json", {"creatorMessage": 1})
         markers.add("creator-message.json")
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
     monkeypatch.setenv("PIVAN_INVOKER_CWD", str(tmp_path.resolve()))
-    entry = [str(CLOSE)] if command == "task-session-close" else [str(SHELL), command]
+    entry = {"task-session-close": [str(CLOSE)], "duty": [str(DUTY)]}.get(command, [str(SHELL), command])
     with subprocess.Popen([sys.executable, *entry, *args], text=True, cwd=tmp_path,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
         try:
@@ -72,7 +79,8 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
                 outcome["reason"] = "Smoke fixture reason"
             publish(inbox / f"outcome-{name}", outcome)
             result, stderr = runner.communicate(timeout=5)
-            assert runner.returncode == (0 if status in {"ok", "closed"} else 1), stderr
+            succeeded = status in {"ok", "closed"}
+            assert runner.returncode == (0 if succeeded else 1), stderr
             assert json.loads(result) == outcome
             assert {path.name for path in inbox.iterdir()} == markers
         finally:

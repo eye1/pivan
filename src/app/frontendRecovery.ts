@@ -366,6 +366,9 @@ export function startFrontendRecovery(store: Store) {
             harnessSlice.actions.piRpcSessionRegistered({
               cockpitSessionId,
               rpcSessionId: sessionId,
+              ...(session.dutyEpicId
+                ? { launchIdentity: { role: "duty", epicId: session.dutyEpicId } }
+                : {}),
               context:
                 task && epic
                   ? {

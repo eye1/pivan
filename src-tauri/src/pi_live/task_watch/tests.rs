@@ -112,6 +112,7 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
         let mut entries = vec![Queued::Message {
             sender: "caller".into(),
             text: "Next step".into(),
+            duty: false,
         }];
         if mixed {
             entries.push(Queued::Event(Box::new(event(

@@ -567,6 +567,69 @@ it("retains the native form and its result across both compaction limits until a
   expect(replaced.slice(0, 2).map((entry) => entry.type)).toEqual(["compact", "compact"]);
 });
 
+const scopeAnswer = "Questionnaire answers:\n- Q1 (scope): user selected: A";
+
+it.each(["operator", "coordinator"] as const)(
+  "matches the %s answer to the older form in the same reply and leaves the newer form open",
+  (source) => {
+    const other = protocol.replace('"id":"scope"', '"id":"layout"');
+    const reply = finalized(`${protocol}\n\n${other}`);
+    const answer =
+      source === "operator"
+        ? { ...operator, text: scopeAnswer }
+        : delivery({ ...direction, decision: true, text: scopeAnswer, answers: ["Q1 (scope)"] });
+    const withAnswer = [reply, answer];
+    const compacted = compactSessionActivity([...withAnswer, ...backlog(220)]);
+    expect(compacted[1].type).toBe("compact");
+    for (const log of [withAnswer, compacted]) {
+      const plan = present(log);
+      expect(plan.answersByKey.get("protocol:0:1:part:0")).toBe(source);
+      expect(plan.openQuestion?.key).toBe("protocol:0:1:part:2");
+    }
+  },
+);
+
+it("does not settle an ambiguous or incomplete answer from history", () => {
+  const anotherQuestion = '{"id":"layout","label":"Layout","prompt":"Layout?","options":["A"]}';
+  const twoQuestions = protocol.replace("]}]}\n", `]},${anotherQuestion}]}\n`);
+  const first = finalized(protocol);
+  const answer = { ...operator, text: scopeAnswer };
+  for (const log of [
+    [first, finalized(protocol), answer],
+    [
+      finalized(twoQuestions),
+      { ...answer, text: `${scopeAnswer}\n\nAdditional comments:\n- Layout (layout): A` },
+    ],
+  ]) {
+    expect(present(log).answersByKey.size).toBe(0);
+    expect(present(log).openQuestion).toBeDefined();
+  }
+  expect(present([finalized(twoQuestions)]).openQuestion?.payload.questions).toHaveLength(2);
+});
+
+it("settles an explicitly identified reply without confusing identical open forms", () => {
+  const reply = finalized(`${protocol}\n\n${protocol}`);
+  const olderKey = "protocol:0:1:part:0";
+  const answer = { ...operator, text: scopeAnswer, questionnaireAnswerKey: olderKey };
+  const plan = present([reply, answer]);
+  expect(plan.answersByKey.get(olderKey)).toBe("operator");
+  expect(plan.openQuestion?.key).toBe("protocol:0:1:part:2");
+});
+
+it("does not let ordinary operator or coordinator answers settle a confirmation", () => {
+  const confirmation = protocol.replace(
+    '"title":"Scope"',
+    '"title":"Scope","style":"confirmation"',
+  );
+  const log = [
+    finalized(confirmation),
+    { ...operator, text: scopeAnswer },
+    delivery({ ...direction, decision: true, text: scopeAnswer, answers: ["Q1 (scope)"] }),
+  ];
+  expect(present(log).answersByKey.size).toBe(0);
+  expect(present(log).openQuestion?.payload.confirmation).toBeDefined();
+});
+
 it.each(["ordinary", "confirmation", "coordinator"] as const)(
   "recognizes the %s answer even after the answer itself has compacted",
   (form) => {
@@ -578,9 +641,8 @@ it.each(["ordinary", "confirmation", "coordinator"] as const)(
             `"title":"Scope","style":"confirmation","confirmMessage":${JSON.stringify(confirmation)}`,
           )
         : protocol;
-    const answerText =
-      form === "confirmation" ? confirmation : "Questionnaire answers:\n- Scope: A";
-    const decision = { ...direction, decision: true, text: answerText, answers: ["Scope: A"] };
+    const answerText = form === "confirmation" ? confirmation : scopeAnswer;
+    const decision = { ...direction, decision: true, text: answerText, answers: ["Q1 (scope): A"] };
     const answer = form === "coordinator" ? delivery(decision) : { ...operator, text: answerText };
     const question = {
       ...finalized(block),
@@ -605,7 +667,7 @@ it("does not revive an older form when its answered replacement is compacted by 
   const log = compactSessionActivity([
     older,
     larger,
-    { ...operator, text: "Questionnaire answers:\n- Scope: A" },
+    { ...operator, text: scopeAnswer, questionnaireAnswerKey: "protocol:1:1:part:0" },
   ]);
   expect(log[0].type).toBe("text");
   expect(log[1].type).toBe("compact");

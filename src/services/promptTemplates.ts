@@ -9,6 +9,7 @@ export type PromptTemplateId =
   | "epic-assistant"
   | "epic-assistant-epic-context"
   | "epic-assistant-no-epic"
+  | "duty-session"
   | "coordinator-assistant"
   | "improvement-coordinator-assistant"
   | "coordinator-setup"

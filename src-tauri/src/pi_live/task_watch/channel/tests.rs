@@ -273,7 +273,7 @@ fn assert_creator_delivery_routes(
         handle.notification.busy = false;
         let queued = handle.task_watch.queued.pop().unwrap();
         assert!(
-            matches!(queued, Queued::Message { sender, text } if sender == "caller" && text.starts_with("Questionnaire answers:"))
+            matches!(queued, Queued::Message { sender, text, duty: false } if sender == "caller" && text.starts_with("Questionnaire answers:"))
         );
     }
 }
@@ -374,6 +374,7 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
         target.task_watch.enqueue(Queued::Message {
             sender: "caller".into(),
             text: "Already queued".into(),
+            duty: false,
         });
     }
     let mut live = target.recovery.lock().unwrap();

@@ -38,6 +38,12 @@
       "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."
     },
     {
+      "path": "docs/cli/runtime.md",
+      "section": "## Operational file manifest",
+      "bytes": 6171,
+      "reason": "One row per dispatched command, checked against the CLI; splitting the manifest would break that single inventory."
+    },
+    {
       "path": "docs/editor-documents.md",
       "section": "## Read-only tool log previews",
       "bytes": 8424,
@@ -78,6 +84,12 @@
       "section": "## Category policy",
       "bytes": 6215,
       "reason": "The selection categories and their evidence requirements form one policy table used to classify recorded runs."
+    },
+    {
+      "path": "docs/pivan-harness-cli.md",
+      "section": "## Commands",
+      "bytes": 6214,
+      "reason": "One row per command in a single catalog, checked against the CLI; each row only names the command and links its owner."
     },
     {
       "path": "docs/release-notes.md",

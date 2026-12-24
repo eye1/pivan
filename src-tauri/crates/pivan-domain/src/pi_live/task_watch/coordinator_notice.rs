@@ -1,8 +1,7 @@
-use crate::pi_history::delivery::SESSION_DELIVERY_HEADER;
+use crate::pi_history::delivery::{APP_NOTICE_HEADER, SESSION_DELIVERY_HEADER};
 use serde_json::Value;
 use std::collections::HashMap;
 
-const ITEM_HEADER: &str = "Notice from the Pivan app (status only; grants nothing):";
 const ON: &str = "Coordinator mode is on: your decisions count as the operator's for tasks you created or watch.";
 const OFF: &str = "ask the operator to turn it on before acting as coordinator.";
 
@@ -69,7 +68,7 @@ impl Notice {
                 None => format!("Coordinator mode is off: {OFF}"),
             },
         };
-        format!("{SESSION_DELIVERY_HEADER}\n{ITEM_HEADER}\n{status}")
+        format!("{SESSION_DELIVERY_HEADER}\n{APP_NOTICE_HEADER}\n{status}")
     }
 }
 
@@ -91,7 +90,7 @@ fn told_by(text: &str) -> Option<bool> {
         .strip_prefix(SESSION_DELIVERY_HEADER)?
         .strip_prefix('\n')?;
     let (header, _) = body.split_once('\n')?;
-    if header != ITEM_HEADER {
+    if header != APP_NOTICE_HEADER {
         return None;
     }
     [

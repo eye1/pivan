@@ -2,6 +2,7 @@ import type {
   PiSessionDelivery,
   PiSessionDeliveryEvent,
   PiSessionDeliveryMessage,
+  PiSessionDeliveryNotice,
 } from "../../../shared/piSessionDelivery";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
@@ -76,7 +77,9 @@ function SessionMessageCard({
       summaryClassName="pi-delivery-summary"
       summary={
         <>
-          <strong>{message.decision ? "Operator decision" : "Direction"}</strong>
+          <strong>
+            {message.duty ? "Duty decision" : message.decision ? "Operator decision" : "Direction"}
+          </strong>
           <span className="pi-delivery-meta">Session {message.sender}</span>
         </>
       }
@@ -93,6 +96,17 @@ function SessionMessageCard({
   );
 }
 
+function SessionNoticeCard({ notice }: { notice: PiSessionDeliveryNotice }) {
+  return (
+    <div className="pi-delivery-card">
+      <div className="pi-delivery-summary">
+        <strong>Pivan notice</strong>
+        <span className="pi-delivery-meta">{notice.text}</span>
+      </div>
+    </div>
+  );
+}
+
 export function SessionDeliveryCards({
   delivery,
   ...links
@@ -102,6 +116,8 @@ export function SessionDeliveryCards({
       {delivery.inputs.map((input, index) =>
         input.kind === "event" ? (
           <SessionEventCard key={`${input.id}:${index}`} event={input} {...links} />
+        ) : input.kind === "notice" ? (
+          <SessionNoticeCard key={index} notice={input} />
         ) : (
           <SessionMessageCard key={index} message={input} {...links} />
         ),

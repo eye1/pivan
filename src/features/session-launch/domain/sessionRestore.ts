@@ -85,6 +85,7 @@ export function reconcileRememberedSessions(input: {
   const storedBySession = new Map(input.stored.map((entry) => [entry.sessionId, entry]));
   const current = new Map<string, RememberedSession>();
   for (const fact of input.facts) {
+    if (fact.role === "duty") continue;
     const before = fact.path ? storedByPath.get(fact.path) : storedBySession.get(fact.sessionId);
     const path = fact.path ?? before?.path;
     if (!path || current.has(path)) continue;

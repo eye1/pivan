@@ -5,12 +5,32 @@ import {
   piRpcOperatorDelegation,
   type PiOperatorDelegation,
 } from "../../../services/piRpc";
+import { listenDutyChanged, setDutySwitch } from "../../../services/duty";
 
 export function OperatorDelegationControl({ sessionId }: { sessionId: string }) {
   const [view, setView] = useState<PiOperatorDelegation | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(0);
+  const duty = view?.duty;
+
+  useEffect(() => {
+    if (!duty?.epicId) return;
+    let live = true;
+    let dispose: (() => void) | undefined;
+    void listenDutyChanged(() => setQuery((value) => value + 1))
+      .then((unlisten) => {
+        if (live) dispose = unlisten;
+        else unlisten();
+      })
+      .catch((reason: unknown) => {
+        if (live) setError(formatError(reason, "watch Duty"));
+      });
+    return () => {
+      live = false;
+      dispose?.();
+    };
+  }, [duty?.epicId]);
 
   useEffect(() => {
     let live = true;
@@ -58,9 +78,35 @@ export function OperatorDelegationControl({ sessionId }: { sessionId: string }) 
     }
   }
 
+  async function toggleDuty() {
+    if (!duty || duty.stopped) return;
+    setError(null);
+    try {
+      await setDutySwitch(duty.workspaceRoot, duty.epicId, !duty.on);
+    } catch (reason) {
+      setError(formatError(reason, "change Duty"));
+    }
+  }
+
   return (
     <>
-      {view ? (
+      {duty ? (
+        <button
+          className="session-state-control"
+          type="button"
+          aria-label="Duty"
+          aria-pressed={duty.on && !duty.stopped}
+          aria-disabled={duty.stopped}
+          title={
+            duty.stopped
+              ? "Stopped. Close this session so Duty can start a new one."
+              : `Duty is ${duty.on ? "on" : "off"} for ${duty.epicId}. Click to turn it ${duty.on ? "off" : "on"}.`
+          }
+          onClick={() => void toggleDuty()}
+        >
+          Duty <span aria-hidden="true">{duty.on && !duty.stopped ? "✓" : "○"}</span>
+        </button>
+      ) : view ? (
         <button
           className="session-state-control"
           type="button"

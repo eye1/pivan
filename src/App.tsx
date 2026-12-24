@@ -10,6 +10,7 @@ import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
+import { DutySessions } from "./app/DutySessions";
 import { SessionRestore } from "./app/SessionRestore";
 import { NeedsYouNavigation } from "./app/NeedsYouNavigation";
 import { EditorKanbanStartFailure } from "./app/EditorKanban";
@@ -95,6 +96,7 @@ function App() {
   return (
     <PiSessionShellProvider>
       <SessionRestore />
+      <DutySessions enabled={backgroundJobsEnabled} />
       <NeedsYouNavigation />
       <div
         className="app-shell"

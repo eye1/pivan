@@ -209,6 +209,7 @@ fn real_native_admission_refuses_worker_origins_before_prepare_but_not_ordinary_
         numeric_id: 1,
         workspace_root: f.workspace.clone(),
         ownership: None,
+        duty: None,
     };
     for (origin, role) in [
         (LaunchOrigin::Ordinary, Some("task-worker")),
