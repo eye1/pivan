@@ -45,7 +45,7 @@ Name an existing owner in `Routed to` only when one exists. If that owner is alr
 
 ### Entry format
 
-Append findings only to the task's `friction.md`, creating it on the first finding. With none, leave any existing file unchanged; do not create one. Never relabel old entries. Every new entry needs a `Cost:` line.
+Append findings only to the task's `friction.md`, creating it on the first finding. With none, leave any existing file unchanged; do not create one. Every new entry needs a `Cost:` line. Sweeps never mark entries as processed.
 
 ```markdown
 ← [checklist](checklist.md)
@@ -83,6 +83,18 @@ Sessions without an active task (epic assistant, operational or analysis session
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
 Turning findings into work is a separate, operator-requested step: use the Cockpit friction wrench for one entry, or ask an epic assistant to [review recent friction](../epic/SKILL.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
+
+### Mark a friction entry processed
+
+The Cockpit wrench session, a coordinator triaging friction, or an epic assistant reviewing friction on request marks each entry once its disposition is decided. Verify the source entry before writing. Add one line after its other fields, outside fenced code, or replace that line if the decision changes. Leave the rest of the entry intact.
+
+```text
+- Processed: YYYY-MM-DD · <outcome>
+```
+
+Use the decision date. The outcome is a relative link to the new or existing task that owns it (including a running task), `parked: <named place or condition>`, or `nothing to do: <short reason>` (including no ticket or an operator declining creation). Processed means decided, not fixed. An open question, a request for more evidence with no named condition, or an unpublished task leaves the entry unmarked.
+
+When delegating creation, pass each source friction file and exact entry heading in the idea, with enough context to disambiguate and an instruction to mark after publication. The publishing session marks the entries only after confirming the completed task is published. Marking grants no authority to create or start work.
 
 ## 1. Append `trace.md`
 

@@ -1,6 +1,7 @@
-pub fn count_entries(content: &str) -> u32 {
+pub fn count_unprocessed_entries(content: &str) -> u32 {
     let mut fence = None;
     let mut count = 0;
+    let mut unprocessed = false;
     for line in content.lines() {
         let delimiter = fence_delimiter(line);
         if let Some((marker, length)) = fence {
@@ -14,10 +15,16 @@ pub fn count_entries(content: &str) -> u32 {
         {
             fence = Some((marker, length));
         } else if is_entry_heading(line) {
-            count += 1;
+            count += u32::from(unprocessed);
+            unprocessed = true;
+        } else if line
+            .strip_prefix("- Processed: ")
+            .is_some_and(|outcome| !outcome.chars().all(markdown_whitespace))
+        {
+            unprocessed = false;
         }
     }
-    count
+    count + u32::from(unprocessed)
 }
 
 fn fence_delimiter(line: &str) -> Option<(u8, usize, &str)> {

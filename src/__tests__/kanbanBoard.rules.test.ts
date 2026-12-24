@@ -906,6 +906,14 @@ describe("kanbanBoard derivation", () => {
       expect(isKanbanCardVisibleForTaskAge({ task }, "all", nowMs)).toBe(true);
     });
 
+    it.each([old, null])(
+      "keeps a closed card (%s) until its last finding is processed",
+      (terminalAt) => {
+        expect(visible({ terminalAt, unprocessedFrictionCount: 1 })).toBe(true);
+        expect(visible({ terminalAt, unprocessedFrictionCount: 0 })).toBe(false);
+      },
+    );
+
     it("selects the newest valid unsorted terminal event across both forms on reclosure", () => {
       expect(
         visible({

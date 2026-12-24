@@ -170,7 +170,8 @@ fn scan_task(
         path: task_path.display().to_string(),
         has_checklist,
         has_tech_spec,
-        friction_entry_count: friction_text.map(|content| friction::count_entries(&content)),
+        unprocessed_friction_count: friction_text
+            .map(|content| friction::count_unprocessed_entries(&content)),
         status_text,
         progress_text,
         progress_percent,

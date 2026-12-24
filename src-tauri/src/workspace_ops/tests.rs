@@ -1330,7 +1330,7 @@ fn test_scan_workspace_matches_shared_cockpit_friction_cases() {
     struct Case {
         name: String,
         content: String,
-        count: u32,
+        unprocessed: u32,
     }
 
     let cases: Vec<Case> =
@@ -1343,8 +1343,8 @@ fn test_scan_workspace_matches_shared_cockpit_friction_cases() {
         fs::write(&friction, case.content).unwrap();
         let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
         assert_eq!(
-            summary.epics[0].tasks[0].friction_entry_count,
-            Some(case.count),
+            summary.epics[0].tasks[0].unprocessed_friction_count,
+            Some(case.unprocessed),
             "{}",
             case.name
         );
@@ -1359,7 +1359,7 @@ fn test_scan_workspace_counts_only_readable_regular_friction_files() {
     let friction = task_dir.join("friction.md");
     let count = || {
         let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
-        summary.epics[0].tasks[0].friction_entry_count
+        summary.epics[0].tasks[0].unprocessed_friction_count
     };
     assert_eq!(count(), None);
 
