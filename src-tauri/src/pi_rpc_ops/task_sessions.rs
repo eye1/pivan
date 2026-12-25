@@ -2,9 +2,10 @@ use super::{default_session_dir_for_cwd, kanban_session_stem};
 use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::task::metadata::{parse_kanban_metadata, KanbanMetadata};
 use pivan_domain::task::session_details::{
-    saved_workers, SavedWorker, SessionDetailsBuilder, TaskSessionDetails,
+    planner_session, saved_sessions, session_file_name, task_sessions, PlannerSession,
+    SavedSession, SessionDetailsBuilder, SessionPlace, SessionRole, SessionRow, TaskSession,
+    TaskSessionDetails,
 };
-use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
@@ -86,28 +87,27 @@ fn saved_candidate(path: &Path, root: &Path, epic: &str, task: &str) -> bool {
             || matching_run_id(name, epic, task).is_some_and(|run| !run.starts_with("review-")))
 }
 
-fn list_candidates(
-    directory: &Path,
-    epic: &str,
-    task: &str,
-) -> Result<BTreeMap<PathBuf, (bool, Option<SavedWorker>)>, String> {
-    let mut paths = BTreeMap::new();
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(paths),
-        Err(error) => return Err(format!("Cannot list local Pi sessions: {error}")),
-    };
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Cannot list local Pi sessions: {error}"))?;
-        if let Some(review) = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| task_session(name, epic, task))
-        {
-            paths.insert(entry.path(), (review, None));
-        }
+fn list_session_files(directory: &Path, sessions_root: &Path) -> Result<Vec<PathBuf>, String> {
+    let listed = physical_child_dir(directory, sessions_root).and_then(|()| {
+        fs::read_dir(directory)?
+            .map(|entry| Ok(entry?.path()))
+            .collect::<io::Result<Vec<_>>>()
+    });
+    match listed {
+        Ok(paths) => Ok(paths),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("Cannot list local Pi sessions: {error}")),
     }
-    Ok(paths)
+}
+
+fn matching_files(paths: &[PathBuf], epic: &str, task: &str) -> Vec<(PathBuf, bool)> {
+    paths
+        .iter()
+        .filter_map(|path| {
+            let review = task_session(path.file_name()?.to_str()?, epic, task)?;
+            Some((path.clone(), review))
+        })
+        .collect()
 }
 
 fn physical_child_dir(path: &Path, root: &Path) -> Result<(), io::Error> {
@@ -133,42 +133,49 @@ fn transcript_entries(file: File) -> impl Iterator<Item = io::Result<serde_json:
     })
 }
 
-fn observe_transcript(
-    details: &mut SessionDetailsBuilder,
+fn transcript_rows(
+    details: &SessionDetailsBuilder,
     root: &Path,
     path: &Path,
-    review: bool,
-    saved: Option<&SavedWorker>,
+    role: SessionRole,
+) -> io::Result<Vec<SessionRow>> {
+    details.session_rows(role, transcript_entries(open_transcript(root, path)?))
+}
+
+fn observe_session(
+    details: &mut SessionDetailsBuilder,
+    root: &Path,
+    session: &TaskSession,
+    copy: Option<&SavedSession>,
 ) {
-    match open_transcript(root, path) {
-        Ok(file) => {
-            if details
-                .add_transcript(review, transcript_entries(file))
-                .is_err()
-            {
-                details.add_unreadable(review, saved);
-            }
+    let read = if session.readable {
+        transcript_rows(details, root, &session.path, session.role())
+    } else {
+        Err(io::ErrorKind::NotFound.into())
+    };
+    match (read, copy, session.saved.as_ref()) {
+        (Ok(rows), _, _) => details.add_rows(rows),
+        (Err(_), Some(copy), _) => details.add_rows(copy.rows.clone()),
+        (Err(error), None, Some(saved)) if error.kind() == io::ErrorKind::NotFound => {
+            details.add_missing(saved);
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            if let Some(saved) = saved {
-                details.add_missing(saved);
-            } else {
-                details.add_unreadable(review, None);
-            }
-        }
-        Err(_) => details.add_unreadable(review, saved),
+        (Err(_), None, saved) => details.add_unreadable(session.review, saved),
     }
 }
 
-fn planner_transcript(directory: &Path, root: &Path, path: &Path) -> Option<File> {
-    let name = path.strip_prefix(directory).ok()?.to_str()?;
-    let origin = name
-        .strip_prefix("guided-create-origin-")?
-        .strip_suffix(".jsonl")?;
-    if origin.is_empty() || origin.contains('/') {
-        return None;
+fn observe_planner(
+    details: &mut SessionDetailsBuilder,
+    root: &Path,
+    planner: &PlannerSession,
+    copy: Option<&SavedSession>,
+) {
+    let read = planner
+        .path
+        .as_deref()
+        .and_then(|path| transcript_rows(details, root, path, SessionRole::Planner).ok());
+    if let Some(rows) = read.or_else(|| copy.map(|copy| copy.rows.clone())) {
+        details.add_rows(rows);
     }
-    open_transcript(root, path).ok()
 }
 
 pub(crate) fn read(workspace: &Path, task_path: &Path) -> Result<TaskSessionDetails, String> {
@@ -211,34 +218,29 @@ fn read_from(
     }
     let trace = task_text(&physical, "trace.md")?.unwrap_or_default();
     let mut details = SessionDetailsBuilder::new(&metadata);
-    if let Some(file) = metadata
-        .planner_session_path
-        .as_deref()
-        .and_then(|path| planner_transcript(directory, sessions_root, Path::new(path)))
-    {
-        details.add_planner_transcript(transcript_entries(file));
+    let copies = saved_sessions(&metadata);
+    if let Some(planner) = planner_session(&metadata, directory) {
+        observe_planner(
+            &mut details,
+            sessions_root,
+            &planner,
+            copies.get(&planner.name),
+        );
     }
-    let mut paths = match physical_child_dir(directory, sessions_root) {
-        Ok(()) => list_candidates(directory, epic, task)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
-        Err(error) => return Err(format!("Cannot list local Pi sessions: {error}")),
+    let listed = matching_files(&list_session_files(directory, sessions_root)?, epic, task);
+    let place = SessionPlace {
+        sessions_root,
+        directory,
+        belongs: &|path| saved_candidate(path, sessions_root, epic, task),
     };
-    for (path, saved) in saved_workers(&metadata) {
-        let path = PathBuf::from(path);
-        if saved_candidate(&path, sessions_root, epic, task) {
-            paths.entry(path).or_insert((false, None)).1 = Some(saved);
-        } else if path.is_absolute()
-            && path.extension().is_some_and(|ext| ext == "jsonl")
-            && !path.starts_with(sessions_root)
-        {
-            details.add_missing(&saved);
-        }
-    }
-    for (path, (review, saved)) in &paths {
-        observe_transcript(&mut details, sessions_root, path, *review, saved.as_ref());
+    for session in task_sessions(&listed, &metadata, &copies, &place) {
+        let copy = session_file_name(&session.path).and_then(|name| copies.get(&name));
+        observe_session(&mut details, sessions_root, &session, copy);
     }
     Ok(details.finish(&trace))
 }
+
+pub(crate) mod save;
 
 #[cfg(test)]
 mod tests;

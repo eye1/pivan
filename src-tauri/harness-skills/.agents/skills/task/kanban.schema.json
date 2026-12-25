@@ -83,6 +83,7 @@
     "firstImplementationPivanVersion": { "type": ["string", "null"] },
     "plannerSessionPath": { "type": ["string", "null"] },
     "planningSessionCostUsd": { "type": ["number", "null"], "minimum": 0 },
+    "savedSessions": { "type": "array", "items": { "$ref": "#/$defs/savedSession" } },
     "warnings": { "$ref": "#/$defs/stringArray" },
     "historicalExecutionEvidence": {
       "type": "array",
@@ -412,6 +413,30 @@
         "stopRequested": { "type": ["boolean", "null"] },
         "stopReason": { "type": ["string", "null"] },
         "lastOutcome": { "type": ["string", "null"] }
+      }
+    },
+    "savedSession": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["file", "bytes", "rows"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^[^/]+\\.jsonl$" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/savedSessionRow" } }
+      }
+    },
+    "savedSessionRow": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["kind", "incomplete", "timeIncomplete"],
+      "properties": {
+        "kind": { "enum": ["planning", "implementation", "review", "followUpFixes"] },
+        "model": { "type": ["string", "null"] },
+        "knownCostUsd": { "type": ["number", "null"], "minimum": 0 },
+        "incomplete": { "type": "boolean" },
+        "workingMs": { "type": ["integer", "null"], "minimum": 0 },
+        "timeIncomplete": { "type": "boolean" },
+        "started": { "type": ["integer", "null"] }
       }
     },
     "historicalEvidence": {

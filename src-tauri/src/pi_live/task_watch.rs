@@ -1,6 +1,6 @@
 use super::{
     launch_origin::LaunchOrigin, live_process::NativeLiveStream, session_launch::NativeStartup,
-    EventLoopEmitter, PiRpcSessionHandle,
+    task_sessions::save::Busy, EventLoopEmitter, PiRpcSessionHandle,
 };
 use pivan_domain::pi_history::{delivery::SessionDelivery, PiSessionDisplayType};
 use pivan_domain::pi_live::task_watch::{
@@ -233,6 +233,36 @@ impl PiRpcSessionHandle {
             Role::Implementation
         }
     }
+}
+
+pub(crate) fn busy_work(sessions: &Sessions) -> Result<Busy, String> {
+    let handles = sessions.lock().map_err(|error| error.to_string())?;
+    let mut busy = Busy::default();
+    for handle in handles.values() {
+        let working = handle.notification.busy
+            || handle.task_watch.input_hold != InputHold::None
+            || handle
+                .recovery
+                .lock()
+                .map_err(|error| error.to_string())?
+                .selection_obstruction()
+                .is_some();
+        if !working {
+            continue;
+        }
+        if let Some(binding) = handle.task_watch.binding() {
+            let workspace = Path::new(&binding.workspace);
+            busy.tasks
+                .extend(handle.task_path.as_ref().map(|task| workspace.join(task)));
+            busy.files.extend(
+                Path::new(&binding.transcript)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned),
+            );
+        }
+    }
+    Ok(busy)
 }
 
 fn task_reference(workspace: &Path, task: &str, existing: bool) -> Result<String, String> {

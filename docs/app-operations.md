@@ -15,6 +15,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                                                              | Native sync conflict tests; sync-progress tests                   |
 | `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation.                                  | Shared verifier/legacy parity and guided-create claim tests       |
 | `task_created::ready`                                       | `task.ready-produce`         | Generated summaries and one exclusive ready request bound to the exact live origin and receipt; never claims or launches a worker.                                                         | Shared producer and native idle claim tests                       |
+| `pi_rpc_ops::task_sessions::save`                           | `task.session-copies-save`   | Add or replace [saved session copies](kanban-workflows.md#saved-session-copies) in finished tasks' `kanban.json`; no Git, resource or lifecycle effect.                                   | Native saver and helper merge tests                               |
 | `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.                                      | Cleanup parser, safe-only and app contract tests                  |
 | `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                                                       | Existing managed-tool/runtime tests                               |
 | Pi startup `task_scratch`, task identity/created protocols  | Already separated            | Embedded pure path/protocol resources; Pi RPC remains independent.                                                                                                                         | Existing scratch/protocol/package tests                           |
@@ -93,6 +94,10 @@ Native/application observation never merges or starts a session. The task-start
 channel ignores leftover merge and handoff request or outcome files without writing
 new outcomes. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge)
 for historical records, foreground delivery and how to reconcile unknown effects.
+
+## Saved session copies
+
+`task.session-copies-save` (effect `task-session-copies`) takes string `batch`, at most 512 KiB: `{tasks: [{taskPath, sessions}]}`, where each session is a [saved copy](kanban-workflows.md#saved-session-copies) computed by the app. Per task it takes the Kanban writer without waiting, checks that the task is still finished, merges entries by `file` into the bytes it read and writes only if they are unchanged. It returns `{written, skipped: [{taskPath, reason}]}`; a skipped task does not stop the batch. It does not bump the resource generation, because no resource is admitted and a bump after closing would block worktree settlement.
 
 ## Guided ready production
 

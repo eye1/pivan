@@ -23,6 +23,8 @@ pub(crate) struct Scheduler {
 
 pub(crate) type SchedulerState = Mutex<Scheduler>;
 
+pub(crate) type AfterSweep = Box<dyn FnMut(&Path, &AtomicBool) + Send>;
+
 impl Scheduler {
     fn cancel(&mut self) {
         self.cancelled.store(true, Ordering::Release);
@@ -44,6 +46,7 @@ pub(crate) fn start(
     state: &SchedulerState,
     workspace: String,
     run_id: String,
+    mut after_sweep: AfterSweep,
 ) -> Result<(), String> {
     let selected = crate::workspace_ops::current_workspace_root()?;
     let requested = Path::new(&workspace)
@@ -123,6 +126,9 @@ pub(crate) fn start(
                         error.message.chars().take(1000).collect::<String>()
                     );
                 }
+            }
+            if !cancelled.load(Ordering::Acquire) {
+                after_sweep(&requested, &cancelled);
             }
         });
     });

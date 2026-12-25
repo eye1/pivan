@@ -29,6 +29,7 @@ pub(crate) enum Operation<'a> {
         origin: &'a str,
     },
     CheckAndRepair,
+    SaveSessionCopies(&'a str),
     RemoteCiRunFacts(&'a Value),
     DeclineRemoteCiRun(&'a Value),
     ObserveRemoteCi {
@@ -86,6 +87,9 @@ impl Operation<'_> {
                 120,
             ),
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
+            Self::SaveSessionCopies(batch) => {
+                ("task.session-copies-save", json!({"batch": batch}), 120)
+            }
             Self::ObserveRemoteCi { refresh_metadata } => (
                 "remote-ci.observe",
                 if *refresh_metadata {
@@ -254,6 +258,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
             "pr-ci-time-record",
         ],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
+        "task.session-copies-save" => &["task-session-copies"],
         "task.ready-produce" => &["generated-summaries", "guided-ready-request"],
         _ => return Err("Unknown native app operation".to_string()),
     };
@@ -399,6 +404,10 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("stderr").and_then(Value::as_str).is_some()
         }
         "remote-ci.observe" => pivan_domain::remote_ci::valid_branch_health(value),
+        "task.session-copies-save" => {
+            value.get("written").and_then(Value::as_u64).is_some()
+                && value.get("skipped").is_some_and(Value::is_array)
+        }
         "retention.inspect" | "retention.sweep" => validate_retention_result(operation, value),
         "processes.cleanup-safe" => {
             value.get("errors").and_then(Value::as_array).is_some()
@@ -624,7 +633,12 @@ fn call_process(
     if graceful_cancellation {
         input.push(b'\n');
     }
-    if input.len() > 8192 {
+    let input_budget = if name == "task.session-copies-save" {
+        512 * 1024
+    } else {
+        8192
+    };
+    if input.len() > input_budget {
         return Err("App request exceeds native identity budget"
             .to_string()
             .into());

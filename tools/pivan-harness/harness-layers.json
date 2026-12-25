@@ -330,6 +330,7 @@
       "role": "Canonical Kanban transition and PR-record writer; checklist reminder after writes. Delivery advisories printed after a write.",
       "modules": [
         "kanban_writer",
+        "session_copies",
         "checklist_reminder",
         "pr_delivery_feedback"
       ]
@@ -453,7 +454,7 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17485, "reason": "Declare the PR CI time record effect in the native operation envelope."},
+    {"module": "app_interface", "bytes": 17763, "reason": "Declare the saved session copies operation, its payload limit and dispatch."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6282, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27283, "reason": "Register session-brief in command dispatch and help; validation stays in the app."},

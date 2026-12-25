@@ -135,8 +135,8 @@
     },
     {
       "path": "src/app_operations.rs",
-      "bytes": 26857,
-      "reason": "Validate the PR CI time record effect alongside the existing observation effects."
+      "bytes": 27399,
+      "reason": "Declare the saved session copies operation, its effect, reply check and larger batch input."
     },
     {
       "path": "src/ci_monitor_ops/github.rs",

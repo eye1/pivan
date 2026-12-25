@@ -284,7 +284,7 @@ The toolbar Scheduler dialog is **observation-only**. While open (and only then)
 
 - **Workspace state validation** (`local-check`): validates local harness/task state and repairs generated summaries; no worktree deletion or hosted CI.
 - **Remote CI**: immediate, then at least 180 s between starts (57 s of work leaves 123 s); lower requested intervals clamp to 180 s; an overrun gets one opportunity without overlap or catch-up.
-- **Task and system temp folder cleanup** (`retention`): removes eligible closed-task resources and supported temporary items under the [retention policy](task-scratch.md#automatic-terminal-task-retention). Local branches and workspace folders stay. Runs at open/resume, then hourly after each completed sweep; nothing accelerates it.
+- **Task and system temp folder cleanup** (`retention`): removes eligible closed-task resources and supported temporary items under the [retention policy](task-scratch.md#automatic-terminal-task-retention). Local branches and workspace folders stay. Runs at open/resume, then hourly after each completed sweep; nothing accelerates it. It then saves [session copies](kanban-workflows.md#saved-session-copies), not shown in this row.
 - **Stale dev-process cleanup**: stops eligible leftover task-testing servers/apps (for example an orphaned Vite server), skipping active, protected or ambiguous groups. It stops processes, never files or worktrees.
 - **Storage usage estimates** (`storage-usage`): see below.
 - **Native lifecycle heartbeat**: writes a bounded diagnostic log entry; success means only the entry was written.

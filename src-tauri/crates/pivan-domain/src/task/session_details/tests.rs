@@ -21,9 +21,13 @@ fn reply(minute: u8, id: &str, usage: Value) -> Value {
 }
 
 fn add(builder: &mut SessionDetailsBuilder, review: bool, entries: Vec<Value>) {
-    builder
-        .add_transcript(review, entries.into_iter().map(Ok::<_, ()>))
-        .unwrap();
+    let role = if review {
+        SessionRole::Review
+    } else {
+        SessionRole::Worker
+    };
+    let rows = builder.session_rows(role, entries.into_iter().map(Ok::<_, ()>));
+    builder.add_rows(rows.unwrap());
 }
 
 fn reopen(minute: u8) -> KanbanTransition {
@@ -183,17 +187,15 @@ fn missing_or_reversed_entry_times_preserve_unknown_and_measured_zero() {
     untimed["message"]["timestamp"] = timestamp(&at(1)).unwrap().into();
     let mut unknown = untimed.clone();
     unknown["message"]["model"] = "unknown".into();
-    builder.add_planner_transcript(
-        [
-            unknown,
-            untimed,
-            reply(2, "partial", usage(0.0)),
-            reply(1, "partial", usage(0.0)),
-            reply(1, "partial", usage(0.0)),
-        ]
-        .into_iter()
-        .map(Ok::<_, ()>),
-    );
+    let entries = [
+        unknown,
+        untimed,
+        reply(2, "partial", usage(0.0)),
+        reply(1, "partial", usage(0.0)),
+        reply(1, "partial", usage(0.0)),
+    ];
+    let rows = builder.session_rows(SessionRole::Planner, entries.into_iter().map(Ok::<_, ()>));
+    builder.add_rows(rows.unwrap());
     let facts = builder.finish("");
     assert_eq!(facts.rows.len(), 2);
     assert_eq!(facts.rows[0].model.as_deref(), Some("p/partial"));
@@ -271,5 +273,73 @@ fn uses_latest_saved_observation_for_a_missing_worker_and_respects_review_preced
         assert_eq!(row.working_ms, None);
         assert!(row.time_incomplete);
         assert!(!row.incomplete);
+    }
+}
+
+#[test]
+fn a_malformed_copy_is_left_out_and_the_record_stays_readable() {
+    let metadata = crate::task::metadata::parse_kanban_metadata(
+        r#"{"schemaVersion":1,"classification":{"workType":"test","area":"kanban"},"modeType":null,
+        "autonomyLevel":null,"ownerSession":null,"lastUpdated":null,"allowedActions":[],
+        "forbiddenActions":[],"timeBudget":null,"stopConditions":[],"lanePersona":null,
+        "hitlGates":null,"currentLane":"Done","substate":"Complete","returnCount":0,
+        "targetReturnLane":null,"repositories":[],"guardrails":[],"handoffNextAction":null,
+        "handoffResumePrompt":null,"handoffEvidence":null,"transitions":[],"pushback":null,
+        "scheduler":null,"warnings":[],"historicalExecutionEvidence":[],
+        "savedSessions":[7,{"file":"broken.jsonl","bytes":1},
+        {"file":"../outside.jsonl","bytes":1,"rows":[]},{"file":"good.jsonl","bytes":4,"rows":[]}]}"#,
+    );
+    assert!(metadata.read_warnings.is_empty());
+    let copies = saved_sessions(&metadata);
+    assert_eq!(copies.keys().collect::<Vec<_>>(), ["good.jsonl"]);
+    let copy = copies.get("good.jsonl");
+    assert_eq!(copy_state(copy, 3), CopyState::Shrunk);
+    assert_eq!(copy_state(copy, 4), CopyState::Current);
+    assert_eq!(copy_state(copy, 5), CopyState::Outdated);
+    assert_eq!(copy_state(None, 0), CopyState::Outdated);
+}
+
+#[test]
+fn only_a_finished_task_without_a_recent_active_run_is_saved() {
+    let done = "## Status: ✅ Done\n**Closed at:** 2026-12-24T10:00:00Z\n";
+    let now = timestamp("2026-12-25T12:00:00Z").unwrap();
+    let mut metadata = KanbanMetadata {
+        current_lane: Some("Done".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        closed_for_saving(done, &metadata, now),
+        timestamp("2026-12-24T10:00:00Z")
+    );
+    assert_eq!(
+        closed_for_saving("## Status: 🟡 In progress\n", &metadata, now),
+        None
+    );
+    assert_eq!(
+        closed_for_saving("## Status: ❌ Cancelled\n", &metadata, now),
+        None
+    );
+    metadata.scheduler = Some(KanbanScheduler {
+        run_state: Some("running".into()),
+        last_heartbeat: Some("2026-12-25T11:00:00Z".into()),
+        ..Default::default()
+    });
+    assert_eq!(closed_for_saving(done, &metadata, now), None);
+    metadata.scheduler.as_mut().unwrap().last_heartbeat = Some("2026-12-24T11:00:00Z".into());
+    assert!(closed_for_saving(done, &metadata, now).is_some());
+    metadata.current_lane = Some("Cancelled".into());
+    assert_eq!(
+        closed_for_saving("## Status: ❌ Cancelled\n", &metadata, now),
+        Some(0)
+    );
+}
+
+#[test]
+fn a_saved_cost_reads_back_to_the_last_digit() {
+    let mut total = 0.0_f64;
+    for step in 0..1000_u32 {
+        total += f64::from(step) * 1e-7 + 0.000_123_4;
+        let text = serde_json::to_string(&total).unwrap();
+        assert_eq!(serde_json::from_str::<f64>(&text).unwrap(), total, "{text}");
     }
 }

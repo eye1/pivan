@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import errno
 import fcntl
 import os
@@ -291,7 +291,26 @@ def task_folder(task, workspace, *, wait):
 
 
 @contextmanager
-def kanban_writer(task, *, wait):
+def _created_folder(folder, *, keep):
+    try:
+        folder.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        created = False
+    else:
+        created = True
+
+    def remove():
+        if created and not keep:
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+
+    yield remove
+
+
+@contextmanager
+def kanban_writer(task, *, wait, keep_folder=True):
     from task_resource_fence import admission, verify_admission
     from task_scratch import EPIC_ID, TASK_ID, WORKSPACE_SCRATCH_DIR, no_symlink_components
     task = Path(task).absolute()
@@ -304,13 +323,16 @@ def kanban_writer(task, *, wait):
         canonical = workspace.resolve(strict=True)
         scratch = canonical / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
         no_symlink_components(scratch, canonical)
-        if scratch not in getattr(_local, "kanban", {}):
-            scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
-        no_symlink_components(scratch, canonical)
-        with directory_writer(scratch, KANBAN, wait=wait):
-            verify_admission(workspace, root_fd)
-            verify_admission(canonical, root_fd)
-            yield
+        held = scratch in getattr(_local, "kanban", {})
+        with nullcontext(lambda: None) if held else _created_folder(scratch, keep=keep_folder) as remove:
+            no_symlink_components(scratch, canonical)
+            with directory_writer(scratch, KANBAN, wait=wait):
+                verify_admission(workspace, root_fd)
+                verify_admission(canonical, root_fd)
+                try:
+                    yield
+                finally:
+                    remove()
 
 
 @contextmanager
