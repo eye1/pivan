@@ -723,6 +723,7 @@ fn rpc_story_finish_phase(
         None,
         None,
         None,
+        None,
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -760,6 +761,7 @@ fn rpc_story_finish_phase(
     crate::transport::pi_rpc::pi_rpc_send_input(
         "story".into(),
         "hold".into(),
+        None,
         None,
         None,
         None,

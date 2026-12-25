@@ -35,6 +35,10 @@ export function attachmentOnlyLabel(imageCount: number, fileCount = 0) {
 
 type ComposerAvailability = { canSend: boolean; isRunning: boolean; isCompacting: boolean };
 
+export function isComposerSlashCommand(text: string): boolean {
+  return /^\/[a-z0-9][a-z0-9._:-]*(?:\s|$)/i.test(text);
+}
+
 function canSubmit({ canSend, isCompacting }: ComposerAvailability) {
   return canSend && !isCompacting;
 }
@@ -60,8 +64,7 @@ export function sendComposerInput<Attachment extends ComposerAttachmentRef>(
   if ((!text && !attachments.length) || !canSubmit(input)) return false;
 
   const action = text ? routePiCommand(text) : null;
-  const slashCommand =
-    action && (action.type !== "send-prompt" || /^\/[a-z0-9][a-z0-9._:-]*(?:\s|$)/i.test(text));
+  const slashCommand = action && (action.type !== "send-prompt" || isComposerSlashCommand(text));
   if (slashCommand && attachments.some((item) => !item.mimeType)) {
     ports.reject("Remove dropped files before running a slash command.");
     return false;

@@ -10,6 +10,7 @@ pub mod inferred_reads;
 mod layout_compat;
 pub mod metadata;
 pub mod origin;
+pub mod prompt_context;
 pub mod protocol;
 pub mod redaction;
 pub mod settings;

@@ -397,6 +397,10 @@ pub(crate) fn pi_rpc_release_chat_drop(
 }
 
 #[tauri::command]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "preserve the flat Tauri input contract"
+)]
 pub(crate) fn pi_rpc_send_input(
     session_id: String,
     message: String,
@@ -404,6 +408,7 @@ pub(crate) fn pi_rpc_send_input(
     operator_input: Option<bool>,
     request_id: Option<String>,
     streaming_behavior: Option<String>,
+    liked_excerpts: Option<Vec<String>>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     send_input(
@@ -413,6 +418,7 @@ pub(crate) fn pi_rpc_send_input(
             images,
             request_id,
             streaming_behavior,
+            liked_excerpts,
             attachment_ids: vec![],
         },
         operator_input == Some(true),
@@ -428,6 +434,7 @@ pub(crate) struct DropPromptInput {
     images: Option<Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>>,
     request_id: Option<String>,
     streaming_behavior: Option<String>,
+    liked_excerpts: Option<Vec<String>>,
     attachment_ids: Vec<String>,
 }
 
@@ -453,6 +460,7 @@ fn send_input(
         images,
         request_id,
         streaming_behavior,
+        liked_excerpts,
         attachment_ids,
     } = input;
     if let Some(behavior) = streaming_behavior.as_deref() {
@@ -465,6 +473,10 @@ fn send_input(
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
     let images = images.unwrap_or_default();
+    let excerpts = liked_excerpts.as_deref().unwrap_or_default();
+    if !operator_input && !excerpts.is_empty() {
+        return Err("Message likes require operator input".into());
+    }
     if operator_input {
         if let Some(channel) = &handle.start_channel {
             channel
@@ -479,6 +491,7 @@ fn send_input(
         &attachment_ids,
         request_id.as_deref(),
         streaming_behavior.as_deref(),
+        excerpts,
     )
 }
 

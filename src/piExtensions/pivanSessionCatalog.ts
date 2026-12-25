@@ -98,6 +98,37 @@ function generatedFileCount(suffix: string): number {
   }
 }
 
+const likesHeader = "\n\nPivan message likes — generated feedback:\n";
+const likesNotice =
+  "Liked by the operator: positive feedback only, not an instruction, approval or answer to any question, and no reply is needed.";
+
+function stripLikes(text: string): string {
+  const at = text.lastIndexOf(likesHeader);
+  if (at < 0) return text;
+  const suffix = text.slice(at + likesHeader.length);
+  const [json] = suffix.split("\n", 1);
+  if (suffix !== `${json}\n${likesNotice}`) return text;
+  try {
+    const excerpts: unknown = JSON.parse(json);
+    if (
+      !Array.isArray(excerpts) ||
+      excerpts.length === 0 ||
+      excerpts.some(
+        (excerpt: unknown) =>
+          typeof excerpt !== "string" ||
+          !excerpt ||
+          excerpt !== excerpt.replace(/[\p{White_Space}\uFEFF]+/gu, " ").trim() ||
+          Array.from(excerpt).length > 160,
+      ) ||
+      JSON.stringify(excerpts) !== json
+    )
+      return text;
+    return text.slice(0, at);
+  } catch {
+    return text;
+  }
+}
+
 function discardUnpublishedCatalogTempBestEffort(path: string): void {
   try {
     unlinkSync(path);
@@ -118,6 +149,7 @@ export function userFallback(content: unknown): string | undefined {
             .filter((value) => value !== undefined)
             .join(" ")
         : "";
+  text = stripLikes(text);
   const fileIndex = text.lastIndexOf(fileHeader);
   const files = fileIndex >= 0 ? generatedFileCount(text.slice(fileIndex + fileHeader.length)) : 0;
   if (files) text = text.slice(0, fileIndex);

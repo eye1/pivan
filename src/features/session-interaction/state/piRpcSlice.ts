@@ -48,6 +48,8 @@ import {
   type PiActivityRangeState,
 } from "./piSessionActivityRangeState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
+import { toggleMessageLike } from "./piMessageLikeState";
+import type { MessageLike } from "../domain/messageLikes";
 import { identifyMessage, loadActivityHistory } from "./piActivityHistoryState";
 import {
   createOperatorInputReducers,
@@ -95,6 +97,7 @@ export type PiRpcSessionState = ContextFacts &
     queuedInput?: QueuedInput;
     queuedInputReturn?: QueuedInputReturn;
     queuedInputReturnSeq?: number;
+    messageLikes?: Record<string, MessageLike>;
     status: PiSessionStatusSnapshot["status"];
     currentModel?: string | null;
     contextWindow?: number | null;
@@ -161,6 +164,7 @@ export const piRpcSlice = createSlice({
       if (session) {
         resetActivityIdentity(session);
         session.activityRuntimeSessionId = undefined;
+        session.messageLikes = undefined;
         clearConnectionRecovery(session);
         resetQueuedInput(session);
       }
@@ -227,6 +231,7 @@ export const piRpcSlice = createSlice({
 
     ...createSessionPresentationReducers(addActivity),
     ...createOperatorInputReducers(addActivity),
+    messageLikeToggled: toggleMessageLike,
 
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
@@ -780,6 +785,7 @@ export const piRpcSlice = createSlice({
       if (typeof action.payload !== "string") {
         resetActivityIdentity(state.sessions[sid]);
         state.sessions[sid].activityRuntimeSessionId = undefined;
+        state.sessions[sid].messageLikes = undefined;
       }
       state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       state.sessions[sid].activityLog = [];
@@ -815,11 +821,12 @@ export const {
   sessionError,
   sessionDiagnostic,
   turnRunning,
+  messageLikeToggled,
   promptSubmitted,
   inputDispositionReceived,
   queuedInputRequested,
   queuedInputCancelRequested,
-  queuedInputRejected,
+  promptRejected,
   queueUpdated,
   queueCleared,
   queueClearFailed,

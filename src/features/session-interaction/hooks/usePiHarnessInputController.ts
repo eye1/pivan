@@ -16,7 +16,6 @@ import {
   composerCompactionPorts,
   executeSessionCommand,
   sendComposerInput,
-  submitComposerPrompt,
   type QueuedInputMode,
 } from "../application/inputCommands";
 import type { QueuedAttachmentOwner } from "../application/composerAttachments";
@@ -27,17 +26,17 @@ import {
   retainPromptHistoryPosition,
   type PromptHistoryPosition,
 } from "../domain/piPromptHistory";
-import { piRpcSendAbort, piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
+import { piRpcSendAbort, piRpcSendRaw } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
 import { useQueuedInput } from "./useQueuedInput";
 import { useTranscriptReplies } from "./useTranscriptReplies";
+import { useSessionPromptSubmission } from "./useSessionPromptSubmission";
 import type { AppDispatch } from "../../../store/store";
 import {
   sessionError,
   sessionDiagnostic,
   turnAborted,
   turnRunning,
-  promptSubmitted,
   userInputSent,
 } from "../state/piRpcSlice";
 
@@ -222,26 +221,14 @@ export function usePiHarnessInputController({
     ],
   );
 
-  const submitPrompt = useCallback(
-    (text: string, attachments: ComposerAttachment[], questionnaireAnswerKey?: string) => {
-      void submitComposerPrompt(
-        { sessionId, text, attachments },
-        {
-          clearAttachments: () => take(attachments),
-          beforeSubmit: onPromptSubmit,
-          newRequestId: () => crypto.randomUUID(),
-          record: (text, requestId, imageCount) => {
-            dispatch(userInputSent({ sessionId, text, questionnaireAnswerKey, imageCount }));
-            dispatch(promptSubmitted({ sessionId, requestId }));
-          },
-          send: piRpcSendInput,
-          fail: surfaceRpcSendFailure,
-          release,
-        },
-      );
-    },
-    [release, take, dispatch, onPromptSubmit, sessionId, surfaceRpcSendFailure],
-  );
+  const { sendInput, submitPrompt } = useSessionPromptSubmission({
+    sessionId,
+    dispatch,
+    take,
+    release,
+    onPromptSubmit,
+    fail: surfaceRpcSendFailure,
+  });
 
   const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner<ComposerAttachment>>(
     () => ({ restore, release }),
@@ -257,6 +244,7 @@ export function usePiHarnessInputController({
     inputRef,
     identity: attachmentIdentity,
     attachmentOwner: queuedAttachmentOwner,
+    sendInput,
   });
 
   const { queueMessage, cancelQueued } = queue;

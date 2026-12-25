@@ -3,8 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import {
+  activityLoaded,
   responseMeasurementReceived,
   sessionConnecting,
+  turnIdle,
   textReceived,
   toolUseEnded,
 } from "../features/session-interaction/state/piRpcSlice";
@@ -46,7 +48,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function start(isRunning = true) {
+function start(isRunning = true, copyAssistantReply = false) {
   const store = createTestStore({
     piRpc: {
       sessions: {
@@ -71,7 +73,10 @@ function start(isRunning = true) {
       },
     },
   });
-  return renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
+  return renderWithProviders(
+    <PiHarnessPanel sessionId="s1" copyAssistantReply={copyAssistantReply} />,
+    { store },
+  );
 }
 
 function reply(command: string, data: unknown, sessionId = "s1", responseId?: string) {
@@ -149,6 +154,125 @@ it.each([false, true])(
     expect(shorten).toBeEnabled();
     expect(input).toHaveValue("Shorten it\n\nUnsent draft");
     expect(live().activityLog).not.toContainEqual(expect.objectContaining({ type: "user-input" }));
+  },
+);
+
+it.each([false, true])(
+  "likes a finished reply without sending while running=%s, then batches with a reply",
+  async (running) => {
+    vi.mocked(invoke).mockClear();
+    const { store } = start(running, true);
+    await act(async () => {});
+    const delta =
+      'Which change?\n\n```json\n{"type":"pivan-replies","replies":["Shorten it","Remove it"]}\n```';
+    act(() =>
+      store.dispatch(
+        activityLoaded({ sessionId: "s1", entries: [{ type: "text", delta, ts: 1 }] }),
+      ),
+    );
+    const sendCalls = () =>
+      vi.mocked(invoke).mock.calls.filter(([name]) => name === "pi_rpc_send_input");
+    const like = screen.getByRole("button", { name: "Like message" });
+    const disclosure = like.closest("details");
+    const open = disclosure?.open;
+    fireEvent.click(like);
+    expect(like).toHaveAttribute("aria-pressed", "true");
+    expect(disclosure?.open).toBe(open);
+    fireEvent.click(like);
+    expect(like).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(like);
+    expect(sendCalls()).toHaveLength(0);
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(running);
+
+    fireEvent.click(screen.getByRole("button", { name: "Shorten it" }));
+    const expectedExcerpt = delta.replace(/\s+/g, " ");
+    expect(sendCalls()).toEqual([
+      [
+        "pi_rpc_send_input",
+        {
+          sessionId: "s1",
+          message: "Shorten it",
+          images: null,
+          operatorInput: true,
+          requestId: expect.any(String),
+          ...(running ? { streamingBehavior: "followUp" } : {}),
+          likedExcerpts: [expectedExcerpt],
+        },
+      ],
+    ]);
+    expect(like).toHaveAttribute("aria-disabled", "true");
+    const session = () => store.getState().piRpc.sessions.s1;
+    const id = session().queuedInput?.requestId ?? session().pendingInputId;
+    reply("prompt", { disposition: "started" }, "s1", id);
+    expect(like).toHaveAccessibleName("Like message");
+    expect(like).toHaveAttribute("aria-pressed", "true");
+    expect(session().activityLog.at(-1)).toMatchObject({ type: "user-input", text: "Shorten it" });
+    act(() => store.dispatch(turnIdle("s1")));
+    const composer = screen.getByRole("textbox");
+    fireEvent.change(composer, { target: { value: "Next plain message" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(sendCalls()).toHaveLength(2);
+    expect(sendCalls()[1][1]).toMatchObject({ message: "Next plain message" });
+    expect(sendCalls()[1][1]).not.toHaveProperty("likedExcerpts");
+  },
+);
+
+it.each([
+  {
+    submit: "Send answers to Pi",
+    authored: "Questionnaire answers:\n- Scope (scope): user selected: Shorter",
+    fields: {},
+    radio: "Shorter",
+  },
+  {
+    submit: "Confirm scope",
+    authored: "Confirmation: shorter scope.",
+    fields: {
+      style: "confirmation",
+      confirmLabel: "Confirm scope",
+      confirmMessage: "Confirmation: shorter scope.",
+    },
+  },
+])(
+  "batches a Like with '$submit' without changing the submitted text",
+  async ({ submit, authored, fields, radio }) => {
+    vi.mocked(invoke).mockClear();
+    const { store } = start(false, true);
+    await act(async () => {});
+    const delta = `Which scope?\n\n\`\`\`json\n${JSON.stringify({
+      type: "pivan-questionnaire",
+      title: "Scope",
+      ...fields,
+      questions: [
+        { id: "scope", label: "Scope", prompt: "Which scope?", options: ["Shorter", "Longer"] },
+      ],
+    })}\n\`\`\``;
+    act(() =>
+      store.dispatch(
+        activityLoaded({ sessionId: "s1", entries: [{ type: "text", delta, ts: 1 }] }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Like message" }));
+    if (radio) fireEvent.click(screen.getByRole("radio", { name: radio }));
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === "pi_rpc_send_input")).toEqual([
+      [
+        "pi_rpc_send_input",
+        {
+          sessionId: "s1",
+          message: authored,
+          images: null,
+          operatorInput: true,
+          requestId: expect.any(String),
+          likedExcerpts: [expect.stringMatching(/^Which scope\?/)],
+        },
+      ],
+    ]);
+    expect(store.getState().piRpc.sessions.s1.activityLog.at(-1)).toMatchObject({
+      type: "user-input",
+      text: authored,
+      questionnaireAnswerKey: expect.any(String),
+    });
   },
 );
 

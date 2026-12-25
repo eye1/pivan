@@ -212,8 +212,11 @@ export function piRpcSendInput(
   requestId?: string,
   streamingBehavior?: PiRpcStreamingBehavior,
   attachmentIds?: readonly string[],
+  likedExcerpts?: readonly string[],
 ): Promise<void> {
+  const likes = likedExcerpts?.length ? { likedExcerpts } : {};
   const input = {
+    ...likes,
     sessionId,
     message,
     images: images?.length ? images : null,
@@ -232,6 +235,7 @@ export function piRpcSendInput(
     ...(operatorInput ? { operatorInput: true } : {}),
     ...(requestId ? { requestId } : {}),
     ...(streamingBehavior ? { streamingBehavior } : {}),
+    ...likes,
   });
 }
 

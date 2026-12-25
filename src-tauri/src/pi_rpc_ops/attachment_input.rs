@@ -1,6 +1,7 @@
 use super::PiRpcSessionHandle;
 use crate::pi_attachments::prompt_images_from_temp_files;
 use pivan_domain::pi_history::attachments::{prompt_with_file_sources, PiRpcPromptImageInput};
+use pivan_domain::pi_history::prompt_context::prompt_with_message_likes;
 use serde_json::{Map, Value};
 
 impl PiRpcSessionHandle {
@@ -25,7 +26,7 @@ impl PiRpcSessionHandle {
         request_id: Option<&str>,
         streaming_behavior: Option<&str>,
     ) -> Result<(), String> {
-        self.send_prompt_with_attachments(message, images, &[], request_id, streaming_behavior)
+        self.send_prompt_with_attachments(message, images, &[], request_id, streaming_behavior, &[])
     }
 
     pub(crate) fn send_prompt_with_attachments(
@@ -35,9 +36,10 @@ impl PiRpcSessionHandle {
         attachment_ids: &[String],
         request_id: Option<&str>,
         streaming_behavior: Option<&str>,
+        liked_excerpts: &[String],
     ) -> Result<(), String> {
-        let mut payload = if attachment_ids.is_empty() {
-            self.prompt_without_drops(message, images)?
+        let (mut payload, dropped_batch) = if attachment_ids.is_empty() {
+            (self.prompt_without_drops(message, images)?, None)
         } else {
             let id = request_id
                 .filter(|id| !id.is_empty() && id.len() <= 128)
@@ -50,17 +52,17 @@ impl PiRpcSessionHandle {
             let mut payload =
                 self.prompt_images
                     .prepare_prompt(message, images, Some(&mut dropped))?;
-            let text = prompt_with_file_sources(
-                payload
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .ok_or("Invalid Pi prompt")?,
-                &dropped.files,
-            )?;
-            files.retain(id, &text, dropped)?;
+            let text = prompt_with_file_sources(prompt_text(&payload)?, &dropped.files)?;
             payload.insert("message".into(), Value::String(text));
-            payload
+            (payload, Some((id, files, dropped)))
         };
+        if !liked_excerpts.is_empty() {
+            let text = prompt_with_message_likes(prompt_text(&payload)?.into(), liked_excerpts)?;
+            payload.insert("message".into(), Value::String(text));
+        }
+        if let Some((id, files, dropped)) = dropped_batch {
+            files.retain(id, prompt_text(&payload)?, dropped)?;
+        }
         if let Some(id) = request_id {
             payload.insert("id".into(), Value::String(id.into()));
         }
@@ -98,4 +100,11 @@ impl PiRpcSessionHandle {
             self.prompt_images.prepare_prompt(message, images, None)
         }
     }
+}
+
+fn prompt_text(payload: &Map<String, Value>) -> Result<&str, String> {
+    payload
+        .get("message")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Invalid Pi prompt".into())
 }

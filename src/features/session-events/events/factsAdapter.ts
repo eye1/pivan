@@ -21,7 +21,7 @@ import {
   queueUpdated,
   queueCleared,
   queueClearFailed,
-  queuedInputRejected,
+  promptRejected,
   turnRunning,
   responsePhaseChanged,
   responseMeasurementReceived,
@@ -102,8 +102,8 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     queueClearFailed: (payload) => {
       dispatch(queueClearFailed(payload));
     },
-    queuedInputRejected: (payload) => {
-      dispatch(queuedInputRejected(payload));
+    promptRejected: (payload) => {
+      dispatch(promptRejected(payload));
     },
     turnIdle: (payload, aborted) => {
       dispatch(aborted === true ? turnAborted(payload) : turnIdle(payload));

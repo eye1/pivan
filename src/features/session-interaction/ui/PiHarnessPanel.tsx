@@ -18,6 +18,7 @@ import { selectAiSessionDefaults } from "../../../store/selectors/uiPrefsSelecto
 import { piRpcSendAnswer, piRpcSendRaw } from "../../../services/piRpc";
 import {
   questionAnswered,
+  messageLikeToggled,
   clearError,
   sessionError,
   type PiRpcActivityEntry,
@@ -52,6 +53,7 @@ import {
   selectPiToolExecutionForSession,
 } from "../state/piRpcSelectors";
 import { PiHarnessTranscript } from "./PiHarnessTranscript";
+import { MessageLikesContext } from "./MessageLikeButton";
 import {
   HandoffChangeSizesContext,
   useTaskHandoffChangeSizes,
@@ -63,6 +65,19 @@ import { PiHarnessStatusBar } from "./PiHarnessStatusBar";
 import { PiAuthDialog } from "./PiAuthDialog";
 
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
+
+function useMessageLikes(sessionId: string) {
+  const dispatch = useAppDispatch();
+  const likes = useAppSelector(({ piRpc }) => piRpc.sessions[sessionId]?.messageLikes);
+  return useMemo(
+    () => ({
+      likes,
+      toggle: (entryId: string, text: string) =>
+        dispatch(messageLikeToggled({ sessionId, entryId, text })),
+    }),
+    [dispatch, likes, sessionId],
+  );
+}
 
 interface PiHarnessPanelProps {
   sessionId: string;
@@ -261,6 +276,7 @@ export function PiHarnessPanel({
   const sessionState = useAppSelector((s: RootState) =>
     sessionId && isActive ? s.piRpc.sessions[sessionId] : null,
   );
+  const messageLikes = useMessageLikes(sessionId);
   const isRunning = sessionState?.isRunning ?? false;
   const isRestoringSession = useAppSelector((s: RootState) =>
     Boolean(s.piRpc.sessions[sessionId]?.isRestoringSession),
@@ -635,33 +651,35 @@ export function PiHarnessPanel({
   );
   const transcript = showTranscript && (
     <HandoffChangeSizesContext value={handoffChangeSizes}>
-      <PiHarnessTranscript
-        visible={isActive}
-        status={transcriptStatus}
-        hasModels={modelChoices.models.length > 0}
-        scroll={activityScroll}
-        dismissedQuestions={dismissedQuestions}
-        onDismissQuestion={dismissQuestionnaire}
-        feed={{
-          copyAssistantReply,
-          onInspectMessage: handleInspectMessage,
-          onInspectTool: handleInspectTool,
-          activityLog,
-          isRunning: transcriptIsRunning,
-          hideThinking: settingsData?.hideThinking as boolean | undefined,
-          onOpenMarkdownLink: handleActivityMarkdownLinkClick,
-          resolveFileReference,
-          ...transcriptReplies,
-          onHydrateCompactEntry: handleHydrateCompactEntry,
-          onReleaseCompactEntry: handleReleaseCompactEntry,
-          canHydrateCompactEntry,
-          questionnaireDrafts,
-          queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
-          queuedQuickReplyKey: inputBarState.queue.entry?.quickReplyKey,
-          onQuestionnaireDraftChange,
-          onClearQuestionnaireDraft,
-        }}
-      />
+      <MessageLikesContext value={messageLikes}>
+        <PiHarnessTranscript
+          visible={isActive}
+          status={transcriptStatus}
+          hasModels={modelChoices.models.length > 0}
+          scroll={activityScroll}
+          dismissedQuestions={dismissedQuestions}
+          onDismissQuestion={dismissQuestionnaire}
+          feed={{
+            copyAssistantReply,
+            onInspectMessage: handleInspectMessage,
+            onInspectTool: handleInspectTool,
+            activityLog,
+            isRunning: transcriptIsRunning,
+            hideThinking: settingsData?.hideThinking as boolean | undefined,
+            onOpenMarkdownLink: handleActivityMarkdownLinkClick,
+            resolveFileReference,
+            ...transcriptReplies,
+            onHydrateCompactEntry: handleHydrateCompactEntry,
+            onReleaseCompactEntry: handleReleaseCompactEntry,
+            canHydrateCompactEntry,
+            questionnaireDrafts,
+            queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
+            queuedQuickReplyKey: inputBarState.queue.entry?.quickReplyKey,
+            onQuestionnaireDraftChange,
+            onClearQuestionnaireDraft,
+          }}
+        />
+      </MessageLikesContext>
     </HandoffChangeSizesContext>
   );
 

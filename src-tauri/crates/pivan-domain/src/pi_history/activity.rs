@@ -263,19 +263,21 @@ fn append_user_activity(
     operator_key: fn(&str) -> String,
 ) {
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    if delivery::delivery_body(&text).is_some() {
+    let text = super::prompt_context::strip_message_likes(&text).unwrap_or(&text);
+    if delivery::delivery_body(text).is_some() {
         let mut entry = serde_json::json!({"type":"status", "status":text, "ts":context.ts});
-        if let (Some(delivery), Some(fields)) = (delivery::parse(&text), entry.as_object_mut()) {
+        if let (Some(delivery), Some(fields)) = (delivery::parse(text), entry.as_object_mut()) {
             fields.insert("delivery".into(), serde_json::json!(delivery));
         }
         entries.push(entry);
         return;
     }
-    let text = super::attachments::attachment_prompt_display_text(&text).unwrap_or(text);
+    let display = super::attachments::attachment_prompt_display_text(text);
+    let text = display.as_deref().unwrap_or(text);
     if !text.is_empty() {
         entries.push(serde_json::json!({
             "type": "user-input",
-            "operatorKey": operator_key(&text),
+            "operatorKey": operator_key(text),
             "text": text,
             "ts": context.ts,
             "hydrateRef": session_activity_hydrate_ref(context.session_path, context.line_number, context.val.get("id").and_then(JsonValue::as_str), None, None),

@@ -106,7 +106,7 @@ The header shows the epic, task, activity, board column and checklist progress. 
 
 ### Session
 
-The feed shows each message and each tool call. Tool calls open to show their input and result; file edits open as a diff.
+The feed shows messages and tool calls. Open a call to see its input, result or file diff. Use **Like message** beside Copy to [give feedback without starting a turn](session-interaction.md#like-assistant-messages).
 
 The input box:
 
@@ -132,11 +132,11 @@ Typing `/` offers commands:
 | `/login`, `/logout` | Sign in to or out of a model provider                |
 | `/settings`         | Open App Settings                                    |
 
-The bar under the box shows the session's state, model, thinking level, how full the context is, the number of turns, cost and elapsed time. Click the model or the thinking level to change it.
+The status bar shows state, model, thinking level, context use, turns, cost and elapsed time. Click the model or thinking level to change it.
 
-Links in the feed are clickable: a web link opens in your browser, and a link to a file opens that file in the editor.
+Feed links open web pages in your browser and files in the editor.
 
-When the agent asks structured questions, they appear as a form in the feed. Each question has options, often with one marked as recommended, and an **Other** field for your own answer. **Additional comments** is optional. **Send answers to Pi** is available once every question is answered.
+Questionnaires show options, often a recommendation, and **Other** for your own answer. **Additional comments** is optional. Use **Send answers to Pi** once you answer every question.
 
 ![Three questions from a planning session, each with options and a free-text answer](images/session-questions.webp)
 

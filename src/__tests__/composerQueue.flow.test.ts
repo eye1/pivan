@@ -13,7 +13,7 @@ import {
   queueCleared,
   queueClearFailed,
   queuedInputCancelRequested,
-  queuedInputRejected,
+  promptRejected,
   queuedInputRequested,
   sessionConnecting,
   sessionDiagnostic,
@@ -56,7 +56,7 @@ function queueHarness() {
         send,
         record: (input) => dispatch(queuedInputRequested({ sessionId, ...input })),
         rejected: (requestId, error) => {
-          dispatch(queuedInputRejected({ sessionId, requestId }));
+          dispatch(promptRejected({ sessionId, requestId }));
           dispatch(sessionDiagnostic({ sessionId, message: formatError(error, "queue Pi input") }));
         },
       },
