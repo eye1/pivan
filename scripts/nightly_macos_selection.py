@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -117,13 +118,29 @@ def unselected_cfg_owners() -> list[str]:
             if owner not in RUST_FILTERS and not owner.endswith("outside this evidence")]
 
 
-def run_rust() -> int:
+def build_rust() -> int:
+    cmd = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pivan", "--lib",
+           "--locked", "--no-run", "--message-format=json-render-diagnostics"]
+    result = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        return result.returncode
+    binaries = [Path(row["executable"]) for row in map(json.loads, result.stdout.splitlines())
+                if row["reason"] == "compiler-artifact" and row.get("executable")
+                and row["target"]["name"] == "pivan_lib" and row["profile"]["test"]]
+    if len(binaries) != 1 or not binaries[0].is_file() or not os.access(binaries[0], os.X_OK):
+        print(f"ERROR: expected one executable pivan_lib test binary, found {binaries}", file=sys.stderr)
+        return 1
+    print(binaries[0].resolve())
+    return 0
+
+
+def run_rust(binary: Path) -> int:
     if unselected_cfg_owners():
         print(f"ERROR: owners not selected: {unselected_cfg_owners()}", file=sys.stderr)
         return 1
-    base = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pivan", "--lib", "--", *RUST_FILTERS]
-    env = {**os.environ, "RUST_TEST_THREADS": "1"}
-    listing = subprocess.run(base + ["--list"], cwd=ROOT, env=env, capture_output=True, text=True)
+    base = [str(binary.resolve()), *RUST_FILTERS, "--test-threads=1"]
+    cwd = ROOT / "src-tauri"
+    listing = subprocess.run(base + ["--list"], cwd=cwd, capture_output=True, text=True)
     if listing.returncode:
         sys.stderr.write(listing.stdout + listing.stderr)
         return listing.returncode
@@ -132,7 +149,7 @@ def run_rust() -> int:
     if not selected:
         print("ERROR: Rust selection is empty", file=sys.stderr)
         return 1
-    result = subprocess.run(base, cwd=ROOT, env=env, capture_output=True, text=True)
+    result = subprocess.run(base, cwd=cwd, capture_output=True, text=True)
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
     if result.returncode:
@@ -154,10 +171,14 @@ def _require(required, executed, label, match=None) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in ("python", "rust"):
-        print("usage: nightly_macos_selection.py python|rust", file=sys.stderr)
-        return 2
-    return run_python() if argv[1] == "python" else run_rust()
+    if argv[1:] == ["python"]:
+        return run_python()
+    if argv[1:] == ["rust-build"]:
+        return build_rust()
+    if len(argv) == 3 and argv[1] == "rust":
+        return run_rust(Path(argv[2]))
+    print("usage: nightly_macos_selection.py python|rust-build|rust TEST_BINARY", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

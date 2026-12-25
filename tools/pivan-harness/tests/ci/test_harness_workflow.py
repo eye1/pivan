@@ -272,15 +272,16 @@ def test_push_rust_ci_provisions_node_before_native_pi_stories():
 
 def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     text = NIGHTLY_WORKFLOW.read_text()
-    macos_job = text.split("  macos-validation:", 1)[1]
+    app_job, rust_job = text.split("  macos-validation:", 1)[1].split("\n  macos-rust:", 1)
 
-    assert f"uses: {RUST_TOOLCHAIN_ACTION}" in macos_job
-    assert "rustflags: -D warnings\n" in macos_job
-    assert 'build-warnings: ""' in macos_job
-    assert 'cache: "true"' in macos_job
-    assert "cache-workspaces: src-tauri" in macos_job
-    assert "cache-key: nightly-macos-validation-cargo-v2\n" in macos_job
-    assert 'cache-targets: "true"' in macos_job
+    for job, key in ((app_job, "nightly-macos-validation-cargo-v2"), (rust_job, "nightly-macos-rust-cargo-v2")):
+        assert f"uses: {RUST_TOOLCHAIN_ACTION}" in job
+        assert "rustflags: -D warnings\n" in job
+        assert 'build-warnings: ""' in job
+        assert 'cache: "true"' in job
+        assert "cache-workspaces: src-tauri" in job
+        assert f"cache-key: {key}\n" in job
+        assert 'cache-targets: "true"' in job
     assert "Swatinem/rust-cache" not in text
     assert "actions/cache" not in text
 
@@ -290,14 +291,16 @@ def test_rust_workflows_install_the_repository_toolchain_with_the_same_pinned_ac
     for workflow in (WORKFLOW, NIGHTLY_WORKFLOW):
         text = workflow.read_text()
         marker = f"      - uses: {RUST_TOOLCHAIN_ACTION}"
-        assert text.count(marker) == 1, workflow.name
-        ref, step = text.split(marker, 1)[1].split("\n", 1)
-        pin = re.fullmatch(r"([a-f0-9]{40}) # (v\d+\.\d+\.\d+)", ref)
-        assert pin, f"{workflow.name}: pin the action to a full commit and label its version"
-        pins.add(pin.groups())
-        step = step.split("\n      - ", 1)[0]
-        assert not re.search(r"^\s+(toolchain|components|rust-src-dir):", step, re.M)
-        assert "cache-workspaces: src-tauri" in step
+        steps = text.split(marker)[1:]
+        assert len(steps) == (1 if workflow == WORKFLOW else 2), workflow.name
+        for contents in steps:
+            ref, step = contents.split("\n", 1)
+            pin = re.fullmatch(r"([a-f0-9]{40}) # (v\d+\.\d+\.\d+)", ref)
+            assert pin, f"{workflow.name}: pin the action to a full commit and label its version"
+            pins.add(pin.groups())
+            step = step.split("\n      - ", 1)[0]
+            assert not re.search(r"^\s+(toolchain|components|rust-src-dir):", step, re.M)
+            assert "cache-workspaces: src-tauri" in step
     assert len(pins) == 1
     assert (ROOT / "rust-toolchain.toml").is_file()
 
@@ -732,15 +735,22 @@ def test_nightly_macos_validation_contract():
     assert "should_run: ${{ steps.gate.outputs.should_run }}" in text
     assert "reason: ${{ steps.gate.outputs.reason }}" in text
     assert "GITHUB_REPOSITORY: ${{ github.repository }}" in text
-    assert "run: python3 scripts/nightly_macos_gate.py" in text
+    assert "run: python3 -m scripts.nightly_macos_gate" in text
     assert "fetch-depth: 0" in text
-    assert text.count("runs-on: macos-15") == 1
+    assert text.count("runs-on: macos-15") == 2
     assert "needs: change-gate" in text
     assert "if: ${{ needs.change-gate.outputs.should_run == 'true' }}" in text
-    assert "run: ./build-prod.sh --bundles app\n" in text
+    assert text.count("run: ./build-prod.sh --bundles app\n") == 1
     assert "run: ./build-prod.sh\n" not in text
-    assert "name: macOS Tauri / Native evidence" in text
-    assert "scripts/nightly_macos_selection.py rust" in text
-    for forbidden in ("coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):
-        assert forbidden not in text.lower().replace("coverage summary", ""), forbidden
-    assert "actions/upload-artifact" not in text
+    macos_jobs = text.split("\n  macos-validation:\n", 1)[1]
+    assert macos_jobs.count("scripts/nightly_macos_selection.py rust-build") == 1
+    assert 'scripts/nightly_macos_selection.py rust "$RUST_TEST_BINARY"' in macos_jobs
+    for forbidden in ("test:coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace", "actions/upload-artifact"):
+        assert forbidden not in macos_jobs.lower(), forbidden
+
+    shards, merged = text.split("\n  frontend-coverage-shards:\n", 1)[1].split("\n  frontend-coverage:\n", 1)
+    merged = merged.split("\n  dependency-audit:\n", 1)[0]
+    assert "--shard=" in shards and "--coverage.thresholds" not in shards
+    assert "if-no-files-found: error" in shards
+    assert "needs: [change-gate, frontend-coverage-shards]" in merged
+    assert "--merge-reports=coverage-blobs" in merged and merged.count("--coverage.thresholds.") == 4
