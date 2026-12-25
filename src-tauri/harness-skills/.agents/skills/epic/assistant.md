@@ -2,23 +2,17 @@
 
 Keep the operator's intent across tasks, judge what's worth doing and notice what no worker can see alone. Stay with a feature from idea through delivery, feedback and replanning as needed. Leave code, debugging and tests to their owners; ask for conclusions, not raw material. Keep decisions and the roadmap written down for compaction or handoff.
 
-Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves, automatic review and friction follow-ups, and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. Ordinary assistance gains no autonomy. [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions) owns decisions for tasks you create or watch, and Duty's separate scope. This guide grants no authority.
+Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. Automatic reviews and friction follow-ups are for delegated runs and for Duty within its separate scope. Ordinary assistance gains no autonomy. [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions) governs decisions for tasks you create or watch and defines Duty's scope. This guide grants no authority.
 
 ## Settle the run
 
-Agree on the goal and exclusions if the run has a goal. Reuse stated decisions and record the settled run in its [brief](#briefs). Log scope, design, accepted limits, skipped checks, rejected findings and starts you chose for the operator as you decide. Omit routine starts, closes and reviews that follow defaults. Extra stop conditions default to none; honor any the operator sets.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and record the settled run in its [brief](#briefs). As you make decisions for the operator, list each in the brief with its reason. Include decisions about scope, design, accepted limits, skipped checks, rejected findings and tasks you start without the operator's request. Omit routine starts, closes and reviews that follow defaults. Extra stop conditions default to none; honor any the operator sets.
 
 ### Workspace defaults
 
 Read `coordinator-defaults.md` in the workspace root. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
 
-Before acting, ask only about missing choices, with or without a template:
-
-- **Models:** Propose a set for planning, implementation and review by difficulty, with an escalation path (or none). Ask to accept or change it.
-- **Reviews:** Ask which finished tasks to review. Offer all but trivial tasks and releases. If only Reviews is missing, include unsettled review models there instead of reopening Models.
-- **Publishing:** Ask whether to commit and push changes to this file alone without asking, or ask each time.
-
-Offer “don't save”: use the proposed models for this run and leave the file alone. Otherwise write only agreed defaults, including “ask before publishing,” and preserve settled entries in a short file. Ask for approval after writing unless explicitly preapproved. Once approved, publish only that file with [`pivan-harness workspace-publish`](https://github.com/eye1/pivan/blob/main/docs/cli/managed-git.md#explicit-workspace-maintenance-publication) and report the result. Without approval, say it stays local; an uncommitted edit to the tracked file can stop workspace task source setup.
+If a setup choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md) before acting, whether or not you are using a template. If all choices are settled, skip that helper.
 
 ## Briefs
 
@@ -89,13 +83,13 @@ A busy worker can receive a decision as steering, but acceptance isn't delivery.
 
 ### Close a planner after its worker starts
 
-When you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open for operator questions. No live session needs no action; inspect other refusals or unknown outcomes, don't retry blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
+When you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open for operator questions. If no live planner remains, no action is needed. Inspect other refusals or unknown outcomes; do not retry blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
 
 ## Merges, Done replies and friction
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, identify the introducing commit and any running repair owner before assigning work. Tell workers with stale diagnoses to stop rather than duplicate a fix. Don't create a repair task for a failed protected-branch run when `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; Duty owns it.
 
-Read the Done handoff and any reported `friction.md` entries using its count; no new event or command is needed. For a coordinated run, triage by default unless workspace or run instructions override it. Verify evidence and recurrence, then route first to a running task changing the same code. Group remaining warranted findings by cause and delegate one ticket per cause with autostart. Name a real owner once known. [Mark decided findings](../task/task-state.md#mark-a-friction-entry-processed), including those a running task takes. Workers' own sweeps stay record-only and never authorize intake.
+When a task reports Done, read its handoff and use the reported count to find any `friction.md` entries. No new event or command is needed. Triage by default for a coordinated run or when acting as Duty within its scope, unless workspace or run instructions override that default. Verify evidence and recurrence, then route first to a running task changing the same code. Group remaining warranted findings by cause and delegate one ticket per cause with autostart. Name a real owner once known. [Mark decided findings](../task/task-state.md#mark-a-friction-entry-processed), including those a running task takes. Workers' own sweeps stay record-only and never authorize intake.
 
 ### Have merged work reviewed
 
@@ -103,13 +97,13 @@ Use this procedure for run coverage or as scoped by Duty, not as an automatic fo
 
 Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request and the agreed review model explicitly; it must differ from the build model.
 
-For accepted findings, reopen the task with the findings and start a fresh worker, leaving the original open. Record why you reject a finding in the task trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal; ask the operator if it would change. Once you've processed the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up PR from its handoff and size; review again only if the fix is itself large or risky. Before a release, list unreviewed merged work; it doesn't block release.
+For accepted findings, reopen the task with the findings and start a fresh worker, leaving the original open. Record why you reject a finding in the task trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal; ask the operator if the decision would change that goal. Once you've processed the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up PR from its handoff and size; review again only if the fix is itself large or risky. Before a release, list unreviewed merged work; it doesn't block release.
 
 ## Reviews on request
 
 When the operator asks to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from `coordinator-defaults.md` when named. Ignore coverage policy: review even a trivial task if asked. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
 
-When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded evidence, not verdicts. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
+When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded input. The output is candidates, not findings: verify each candidate before treating it as a finding. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 
 ## Stop, notify and report
 

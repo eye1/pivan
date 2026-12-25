@@ -64,7 +64,7 @@ While **Duty** is on, an epic’s one duty session decides for finished tasks th
 
 ### Coordinator work
 
-Use the [Epic assistant guide](../epic/assistant.md) for handling tasks, escalation and notifications. For a delegated run, it also covers setup and handoff. The scoped authority above still binds.
+Epic assistants use the [Epic assistant guide](../epic/assistant.md) for handling tasks, escalation and notifications. For a delegated run, it also covers setup and handoff. The scoped authority above still binds.
 
 ## Active execution rhythm
 

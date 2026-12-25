@@ -42,6 +42,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/epic/assistant.md"),
     ),
     (
+        ".agents/skills/epic/assistant-defaults-setup.md",
+        include_bytes!("../harness-skills/.agents/skills/epic/assistant-defaults-setup.md"),
+    ),
+    (
         ".agents/skills/epic/repo-catalog-schema.md",
         include_bytes!("../harness-skills/.agents/skills/epic/repo-catalog-schema.md"),
     ),
