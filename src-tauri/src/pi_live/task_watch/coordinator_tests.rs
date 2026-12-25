@@ -65,6 +65,7 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
             task: task.map(str::to_owned),
             transcript: Some(transcript.into()),
             role,
+            idle: true,
         }];
         let id = token.repeat(64);
         let request = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant.grant_id,"target":target,
@@ -272,6 +273,7 @@ fn session_on(task: &str, id: &str, role: Role) -> LiveSession {
         task: Some(task.to_owned()),
         transcript: Some(format!("/{id}.jsonl")),
         role,
+        idle: true,
     }
 }
 
@@ -350,5 +352,47 @@ fn a_reviewer_launches_beside_the_worker_and_is_confirmed_by_its_session() -> Re
     assert!(finished.get("reviewRequest").is_none());
     assert_eq!(subscribed, [done]);
     assert!(!Path::new(done).join("kanban.json").exists());
+    Ok(())
+}
+
+#[test]
+fn only_a_lone_idle_worker_of_a_reopened_task_can_be_replaced() -> Result<(), String> {
+    let world = ReviewWorld::new()?;
+    let task = world.task("T0001-reopened", "🟡 In progress")?;
+    let board = |substate: &str, run_state: &str| {
+        fs::write(
+            Path::new(&task).join("kanban.json"),
+            json!({"substate":substate, "scheduler":{"runState":run_state,
+                "piSession":"worker", "piSessionPath":"/worker.jsonl"}})
+            .to_string(),
+        )
+        .map_err(|e| e.to_string())
+    };
+    let worker = || session_on(&task, "worker", Role::Implementation);
+    let mut watch = world.watch;
+    let mut replaced = |sessions: Vec<LiveSession>| {
+        watch.sessions = sessions;
+        crate::task_start::CoordinatorAuthority::earlier_worker(&watch, &task)
+            .map(|earlier| earlier.session_id)
+    };
+    board("Reopened", "idle")?;
+    let reviewer = session_on(&task, "reviewer", Role::Review);
+    assert_eq!(
+        replaced(vec![worker(), reviewer]).as_deref(),
+        Some("worker")
+    );
+    let busy = LiveSession {
+        idle: false,
+        ..worker()
+    };
+    assert_eq!(replaced(vec![busy]), None);
+    let planner = session_on(&task, "planner", Role::Planning);
+    assert_eq!(replaced(vec![worker(), planner]), None);
+    let planner = session_on(&task, "planner", Role::Planning);
+    assert_eq!(replaced(vec![planner]), None);
+    for (substate, run_state) in [("Running", "running"), ("Failed", "failed")] {
+        board(substate, run_state)?;
+        assert_eq!(replaced(vec![worker()]), None, "{substate}");
+    }
     Ok(())
 }

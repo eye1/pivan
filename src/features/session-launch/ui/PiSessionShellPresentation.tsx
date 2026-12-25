@@ -335,11 +335,16 @@ function SidebarSessionTypeIcon({ role = "other" }: { role?: PiSessionDisplayTyp
   );
 }
 
-function sidebarTabDescription({ displayRole = "other", taskProgressPercent }: PiSessionTabView) {
+function sidebarTabDescription({
+  displayRole = "other",
+  taskProgressPercent,
+  earlierWorker,
+}: PiSessionTabView) {
   const type = sidebarTypeMarkers[displayRole].label;
+  const earlier = earlierWorker ? "Earlier" : undefined;
   const progress =
     taskProgressPercent == null ? undefined : `Task checklist progress: ${taskProgressPercent}%`;
-  return [type, progress].filter(Boolean).join(" · ") || undefined;
+  return [type, earlier, progress].filter(Boolean).join(" · ") || undefined;
 }
 
 const SidebarSessionRow = memo(function SidebarSessionRow({
@@ -435,6 +440,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
       <div className="pi-session-tab-subtitle">
         <SidebarSessionTypeIcon role={tab.displayRole} />
         {tab.displayRole === "duty" ? <span className="pi-session-tab-role-tag">Duty</span> : null}
+        {tab.earlierWorker ? <span className="pi-session-tab-role-tag">Earlier</span> : null}
         <span className="pi-session-tab-status-dot" aria-hidden="true" />
         <span
           id={statusId}

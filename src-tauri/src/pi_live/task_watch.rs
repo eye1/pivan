@@ -28,6 +28,8 @@ pub(crate) mod coordinator;
 mod delivery;
 #[path = "task_watch/duty.rs"]
 pub(crate) mod duty;
+#[path = "task_watch/earlier_worker.rs"]
+pub(crate) mod earlier_worker;
 #[path = "task_watch/permission.rs"]
 pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
@@ -191,6 +193,10 @@ impl WatchSession {
         if assisted {
             crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }
+    }
+
+    pub(super) fn transcript(&self) -> Option<&str> {
+        self.binding().map(|binding| binding.transcript.as_str())
     }
 
     fn binding(&self) -> Option<&Binding> {

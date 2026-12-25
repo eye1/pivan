@@ -257,15 +257,15 @@ A duty session handles the reviews and friction of finished tasks that no coordi
 
 **Permission** holds only in that session, while Duty is on and until **Stop**; its header then says **Duty off** or **Duty stopped**. Claim and spawn both refuse a task a live epic assistant now watches.
 
-| Command               | Allowed target                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `task-start --review` | A current item.                                                                             |
-| `task-start`          | A task it reopened: an earlier item that is unfinished and has no live owner.               |
-| `task-start`          | The not-started repair task of a run item this session has seen.                            |
-| `duty repair`         | A current run item of this epic.                                                            |
-| `duty decline`        | A current run item of this epic without a repair task.                                      |
-| `task-message`        | Reviewers, workers and creators it started.                                                 |
-| `task-session-close`  | Reviewers and creators it started, and the settled, idle original worker of a current item. |
+| Command               | Allowed target                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task-start --review` | A current item.                                                                                                                                                                   |
+| `task-start`          | A task it reopened: an earlier item that is unfinished and has no live owner but an idle original worker, which [stays open](task-successors.md#a-second-worker-after-reopening). |
+| `task-start`          | The not-started repair task of a run item this session has seen.                                                                                                                  |
+| `duty repair`         | A current run item of this epic.                                                                                                                                                  |
+| `duty decline`        | A current run item of this epic without a repair task.                                                                                                                            |
+| `task-message`        | Reviewers, workers and creators it started.                                                                                                                                       |
+| `task-session-close`  | Reviewers and creators it started. Never a worker.                                                                                                                                |
 
 Resume, chains and merge approval stay outside it. A message reads **Decision from duty session S** and its Start records name that session.
 
@@ -287,7 +287,7 @@ pivan-harness task-session-close epics/E0005-pivan/T0123-example --role implemen
 pivan-harness task-session-close --creator <requestId>
 ```
 
-Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the epic assistant's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
+Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. A task target reaches the session that has the task; an original worker [replaced by a fresh one](task-successors.md#a-second-worker-after-reopening) no longer has it, so only the operator closes that tab. The helper must be in the epic assistant's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
 
 `closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the epic assistant's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
 

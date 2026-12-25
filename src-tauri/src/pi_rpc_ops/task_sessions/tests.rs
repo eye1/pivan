@@ -95,3 +95,29 @@ fn reads_matching_and_saved_files_once_without_following_symlinks() {
     assert_eq!(last.kind, SessionKind::Review);
     assert!(last.incomplete);
 }
+
+#[test]
+fn only_a_worker_transcript_the_board_no_longer_records_is_earlier() {
+    let root = tempfile::tempdir().unwrap();
+    let task = TaskWorld::new(root.path()).task("E0001-demo", "T0001-one", "🟡 In progress");
+    let transcript = |run: &str| {
+        let stem = kanban_session_stem(run, 1, "E0001-demo", "T0001-one");
+        format!("/sessions/{stem}.jsonl")
+    };
+    let task_text = task.to_str().unwrap();
+    assert!(!is_earlier_worker(task_text, &transcript("workflow-old")));
+    fs::write(
+        task.join("kanban.json"),
+        json!({"scheduler":{"piSession":"rpc", "piSessionPath":transcript("workflow-new")}})
+            .to_string(),
+    )
+    .unwrap();
+    assert!(is_earlier_worker(task_text, &transcript("workflow-old")));
+    for kept in [
+        transcript("workflow-new"),
+        transcript("review-old"),
+        "/sessions/pivan-1-2.jsonl".into(),
+    ] {
+        assert!(!is_earlier_worker(task_text, &kept), "{kept}");
+    }
+}

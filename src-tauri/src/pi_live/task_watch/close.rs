@@ -165,7 +165,7 @@ pub(super) fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String>
     Ok(())
 }
 
-fn check_idle(handle: &PiRpcSessionHandle) -> Result<(), String> {
+pub(super) fn check_idle(handle: &PiRpcSessionHandle) -> Result<(), String> {
     let obstruction = handle
         .recovery
         .lock()

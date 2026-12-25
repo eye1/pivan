@@ -22,6 +22,23 @@ fn task_session(filename: &str, epic: &str, task: &str) -> Option<bool> {
     (review || run_id.starts_with("workflow-")).then_some(review)
 }
 
+pub(crate) fn is_earlier_worker(task: &str, transcript: &str) -> bool {
+    let Some((_, Some(recorded))) = crate::task_start::recorded_worker_link(task) else {
+        return false;
+    };
+    let name = |path: &str| Path::new(path).file_name()?.to_str().map(str::to_owned);
+    let folder = |path: Option<&Path>| path?.file_name()?.to_str().map(str::to_owned);
+    let task = Path::new(task);
+    let Some(((epic, task), transcript)) = folder(task.parent())
+        .zip(folder(Some(task)))
+        .zip(name(transcript))
+    else {
+        return false;
+    };
+    name(&recorded).as_ref() != Some(&transcript)
+        && task_session(&transcript, &epic, &task) == Some(false)
+}
+
 fn open_regular(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);

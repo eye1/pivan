@@ -131,6 +131,87 @@ it("opens an exact remembered history in the background, then forgets it on clos
   );
 });
 
+it("schedules the after-reload check on a timer that rejects a foreign receiver", async () => {
+  const delays: unknown[] = [];
+  const timer = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", function (this: unknown, ...args: Parameters<typeof timer>) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    delays.push(args[1]);
+    return timer(...args);
+  });
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({
+      version: 1,
+      workspaceRoot: ROOT,
+      backendId: "current",
+      entries: [{ sessionId: "gone", path: PATH, kind: "ordinary", label: "Gone", status: "idle" }],
+    }),
+  );
+  const store = createTestStore();
+  store.dispatch(summaryRefreshed({ ...makePivanWorkspaceWithTasks([]), root: ROOT }));
+  render(
+    <Provider store={store} stabilityCheck="always">
+      <PiSessionShellProvider>
+        <SessionRestore />
+      </PiSessionShellProvider>
+    </Provider>,
+  );
+
+  try {
+    await waitFor(() => expect(delays).toContain(20_000));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("reopens a task history whose run was replaced without input", async () => {
+  const entry: RememberedSession = {
+    sessionId: "original",
+    path: PATH,
+    taskPath: "/ws/tasks/T0001",
+    runId: "first-run",
+    kind: "task",
+    status: "running",
+    label: "Original worker",
+  };
+  const workspace = makePivanWorkspaceWithTasks(
+    [
+      makeTaskSummary({
+        path: entry.taskPath,
+        statusText: "🟡 In progress",
+        kanban: makeKanbanMetadata({
+          scheduler: makeKanbanScheduler({ runId: "second-run", runState: "running" }),
+        }),
+      }),
+    ],
+    { root: ROOT },
+  );
+  remember([entry]);
+  const store = createTestStore();
+  store.dispatch(summaryRefreshed(workspace));
+  let shell!: ReturnType<typeof usePiSessionShell>;
+  function Harness() {
+    shell = usePiSessionShell();
+    return <SessionRestore />;
+  }
+  render(
+    <Provider store={store} stabilityCheck="always">
+      <PiSessionShellProvider>
+        <Harness />
+      </PiSessionShellProvider>
+    </Provider>,
+  );
+
+  await waitFor(() =>
+    expect(store.getState().piRpc.sessions[shell.tabs[0]?.sessionId]).toMatchObject({
+      activeSessionPath: PATH,
+      isRestoringSession: false,
+    }),
+  );
+  expect(piRpcSendInput).not.toHaveBeenCalled();
+});
+
 it("reopens finished Kanban histories silently and explains a real thunk refusal for an unfinished one", async () => {
   const scenarios = [
     { label: "Done task", lifecycle: "✅ Done", status: "running" },

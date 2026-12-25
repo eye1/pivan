@@ -1,6 +1,6 @@
 use super::{permission::check_member_scope, store, task_reference, Binding, Role};
-use crate::task_start::{recorded_worker_link, LiveOwner};
-use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
+use crate::task_start::{awaits_follow_up, recorded_worker_link, LiveOwner};
+use pivan_domain::task_authority::{CoordinatorGrant as Grant, EarlierWorker, StartRequest};
 use std::{path::Path, sync::Arc};
 
 struct LiveSession {
@@ -8,6 +8,7 @@ struct LiveSession {
     task: Option<String>,
     transcript: Option<String>,
     role: Role,
+    idle: bool,
 }
 
 pub(crate) struct StartWatch {
@@ -57,6 +58,7 @@ impl StartWatch {
                     task: live.task_path.clone(),
                     transcript: observed.map(|target| target.transcript.clone()),
                     role: live.watch_role(),
+                    idle: super::close::check_idle(live).is_ok(),
                 })
             })
             .collect();
@@ -80,29 +82,51 @@ impl StartWatch {
     }
 }
 
+impl StartWatch {
+    fn workers<'a>(&'a self, task: &str) -> impl Iterator<Item = &'a LiveSession> {
+        let workspace = Path::new(&self.binding.workspace);
+        let relative = task_reference(workspace, task, false).ok();
+        let saved = recorded_worker_link(task);
+        self.sessions
+            .iter()
+            .filter(|live| live.role != Role::Review)
+            .filter(move |live| {
+                relative.as_deref().is_some_and(|relative| {
+                    live.is_on(workspace, relative)
+                        || saved.as_ref().is_some_and(|(rpc, transcript)| {
+                            let same_transcript = transcript
+                                .as_ref()
+                                .is_some_and(|path| live.transcript.as_ref() == Some(path));
+                            same_transcript
+                                || (&live.id == rpc
+                                    && live.transcript.as_ref().zip(transcript.as_ref()).is_none())
+                        })
+                })
+            })
+    }
+}
+
 impl crate::task_start::CoordinatorAuthority for StartWatch {
     fn authorize(&self, request: &StartRequest) -> Result<Grant, String> {
         self.permit(request)
     }
 
+    fn earlier_worker(&self, task: &str) -> Option<EarlierWorker> {
+        if !awaits_follow_up(task) {
+            return None;
+        }
+        let mut workers = self.workers(task);
+        let (only, None) = (workers.next()?, workers.next()) else {
+            return None;
+        };
+        (only.role == Role::Implementation && only.idle).then(|| EarlierWorker {
+            session_id: only.id.clone(),
+            transcript: only.transcript.clone().unwrap_or_default(),
+        })
+    }
+
     fn live_owner(&self, task: &str) -> Option<LiveOwner> {
-        let workspace = Path::new(&self.binding.workspace);
-        let relative = task_reference(workspace, task, false).ok()?;
-        let saved = recorded_worker_link(task);
-        self.sessions
-            .iter()
-            .filter(|live| live.role != Role::Review)
-            .filter(|live| {
-                live.is_on(workspace, &relative)
-                    || saved.as_ref().is_some_and(|(rpc, transcript)| {
-                        let same_transcript = transcript
-                            .as_ref()
-                            .is_some_and(|path| live.transcript.as_ref() == Some(path));
-                        same_transcript
-                            || (&live.id == rpc
-                                && live.transcript.as_ref().zip(transcript.as_ref()).is_none())
-                    })
-            })
+        self.workers(task)
             .min_by_key(|live| (live.role != Role::Implementation, live.id.as_str()))
             .map(LiveSession::owner)
     }

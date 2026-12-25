@@ -84,9 +84,9 @@ pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str
     Ok(())
 }
 
-pub fn may_close(role: Role, started_here: bool, current_item: bool) -> bool {
+pub fn may_close(role: Role, started_here: bool) -> bool {
     match role {
         Role::Review | Role::Planning => started_here,
-        Role::Implementation => current_item,
+        Role::Implementation => false,
     }
 }

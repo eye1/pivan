@@ -185,7 +185,14 @@ pub struct ResumeBinding {
     pub session_path: String,
 }
 
+#[derive(Clone)]
+pub struct EarlierWorker {
+    pub session_id: String,
+    pub transcript: String,
+}
+
 pub struct StartAttempt {
+    pub earlier_worker: Option<EarlierWorker>,
     pub request: StartRequest,
     pub coordinator: Option<CoordinatorGrant>,
     pub resume: Option<ResumeBinding>,

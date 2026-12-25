@@ -36,8 +36,8 @@ Modes:
       Approve or revoke the named chain. An epic assistant may omit
       --operator-message only when all affected tasks are in scope.
 
-With a live owner (or, for --review, a live reviewer) this prints live-session with its ID and role.
-Use task-message to contact that session; no new session was launched.
+With a live owner or reviewer this prints live-session with its ID and role; use task-message.
+A reopened task's idle worker is not an owner: Start launches a fresh one.
 Prints JSON. Exit 0 accepted/submitted/live-session; exit 1 rejected (inspect "reason"/"recovery";
 never retry blindly or start another way). Missing capability needs an app/runtime upgrade."""
 

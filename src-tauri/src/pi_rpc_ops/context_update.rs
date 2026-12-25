@@ -1,6 +1,7 @@
 use super::{
-    current_workspace_root, shell_context::write_pi_rpc_shell_context_file, task_watch,
-    PiRpcSessionHandle, PiRpcShellContextInput, APP_SUPPORT_HOME_ERROR,
+    current_workspace_root, shell_context::write_pi_rpc_shell_context_file,
+    task_sessions::is_earlier_worker, task_watch, PiRpcSessionHandle, PiRpcShellContextInput,
+    APP_SUPPORT_HOME_ERROR,
 };
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use pivan_domain::pi_live::task_watch::Role;
@@ -15,7 +16,7 @@ pub(crate) fn update_pi_rpc_shell_context(
     context: Option<PiRpcShellContextInput>,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
-    let (path, owner, role) = {
+    let (path, owner, role, transcript) = {
         let sessions = state
             .lock()
             .map_err(|error| format!("Lock error: {error}"))?;
@@ -27,15 +28,17 @@ pub(crate) fn update_pi_rpc_shell_context(
                 .ok_or("Session has no shell context")?,
             handle.ownership.clone(),
             handle.watch_role(),
+            handle.task_watch.transcript().map(str::to_owned),
         )
     };
+    let requested = context
+        .as_ref()
+        .and_then(|context| context.task_path.as_deref());
+    let replaced = requested
+        .zip(transcript.as_deref())
+        .is_some_and(|(task, transcript)| is_earlier_worker(task, transcript));
     if role == Role::Implementation {
-        if let (Some(owner), Some(task)) = (
-            owner,
-            context
-                .as_ref()
-                .and_then(|context| context.task_path.as_deref()),
-        ) {
+        if let (Some(owner), Some(task)) = (owner, requested.filter(|_| !replaced)) {
             owner.task(Path::new(task))?;
         }
     }
@@ -50,9 +53,7 @@ pub(crate) fn update_pi_rpc_shell_context(
         &worktree_root,
         &context,
     )?;
-    let new_task = context
-        .as_ref()
-        .and_then(|context| context.task_path.clone());
+    let new_task = requested.filter(|_| !replaced).map(str::to_owned);
     let invalidate = {
         let mut sessions = state
             .lock()

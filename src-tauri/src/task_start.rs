@@ -1,8 +1,8 @@
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task::metadata::{has_in_progress_heading, is_successful_done_status};
 use pivan_domain::task_authority::{
-    valid_request_id as valid_id, CoordinatorGrant, ResumeBinding, StartAttempt as Attempt,
-    StartRequest as Request,
+    valid_request_id as valid_id, CoordinatorGrant, EarlierWorker, ResumeBinding,
+    StartAttempt as Attempt, StartRequest as Request,
 };
 use serde::{Deserialize, Serialize};
 mod creation;
@@ -33,6 +33,7 @@ pub(crate) struct LiveOwner {
 pub(crate) trait CoordinatorAuthority {
     fn authorize(&self, request: &Request) -> Result<CoordinatorGrant, String>;
     fn check_scope(&self, task: &str) -> Result<(), String>;
+    fn earlier_worker(&self, task: &str) -> Option<EarlierWorker>;
     fn live_owner(&self, task: &str) -> Option<LiveOwner>;
     fn live_reviewer(&self, task: &str) -> Option<LiveOwner>;
 }
@@ -55,6 +56,16 @@ pub(crate) fn recorded_worker_link(task: &str) -> Option<(String, Option<String>
         .and_then(Value::as_str)
         .filter(|path| Path::new(path).is_absolute());
     Some((rpc.to_owned(), transcript.map(str::to_owned)))
+}
+
+pub(crate) fn awaits_follow_up(task: &str) -> bool {
+    read_metadata(&Path::new(task).join("kanban.json")).is_ok_and(|metadata| {
+        metadata.get("substate").and_then(Value::as_str) == Some("Reopened")
+            && metadata
+                .pointer("/scheduler/runState")
+                .and_then(Value::as_str)
+                == Some("idle")
+    })
 }
 
 pub(crate) type ResolveHistory = fn(Option<&str>) -> Result<Option<String>, String>;

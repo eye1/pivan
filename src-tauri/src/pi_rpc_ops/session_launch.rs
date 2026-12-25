@@ -68,6 +68,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     }
     if let Some(task) = task_path(shell_context.as_ref()) {
         if !reviewer {
+            if let LaunchOrigin::TaskStart(claim) = origin {
+                set_aside_earlier_worker(&state, claim, task)
+                    .map_err(|message| pre_spawn_rejection(session_id, message))?;
+            }
             ownership.task(Path::new(task))?;
         }
         crate::task_start::check_worker_controls(task)?;
@@ -110,6 +114,23 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         ownership: Some(ownership),
         duty,
     })
+}
+
+fn set_aside_earlier_worker(
+    state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+    claim: &crate::task_start::StartClaim,
+    task: &str,
+) -> Result<(), String> {
+    let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
+    let earlier = channel
+        .lock()
+        .map_err(|e| e.to_string())?
+        .earlier_worker(&claim.request_id, task);
+    let Some(earlier) = earlier else {
+        return Ok(());
+    };
+    crate::task_start::check_worker_controls(task)?;
+    task_watch::earlier_worker::set_aside(state, &earlier, task)
 }
 
 fn admit_duty(

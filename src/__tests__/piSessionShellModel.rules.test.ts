@@ -623,3 +623,46 @@ describe("piSessionShellModel", () => {
     expect(rows).toHaveLength(4);
   });
 });
+
+describe("earlier worker rows", () => {
+  const worker = (run: string) => `/sessions/kanban__workflow-${run}__attempt-1__task.jsonl`;
+  const task = "/workspace/epics/E0007/T0626";
+  const reviewer = "/sessions/kanban__review-old__attempt-1__task.jsonl";
+
+  function marked(rows: readonly (readonly [string, string, "task" | "reviewer"])[]) {
+    const tabs = rows.map(([sessionId, , displayRole], index) => ({
+      sessionId,
+      cockpitSessionId: index + 1,
+      label: "T0626",
+      displayRole,
+    }));
+    return buildPiSessionTabViews(
+      tabs,
+      {},
+      {
+        byTaskPath: new Map(),
+        recordedWorkerByTaskPath: new Map([[task, worker("new")]]),
+        rpcSessionPaths: Object.fromEntries(rows.map(([sessionId, path]) => [sessionId, path])),
+        creationSessionIds: new Set(),
+        sessionsById: {},
+        contextByCockpitId: Object.fromEntries(
+          tabs.map((tab) => [tab.cockpitSessionId, { taskPath: task }]),
+        ),
+      },
+    )
+      .filter((tab) => tab.earlierWorker)
+      .map((tab) => tab.sessionId);
+  }
+
+  it("marks only the workers the board no longer records", () => {
+    expect(
+      marked([
+        ["original", worker("old"), "task"],
+        ["second", worker("new"), "task"],
+        ["reviewer", reviewer, "reviewer"],
+      ]),
+    ).toEqual(["original"]);
+    expect(marked([["second", worker("new"), "task"]])).toEqual([]);
+    expect(marked([["chat", "/sessions/pivan-1-2.jsonl", "task"]])).toEqual([]);
+  });
+});

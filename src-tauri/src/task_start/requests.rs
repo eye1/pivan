@@ -7,6 +7,7 @@ use super::{
 use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::task_watch::Role;
+use pivan_domain::task_authority::EarlierWorker;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
@@ -140,11 +141,17 @@ impl Channel {
                     .into(),
             );
         }
+        let earlier_worker = watch
+            .filter(|_| request.action == "start")
+            .and_then(|watch| watch.earlier_worker(&request.target));
         let owner = if request.is_review() {
             watch
                 .ok_or("This conversation is no longer live; nothing was launched")?
                 .live_reviewer(&request.target)
-        } else if coordinator.is_some() && matches!(request.action.as_str(), "start" | "resume") {
+        } else if coordinator.is_some()
+            && earlier_worker.is_none()
+            && matches!(request.action.as_str(), "start" | "resume")
+        {
             watch.and_then(|watch| watch.live_owner(&request.target))
         } else {
             None
@@ -167,6 +174,7 @@ impl Channel {
             "applied"
         };
         Ok(Claim::Attempt(Box::new(Attempt {
+            earlier_worker,
             request,
             coordinator,
             resume,
@@ -329,6 +337,17 @@ impl Channel {
         self.attempts.get(id).is_none_or(|attempt| {
             attempt.coordinator.is_some() && attempt.request.selection.is_some()
         })
+    }
+
+    pub(crate) fn earlier_worker(&self, id: &str, target: &str) -> Option<EarlierWorker> {
+        self.attempts
+            .get(id)
+            .filter(|attempt| {
+                !self.flags.invalidated
+                    && attempt.status == "claimed"
+                    && attempt.request.target == target
+            })
+            .and_then(|attempt| attempt.earlier_worker.clone())
     }
 
     pub(crate) fn check_launch_role(&self, id: &str, reviewer: bool) -> Result<(), String> {

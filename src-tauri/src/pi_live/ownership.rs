@@ -44,16 +44,20 @@ impl Ownership {
     }
 
     pub(super) fn task(&self, path: &Path) -> Result<(), String> {
-        let canonical = path
-            .canonicalize()
-            .inspect_err(|e| {
-                eprintln!(
-                    "[pi-live ownership] canonicalize task: {}",
-                    sanitize_diagnostic(&e.to_string())
-                )
-            })
-            .map_err(|_e| "Cannot verify task identity; start refused")?;
-        self.reserve(&[format!("task:{}", canonical.display())])
+        self.reserve(&[task_key(path)?])
+    }
+
+    pub(super) fn release_task(&self, path: &Path) -> Result<(), String> {
+        let digest = key_digest(&task_key(path)?);
+        let mut held = self
+            .locks
+            .lock()
+            .map_err(|_e| "Native ownership lock unavailable")?;
+        if let Some(lease) = held.get(&digest) {
+            lease.unlock()?;
+            held.remove(&digest);
+        }
+        Ok(())
     }
 
     fn reserve(&self, keys: &[String]) -> Result<(), String> {
@@ -63,7 +67,7 @@ impl Ownership {
             .map_err(|_e| "Native ownership lock unavailable")?;
         let mut added = Vec::new();
         for key in keys {
-            let digest = format!("{:x}", Sha256::digest(key.as_bytes()));
+            let digest = key_digest(key);
             if held.contains_key(&digest) {
                 continue;
             }
@@ -104,6 +108,23 @@ impl Ownership {
         keep_across_exec(command, locks.values());
         Ok(())
     }
+}
+
+fn task_key(path: &Path) -> Result<String, String> {
+    let canonical = path
+        .canonicalize()
+        .inspect_err(|e| {
+            eprintln!(
+                "[pi-live ownership] canonicalize task: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Cannot verify task identity; start refused")?;
+    Ok(format!("task:{}", canonical.display()))
+}
+
+fn key_digest(key: &str) -> String {
+    format!("{:x}", Sha256::digest(key.as_bytes()))
 }
 
 fn canonical_target(path: &Path) -> Result<PathBuf, String> {

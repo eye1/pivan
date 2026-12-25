@@ -108,6 +108,7 @@ fn request() -> StartRequest {
 }
 fn attempt() -> StartAttempt {
     StartAttempt {
+        earlier_worker: None,
         request: request(),
         coordinator: None,
         resume: None,

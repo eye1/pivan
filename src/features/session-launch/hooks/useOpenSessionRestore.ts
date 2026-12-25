@@ -127,7 +127,7 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
           },
         ),
       facts: () => factsRef.current,
-      schedule: setTimeout,
+      schedule: (run, delayMs) => void setTimeout(run, delayMs),
       resolveHistory: piRpcResolveSessionPath,
       isOpen: (path) => isResumeSessionOpenNow(store.getState(), tabsRef.current, path),
       openHistory: (resumeSession, sendContinue) =>

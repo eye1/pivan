@@ -968,7 +968,7 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     );
     assert_eq!(
         close().0["reason"],
-        "A duty session closes only its reviewers and creators, and the original worker of an open item"
+        "A duty session closes only its reviewers and creators"
     );
     super::super::duty::record_started(&mut state.0.lock().unwrap(), "caller", &creator);
     assert_eq!(send().unwrap().0["delivery"], "queued");
