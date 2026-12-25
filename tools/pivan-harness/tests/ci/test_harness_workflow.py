@@ -721,7 +721,7 @@ def test_nightly_macos_validation_contract():
     assert "should_run: ${{ steps.gate.outputs.should_run }}" in text
     assert "reason: ${{ steps.gate.outputs.reason }}" in text
     assert "GITHUB_REPOSITORY: ${{ github.repository }}" in text
-    assert "run: python3 scripts/nightly_macos_gate.py" in text
+    assert "run: python3 -m scripts.nightly_macos_gate" in text
     assert "fetch-depth: 0" in text
     assert text.count("runs-on: macos-15") == 1
     assert "needs: change-gate" in text
@@ -730,6 +730,7 @@ def test_nightly_macos_validation_contract():
     assert "run: ./build-prod.sh\n" not in text
     assert "name: macOS Tauri / Native evidence" in text
     assert "scripts/nightly_macos_selection.py rust" in text
-    for forbidden in ("coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):
-        assert forbidden not in text.lower().replace("coverage summary", ""), forbidden
+    macos_job = text.split("\n  macos-validation:\n", 1)[1]
+    for forbidden in ("test:coverage", "llvm-cov", "llvm-tools", "pytest tools/pivan-harness/tests", "cargo test --workspace"):
+        assert forbidden not in macos_job.lower(), forbidden
     assert "actions/upload-artifact" not in text

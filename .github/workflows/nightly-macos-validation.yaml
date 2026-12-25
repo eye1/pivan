@@ -1,6 +1,5 @@
 # Nightly macOS validation — Pivan
-# Uses a cheap Linux preflight to decide whether the expensive macOS
-# Tauri/native-evidence profile is needed. Manual dispatch always runs validation.
+# Scheduled checks share a Linux change gate. Manual dispatch always validates.
 
 name: Nightly macOS Validation
 
@@ -21,6 +20,7 @@ jobs:
   change-gate:
     name: Linux change gate
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       should_run: ${{ steps.gate.outputs.should_run }}
       reason: ${{ steps.gate.outputs.reason }}
@@ -37,15 +37,41 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           CURRENT_SHA: ${{ github.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/nightly_macos_gate.py
+        run: python3 -m scripts.nightly_macos_gate
+
+  frontend-coverage:
+    name: Frontend coverage
+    needs: change-gate
+    if: ${{ needs.change-gate.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run frontend tests with coverage
+        run: npm run test:coverage -- --maxWorkers=4
+
+      - name: Report coverage totals
+        run: jq '.total' coverage/coverage-summary.json
 
   macos-validation:
     name: macOS Tauri / Native evidence
     needs: change-gate
     if: ${{ needs.change-gate.outputs.should_run == 'true' }}
     runs-on: macos-15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
+        id: checkout
 
       - name: Remove preloaded untrusted aws/tap
         run: |
@@ -81,28 +107,78 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Unsigned production app assembly (no raw DMG)
+        id: build
         run: ./build-prod.sh --bundles app
 
       - name: Compatible Git for isolated fixtures
+        id: fixture-git
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
 
+      - name: Objective-C syntax at production and development targets
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          production_target=$(jq -r '.bundle.macOS.minimumSystemVersion // "10.13"' src-tauri/tauri.conf.json)
+          dev_target=${MACOSX_DEPLOYMENT_TARGET:-$(xcrun --show-sdk-version --sdk macosx)}
+          inventory="$RUNNER_TEMP/objc-sources"
+          git ls-files -z -- '*.m' > "$inventory"
+          test -s "$inventory"
+          failed=0
+          while IFS= read -r -d '' file; do
+            for target in "$production_target" "$dev_target"; do
+              printf 'Checking %s (macOS %s)\n' "$file" "$target"
+              xcrun --sdk macosx clang -fsyntax-only -fobjc-arc -Wall -Wextra -Werror \
+                -Wunguarded-availability -mmacos-version-min="$target" "./$file" || failed=1
+            done
+          done < "$inventory"
+          exit "$failed"
+
+      - name: Bundled harness skills smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: npm run smoke:bundled-skills -- "$RUNNER_TEMP/nightly-bundled-skills"
+
+      - name: Bundled Pi compatibility smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: npm run smoke:bundled-pi -- "$RUNNER_TEMP/nightly-bundled-pi"
+
+      - name: Tool log origin smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.fixture-git.outcome == 'success' }}
+        timeout-minutes: 3
+        run: PIVAN_HARNESS_PYTHON="$(command -v python3)" npm run smoke:tool-log-origin -- "$RUNNER_TEMP/nightly-tool-log-origin"
+
+      - name: Claude Code subscription smoke (synthetic only)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node scripts/smoke-claude-code-subscription.mjs "$RUNNER_TEMP/nightly-claude-code"
+
+      - name: Export tool boundary assets from the native test
+        id: boundary-fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          PIVAN_BOUNDARY_SMOKE_EXPORT="$RUNNER_TEMP/nightly-boundary" \
+            cargo test --manifest-path src-tauri/Cargo.toml -p pivan --lib \
+            materialize_pivan_tool_boundary_guard_writes_packaged_source -- --test-threads=1
+          test -f "$RUNNER_TEMP/nightly-boundary/mode-strict.json"
+          cp -R "$RUNNER_TEMP/nightly-boundary" "$RUNNER_TEMP/nightly-boundary-roots"
+
+      - name: Tool boundary smoke against bundled Pi
+        if: ${{ !cancelled() && steps.boundary-fixture.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node scripts/smoke-tool-boundary.mjs "$RUNNER_TEMP/nightly-boundary" "$RUNNER_TEMP/boundary-smoke.json"
+
+      - name: Tool boundary roots smoke
+        if: ${{ !cancelled() && steps.boundary-fixture.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node scripts/check-tool-boundary-roots.mjs "$RUNNER_TEMP/nightly-boundary-roots" "$RUNNER_TEMP/boundary-roots.json"
+
       - name: Selected macOS harness tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.fixture-git.outcome == 'success' }}
         run: python3 scripts/nightly_macos_selection.py python
 
       - name: Selected macOS Rust tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.fixture-git.outcome == 'success' }}
         run: python3 scripts/nightly_macos_selection.py rust
-
-      - name: Native evidence summary
-        if: ${{ success() }}
-        run: |
-          {
-            echo "### macOS Tauri / Native evidence  :white_check_mark:"
-            echo ""
-            echo "| Check | Result |"
-            echo "|-------|--------|"
-            echo "| Unsigned production app assembly (no raw DMG) | :white_check_mark: Passed |"
-            echo "| Selected macOS harness tests (scripts/nightly_macos_selection.py python) | :white_check_mark: Passed |"
-            echo "| Selected macOS Rust tests (scripts/nightly_macos_selection.py rust) | :white_check_mark: Passed |"
-            echo ""
-            echo "Additional to Linux CI, which owns the complete portable suites."
-          } >> "$GITHUB_STEP_SUMMARY"
