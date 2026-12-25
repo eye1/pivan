@@ -363,7 +363,7 @@ jobs:
         run: |
           PIVAN_BOUNDARY_SMOKE_PYTHON="$(command -v python3)" \
             PIVAN_BOUNDARY_SMOKE_EXPORT="$RUNNER_TEMP/nightly-boundary" \
-            "$RUST_TEST_BINARY" materialize_pivan_tool_boundary_guard_writes_packaged_source -- --test-threads=1
+            "$RUST_TEST_BINARY" materialize_pivan_tool_boundary_guard_writes_packaged_source --test-threads=1
           test -f "$RUNNER_TEMP/nightly-boundary/mode-strict.json"
           cp -R "$RUNNER_TEMP/nightly-boundary" "$RUNNER_TEMP/nightly-boundary-roots"
 
@@ -377,8 +377,15 @@ jobs:
         timeout-minutes: 3
         run: node scripts/check-tool-boundary-roots.mjs "$RUNNER_TEMP/nightly-boundary-roots" "$RUNNER_TEMP/boundary-roots.json"
 
-      - name: Selected macOS Rust tests
+      - name: Install pinned native Python fixture dependencies
+        id: native-python
         if: ${{ !cancelled() && steps.native-tests.outcome == 'success' && steps.fixture-git.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt
+
+      - name: Selected macOS Rust tests
+        if: ${{ !cancelled() && steps.native-python.outcome == 'success' }}
         timeout-minutes: 10
         env:
           RUST_TEST_BINARY: ${{ steps.native-tests.outputs.binary }}
