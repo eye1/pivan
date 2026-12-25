@@ -85,11 +85,9 @@ impl Notification {
 
 pub(crate) fn sessions_quiet(notice: Notice) -> Option<Receiver<()>> {
     let body = match notice {
-        Notice::Waiting(count) => format!(
-            "No sessions running, {count} waiting for your answer. Your Mac can go to sleep now."
-        ),
-        Notice::Finished => "All work done. Your Mac can go to sleep now.".to_owned(),
-        Notice::Stopped => "No sessions running. Your Mac can go to sleep now.".to_owned(),
+        Notice::Waiting(count) => format!("No sessions running, {count} waiting for your answer."),
+        Notice::Finished => "All work done.".to_owned(),
+        Notice::Stopped => "No sessions running.".to_owned(),
     };
     let (outcome, speech) = dispatch(Audience::SessionsQuiet, enabled, |audience| {
         deliver(audience, body)
