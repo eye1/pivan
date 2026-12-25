@@ -28,22 +28,24 @@ pub(super) fn materialize_pi_rpc_shell_context(
         sanitize_session_file_segment(session_id)
     );
     let path = context_dir.join(file_name);
-    write_pi_rpc_shell_context_file(
+    write_context_file(
         &path,
         workspace_root,
         repositories_root,
         worktree_root,
         context,
+        installed_harness_python(),
     )?;
     Ok(path)
 }
 
-pub(super) fn write_pi_rpc_shell_context_file(
+pub(super) fn write_context_file(
     path: &Path,
     workspace_root: &Path,
     repositories_root: &Path,
     worktree_root: &Path,
     context: &Option<PiRpcShellContextInput>,
+    python: &str,
 ) -> Result<(), String> {
     if let Some(task) = context
         .as_ref()
@@ -71,12 +73,12 @@ pub(super) fn write_pi_rpc_shell_context_file(
         repositories_root,
         worktree_root,
         context.as_ref(),
-        installed_harness_python(),
+        python,
     );
     let git_child_path = crate::managed_git_tools::child_path("")?;
     let git_bin = git_child_path.trim_end_matches(':');
     let mut content = render_pi_rpc_shell_context(path, &routing, git_bin);
-    crate::managed_python::materialize(path, installed_harness_python())?;
+    crate::managed_python::materialize(path, python)?;
     content.push_str(&crate::managed_python::shell_context(path));
     crate::atomic_file::replace_preserving_mode(path, content.as_bytes()).map_err(|error| {
         format!(

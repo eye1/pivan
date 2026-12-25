@@ -2,6 +2,23 @@ use super::*;
 use std::process::Command;
 use tempfile::tempdir;
 
+fn write_pi_rpc_shell_context_file(
+    path: &Path,
+    workspace_root: &Path,
+    repositories_root: &Path,
+    worktree_root: &Path,
+    context: &Option<PiRpcShellContextInput>,
+) -> Result<(), String> {
+    write_context_file(
+        path,
+        workspace_root,
+        repositories_root,
+        worktree_root,
+        context,
+        installed_harness_python(),
+    )
+}
+
 #[test]
 fn pi_rpc_shell_context_handles_non_ascii_epic_slug_without_panic() {
     let temporary = tempfile::tempdir().unwrap();

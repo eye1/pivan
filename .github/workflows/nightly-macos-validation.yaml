@@ -235,7 +235,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 15
         run: |
-          PIVAN_BOUNDARY_SMOKE_EXPORT="$RUNNER_TEMP/nightly-boundary" \
+          PIVAN_BOUNDARY_SMOKE_PYTHON="$(command -v python3)" \
+            PIVAN_BOUNDARY_SMOKE_EXPORT="$RUNNER_TEMP/nightly-boundary" \
             cargo test --manifest-path src-tauri/Cargo.toml -p pivan --lib \
             materialize_pivan_tool_boundary_guard_writes_packaged_source -- --test-threads=1
           test -f "$RUNNER_TEMP/nightly-boundary/mode-strict.json"
