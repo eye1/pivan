@@ -218,6 +218,7 @@
         "src/shared/documents/trace-parser.ts",
         "src/shared/documents/task-brief-text.ts",
         "src/shared/editorTabs.ts",
+        "src/shared/recoveryTabs.ts",
         "src/shared/builtInAssets.ts",
         "src/shared/epicColours.ts",
         "src/shared/changeSize.ts",

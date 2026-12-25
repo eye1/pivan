@@ -12,6 +12,8 @@ interface CockpitArtifacts {
   planContent: string | null;
   techSpecPath: string | null;
   techSpecContent: string | null;
+  reviewPath: string | null;
+  reviewContent: string | null;
 }
 
 export interface ArtifactReadCapabilities {
@@ -26,7 +28,7 @@ export interface ArtifactReadCapabilities {
   publish: (sessionId: number, artifacts: CockpitArtifacts) => void;
 }
 
-const taskArtifactNames = ["checklist", "trace", "friction", "plan", "techSpec"] as const;
+const taskArtifactNames = ["checklist", "trace", "friction", "plan", "techSpec", "review"] as const;
 const artifactNames = [...taskArtifactNames, "brief"] as const;
 type ArtifactName = (typeof artifactNames)[number];
 
@@ -95,7 +97,13 @@ export function createCockpitArtifactReads() {
       }
       next[`${name}Path`] = path;
       const epicTraceCleared = name === "trace" && !session.taskPath;
-      if (content !== null || loading || name === "techSpec" || epicTraceCleared) {
+      if (
+        content !== null ||
+        loading ||
+        name === "techSpec" ||
+        name === "review" ||
+        epicTraceCleared
+      ) {
         Object.assign(next, { [`${name}Content`]: content ?? (name === "checklist" ? "" : null) });
       }
     }

@@ -55,6 +55,7 @@ import type { CockpitAiToolGroup } from "../../../shared/cockpitAiToolGroups";
 import { selectIsLoadingAllReposGitStatus } from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
 import {
+  MarkdownArtifactPreview,
   TaskCockpitChecklistTab,
   TaskCockpitFrictionTab,
   TaskCockpitPlanTab,
@@ -159,6 +160,7 @@ export function TaskCockpitPane() {
     frictionTab,
     planTab,
     techSpecTab,
+    reviewTab,
   } = useAppSelector(selectCockpitArtifactView);
 
   const cockpitTrace = useAppSelector(selectCockpitTrace);
@@ -176,6 +178,7 @@ export function TaskCockpitPane() {
   const cockpitTechSpec = useAppSelector(selectCockpitTechSpec);
   const techSpecPath = cockpitTechSpec.path;
   const techSpecContent = cockpitTechSpec.content;
+  const reviewPath = reviewTab?.path ?? null;
   const resolveFileReference = useMemo(
     () =>
       createPiMarkdownFileReferenceResolver([
@@ -184,8 +187,17 @@ export function TaskCockpitPane() {
         frictionPath,
         planPath,
         hasReadableTechSpec ? techSpecPath : null,
+        reviewPath,
       ]),
-    [checklistPath, frictionPath, hasReadableTechSpec, planPath, techSpecPath, tracePath],
+    [
+      checklistPath,
+      frictionPath,
+      hasReadableTechSpec,
+      planPath,
+      reviewPath,
+      techSpecPath,
+      tracePath,
+    ],
   );
 
   const requestedRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
@@ -207,6 +219,7 @@ export function TaskCockpitPane() {
   const tabAvailability = deriveCockpitTabAvailability({
     activePanel: activeCockpitRailPanel,
     hasReadableTechSpec,
+    hasReview: reviewTab !== null,
     hasTaskFeatureBranch,
     hasEpicTrace: epicTracePath !== null,
     hasEpicBrief: epicBrief.path !== null,
@@ -503,6 +516,16 @@ export function TaskCockpitPane() {
             content={techSpecContent}
             onOpenMarkdownLink={handleMarkdownLinkClick}
           />
+        );
+      case "review":
+        return (
+          reviewTab && (
+            <MarkdownArtifactPreview
+              tab={reviewTab}
+              content={reviewTab.content}
+              onOpenMarkdownLink={handleMarkdownLinkClick}
+            />
+          )
         );
       case "smoke-screenshots":
         return (

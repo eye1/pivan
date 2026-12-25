@@ -17,6 +17,9 @@ describe("gitSync path classification", () => {
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/trace.md`, ROOT).className).toBe(
       "harness",
     );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/review.md`, ROOT).className).toBe(
+      "harness",
+    );
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T0114/kanban.json`, ROOT).className).toBe(
       "harness",
     );

@@ -1,0 +1,19 @@
+{
+  "sidebarView": ["project", "tasks", "diff", "pi-sessions"],
+  "filesSubtab": ["workspace", "sources", "built-ins"],
+  "cockpitPanel": [
+    "session",
+    "general",
+    "brief",
+    "checklist",
+    "review",
+    "trace",
+    "friction",
+    "smoke-screenshots",
+    "plan",
+    "tech-spec",
+    "git",
+    "ai",
+    "details"
+  ]
+}

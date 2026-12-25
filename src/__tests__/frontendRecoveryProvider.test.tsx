@@ -14,9 +14,12 @@ import type {
   RecoveryAttachment,
   RecoveryBootstrap,
   RecoveryCheckpoint,
+  RecoverySession,
 } from "../services/frontendRecovery";
 import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { useAppSelector } from "../store/hooks";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import type { EpicSummary } from "../types";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { captureSessionTiming } from "../shared/piSessionTiming";
@@ -184,7 +187,7 @@ afterEach(async () => {
   expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 0, handlerRegistrations: 0 });
 });
 
-function mountDocument(navigation = false) {
+function mountDocument(navigation = false, epics: EpicSummary[] = []) {
   const store = createTestStore();
   stop = startFrontendRecovery(store);
   const mounted = render(
@@ -212,9 +215,7 @@ function mountDocument(navigation = false) {
     </Provider>,
   );
   act(() => {
-    store.dispatch(
-      workspaceSlice.actions.workspaceLoaded({ root: "/fixture", epics: [], repos: [] }),
-    );
+    store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/fixture", epics, repos: [] }));
   });
   return { store, mounted };
 }
@@ -246,6 +247,46 @@ function assertReadOnlyAttachment() {
 }
 
 describe("fresh document with the real provider and session event workflow", () => {
+  it("reopens the selected epic assistant's Brief without another gesture", async () => {
+    const epic: EpicSummary = {
+      id: "E0001",
+      path: "/fixture/epics/E0001-test",
+      slug: "test",
+      statusText: null,
+      tasks: [],
+    };
+    const path = `${epic.path}/briefs/recovery.md`;
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "frontend_recovery_begin")
+        return {
+          ...bootstrap,
+          checkpoint: { ...bootstrap.checkpoint, epicId: epic.id, cockpitPanel: "brief" },
+        };
+      if (command === "frontend_recovery_inventory") {
+        const survivor = {
+          sessionId: "survivor",
+          cockpitSessionId: 24,
+          context: null,
+          epicAssistantEpicId: epic.id,
+        };
+        return [survivor] satisfies RecoverySession[];
+      }
+      if (command === "frontend_recovery_attach")
+        return {
+          ...attachment,
+          history: { ...attachment.history, briefAccesses: [{ path, written: true }] },
+        };
+      if (command === "workspace_directory_missing") return false;
+      if (command === "read_workspace_file" && args?.path === path) return "# Recovered brief";
+      return original(command, args);
+    });
+    const { store } = mountDocument(true, [epic]);
+    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID));
+    expect(screen.getByRole("button", { name: "Brief" })).toHaveClass("active");
+    expect(await screen.findByRole("heading", { name: "Recovered brief" })).toBeVisible();
+  });
+
   it("recovers non-default tabs and nonzero numeric facts before any new model response", async () => {
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation((command, args) => {

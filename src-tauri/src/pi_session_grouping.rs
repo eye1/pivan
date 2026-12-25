@@ -316,6 +316,13 @@ pub(crate) struct LiveGrouping {
     published: Option<(String, Option<String>)>,
 }
 impl LiveGrouping {
+    pub(crate) fn recovery_context(&self) -> (Option<DisplayType>, Option<Option<String>>) {
+        (
+            self.display_type,
+            self.desired.as_ref().or(self.copied_epic.as_ref()).cloned(),
+        )
+    }
+
     pub(crate) fn display_type(&mut self, display_type: Option<DisplayType>) {
         if self.display_type != display_type {
             self.display_type = display_type;

@@ -5,6 +5,7 @@ const COCKPIT_TABS = [
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
+  { id: "review", label: "Review", icon: "🗒️" },
   { id: "friction", label: "Friction", icon: "⚠️" },
   { id: "smoke-screenshots", label: "Smoke", icon: "📷" },
   { id: "git", label: "Git", icon: "🌿" },
@@ -23,6 +24,7 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   plan: "Task’s implementation plan.",
   "tech-spec": "Task’s technical specification.",
   checklist: "Task’s progress.",
+  review: "Saved reviewer verdicts.",
   git: "Repository changes.",
   ai: "AI messages and tool activity for easier inspection.",
   details: "Task’s operational details.",
@@ -44,6 +46,7 @@ export function smokeContentState(known: boolean, count: number): CockpitContent
 
 export interface CockpitTabAvailability {
   techSpec: boolean;
+  review?: boolean;
   friction: boolean;
   smoke: boolean;
   git: boolean;
@@ -54,6 +57,7 @@ export interface CockpitTabAvailability {
 export function deriveCockpitTabAvailability(input: {
   activePanel: string | null | undefined;
   hasReadableTechSpec: boolean;
+  hasReview?: boolean;
   friction: CockpitContentState;
   smoke: CockpitContentState;
   hasTaskFeatureBranch: boolean;
@@ -64,6 +68,7 @@ export function deriveCockpitTabAvailability(input: {
     state === "has-content" || (state === "unknown" && input.activePanel === tabId);
   return {
     techSpec: input.hasReadableTechSpec,
+    ...(input.hasReview ? { review: true } : {}),
     friction: available(input.friction, "friction"),
     smoke: available(input.smoke, "smoke-screenshots"),
     git: input.hasTaskFeatureBranch,
@@ -85,6 +90,7 @@ export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssi
     }
     if (tab.id === "brief") return false;
     if (tab.id === "tech-spec") return availability.techSpec;
+    if (tab.id === "review") return availability.review === true;
     if (tab.id === "friction") return availability.friction;
     if (tab.id === "smoke-screenshots") return availability.smoke;
     if (tab.id === "git") return availability.git;

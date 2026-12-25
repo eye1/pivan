@@ -127,6 +127,8 @@ it.each([1, 2])(
               cockpitPlanContent: null,
               cockpitTechSpecPath: null,
               cockpitTechSpecContent: null,
+              cockpitReviewPath: null,
+              cockpitReviewContent: null,
             },
           },
         },

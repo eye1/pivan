@@ -50,19 +50,19 @@ fn workspace_round_trip_and_out_of_order_writes_never_restore_old_intent() {
 }
 
 #[test]
-fn built_ins_tab_round_trips_without_changing_legacy_tokens() {
-    for (token, expected) in [
-        ("workspace", FilesSubtab::Workspace),
-        ("sources", FilesSubtab::Sources),
-        ("built-ins", FilesSubtab::BuiltIns),
-    ] {
-        let value = serde_json::json!(token);
-        assert_eq!(
-            serde_json::from_value::<FilesSubtab>(value.clone()).unwrap(),
-            expected
-        );
-        assert_eq!(serde_json::to_value(expected).unwrap(), value);
-    }
+fn brief_checkpoint_is_accepted_and_survives_document_replacement() {
+    let mut value = serde_json::to_value(checkpoint()).unwrap();
+    value["cockpitPanel"] = serde_json::json!("brief");
+    let mut owner = CheckpointOwner::default();
+    owner.workspace_changed(Some("A".into()));
+    owner.document_started();
+    let (lease, _) = owner.read();
+    owner
+        .write(&lease, 1, serde_json::from_value(value).unwrap())
+        .unwrap();
+    owner.document_started();
+    let recovered = serde_json::to_value(owner.read().1.unwrap()).unwrap();
+    assert_eq!(recovered["cockpitPanel"], "brief");
 }
 
 #[test]

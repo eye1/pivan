@@ -53,7 +53,9 @@ pub enum FilesSubtab {
 pub enum CockpitPanel {
     Session,
     General,
+    Brief,
     Checklist,
+    Review,
     Trace,
     Friction,
     SmokeScreenshots,

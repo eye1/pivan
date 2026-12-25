@@ -1,10 +1,13 @@
 #[path = "recovery/grouping.rs"]
 mod grouping;
+#[path = "recovery/inventory.rs"]
+mod inventory;
 #[path = "recovery/work.rs"]
 mod work;
 
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use grouping::GroupingCapture;
+pub(crate) use inventory::{inventory, InventoryItem};
 use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::measurement::Snapshot};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -48,15 +51,6 @@ pub(crate) struct LiveRecovery {
     name: Option<String>,
     invalid: Option<String>,
     waiter: Option<(String, mpsc::SyncSender<Result<Cut, String>>)>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct InventoryItem {
-    pub(crate) session_id: String,
-    pub(crate) cockpit_session_id: u32,
-    pub(crate) context: Option<PiRpcShellContextInput>,
-    pub(crate) duty_epic_id: Option<String>,
 }
 
 struct Cut {
@@ -115,15 +109,6 @@ impl LiveRecovery {
         {
             self.grouping.context(Some(epic_id), true);
         }
-    }
-
-    fn inventory_item(&self, session_id: &str, root: &str) -> Option<InventoryItem> {
-        (self.workspace.as_deref() == Some(root) && self.cockpit_id != 0).then(|| InventoryItem {
-            session_id: session_id.into(),
-            cockpit_session_id: self.cockpit_id,
-            context: self.context.clone(),
-            duty_epic_id: None,
-        })
     }
 
     fn invalidate_timing(&mut self) {
@@ -528,20 +513,6 @@ impl LiveRecovery {
             name: self.name.clone(),
         })
     }
-}
-
-pub(crate) fn inventory(state: &RpcGlobalState, root: &str) -> Result<Vec<InventoryItem>, String> {
-    let handles = state.0.lock().map_err(|e| e.to_string())?;
-    let mut items = Vec::new();
-    for (id, handle) in handles.iter() {
-        let recovery = handle.recovery.lock().map_err(|e| e.to_string())?;
-        if let Some(mut item) = recovery.inventory_item(id, root) {
-            item.duty_epic_id = handle.task_watch.duty_epic();
-            items.push(item);
-        }
-    }
-    items.sort_by_key(|item| item.cockpit_session_id);
-    Ok(items)
 }
 
 fn read_cut(

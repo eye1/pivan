@@ -18,8 +18,9 @@ export function projectTaskArtifacts(input: {
   friction: ArtifactText;
   plan: ArtifactText;
   techSpec: ArtifactText;
+  review: ArtifactText;
 }) {
-  const { checklist, trace, friction, plan, techSpec } = input;
+  const { checklist, trace, friction, plan, techSpec, review } = input;
   const hasReadableTechSpec = techSpec.content !== null;
   const frictionEntries = parseFrictionEntries(friction.content);
   const unprocessedFrictionCount = countUnprocessedFrictionEntries(frictionEntries);
@@ -54,6 +55,9 @@ export function projectTaskArtifacts(input: {
       "friction.md",
     ),
     planTab: makeTaskArtifactTab("task-cockpit-plan", plan.path, plan.content, "plan.md"),
+    reviewTab: review.content?.trim()
+      ? makeTaskArtifactTab("task-cockpit-review", review.path, review.content, "review.md")
+      : null,
     techSpecTab: hasReadableTechSpec
       ? makeTaskArtifactTab(
           "task-cockpit-tech-spec",

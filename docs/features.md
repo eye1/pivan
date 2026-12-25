@@ -92,6 +92,7 @@ One session and, when it has one, its task. The tabs:
 | Plan       | The approach agreed for the task                                           |
 | Tech Spec  | The technical specification, when the task has one                         |
 | Checklist  | The task's steps and which are ticked                                      |
+| Review     | Saved reviewer verdicts, when the task has them                            |
 | Trace      | A dated record of what was done and decided                                |
 | Friction   | Avoidable trouble the session ran into                                     |
 | Smoke      | Screenshots captured while checking the running result                     |
@@ -99,9 +100,9 @@ One session and, when it has one, its task. The tabs:
 | Debug      | Every model message and tool call with its input and result, for diagnosis |
 | Details    | The same task details as on the board                                      |
 
-A session without a task, such as an epic assistant, shows only Session, Indicators and Debug. Tech Spec appears only when the task has one.
+Task tabs follow the live session's assignment. See [tab availability](cockpit-projections.md#tab-rail-and-availability) for optional tabs.
 
-The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details with local file links removed, in a popover; click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with no brief beyond their name, show no icon. Tabs carry counts where they help: ticked checklist items, unprocessed friction entries and smoke screenshots.
+The header shows the epic, task, activity, board column and checklist progress. Its leading info icon opens the Details brief without file links. Click or press Enter or Space to open it; Escape or an outside click closes it. Sessions without a task or a brief beyond the name have no icon. Checklist, Friction and Smoke show counts for ticked items, unprocessed entries and screenshots.
 
 ### Session
 

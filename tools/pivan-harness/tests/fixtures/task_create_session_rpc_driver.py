@@ -117,7 +117,7 @@ def review_turn(workspace, root, message, emit, session, model):
     task = Path(next(line.removeprefix("Task path: ") for line in message.splitlines() if line.startswith("Task path: ")))
     assert task.is_relative_to(workspace / "epics")
     append(root / "reviews.jsonl", {"session": str(session), "model": model["id"], "prompt": message})
-    subprocess.run(["pivan-harness", "trace", "append", str(task / "trace.md"), "--note", "Review",
+    subprocess.run(["pivan-harness", "trace", "append", str(task / "review.md"), "--note", "Review",
                     "--bullet", "Verdict: Keep (fixture reviewer)."],
                    cwd=workspace, check=True, capture_output=True, timeout=10)
     assistant(emit, session, "Verdict: Keep (fixture reviewer).")

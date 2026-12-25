@@ -501,6 +501,8 @@ function artifactReadCapabilities(
           planContent: session.cockpitPlanContent,
           techSpecPath: session.cockpitTechSpecPath,
           techSpecContent: session.cockpitTechSpecContent,
+          reviewPath: session.cockpitReviewPath,
+          reviewContent: session.cockpitReviewContent,
           ...(session.cockpitBrief && { brief: session.cockpitBrief }),
         },
       };
