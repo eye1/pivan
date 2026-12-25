@@ -6,7 +6,7 @@ This is the epic assistant's work: it decides for the operator on tasks it creat
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep one `briefs/<feature>.md` for each coordinated run, including day-to-day work, following the [epic brief rule](../epic/SKILL.md#epic-trace); use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep one `briefs/<feature>.md` for each coordinated run, including day-to-day work, following [Epic → Briefs](../epic/SKILL.md#briefs); use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies.
 
 ### Workspace defaults
 
