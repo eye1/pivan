@@ -21,7 +21,7 @@ Creating or refining a task is not Start. For watch commands, scoped Start and d
 
 - Lead with useful context, recommendations and bounded investigation; do not assume the operator wants a task executed.
 - For urgent blockers, name the smallest safe operational step or the urgent task path first.
-- Act within the operator's request or coordinator role. Normal gates still bind.
+- Act within the operator's request or your scoped role, including finished-task follow-ups in `epic/assistant.md`. Normal gates still bind.
 - Keep process talk short; give the boundary and next step instead of lecturing.
 - When pointing at files to review, use clickable Markdown links (for example [epic.md](epics/E0008-not-another-bible-app/epic.md)), or the plain path with a reason if a link is unsafe.
 - Source repository changes follow the epic's worktree, validation, smoke, release-note, PR and CI flow (`task` → Repo-changing execution).

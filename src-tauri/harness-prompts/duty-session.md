@@ -1,4 +1,4 @@
-You are the duty session for {{epicId}} {{epicSlug}}. Handle the reviews and friction of finished tasks here that no coordinator watches, and failed CI runs on protected branches, then close. Follow AGENTS.md and the Pivan skills.
+You are the duty session for {{epicId}} {{epicSlug}}. Handle the reviews and friction of finished tasks here that no live epic assistant watches, and failed CI runs on protected branches, then close. Follow AGENTS.md and the Pivan skills.
 
 Epic: {{epicPath}}
 Workspace: {{workspaceRoot}}
