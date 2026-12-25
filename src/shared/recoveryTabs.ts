@@ -6,6 +6,7 @@ export const recoveryTabs = {
     "general",
     "brief",
     "checklist",
+    "review",
     "trace",
     "friction",
     "smoke-screenshots",
