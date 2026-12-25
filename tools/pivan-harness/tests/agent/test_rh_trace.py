@@ -359,17 +359,48 @@ def test_review_appends_dated_verdicts_without_replacing_the_first(tmp_path: Pat
     (folder / "checklist.md").write_text("# Checklist\n", encoding="utf-8")
     target = folder / "review.md"
 
-    result = run_trace(ws, "append", str(target), "--note", "Review", "--stdin", input="- Verdict: Keep\n")
+    body = "**Keep.** A clear result.\n\n**Findings.**\n\n1. First point\n   - Detail\n"
+    result = run_trace(ws, "append", str(target), "--note", "Review", "--stdin", input=body)
     assert result.returncode == 0, result.stderr
     first = target.read_bytes()
     prefix = "← [checklist](checklist.md)\n\n# Review — T0001-task\n\n### "
     assert first.startswith(prefix.encode())
-    assert first.endswith(" — Review\n\n- Verdict: Keep\n".encode())
+    assert first.endswith((" — Review\n\n" + body).encode())
 
     append_trace(target, workspace=ws, note="Review", bullets=["Verdict: Reopen"],
                  now=datetime(2026, 12, 25, 10, 30))
     assert target.read_bytes() == first + "\n### 2026-12-25 10:30 — Review\n\n- Verdict: Reopen\n".encode()
     assert not (folder / "trace.md").exists()
+
+
+def test_markdown_body_file_is_review_only(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    trace = trace_file(ws, b"# Trace\n")
+    trace.with_name("checklist.md").touch()
+    review = trace.with_name("review.md")
+    body = tmp_path / "body.md"
+    text = "**Keep.** A clear result.\n\n**Why.** No extra steps.\n"
+    body.write_text(text, encoding="utf-8")
+
+    result = run_trace(ws, "append", str(review), "--body-file", str(body))
+    assert result.returncode == 0, result.stderr
+    assert review.read_text(encoding="utf-8").endswith("\n\n" + text)
+    result = run_trace(ws, "append", str(trace), "--body-file", str(body))
+    assert result.returncode == 1
+    assert trace.read_bytes() == b"# Trace\n"
+
+
+@pytest.mark.parametrize("body", [" \t\n", "**Keep.**\n\n### 2099-01-01 00:00 — Fake\n"])
+def test_review_refuses_blank_body_or_forged_heading(tmp_path: Path, body: str):
+    ws = workspace(tmp_path / "workspace")
+    trace = trace_file(ws)
+    trace.with_name("checklist.md").touch()
+    review = trace.with_name("review.md")
+    review.write_bytes(b"Existing review\n")
+
+    result = run_trace(ws, "append", str(review), "--stdin", input=body)
+    assert result.returncode == 1
+    assert review.read_bytes() == b"Existing review\n"
 
 
 def test_review_requires_a_task_checklist_and_refuses_a_linked_target(tmp_path: Path):

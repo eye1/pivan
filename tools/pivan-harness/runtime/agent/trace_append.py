@@ -22,8 +22,9 @@ def append_trace(
     validated_note = rules.single_line(note, "note") if note is not None else None
     lines = rules.bullet_mode(bullets, body_file, body_text)
     if lines is None:
-        lines = (rules.body_lines(files.read_body(body_file), "body file") if body_file is not None
-                 else rules.body_lines(body_text, "stdin"))
+        parse_body = rules.review_body_lines if trace_path.name == "review.md" else rules.body_lines
+        lines = (parse_body(files.read_body(body_file), "body file") if body_file is not None
+                 else parse_body(body_text, "stdin"))
     entry = rules.format_entry(now or datetime.now(), validated_note, lines)
     encoded_entry = entry.encode("utf-8")
     if new_header is not None:

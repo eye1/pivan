@@ -238,6 +238,8 @@ node scripts/smoke-tool-boundary.mjs /absolute/fresh/disposable-fixture /absolut
 ```
 
 Pass resolved paths as argv: focused mode intentionally scrubs inherited task routing.
+The export uses the selected development interpreter; the nightly fixture passes the
+runner's Python rather than relying on an installed Pivan runtime.
 The smoke loads native-materialized siblings outside source node_modules into the
 pinned real SDK, exercises registered hooks and actual benign Bash, reviews bounded
 shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollback.

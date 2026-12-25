@@ -6,6 +6,7 @@ import {
   storageCacheWarning,
   storageExecutionLabel,
   type JobObservation,
+  type RetentionFailure,
   type StorageCapacity,
   type projectSchedulerRows,
 } from "../../../shared/schedulerObservations";
@@ -149,8 +150,45 @@ function CapacityLine({ capacity }: { capacity: StorageCapacity | undefined }) {
     </p>
   );
 }
+const CLEANUP_RESOURCES = {
+  scratch: "scratch",
+  worktree: "worktree",
+  "worktree-registration": "worktree registration",
+  "origin-branch": "remote branch",
+} as const;
+const CLEANUP_CAUSES = new Map([
+  ["permission", "a file is locked or not permitted"],
+  ["timeout", "timed out"],
+  ["server-refused", "the server refused deletion"],
+]);
+function cleanupFailureLine(detail: RetentionFailure | undefined): string | null {
+  if (!detail) return null;
+  if (detail.sweepError === "timeout") return "Cleanup timed out before it could finish.";
+  if (detail.sweepError === "helper-error")
+    return "Cleanup could not finish because its helper failed.";
+  const parts: string[] = [];
+  if (detail.failedCount > 0) {
+    const items = detail.items.map(
+      ({ taskId, resource, cause }) =>
+        `${taskId} ${CLEANUP_RESOURCES[resource]} (${CLEANUP_CAUSES.get(cause) ?? "reason unavailable"})`,
+    );
+    parts.push(
+      `Could not delete ${detail.failedCount.toLocaleString()} ${detail.failedCount === 1 ? "item" : "items"}${items.length ? `: ${items.join(", ")}` : ""}.`,
+    );
+  }
+  if (detail.systemTempErrors > 0) {
+    parts.push(
+      `System temp cleanup hit ${detail.systemTempErrors.toLocaleString()} ${detail.systemTempErrors === 1 ? "error" : "errors"}.`,
+    );
+  }
+  return parts.join(" ");
+}
 function JobRow({ row }: { row: SchedulerRow }) {
   const [storageExpanded, setStorageExpanded] = useState(false);
+  const cleanupFailure =
+    row.id === "retention" && row.latest?.attempt.outcome === "failure"
+      ? cleanupFailureLine(row.latest.attempt.retentionFailure)
+      : null;
   return (
     <article className="scheduler-job" aria-label={row.label}>
       <div className="scheduler-job-heading">
@@ -200,6 +238,7 @@ function JobRow({ row }: { row: SchedulerRow }) {
           </dd>
         </div>
       </dl>
+      {cleanupFailure && <p>{cleanupFailure}</p>}
       {row.id === "storage-usage" && <StorageSummary attempt={row.latest?.attempt ?? null} />}
       {row.id === "storage-usage" && (
         <div>

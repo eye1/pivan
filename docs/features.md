@@ -71,7 +71,7 @@ Five columns, in order:
 
 **Filters** narrow the board by epic, column, assignee and task age. The age filter defaults to the last seven days for finished tasks. Tasks with unprocessed friction pass the age filter; other filters still apply.
 
-**Task details** opens from a card's **Details**. It shows the task brief, status, checklist progress, execution time and [session models, costs and review state](kanban-workflows.md#task-sessions). It also shows the pull request and CI state, task files, Pivan versions, the last outcome and the worktree.
+**Task details** opens from a card's **Details**. It shows the task brief, status, checklist progress, execution time and [session models, costs and review state](kanban-workflows.md#task-sessions). It also shows the pull request and CI state, task files, Pivan versions, the last outcome and the worktree. Under **Task files**, **Review** opens the saved verdict when the task has a nonblank review.
 
 **Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period: Velocity shows completions by epic and median execution time, **Completed by type** covers the workspace, and **Completed by area** shows one epic at a time.
 

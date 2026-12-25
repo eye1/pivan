@@ -80,16 +80,22 @@ A finding means reopening a task, another PR and another CI run. A small flaw th
 - **Follow up:** worth keeping, with findings worth a PR.
 - **Reconsider:** the approach is wrong. Name the one you would take instead.
 
-Append it to the task's review file with `pivan-harness trace append <task>/review.md --note Review --stdin`, one bullet per line below, then give the same text as your final reply. Keep it under 300 words; it must stand alone.
+Append the Markdown below with `pivan-harness trace append <task>/review.md --note Review --stdin`, then give the same text as your final reply. Write for the operator in plain words. Keep it under 300 words and make it stand alone.
 
-```text
-Verdict: Keep | Follow up | Reconsider
-Task, PRs and reviewer model:
-Why: <two sentences, including whether the size fits the request>
-Long term: Easier | Same | Harder to maintain and extend, and the reason
-Findings: <none, or place · problem · alternative · gain · from the plan or the build>
-Missing guardrail: <none, or the mistake and the cheapest check>
-Not checked: <what this review does not cover>
+```markdown
+**Keep.** <Or Follow up or Reconsider. Say whether it does what was asked and what the operator would notice.>
+
+**Why.** <Say why, including whether the size fits the request.>
+
+**Findings.** None. <Or number them, most important first. Start each with a short bold title. Name the place, problem, alternative, gain and whether it came from the plan or build.>
+
+**Missing guardrail.** <The mistake and the cheapest check. Omit if none.>
+
+**Long term.** <Easier, the same or harder to maintain and extend, and why.>
+
+**Not checked.** <What this review does not cover.>
+
+<Task, PRs, merge commit and reviewer model.>
 ```
 
 ## Afterwards

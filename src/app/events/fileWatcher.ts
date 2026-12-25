@@ -67,7 +67,9 @@ function liveWorkspaceFiles(
     .filter((tab) => tab.kind === "project-file" || tab.kind === "task-artifact")
     .map((tab) => tab.path);
   const details = state.uiPrefs.kanbanDetailTarget;
-  if (details?.workspaceRoot === root) paths.push(`${details.taskPath}/trace.md`);
+  if (details?.workspaceRoot === root) {
+    paths.push(`${details.taskPath}/trace.md`, `${details.taskPath}/review.md`);
+  }
   const sessionIds = [state.harness.liveCockpitSessionId, ...state.harness.piRpcSessionIds];
   for (const sessionId of sessionIds) {
     const session = sessionId === null ? undefined : state.sessions.byId[sessionId];

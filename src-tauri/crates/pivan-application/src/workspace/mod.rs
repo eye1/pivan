@@ -33,7 +33,7 @@ pub trait WorkspaceCatalog: TaskRead {
     fn path_is_file(&self, path: &Path) -> bool;
     fn path_is_symlink(&self, path: &Path) -> bool;
     fn file_stamp(&self, path: &Path) -> FileStamp;
-    fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String>;
+    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String>;
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String>;
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser;
 }
@@ -44,8 +44,7 @@ pub fn scan_workspace(
     repositories_root: &Path,
 ) -> Result<WorkspaceSummary, String> {
     scan_with(catalog, &root_path, repositories_root, |entry| {
-        let friction = catalog.read_friction_text(&entry.path.join("friction.md"));
-        scan_task(catalog, catalog, entry, friction.ok().flatten())
+        scan_task(catalog, catalog, entry).0
     })
 }
 
@@ -139,8 +138,7 @@ fn scan_task(
     catalog: &impl WorkspaceCatalog,
     reader: &impl TaskRead,
     entry: &Directory,
-    friction_text: Option<String>,
-) -> TaskSummary {
+) -> (TaskSummary, bool) {
     let task_path = &entry.path;
     let (id, slug) = split_prefixed_name(&entry.name, '-');
     let checklist_path = task_path.join("checklist.md");
@@ -161,13 +159,22 @@ fn scan_task(
     let (completed_at, terminal_at) =
         derive_task_dates(reader, task_path, status_text.as_deref(), kanban.as_ref());
 
-    TaskSummary {
+    let friction = catalog.read_task_preview(&task_path.join("friction.md"));
+    let review = catalog.read_task_preview(&task_path.join("review.md"));
+    let preview_read_failed = friction.is_err() || review.is_err();
+    let summary = TaskSummary {
         id,
         slug,
         path: task_path.display().to_string(),
         has_checklist,
         has_tech_spec,
-        unprocessed_friction_count: friction_text
+        has_review: review
+            .ok()
+            .flatten()
+            .is_some_and(|content| !content.trim().is_empty()),
+        unprocessed_friction_count: friction
+            .ok()
+            .flatten()
             .map(|content| friction::count_unprocessed_entries(&content)),
         status_text,
         progress_text,
@@ -189,7 +196,8 @@ fn scan_task(
         lock,
         kanban,
         kanban_read_warnings,
-    }
+    };
+    (summary, preview_read_failed)
 }
 
 fn scan_repos(

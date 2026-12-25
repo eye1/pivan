@@ -1032,7 +1032,11 @@ fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
             .unwrap();
         }
         let workspace = output.join("workspace");
-        let task = workspace.join("epics/E0005-pivan/T0825-native-smoke");
+        let task = crate::test_support::task_world::TaskWorld::new(&workspace).task(
+            "E0005-pivan",
+            "T0825-native-smoke",
+            "In progress",
+        );
         let scratch = test_task_scratch(&task);
         fs::create_dir_all(scratch.join("source-worktree")).unwrap();
         write_kanban(
@@ -1040,7 +1044,10 @@ fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
             serde_json::json!([{"name":"fixture","featureBranch":"fixture","pullRequests":[]} ]),
         );
         fs::write(workspace.join("safe.txt"), "native fixture\n").unwrap();
-        write_pi_rpc_shell_context_file(
+        let fixture_python = std::env::var("PIVAN_BOUNDARY_SMOKE_PYTHON")
+            .unwrap_or_else(|_| crate::managed_git_tools::python().unwrap().0);
+        let _python = EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &fixture_python);
+        shell_context::write_context_file(
             &output.join("context.sh"),
             &workspace,
             &output.join("repos"),
@@ -1049,6 +1056,7 @@ fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
                 task_path: Some(task.to_string_lossy().into_owned()),
                 ..Default::default()
             }),
+            &fixture_python,
         )
         .unwrap();
         let mut mode = crate::tool_boundary_guard::SessionToolBoundaryGuard::new(&output).unwrap();

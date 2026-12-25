@@ -324,9 +324,10 @@ export async function handleDevBridgeSmoke(
       return seedSchedulerSmoke(
         store.getState().workspace.summary?.root ?? null,
         command.storageScenario,
+        command.cleanupScenario,
       )
         ? { ok: true, fixture: "Fact-only presentation fixtures; no jobs executed" }
-        : fail("Scheduler smoke is development-only and requires a known storage scenario");
+        : fail("Scheduler smoke is development-only and requires known scenarios");
     case "git-background-smoke":
       return handleGitBackgroundSmoke(command, store, dispatch);
     case "protected-report-smoke":

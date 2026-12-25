@@ -125,7 +125,7 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
             row.update(state="deleted", removedWorktreeCount=1, removedWorktrees=[row["target"]])
         ledger["worktreeTerminals"][identity].pop("removalProof", None)
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-        row.update(state="failed" if started else "skipped", reason=str(exc)[:500])
+        retention.record_effect_error(row, started, exc)
     finally:
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-retention.REPORT_LIMIT:]
         verify_maintenance(root, fd)
