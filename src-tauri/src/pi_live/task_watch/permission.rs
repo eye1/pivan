@@ -1,7 +1,7 @@
 use super::{
     channel::on_task,
     close::Target,
-    coordinator::{Control, StartWatch},
+    coordinator::StartWatch,
     duty::{self, DutySession},
     store, task_reference, Binding, PiRpcSessionHandle, Role, WatchSession,
 };
@@ -19,7 +19,7 @@ impl WatchSession {
     pub(super) fn authority(&self) -> Option<Grant> {
         match &self.duty {
             Some(duty) => duty.grant(),
-            None => self.coordinator.as_ref().and_then(Control::grant),
+            None => self.assistant().cloned(),
         }
     }
 }
@@ -44,7 +44,7 @@ impl<'a> Caller<'a> {
             if handle.is_some_and(|handle| handle.task_watch.duty.is_some()) {
                 "Duty is off for this epic or this session was stopped. No message was sent."
             } else {
-                "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent."
+                "Only an epic assistant can message other sessions. No message was sent."
             }
         })
     }
@@ -219,16 +219,16 @@ impl StartWatch {
             duty.check_start(&request.action, &request.target)?;
             return Ok(duty.grant.clone());
         }
-        let require_grant = || {
-            self.control
-                .as_ref()
-                .and_then(Control::grant)
-                .filter(|grant| Some(&grant.grant_id) == request.coordinator_grant_id.as_ref())
-                .ok_or_else(|| {
-                    "Coordinator mode is off or this grant is no longer current".to_owned()
-                })
-        };
-        require_grant()?;
+        let grant = self.assistant.as_ref().ok_or_else(|| {
+            if request.action == "resume" {
+                "Only an epic assistant can use `--resume`; otherwise use the task's Resume control."
+            } else {
+                "Only an epic assistant can do this without `--operator-message` naming the task."
+            }
+        })?;
+        if request.coordinator_grant_id.as_ref() != Some(&grant.grant_id) {
+            return Err("This session's conversation changed; nothing was started".into());
+        }
         if let Some(task) = &self.origin_task {
             crate::task_start::check_worker_controls(task)?;
         }
@@ -236,7 +236,7 @@ impl StartWatch {
         for member in &request.snapshot {
             check_member_scope(&self.binding, &member.task_path)?;
         }
-        require_grant()
+        Ok(grant.clone())
     }
 }
 

@@ -165,7 +165,7 @@ Pivan, not the worker, renders **Change size** per merged PR from the session ta
 
 ## Stopped workers
 
-A worker that stops stays stopped until the operator or a watching [coordinator](session-event-workflows.md#coordinator-mode) acts. [Transition](cli/kanban.md#kanban-transition) records blockers, decisions, failed checks and merge waits.
+A worker that stops stays stopped until the operator or a watching [coordinator](session-event-workflows.md#epic-assistant-authority) acts. [Transition](cli/kanban.md#kanban-transition) records blockers, decisions, failed checks and merge waits.
 
 ## Mechanical launch readiness
 

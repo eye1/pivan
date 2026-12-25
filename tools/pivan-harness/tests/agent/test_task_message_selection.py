@@ -34,6 +34,6 @@ def test_choice_is_bound_to_the_native_grant_not_an_ordinary_message(monkeypatch
         assert calls == [({"action": "delegation"}, {"directory": path}),
                          ({**payload, "coordinatorGrantId": grant}, {"directory": path, "wait": 24})]
     else:
-        with pytest.raises(ValueError, match="Coordinator mode"):
+        with pytest.raises(ValueError, match="Only an epic assistant"):
             task_watch.request_selection_message(payload)
         assert calls == [({"action": "delegation"}, {"directory": path})]

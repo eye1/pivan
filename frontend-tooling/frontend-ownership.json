@@ -343,7 +343,7 @@
       "src/features/session-interaction/ui/PiSessionOverridesFieldset.tsx",
       "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx",
       "src/features/session-interaction/ui/SessionToolBoundaryGuard.tsx",
-      "src/features/session-interaction/ui/OperatorDelegationControl.tsx"
+      "src/features/session-interaction/ui/DutySessionState.tsx"
     ],
     "cockpit": [
       "src/features/cockpit/application/artifactReads.ts",

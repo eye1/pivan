@@ -12,21 +12,14 @@ import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
-export type PiOperatorDelegation = {
-  revision: string;
-  enabled: boolean;
-  duty?: { on: boolean; stopped: boolean };
-};
+export type PiDutySession = { on: boolean; stopped: boolean };
 
-export function piRpcOperatorDelegation(sessionId: string, change?: PiOperatorDelegation) {
-  return invoke<PiOperatorDelegation | null>("pi_rpc_operator_delegation", {
-    sessionId,
-    ...(change ? { change } : {}),
-  });
+export function piRpcDutySession(sessionId: string) {
+  return invoke<PiDutySession | null>("pi_rpc_duty_session", { sessionId });
 }
 
-export function listenPiOperatorDelegation(sessionId: string, onChange: () => void) {
-  return listen<string>("pi-rpc:operator-delegation-changed", ({ payload }) => {
+export function listenPiDutySession(sessionId: string, onChange: () => void) {
+  return listen<string>("pi-rpc:duty-session-changed", ({ payload }) => {
     if (payload === sessionId) onChange();
   });
 }

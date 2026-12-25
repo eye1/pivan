@@ -77,7 +77,7 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
             if command == "task-message" and status == "ok":
                 outcome.update(delivery="queued", route="steer" if "--creator" in args else "prompt")
             if status == "rejected":
-                outcome["message"] = "Coordinator mode is off; no message was sent."
+                outcome["message"] = "Only an epic assistant can message other sessions. No message was sent."
             if status in {"refused", "unknown"}:
                 outcome["reason"] = "Smoke fixture reason"
             publish(inbox / f"outcome-{name}", outcome)

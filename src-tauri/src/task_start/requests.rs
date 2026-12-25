@@ -118,7 +118,7 @@ impl Channel {
         let coordinator = if request.coordinator_grant_id.is_some() {
             Some(
                 watch
-                    .ok_or("Coordinator mode is off or this conversation is no longer live")?
+                    .ok_or("This session's conversation changed; nothing was started")?
                     .authorize(&request)?,
             )
         } else if self.delegation_only {

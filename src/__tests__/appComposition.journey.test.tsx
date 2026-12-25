@@ -137,7 +137,7 @@ function configureNative(
         return false;
       case "get_scheduler_observations":
         return [];
-      case "pi_rpc_operator_delegation":
+      case "pi_rpc_duty_session":
         expect(args).toStrictEqual({ sessionId: expect.any(String) });
         return null;
       case "read_workspace_file":

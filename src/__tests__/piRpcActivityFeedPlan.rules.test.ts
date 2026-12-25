@@ -111,7 +111,7 @@ it.each(["live", "history"])(
       status("error: interrupted"),
       status("Stopped by operator"),
       status("Provider diagnostic"),
-      status("Coordinator mode enabled"),
+      status("Task subscription added"),
       { type: "question", id: "q", label: "Question", method: "select", ts: 1 },
       use("form", "questionnaire"),
       result("form"),

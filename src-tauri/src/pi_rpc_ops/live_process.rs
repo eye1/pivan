@@ -238,7 +238,6 @@ pub(super) struct NativeLiveStream<'a, R: Runtime, B: Read, C: FnMut() -> u64> {
 
 impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, R, B, C> {
     fn publish(&mut self, event: PiRpcEvent) {
-        let mut grant_end = None;
         if let PiRpcEvent::Response {
             id,
             command,
@@ -255,20 +254,11 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> EventSink for NativeLiveStream<'_, 
                     handle
                         .chat_files
                         .observe(command, id.as_ref(), *success, data);
-                    let changed = *success
-                        && data.get("cancelled").and_then(serde_json::Value::as_bool) != Some(true);
-                    grant_end =
-                        handle
-                            .task_watch
-                            .finish_identity_grant_end(command, id.as_ref(), changed);
                 }
             }
         }
         self.emitter
             .handle_event(event, &mut self.tool_call_acc, &mut self.pending_file_edits);
-        if let Some(reason) = grant_end {
-            super::task_watch::diagnostic(&self.emitter, &self.emitter.sid, reason.notice());
-        }
     }
     fn status(&mut self, status: &str) {
         self.emitter.emit_status(status);

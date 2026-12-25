@@ -55,44 +55,6 @@ fn watch_event() -> Queued {
 }
 
 #[test]
-fn reopened_coordinator_notice_rides_next_watch_input_without_changing_attribution() {
-    use pivan_domain::pi_live::task_watch::coordinator_notice::Notice;
-    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
-    let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);
-    let off = Notice::Off(None).render();
-    let commands = capture_prompts(|handle| {
-        handle.task_watch.coordinator = Some(super::super::coordinator::Control::new(
-            app.handle().clone(),
-            "target".into(),
-        ));
-        handle.task_watch.notices = super::super::notice::Notices::from_saved(Some(true));
-        flush(handle).unwrap();
-        assert!(!handle.notification.busy);
-        handle
-            .send_raw(r#"{"type":"prompt","message":"/name fixture"}"#)
-            .unwrap();
-        handle.notification.busy = false;
-        assert!(handle.task_watch.enqueue(watch_event()));
-        flush(handle).unwrap();
-        let prompt = handle.task_watch.delivery.as_ref().unwrap().prompt.clone();
-        let mut started =
-            json!({"type":"message_start","message":{"role":"user","content":prompt}});
-        handle.observe_task_watch(&emitter, &mut started);
-        assert!(handle.task_watch.turn.event_only());
-        assert!(!blocked(handle));
-        let mut notice = json!({"type":"message_start","message":{"role":"user","content":off}});
-        handle.observe_task_watch(&emitter, &mut notice);
-        assert!(handle.task_watch.turn.event_only());
-        assert!(handle.task_watch.turn.settle(false).is_none());
-    });
-    assert_eq!(commands.len(), 3);
-    assert_eq!(commands[0]["message"], "/name fixture");
-    assert_eq!(commands[1]["type"], "steer");
-    assert_eq!(commands[1]["message"], off);
-    assert_eq!(commands[2]["type"], "prompt");
-}
-
-#[test]
 fn one_delivery_at_a_time_steers_busy_messages_before_pending_events() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);

@@ -1,110 +1,28 @@
 use super::*;
 use crate::test_support::task_world::TaskWorld;
+use pivan_domain::pi_live::task_watch::Role;
 use serde_json::json;
-use std::fs;
-use std::path::PathBuf;
+use std::{fs, path::PathBuf};
 
-fn quiet_control() -> Control {
-    Control::notifying(|| {}, |_| {})
-}
-
-#[test]
-fn revocation_invalidates_a_stale_control_and_clears_all_shared_observations() -> Result<(), String>
-{
-    let control = quiet_control();
-    let observer = control.clone();
-    assert!(!control.view()?.enabled);
-    control.set(&control.view()?.revision, true, "coordinator")?;
-    let before_stop = control.view()?.revision;
-    let first = observer.grant().ok_or("missing grant")?;
-    assert_eq!(first.session_id, "coordinator");
-    control.revoke();
-    assert!(!observer.view()?.enabled);
-    assert!(control.set(&before_stop, true, "coordinator").is_err());
-    control.set(&control.view()?.revision, true, "coordinator")?;
-    assert_ne!(
-        observer.grant().ok_or("missing grant")?.grant_id,
-        first.grant_id
-    );
-    assert!(!quiet_control().view()?.enabled);
-    Ok(())
-}
-
-#[test]
-fn only_an_ended_grant_produces_a_live_notice() -> Result<(), String> {
-    let notices = Arc::new(Mutex::new(Vec::new()));
-    let observed = notices.clone();
-    let control = Control::notifying(
-        || {},
-        move |reason| observed.lock().unwrap().push(reason.notice()),
-    );
-    let mut watch = WatchSession::default();
-    watch.coordinator = Some(control.clone());
-    watch.revoke_operator(GrantEnd::Stop);
-    control.set(&control.view()?.revision, true, "coordinator")?;
-    control.set(&control.view()?.revision, false, "coordinator")?;
-    assert!(notices.lock().unwrap().is_empty());
-
-    for reason in [GrantEnd::Stop, GrantEnd::SessionClosed] {
-        control.set(&control.view()?.revision, true, "coordinator")?;
-        watch.revoke_operator(reason);
-        watch.revoke_operator(reason);
-        assert!(!control.view()?.enabled);
+fn assistant() -> Grant {
+    Grant {
+        session_id: "caller".into(),
+        grant_id: "a".repeat(32),
     }
-    control.set(&control.view()?.revision, true, "coordinator")?;
-    drop(watch);
-    assert_eq!(
-        *notices.lock().unwrap(),
-        [
-            "Coordinator mode turned off: Stop",
-            "Coordinator mode turned off: session closed",
-            "Coordinator mode ended",
-        ]
-    );
-    Ok(())
 }
 
-#[test]
-fn identity_notice_waits_for_the_matching_reply_and_does_not_invent_success() -> Result<(), String>
-{
-    let mut watch = WatchSession::default();
-    let id = json!("current");
-    for (command, reason, changed, expected) in [
-        (
-            "new_session",
-            GrantEnd::ConversationChanged,
-            true,
-            "Coordinator mode turned off: conversation changed",
-        ),
-        (
-            "switch_session",
-            GrantEnd::Reopened,
-            true,
-            "Coordinator mode turned off: conversation reopened",
-        ),
-        (
-            "switch_session",
-            GrantEnd::Reopened,
-            false,
-            "Coordinator mode ended",
-        ),
-    ] {
-        watch.defer_identity_grant_end(command, Some(id.clone()), reason);
-        assert!(watch
-            .finish_identity_grant_end(command, Some(&json!("other")), changed)
-            .is_none());
-        assert!(watch
-            .finish_identity_grant_end("get_state", Some(&id), changed)
-            .is_none());
-        let notice = watch
-            .finish_identity_grant_end(command, Some(&id), changed)
-            .ok_or("missing notice")?;
-        assert_eq!(notice.notice(), expected);
-        assert!(watch
-            .finish_identity_grant_end(command, Some(&id), changed)
-            .is_none());
+fn caller_watch(workspace: &Path, assistant: Option<Grant>) -> StartWatch {
+    StartWatch {
+        binding: Binding {
+            workspace: workspace.to_string_lossy().into_owned(),
+            transcript: "/caller".into(),
+            store: workspace.join("watch.json"),
+        },
+        assistant,
+        duty: None,
+        origin_task: None,
+        sessions: Vec::new(),
     }
-    Ok(())
 }
 
 fn start_channel(workspace: &Path) -> Result<crate::task_start::Channel, String> {
@@ -134,20 +52,8 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
     let target = TaskWorld::new(&workspace).task("E0001-demo", "T0001-first", "🟡 In progress");
     fs::write(target.join("kanban.json"), br#"{"scheduler":{"runState":"failed","piSession":"old cockpit:2","piSessionPath":"/exact.jsonl"}}"#).map_err(|e| e.to_string())?;
     let target = target.to_str().ok_or("target path")?;
-    let control = quiet_control();
-    control.set(&control.view()?.revision, true, "caller")?;
-    let grant = control.grant().ok_or("missing grant")?;
-    let mut watch = StartWatch {
-        binding: Binding {
-            workspace: workspace.to_string_lossy().into_owned(),
-            transcript: "/caller".into(),
-            store: workspace.join("watch.json"),
-        },
-        control: Some(control),
-        duty: None,
-        origin_task: None,
-        sessions: Vec::new(),
-    };
+    let grant = assistant();
+    let mut watch = caller_watch(&workspace, Some(grant.clone()));
     watch.subscribe(&[target])?;
     let mut channel = start_channel(&workspace)?;
     for (token, action, task, transcript, role) in [
@@ -216,51 +122,40 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         br#"{"successor":"epics/E0001-demo/T0002-next"}"#,
     )
     .map_err(|e| e.to_string())?;
-    let control = quiet_control();
-    let watch = StartWatch {
-        binding: Binding {
-            workspace: workspace.to_string_lossy().into_owned(),
-            transcript: "/caller".into(),
-            store: workspace.join("watch.json"),
-        },
-        control: Some(control.clone()),
-        duty: None,
-        origin_task: None,
-        sessions: Vec::new(),
-    };
+    let mut watch = caller_watch(&workspace, None);
     watch.subscribe(&[target.to_str().ok_or("target path")?])?;
     let mut channel = start_channel(&workspace)?;
     let target = target.to_str().ok_or("target path")?;
     let snapshot = crate::task_successor::chain_snapshot(&workspace, target)?;
-    let claim =
-        |channel: &mut crate::task_start::Channel, token: &str, grant: &str, no_subscribe: bool| {
-            let id = token.repeat(64);
-            let payload = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant,"target":target,
+    let claim = |watch: &StartWatch,
+                 channel: &mut crate::task_start::Channel,
+                 token: &str,
+                 grant: &str,
+                 no_subscribe: bool| {
+        let id = token.repeat(64);
+        let payload = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant,"target":target,
             "targetIdentity":crate::task_successor::directory_identity(Path::new(target))?,
             "action":"approve-chain","snapshot":snapshot,"noSubscribe":no_subscribe});
-            fs::write(
-                channel.directory.join(format!("request-{id}.json")),
-                payload.to_string(),
-            )
-            .map_err(|e| e.to_string())?;
-            channel.operation_with_watch(
-                &workspace,
-                "claim",
-                Some(&id),
-                None,
-                Some(&watch),
-                |tasks| watch.subscribe(tasks),
-            )
-        };
+        fs::write(
+            channel.directory.join(format!("request-{id}.json")),
+            payload.to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+        channel.operation_with_watch(&workspace, "claim", Some(&id), None, Some(watch), |tasks| {
+            watch.subscribe(tasks)
+        })
+    };
     assert_eq!(
-        claim(&mut channel, "a", "forged", false)?["status"],
+        claim(&watch, &mut channel, "a", "forged", false)?["status"],
         "rejected"
     );
-    control.set(&control.view()?.revision, true, "caller")?;
-    let grant = control.grant().ok_or("missing grant")?;
-    assert!(claim(&mut channel, "b", &grant.grant_id, false)?["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("T0002-next")));
+    let grant = assistant();
+    watch.assistant = Some(grant.clone());
+    assert!(
+        claim(&watch, &mut channel, "b", &grant.grant_id, false)?["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("T0002-next"))
+    );
     store::update(&watch.binding.store, &watch.binding.workspace, |w| {
         for task in [&next, &last] {
             let path = task_reference(&workspace, task.to_str().ok_or("member path")?, true)?;
@@ -278,11 +173,11 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
         })
     };
     assert_eq!(
-        claim(&mut channel, "c", &grant.grant_id, true)?["status"],
+        claim(&watch, &mut channel, "c", &grant.grant_id, true)?["status"],
         "applied"
     );
     assert_eq!(watched()?.len(), 1);
-    let outcome = claim(&mut channel, "d", &grant.grant_id, false)?;
+    let outcome = claim(&watch, &mut channel, "d", &grant.grant_id, false)?;
     assert_eq!(
         watched()?,
         [
@@ -294,9 +189,12 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
     assert_eq!(outcome["status"], "applied");
     assert_eq!(outcome["coordinator"]["sessionId"], "caller");
     assert_eq!(outcome["coordinator"]["grantId"], grant.grant_id);
-    control.revoke();
+    watch.assistant = Some(Grant {
+        grant_id: "b".repeat(32),
+        ..grant.clone()
+    });
     assert_eq!(
-        claim(&mut channel, "e", &grant.grant_id, false)?["status"],
+        claim(&watch, &mut channel, "e", &grant.grant_id, false)?["status"],
         "rejected"
     );
     Ok(())
@@ -314,20 +212,8 @@ impl ReviewWorld {
     fn new() -> Result<Self, String> {
         let root = tempfile::tempdir().map_err(|e| e.to_string())?;
         let workspace = root.path().canonicalize().map_err(|e| e.to_string())?;
-        let control = quiet_control();
-        control.set(&control.view()?.revision, true, "caller")?;
-        let grant = control.grant().ok_or("missing grant")?;
-        let watch = StartWatch {
-            binding: Binding {
-                workspace: workspace.to_string_lossy().into_owned(),
-                transcript: "/caller".into(),
-                store: workspace.join("watch.json"),
-            },
-            control: Some(control),
-            duty: None,
-            origin_task: None,
-            sessions: Vec::new(),
-        };
+        let grant = assistant();
+        let watch = caller_watch(&workspace, Some(grant.clone()));
         let channel = start_channel(&workspace)?;
         Ok(Self {
             workspace,

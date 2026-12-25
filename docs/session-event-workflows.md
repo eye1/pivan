@@ -143,7 +143,7 @@ to the new native/frontend commands; consent is never backfilled.
 
 ## Watch a task and message its session
 
-From a live Pivan conversation, use the watch commands with or without [Coordinator mode](#coordinator-mode); turn it on in the calling session before sending a message:
+Any live Pivan conversation can use the watch commands. Only an [epic assistant](#epic-assistant-authority) or a [duty session](#duty) can send a message:
 
 ```bash
 pivan-harness task-subscribe epics/E0005-pivan/T0123-example
@@ -170,7 +170,7 @@ Clearing Pi's queue re-queues cleared event follow-ups and drops cleared steered
 
 `task-message` reads up to 8192 UTF-8 bytes from stdin and queues them for exactly one live session. Omit `--role` only when there is a single live target. Before publication, use `pivan-harness task-message --creator <requestId> --stdin` from the creator's watching conversation. After publication, use the task path. An opted-out, closed or unconfirmed creator has no message route. The `delivery: "queued"` receipt reports the route at acceptance: `route: "prompt"` for idle or `route: "steer"` for busy. The actual route uses the receiver's state at send time. For delivery confirmation, check the worker's `session.idle` reply or the receiving Session feed's delivery card. Messages never replay to a replacement session or start or reopen one. Inspect an unknown outcome before sending again.
 
-An enabled coordinator can add `--model provider/model` and/or `--thinking-level level` to `task-message`. Use these options only for a settled idle worker or watched creator in scope. Pivan checks its live grant, Stop/Pause, session identity, pending activity and available choices before proceeding. Pi must acknowledge the changes and report the requested settings before the message is queued. A successful receipt includes `applied.model` and `applied.thinkingLevel` from Pi.
+An epic assistant can add `--model provider/model` and/or `--thinking-level level` to `task-message`. Use these options only for a settled idle worker or watched creator in scope. Pivan checks its authority, Stop/Pause, session identity, pending activity and available choices before proceeding. Pi must acknowledge the changes and report the requested settings before the message is queued. A successful receipt includes `applied.model` and `applied.thinkingLevel` from Pi.
 
 If a settings acknowledgement is missing, Pivan checks the actual settings once. The rejected receipt says `delivery: "withheld"` and reports `selectionStatus` as `switched` when the requested settings are observed, `unchanged` when the original settings are observed instead, or `unknown` when the read-back fails or establishes neither. The `observed` fields give the model and thinking level when available, including a partial change. Read-back is a snapshot, not a guarantee against a late change. Even `switched` does not mean the message was sent. Check the result before choosing a next action; Pivan never retries the switch or sends the text in this case. Attempted switches are attributed in the target Session feed and, for published tasks, in the task trace. Option-bearing messages need matching app and runtime versions.
 
@@ -193,7 +193,7 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 ```
 
 Any live Pivan session with a matching app and runtime can send one notification
-on macOS 10.14 or later without **Coordinator mode**. Write a nonblank reason (up to 256
+on macOS 10.14 or later. Write a nonblank reason (up to 256
 UTF-8 bytes) to stdin. Control characters become spaces; overlong input is
 rejected, not truncated. Keep secrets out of reasons: macOS can show them on the
 lock screen. `--session` selects an exact live session in the caller's workspace
@@ -231,15 +231,17 @@ The argument is an epic ID or exact folder name in the workspace. The command us
 
 The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
 
-## Coordinator mode
+## Epic assistant authority
 
 To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.
 
-In the Session view, the operator can turn on **Coordinator mode** for a live conversation. The control displays On or Off. It defaults off and revokes on Stop, close, reopen, app restart or conversation change. The live feed notes when a grant ends and gives the reason when known; it does not add a separate grant-ended line for a manual toggle off. Closing the tab removes its live feed. A helper can read the live grant through its channel but cannot set it. Turning it off blocks new decisions; an already admitted action may finish.
+Every live epic assistant can start, resume, review, message and close sessions within the tasks its conversation created or watches, and can message the creators it delegated. There is nothing to turn on: this holds from its first message, after Resume, app restart, frontend reload, fork, clone and Stop, and with or without an epic. Ordinary, worker, planner and reviewer sessions never have it.
 
-The app tells the model when the mode changes without starting a run or granting authority: an idle session gets the notice with its next run input, and a reopened, restarted, forked or cloned conversation gets an off notice only if its history last showed on. Unsent changes coalesce; already queued notices cannot be withdrawn and each can add one model request and delay other queued input in a busy session.
+Native decides this from the [saved session type](session-launch-workflows.md#durable-session-display-identity) and a confirmed conversation. A request, prompt, session name or environment cannot assert it. A new or switched conversation in the same tab has it only if that conversation is saved as an epic assistant. The saved type is a file in Pi's agent folder, so a process that can write there can make a conversation an epic assistant on its next Resume, as it can already write task state.
 
-`task-message` requires the caller's live grant for every form. With the grant off, nothing is queued or switched. With it on, target a created or watched task or a watched delegated creator. A delivered message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several delegated coordinators can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
+Native gives each confirmed conversation one grant ID and records it with that conversation's starts and switches. Work already admitted, whether a claim, launch, settings switch or close, is refused once the session has closed or changed conversation. Stop ends only the current response. A saved Stop or Pause on the caller's or the target's task still refuses.
+
+`task-message` from any other session, apart from a duty session, queues and switches nothing. An epic assistant targets a created or watched task or a watched delegated creator. A delivered message is labeled **Operator decision via coordinator S**. This includes `Questionnaire answers:` for a waiting worker or creator. Pivan keeps the notice distinct from direct operator chat. Several epic assistants can watch and act on the same task; decisions retain each sender, with no automatic arbitration. For Start and Resume, see [their owning contract](task-successors.md#coordinator-start-and-resume).
 
 ## Duty
 
@@ -247,13 +249,13 @@ A duty session handles the reviews and friction of finished tasks that no coordi
 
 **Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; nothing finished or failed before it is picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
 
-**Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live session with Coordinator mode on.
+**Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant.
 
 **Failed runs.** A run item is a run that [Remote CI](monitoring-workflows.md) currently shows as failed on a protected branch. A newer run or attempt of the same workflow and branch replaces it; a refused or missing read keeps it, in memory only. It belongs to one epic: the one with the most task folders among the unfinished epics (`epic.md` not Done or Cancelled) whose `repos.json` lists the repository under `repositories`, the lowest ID on a tie. An unreadable catalog of an epic ahead of that one leaves the run without an owner until it can be read. It counts only when the run was updated after the cut-off. It stops being an item once it is declined for that attempt, or once a repair task exists for the run and has started (checklist no longer Not started, or its board card records an implementation start).
 
-**Starting.** A finished task, a newly failed run or attempt, a coordinator's grant or watch ending, and app start or workspace selection make the app look again. If the app cannot read the run facts, the next check tries again. A run left open does not start a session at the next check. With items and no duty session for the epic it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
+**Starting.** A finished task, a newly failed run or attempt, an epic assistant closing or leaving its conversation, a watch ending, and app start or workspace selection make the app look again. If the app cannot read the run facts, the next check tries again. A run left open does not start a session at the next check. With items and no duty session for the epic it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
 
-**Permission** holds only in that session, while Duty is on and until **Stop**; its header then says **Duty off** or **Duty stopped**. It offers no Coordinator mode. Claim and spawn both refuse a task a coordinator now watches.
+**Permission** holds only in that session, while Duty is on and until **Stop**; its header then says **Duty off** or **Duty stopped**. Claim and spawn both refuse a task a live epic assistant now watches.
 
 | Command               | Allowed target                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------------- |
@@ -278,16 +280,16 @@ pivan-harness duty close [--leave <task or run ID>]
 
 ## Close a helper tab
 
-After reading the helper's final reply, a coordinator with **Coordinator mode** can close it from that conversation:
+After reading the helper's final reply, an epic assistant can close it from that conversation:
 
 ```bash
 pivan-harness task-session-close epics/E0005-pivan/T0123-example --role implementation
 pivan-harness task-session-close --creator <requestId>
 ```
 
-Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the coordinator's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
+Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. The helper must be in the epic assistant's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
 
-`closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the coordinator's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
+`closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the epic assistant's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
 
 ## Subscription disposal and failed setup
 

@@ -173,7 +173,7 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         pi_rpc::pi_rpc_send_input, pi_rpc::pi_rpc_send_attached_input,
         pi_rpc::pi_rpc_chat_drop_target, pi_rpc::pi_rpc_claim_chat_drop,
         pi_rpc::pi_rpc_release_chat_drop, pi_rpc::pi_rpc_send_answer,
-        pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_operator_delegation,
+        pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_duty_session,
         pi_rpc::pi_rpc_resolve_session_path, pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
         duty_switch::get_duty, duty_switch::set_duty,

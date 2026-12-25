@@ -226,7 +226,7 @@ function assertReadOnlyAttachment() {
       !command.startsWith("frontend_recovery_") &&
       ![
         "pi_rpc_send_raw",
-        "pi_rpc_operator_delegation",
+        "pi_rpc_duty_session",
         "get_tool_boundary_guard_enabled",
         "get_pivan_worktree_root_info",
         "source_browser",
@@ -241,7 +241,7 @@ function assertReadOnlyAttachment() {
     if (command === "pi_rpc_send_raw") expect(JSON.parse(String(args?.json)).type).toMatch(/^get_/);
     if (command === "source_browser") expect(args).toEqual({ request: { operation: "catalog" } });
     if (command === "pi_rpc_session_relations") expect(args).toBeUndefined();
-    if (command === "pi_rpc_operator_delegation")
+    if (command === "pi_rpc_duty_session")
       expect(args).toStrictEqual({ sessionId: expect.any(String) });
   }
 }

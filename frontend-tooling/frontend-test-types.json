@@ -476,7 +476,7 @@
       "reason": "Mock the new lazy Monaco seam without changing the existing document story."
     },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 23795,
+      "bytes": 23781,
       "reason": "Prove the connected Cockpit renders the selected epic assistant's Brief after a fresh document attaches."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {

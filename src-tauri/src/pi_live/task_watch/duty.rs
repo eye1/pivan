@@ -9,6 +9,7 @@ use pivan_domain::duty::runs::{RunItem, RunKey};
 use pivan_domain::duty::OpenItem;
 use pivan_domain::pi_live::task_watch::delivery::Queued;
 use pivan_domain::task_authority::CoordinatorGrant;
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -42,7 +43,6 @@ impl DutySession {
             grant: CoordinatorGrant {
                 session_id: session_id.into(),
                 grant_id: uuid::Uuid::new_v4().simple().to_string(),
-                enabled_at: super::now(),
             },
             stopped: AtomicBool::new(false),
             started: BTreeSet::new(),
@@ -133,13 +133,7 @@ impl DutySession {
 pub(super) fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<String> {
     handles
         .values()
-        .filter(|handle| {
-            handle
-                .task_watch
-                .coordinator
-                .as_ref()
-                .is_some_and(|control| control.grant().is_some())
-        })
+        .filter(|handle| handle.task_watch.assistant().is_some())
         .filter_map(|handle| handle.task_watch.binding())
         .filter(|binding| binding.workspace == workspace)
         .map(|binding| binding.transcript.clone())
@@ -490,11 +484,49 @@ impl WatchSession {
         self.duty.as_ref().map(|duty| duty.epic().to_owned())
     }
 
-    pub(super) fn stop_duty(&self) {
+    pub(crate) fn stop_duty(&self) {
         if let Some(duty) = &self.duty {
             duty.stop();
+            self.duty_changed();
         }
     }
+}
+
+pub(super) fn changed_notifier<R: Runtime>(
+    app: AppHandle<R>,
+    session_id: String,
+) -> Box<dyn Fn() + Send + Sync> {
+    Box::new(move || {
+        if let Err(error) = app.emit("pi-rpc:duty-session-changed", &session_id) {
+            eprintln!("[duty] Could not notify the UI: {error}");
+        }
+    })
+}
+
+#[derive(Serialize)]
+pub(crate) struct SessionState {
+    on: bool,
+    stopped: bool,
+}
+
+pub(crate) fn session_state(
+    session_id: &str,
+    state: &RpcGlobalState,
+) -> Result<Option<SessionState>, String> {
+    let sessions = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(duty) = sessions
+        .get(session_id)
+        .and_then(|handle| handle.task_watch.duty.as_deref())
+    else {
+        return Ok(None);
+    };
+    if crate::workspace_ops::current_workspace_root()?.as_os_str() != duty.workspace() {
+        return Err("The conversation's workspace is no longer active".into());
+    }
+    Ok(Some(SessionState {
+        on: duty.since().is_some(),
+        stopped: duty.stopped(),
+    }))
 }
 
 pub(super) fn record_started(handles: &mut Handles, caller: &str, child: &str) {

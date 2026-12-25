@@ -585,9 +585,7 @@ impl Message {
         if self.selection.is_some()
             && self.coordinator_grant_id.as_deref() != Some(&caller.grant.grant_id)
         {
-            return Err(
-                "Model and thinking choices require the current Coordinator mode grant".into(),
-            );
+            return Err("This session's conversation changed; nothing was sent".into());
         }
         if self.text.trim().is_empty() || self.text.len() > TEXT_LIMIT {
             return Err("Supply nonblank message text (maximum 8192 UTF-8 bytes) on stdin".into());

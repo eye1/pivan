@@ -69,7 +69,8 @@ pub(super) fn prepare(
     let caller = handles
         .get(caller_sid)
         .ok_or("Calling session is no longer live")?;
-    let permission = Caller::of(caller).ok_or("Coordinator mode is off")?;
+    let permission = Caller::of(caller)
+        .ok_or_else(|| refusal(caller, "Only an epic assistant can close other sessions."))?;
     let sid = permission
         .close_target(handles, binding, &target)?
         .to_owned();
@@ -88,6 +89,14 @@ pub(super) fn prepare(
         binding,
         Closer::Helper { grant, target },
     )
+}
+
+fn refusal(caller: &PiRpcSessionHandle, assistant: &str) -> String {
+    if caller.task_watch.duty.is_some() {
+        "Duty is off for this epic or this session was stopped. Nothing was closed.".into()
+    } else {
+        assistant.into()
+    }
 }
 
 pub(super) fn prepare_leave(
@@ -304,7 +313,12 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
             } => {
                 let permission = Caller::of(caller)
                     .filter(|caller| caller.grant.grant_id == *expected)
-                    .ok_or("Coordinator mode grant changed")?;
+                    .ok_or_else(|| {
+                        refusal(
+                            caller,
+                            "This session's conversation changed; nothing was closed",
+                        )
+                    })?;
                 if permission.close_target(handles, &pending.binding, chosen)? != sid {
                     return Err("Target session changed".into());
                 }

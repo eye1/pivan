@@ -4,11 +4,11 @@ use super::{
 };
 use pivan_domain::pi_history::{delivery::SessionDelivery, PiSessionDisplayType};
 use pivan_domain::pi_live::task_watch::{
-    coordinator_notice::GrantEnd,
     delivery::Queued,
     turn::{self, Turn},
     IdleEvent, Payload, Role, Source,
 };
+use pivan_domain::task_authority::CoordinatorGrant;
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -28,8 +28,6 @@ pub(crate) mod coordinator;
 mod delivery;
 #[path = "task_watch/duty.rs"]
 pub(crate) mod duty;
-#[path = "task_watch/notice.rs"]
-mod notice;
 #[path = "task_watch/permission.rs"]
 pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
@@ -60,12 +58,11 @@ enum InputHold {
 #[derive(Default)]
 pub(crate) struct WatchSession {
     binding: Option<Binding>,
-    coordinator: Option<coordinator::Control>,
+    grant: Option<CoordinatorGrant>,
     creator_request_id: Option<String>,
     turn: Turn,
     queued: Vec<Queued>,
     delivery: Option<Delivery>,
-    notices: notice::Notices,
     scheduled: bool,
     restore_pending: bool,
     identity_probe: Option<String>,
@@ -75,7 +72,7 @@ pub(crate) struct WatchSession {
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
-    identity_grant_end: Option<(&'static str, Option<Value>, GrantEnd)>,
+    duty_changed: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 struct Left {
@@ -91,7 +88,12 @@ struct Binding {
 }
 
 impl WatchSession {
-    pub(super) fn configure(&mut self, workspace: &Path, transcript: &str) -> Result<(), String> {
+    pub(super) fn configure(
+        &mut self,
+        session_id: &str,
+        workspace: &Path,
+        transcript: &str,
+    ) -> Result<(), String> {
         let store = store::path()?;
         self.binding = Some(Binding {
             workspace: workspace
@@ -102,14 +104,24 @@ impl WatchSession {
             store,
         });
         self.left = None;
-        self.restore_coordinator_notice(transcript);
+        self.grant = Some(CoordinatorGrant {
+            session_id: session_id.to_owned(),
+            grant_id: new_grant_id(),
+        });
         self.restore_pending = true;
         Ok(())
     }
 
-    fn restore_coordinator_notice(&mut self, transcript: &str) {
-        self.notices =
-            notice::Notices::from_saved(notice::saved_coordinator_notice(Path::new(transcript)));
+    fn assistant(&self) -> Option<&CoordinatorGrant> {
+        self.grant.as_ref().filter(|_| {
+            self.display_type == Some(PiSessionDisplayType::Epic) && self.binding().is_some()
+        })
+    }
+
+    fn duty_changed(&self) {
+        if let Some(changed) = &self.duty_changed {
+            changed();
+        }
     }
 
     pub(super) fn leaving(&mut self, copy: bool) {
@@ -127,10 +139,11 @@ impl WatchSession {
             }
         }
         self.identity_probe = None;
-        self.duty = None;
+        if self.duty.take().is_some() {
+            self.duty_changed();
+        }
         self.creator_request_id = None;
         self.turn = Turn::default();
-        self.notices = notice::Notices::default();
         self.scheduled = false;
         if matches!(
             self.input_hold,
@@ -156,20 +169,27 @@ impl WatchSession {
     }
 
     fn arrived(&mut self, transcript: &str) {
+        let left = self.left.take();
         let Some(binding) = &mut self.binding else {
             return;
         };
         transcript.clone_into(&mut binding.transcript);
-        let kept = self
-            .left
-            .take()
-            .is_some_and(|left| left.copies_only || left.transcript == transcript);
-        if !kept {
+        let Some(left) = left.filter(|left| left.transcript != transcript) else {
+            return;
+        };
+        let assisted = self.display_type == Some(PiSessionDisplayType::Epic);
+        if !left.copies_only {
             let saved = crate::pi_session_grouping::saved_display_type(
                 Path::new(transcript),
                 Path::new(&binding.workspace),
             );
             self.display_type = saved.or(self.display_type.filter(|kind| kind.is_reviewer()));
+        }
+        if let Some(grant) = &mut self.grant {
+            grant.grant_id = new_grant_id();
+        }
+        if assisted {
+            crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }
     }
 
@@ -182,7 +202,9 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
-        self.revoke_operator(GrantEnd::Ended);
+        if self.display_type == Some(PiSessionDisplayType::Epic) {
+            crate::duty::trigger(crate::duty::Trigger::AllEpics);
+        }
         self.retain_undelivered();
     }
 }
@@ -227,6 +249,10 @@ fn task_reference(workspace: &Path, task: &str, existing: bool) -> Result<String
         return Err("Task directory is missing or not canonical; list subscriptions to inspect stale entries".into());
     }
     Ok(reference.to_owned())
+}
+
+fn new_grant_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
 }
 
 fn now() -> String {
@@ -297,8 +323,8 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         };
         handle
             .task_watch
-            .configure(&startup.workspace_root, transcript)?;
-        handle.task_watch.coordinator = Some(coordinator::Control::new(
+            .configure(startup.session_id, &startup.workspace_root, transcript)?;
+        handle.task_watch.duty_changed = Some(duty::changed_notifier(
             startup.app_handle.clone(),
             startup.session_id.to_owned(),
         ));
@@ -314,6 +340,9 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         }
         if let Some((lease, items)) = duty_lease.zip(duty_items) {
             duty::attach(&mut handles, startup.session_id, lease, items, duty_runs);
+            if let Some(handle) = handles.get(startup.session_id) {
+                handle.task_watch.duty_changed();
+            }
         }
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
