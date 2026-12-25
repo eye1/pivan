@@ -34,9 +34,10 @@ Every Pivan working-session start and resume materializes one complete native re
 Pi package under the app's `harness-skills/<content-digest>/` directory. The readable
 files are under `.agents/skills/<name>/` inside that generation.
 
-- **Naming.** The digest covers asset paths, bytes, format and runtime guidance. New
-  directory names use the first **12 lowercase hex characters** of the unchanged
-  SHA-256 digest. Generations are never renamed or rewritten.
+- **Naming.** The first **12 lowercase hex characters** of the SHA-256 digest name
+  the generation. The digest covers the format, normalized runtime guidance, and
+  the embedded assets' paths and bytes in lexical path order. Published generations
+  are never renamed or rewritten.
 - **Publication.** Publication uses a private staging directory and an atomic
   no-replace rename; concurrent launches reuse a validated generation.
 - **Validation.** Exact current inventory and byte validation detects corruption or a
@@ -71,26 +72,24 @@ uses generic workspace > RPC > builtin precedence for all names. Legacy
 `.agents/commands` files are documentation, not native Pi prompt discovery roots; no
 startup path deletes or rewrites them.
 
-### Strict ten-generation retention
+### Ten-generation retention
 
-Every successful working-session preparation, including reuse, reconciles the cache
-to at most **ten published app-owned generations** across both name formats.
+Working-session preparation, including reuse, keeps the selected generation and
+tries to retain at most **ten proven generations** total. Before publishing, it
+reserves a slot for the new copy. Pruning tries the oldest other copies first by
+directory creation time (modification time only when creation time is unavailable),
+then lexical basename for ties. Reuse does not refresh age.
 
-- Before a new publication, prune enough to reserve its slot. Keep the generation
-  being returned and evict the oldest others, by directory creation time
-  (modification time only when creation time is unavailable), then lexical basename
-  for ties. Reuse does not refresh age.
-- Staging directories and unrelated entries do not count and are not swept;
-  non-generation entries are preserved and reported as excluded from the cap. An
-  existing oversized cache is reconciled at the next materialization.
-- Only recognized direct-child generation names with native package ownership and a
-  matching original digest over their **retained** assets/context are eligible. Old
-  bytes need not equal today's compiled assets; see [recognized retained inventories](#recognized-retained-inventories).
-  A canonical inventory must contain the complete current package, never a mixture of
-  old and new names.
-- Unrecognized inventories, malformed ownership, corruption or unsafe links are
-  preserved and fail preparation for reviewed recovery; nothing is classified
-  disposable from a hex name alone.
+Staging and unrelated entries are preserved, reported as excluded, and never swept.
+[Unverified generations](#recognized-retained-inventories) are untouched and do not
+count toward the cap. If an eligible removal fails, pruning tries later candidates;
+preparation can succeed even if the cap cannot be met. A failed removal may have
+partially removed its target.
+
+**Diagnostic.** After taking the cache lock, preparation reports unverified copies
+and failed removals with paths and reasons in `<app support>/diagnostics/skill-cache.txt`
+and on stderr. The report is atomically replaced without following links and removed
+when there is nothing to report. Report errors never block preparation.
 
 **Retention ignores session references.** Running and historical or resumed sessions
 do not protect a generation. Eviction can break their original helper, read and
@@ -103,26 +102,25 @@ with an exclusive lock on the exact real cache directory inode, with a bounded
 five-second acquisition. Pruning anchors no-follow, descriptor-relative opens and
 unlinks to the locked cache inode and revalidates inventoried device/inode/type and
 file metadata. Replacement links are not traversed; newly inserted unknown children
-are not swept. Detected replacement, enumeration, coordination or removal failures
-fail preparation; earlier removals or a partially removed target cannot be rolled
-back. This serializes cooperating updated writers, not arbitrary noncooperating
-filesystem mutation. Unmodified older binaries honor neither the lock nor the cap and
-can add generations beyond ten: do not claim a global invariant while those writers
-are active.
+are not swept. Cache replacement or enumeration failures, lock failures, staging or
+publication failures, and damage to the selected generation still fail preparation.
+Earlier removals cannot be rolled back. The lock serializes cooperating writers, not
+arbitrary filesystem mutations or older builds that ignore it.
 
-**Damaged generations.** If a generation is damaged or ambiguous, preserve the
-remaining bytes for reviewed repair, identify the affected sessions, and restore
-reviewed matching assets or prepare a new repaired generation. Do not repeatedly
-retry a deterministic damaged inventory. An unchanged reinstall cannot repair
-deliberately corrupted retained bytes.
+**Damaged selected generation.** Preserve the remaining bytes for reviewed repair,
+identify the affected sessions, and restore matching assets or prepare a new repaired
+generation. An unchanged reinstall does not repair corrupted retained bytes. Do not
+fall back to legacy workspace skills.
 
 ## Recognized retained inventories
 
 The [generation validator](../src-tauri/src/bundled_skills/retention/ownership.rs)
-recognizes only complete inventories with their original bytes, paths and digest
-order: the current package, or one missing only the latest additions in reverse
-order: `epic/assistant.md`, then `task/review.md`, then `task/coordinator.md`.
-Anything else refuses.
+verifies each generation-named direct child against its own contents. It must be a
+real directory with no empty directories, links or special files. Its context must
+name its own `.agents/skills` path; with that path normalized, the context and every
+other file's path and bytes must reproduce the directory's digest prefix. A hex name
+alone proves nothing. Older and newer copies can have different sets of files; adding
+an embedded asset needs no retention rule.
 
 ## Reads and optional plugins
 
@@ -243,12 +241,12 @@ proof, real GUI read smoke or packaged-app evidence.
 
 ## Compatibility, migration and rollback
 
-**Cache.** Bundled-cache retention is the strict ten-generation policy above, not
-permanent retention. Old contexts and transcripts are not rewritten. Rollback to an
-older binary may create long names again but cannot restore evicted generations or
-their old paths. A damaged or ambiguous generation follows
-[Damaged generations](#strict-ten-generation-retention) above; never fall back to
-legacy workspace skills.
+**Cache.** The switch to path-ordered digests does not migrate or rewrite old copies,
+contexts or transcripts. Copies named by the previous digest order or older long
+names are not pruned by the new rule. Once no session needs them, review and remove
+leftover copies by hand if desired. Builds with tolerant retention can prepare their
+own copy after a newer build adds files. Older releases without this fix may still
+fail beside unfamiliar copies; rollback cannot restore evicted paths.
 
 **Workspace copies.** Fresh workspaces seed only the optional plugin registry, not
 built-in copies. Workspace recognition and harness validation do not require a local
