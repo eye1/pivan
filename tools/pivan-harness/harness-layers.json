@@ -452,7 +452,7 @@
   "sizes": [
     {"module": "app_interface", "bytes": 17464, "reason": "Route the duty run-facts read and decline operations beside read-only idle handoff inspection."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
-    {"module": "branch_health_store", "bytes": 6343, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
+    {"module": "branch_health_store", "bytes": 6282, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27149, "reason": "Show the last Git recording failure in doctor output even after the store recovers."},
     {"module": "rh-duty", "bytes": 2343, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},
     {"module": "kanban_pr_disposition", "bytes": 3731, "reason": "Acquire Kanban before the task snapshot with explicit command waits."},

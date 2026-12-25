@@ -66,9 +66,21 @@ def _identity(info):
     return info.st_dev, info.st_ino
 
 
+def _create_lock_file(directory, name, flags, mode):
+    return os.open(name, flags | os.O_CREAT | os.O_EXCL, mode, dir_fd=directory)
+
+
+def open_lock_file(directory, name, access, mode=0o600):
+    flags = access | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        return _create_lock_file(directory, name, flags, mode)
+    except FileExistsError:
+        return os.open(name, flags, dir_fd=directory)
+
+
 def _open_lock(parent):
     try:
-        return os.open(LOCK_NAME, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent)
+        return open_lock_file(parent, LOCK_NAME, os.O_WRONLY)
     except OSError as error:
         if error.errno in (errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.EMLINK):
             raise GitMutationUnsafe("unsafe-lock") from error
@@ -155,7 +167,7 @@ def _open_verified_target(directory, name, flags, mode):
         if not flags & os.O_CREAT:
             raise
         try:
-            fd = os.open(name, flags | os.O_EXCL, mode, dir_fd=directory)
+            fd = _create_lock_file(directory, name, flags, mode)
         except (FileExistsError, FileNotFoundError):
             initial = os.stat(name, dir_fd=directory, follow_symlinks=False)
         else:
