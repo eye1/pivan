@@ -169,7 +169,6 @@ fn additive_asset_damage_is_rejected_without_repairing_bytes() {
         "task/task-execution.md",
         "ui-design/SKILL.md",
         "task/task-create.md",
-        "task/coordinator.md",
         "task/review.md",
         "epic/assistant.md",
     ] {

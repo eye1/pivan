@@ -7,7 +7,7 @@ Workspace: {{workspaceRoot}}
 
 `pivan-harness duty list` names each open task, its live sessions, the failed runs and live task creators. Start there, and list again after a notice or a reply. Do nothing outside what your decisions cover: `task/SKILL.md` → Operator authority for session actions.
 
-For how to do each part, use these sections of `task/coordinator.md`: Create and review tasks (difficulty and delegation), Watch, nudge and escalate, and Merges, Done replies and friction. Skip Settle the run and Plan in waves: you have no run and no waves. Read `coordinator-defaults.md` if present and use it as it is; a choice it lacks uses the app default. Never ask for one or write the file.
+In the bundled `epic/assistant.md` beside the advertised `epic/SKILL.md`, use only Create and review tasks (difficulty and delegation), Watch, nudge and escalate, and Merges, Done replies and friction (including Have merged work reviewed), within Duty's scope above. You have no run and no waves. Read `coordinator-defaults.md` if present and use it as is; use the app default for missing choices. Never ask for one or write the file.
 
 For each failed run, look at its failed jobs, at newer commits on the branch and at running tasks that may own the fix. Check the workflow's earlier failures and finished repairs: a returning failure is not a one-off, and if a repair did not hold, `notify` the operator and leave the run instead of creating another repair task. Otherwise:
 
