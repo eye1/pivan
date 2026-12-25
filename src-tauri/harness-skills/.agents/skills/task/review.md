@@ -108,6 +108,6 @@ pivan-harness trace append <task>/trace.md --note "Review decided" --stdin
 
 Write that note exactly: Duty reads the heading alone. Accepted findings need no entry, because `task-reopen` records them and the task is judged again at its next finish.
 
-The coordinator picks the findings to act on; when no coordinator asked for the review, or when the goal would change, the operator does. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
+The [session handling follow-up](../epic/assistant.md#merges-done-replies-and-friction) picks the findings to act on within the agreed goal. The operator decides on reopening after a review they requested, or when the goal would change. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
 
 You do not make the fix, because nobody independent would then have looked at it. Your session is closed once the verdict is processed. Only a large or risky fix gets a new review: did it resolve the finding without adding more than it removed?
