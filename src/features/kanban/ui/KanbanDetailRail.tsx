@@ -2,6 +2,7 @@ import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanCard } from "../model/kanbanBoard";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
+import { CardSignalBadges } from "./KanbanCardSignals";
 import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
 
 export function KanbanDetailRail({
@@ -31,9 +32,17 @@ export function KanbanDetailRail({
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
       <header className="kanban-detail-header">
-        <div>
-          <div className="section-title no-margin">
-            {task.id} — {task.slug}
+        <div className="kanban-detail-title-block">
+          <div className="kanban-detail-title-row">
+            <div className="section-title no-margin">
+              {task.id} — {task.slug}
+            </div>
+            <CardSignalBadges
+              card={card}
+              liveCockpitSessionIds={liveCockpitSessionIds}
+              localResumeSessionPath={localResumeSessionPath}
+              ciMonitorRecord={ciMonitorRecord}
+            />
           </div>
           <p>
             Task-first details from checklist, kanban.json, branch state, and live session data.

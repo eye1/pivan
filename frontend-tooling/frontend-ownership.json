@@ -302,6 +302,7 @@
       "src/features/kanban/state/pullRequestStateSlice.ts",
       "src/features/kanban/state/taskResourceSlice.ts",
       "src/features/kanban/ui/KanbanBoardPane.tsx",
+      "src/features/kanban/ui/KanbanCardSignals.tsx",
       "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
       "src/features/kanban/ui/KanbanVelocityDialog.tsx",
       "src/features/kanban/ui/useStartRetryAvailable.ts"

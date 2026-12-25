@@ -16,7 +16,7 @@ import {
   loadCockpitContent,
   refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
-import { makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import { cockpitTabLabels } from "./factories/cockpitTabLabels";
 import { cockpitRpcId, makeCockpitStore, renderTaskCockpit } from "./factories/taskCockpit";
 import { renderWithProviders } from "./test-utils";
@@ -129,6 +129,25 @@ it("shows Planning in the header, not as a tab or Kanban lane", () => {
   expect(header.queryByLabelText(/^Kanban lane:/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Planning" })).toBeNull();
   expect(store.getState().harness.piRpcSessionLabelByCockpitId[1]).toBe(label);
+});
+
+it("shares the task signals across tabs without repeating Cockpit progress or friction", () => {
+  const task = makeTaskSummary({
+    statusText: "✅ Done",
+    progressPercent: 100,
+    unprocessedFrictionCount: 2,
+    kanbanReadWarnings: ["Fixture warning"],
+    kanban: makeKanbanMetadata({ currentLane: "Done" }),
+  });
+  const { container } = renderTaskCockpit(makeCockpitStore({ task, session: {} }));
+  const header = within(container.querySelector<HTMLElement>(".task-cockpit-header")!);
+  for (const tab of ["Session", "Details"]) {
+    fireEvent.click(button(tab));
+    const ticket = header.getByText(`${task.id} — ${task.slug}`);
+    expect(within(ticket.parentElement!).getByText("metadata warning")).toBeVisible();
+    expect(header.getAllByText("100%")).toHaveLength(1);
+    expect(header.queryByRole("note", { name: /unprocessed friction/ })).toBeNull();
+  }
 });
 
 it.each(["edit", "write"])(

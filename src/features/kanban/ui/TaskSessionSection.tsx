@@ -17,7 +17,13 @@ export function TaskSessionSection({ taskPath }: { taskPath: string }) {
           <dl className="kanban-task-sessions-summary">
             <div>
               <dt>Total</dt>
-              <dd>{details.total}</dd>
+              <dd>
+                <span title="Working time of all sessions added together; waiting for replies is not counted.">
+                  {details.totalWorkingTime}
+                </span>
+                {" · "}
+                <span>{details.totalCost}</span>
+              </dd>
             </div>
             <div>
               <dt>Reviewed</dt>
@@ -29,12 +35,14 @@ export function TaskSessionSection({ taskPath }: { taskPath: string }) {
             </div>
           </dl>
           {details.rows.length ? (
-            <ul role="list" aria-label="Sessions by model and cost">
-              {details.rows.map(({ kind, model, cost }, index) => (
+            <ul role="list" aria-label="Sessions by model, working time and cost">
+              {details.rows.map(({ kind, model, workingTime, cost }, index) => (
                 <li key={index}>
                   <span>{kind}</span>
                   <span>{model}</span>
-                  <span>{cost}</span>
+                  <span>
+                    {workingTime} · {cost}
+                  </span>
                 </li>
               ))}
             </ul>

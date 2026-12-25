@@ -46,7 +46,7 @@
     },
     {
       "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
-      "bytes": 6665,
+      "bytes": 6592,
       "reason": "Renders the projected accessible Friction count beside the existing tab badges and measured rail."
     },
     {

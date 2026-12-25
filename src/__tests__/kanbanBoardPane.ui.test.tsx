@@ -360,7 +360,14 @@ describe("Kanban board presentation", () => {
   });
 
   it("opens Details explicitly and keeps its close control outside the scrolling content", () => {
-    const task = makeTaskSummary({ goalText: "A task-specific brief.", kanban: kanbanMetadata() });
+    const task = makeTaskSummary({
+      goalText: "A task-specific brief.",
+      progressPercent: 75,
+      unprocessedFrictionCount: 2,
+      statusText: "✅ Done",
+      kanban: kanbanMetadata({ currentLane: "Done" }),
+    });
+    localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
     renderWorkspace(makePivanWorkspaceWithTasks([task]));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = taskCard(task);
@@ -368,7 +375,12 @@ describe("Kanban board presentation", () => {
     const detail = openDetails(card);
     const close = detail.getByRole("button", { name: "Close Kanban detail" });
     const content = detail.getByLabelText("Kanban task detail content");
-    expect(close.closest("header")).toHaveClass("kanban-detail-header");
+    const header = close.closest("header")!;
+    expect(header).toHaveClass("kanban-detail-header");
+    const title = within(header.querySelector<HTMLElement>(".kanban-detail-title-row")!);
+    expect(title.getByText(`${task.id} — ${task.slug}`)).toBeVisible();
+    expect(title.getAllByText("75%")).toHaveLength(1);
+    expect(title.getByRole("note", { name: "2 unprocessed friction entries" })).toBeVisible();
     expect(content).toHaveClass("kanban-detail-content-kanban");
     expect(content).not.toContainElement(close);
     expect(detail.getByText(task.goalText!)).toBeVisible();
@@ -407,7 +419,16 @@ describe("Kanban board presentation", () => {
       const readSessions = vi.spyOn(piRpc, "readTaskSessions").mockResolvedValue({
         rows: initialized
           ? []
-          : [{ kind: "planning", model: null, knownCostUsd: 1.207881, incomplete: false }],
+          : [
+              {
+                kind: "planning",
+                model: null,
+                knownCostUsd: 1.207881,
+                incomplete: false,
+                workingMs: null,
+                timeIncomplete: true,
+              },
+            ],
         reviewed: "no",
         extraFixes: false,
       });
@@ -427,8 +448,10 @@ describe("Kanban board presentation", () => {
         if (initialized) {
           expect(detail.getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeVisible();
         } else {
-          const sessions = await detail.findByRole("list", { name: "Sessions by model and cost" });
-          expect(within(sessions).getByText("$1.21")).toBeVisible();
+          const sessions = await detail.findByRole("list", {
+            name: "Sessions by model, working time and cost",
+          });
+          expect(within(sessions).getByText("Unknown · $1.21")).toBeVisible();
           expect(readSessions).toHaveBeenCalledWith(task.path);
         }
         for (const region of [detail, card]) {
@@ -447,24 +470,31 @@ describe("Kanban board presentation", () => {
     const task = makeTaskSummary({ kanban: makeKanbanMetadata() });
     const readSessions = vi.spyOn(piRpc, "readTaskSessions");
     const listenDone = vi.spyOn(piRpcEvents, "onPiRpcDone").mockResolvedValue(() => undefined);
-    const sessionDetails = (knownCostUsd: number) => ({
+    const sessionDetails = (knownCostUsd: number, workingMs: number) => ({
       rows: [
-        { kind: "planning" as const, model: "fixture/planner", knownCostUsd, incomplete: false },
+        {
+          kind: "planning" as const,
+          model: "fixture/planner",
+          knownCostUsd,
+          incomplete: false,
+          workingMs,
+          timeIncomplete: false,
+        },
       ],
       reviewed: "no" as const,
       extraFixes: false,
     });
-    readSessions.mockResolvedValue(sessionDetails(1.25));
+    readSessions.mockResolvedValue(sessionDetails(1.25, 30_000));
     try {
       renderWorkspace(makePivanWorkspaceWithTasks([task]));
       const detail = openDetails(taskCard(task));
       const sessions = within(
-        await detail.findByRole("list", { name: "Sessions by model and cost" }),
+        await detail.findByRole("list", { name: "Sessions by model, working time and cost" }),
       );
-      expect(sessions.getByText("$1.25")).toBeVisible();
-      readSessions.mockResolvedValue(sessionDetails(2.5));
+      expect(sessions.getByText("1 min · $1.25")).toBeVisible();
+      readSessions.mockResolvedValue(sessionDetails(2.5, 120_000));
       act(() => listenDone.mock.calls[0][0]({ sessionId: "unrelated-session" }));
-      expect(await sessions.findByText("$2.50")).toBeVisible();
+      expect(await sessions.findByText("2 min · $2.50")).toBeVisible();
       expect(readSessions).toHaveBeenLastCalledWith(task.path);
     } finally {
       readSessions.mockRestore();
@@ -472,7 +502,7 @@ describe("Kanban board presentation", () => {
     }
   });
 
-  it("shows elapsed execution once alongside the repository evidence", () => {
+  it("shows repository evidence for a finished task without PR records", () => {
     localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
     const task = makeTaskSummary({
       statusText: "✅ Done",
@@ -484,7 +514,6 @@ describe("Kanban board presentation", () => {
     });
     renderWorkspace(makePivanWorkspaceWithTasks([task]));
     const detail = openDetails(taskCard(task));
-    expect(detail.getByText("Execution").nextElementSibling).toHaveTextContent("2 h");
     expect(detail.getByLabelText("Repository PR and CI evidence")).toBeVisible();
     expect(detail.queryByLabelText("Pull request CI states")).toBeNull();
   });

@@ -320,7 +320,10 @@
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6447,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,
     "src/__tests__/KanbanConnectedIdle.test.tsx": 9192,
-    "src/__tests__/KanbanDispatcherStatus.test.tsx": 11771,
+    "src/__tests__/KanbanDispatcherStatus.test.tsx": {
+      "bytes": 12812,
+      "reason": "Exercise the actual Kanban rail and Cockpit headers through dispatcher status changes now that the Details body no longer owns these signals."
+    },
     "src/__tests__/KanbanQaBadge.test.tsx": 4431,
     "src/__tests__/KanbanSessionNavigation.test.tsx": 6381,
     "src/__tests__/KanbanStageFilters.test.tsx": 2019,
@@ -429,7 +432,7 @@
       "bytes": 6864,
       "reason": "Keep the typed persisted-session fixture complete with empty Review fields."
     },
-    "src/__tests__/TaskCockpitHeader.test.tsx": 9488,
+    "src/__tests__/TaskCockpitHeader.test.tsx": 9407,
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
     "src/__tests__/TaskCockpitTabs.test.tsx": {
       "bytes": 20724,
@@ -486,7 +489,7 @@
       "bytes": 10419,
       "reason": "Select Create task explicitly now that the dialog opens on Epic assistant."
     },
-    "src/__tests__/historicalKanban.test.tsx": 3925,
+    "src/__tests__/historicalKanban.test.tsx": 3869,
     "src/__tests__/kanbanCardReuse.test.tsx": 15965,
     "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,
     "src/__tests__/kanbanDetailNavigation.test.tsx": 6997,

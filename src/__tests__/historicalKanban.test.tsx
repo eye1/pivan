@@ -17,7 +17,7 @@ import { renderWithProviders } from "./test-utils";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 
-it("shows migrated Done metadata, original PRs and timing without Start/Resume", () => {
+it("shows migrated Done metadata and original PRs without Start/Resume", () => {
   const metadata = makeKanbanMetadata({
     currentLane: "Done",
     substate: "Complete",
@@ -64,7 +64,6 @@ it("shows migrated Done metadata, original PRs and timing without Start/Resume",
     screen.getByRole("link", { name: "https://github.com/eye1/pivan/pull/352" }),
   ).toHaveAttribute("href", "https://github.com/eye1/pivan/pull/352");
   expect(screen.getByText(/CI failed/)).toBeTruthy();
-  expect(screen.getByText("2 h")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Resume|Start|Retry|Reopen/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "kanban.json" }));
   expect(onOpenArtifact).toHaveBeenCalledWith(task, "kanban.json");

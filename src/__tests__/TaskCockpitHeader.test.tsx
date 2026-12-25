@@ -27,11 +27,11 @@ describe("TaskCockpitHeader", () => {
       <TaskCockpitHeader epic={epic} task={task} isPlanning={isPlanning} />,
     );
     expect(screen.getByText(epic.id)).toBeTruthy();
-    expect(screen.getByText("T0876 — cockpit-remove-live-file-status-row")).toBeTruthy();
-    expect(screen.getByText("In progress")).toBeTruthy();
-    expect(screen.getByText("70%")).toBeTruthy();
+    const title = screen.getByText("T0876 — cockpit-remove-live-file-status-row");
+    const row = title.closest(".task-cockpit-title-row");
+    expect(row).toContainElement(screen.getByText("In progress"));
+    expect(row).toContainElement(screen.getByText("70%"));
     expect(Boolean(screen.queryByLabelText("Guided task planning session"))).toBe(isPlanning);
-    expect(container.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
     expect(container.querySelector(".task-cockpit-live-row")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -133,12 +133,11 @@ describe("TaskCockpitHeader", () => {
       rerender(
         <TaskCockpitHeader epic={null} task={null} isPlanning={isPlanning} kanbanLaneTitle="QA" />,
       );
-      expect(screen.getByText("No live task")).toBeTruthy();
+      expect(screen.getByText("No live task").closest(".task-cockpit-title-row")).toBeVisible();
       expect(container.querySelector(".task-status-cockpit-meta")).toBeNull();
       expect(container.querySelector(".task-cockpit-lane-chip")).toBeNull();
       expect(container.querySelector(".task-progress")).toBeNull();
       expect(Boolean(screen.queryByLabelText("Guided task planning session"))).toBe(isPlanning);
-      expect(container.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
       expect(container.querySelector(".task-cockpit-live-row")).toBeNull();
     },
   );

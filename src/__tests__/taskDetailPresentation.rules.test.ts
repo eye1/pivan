@@ -34,28 +34,27 @@ const longAction = "Inspect the long next step without board-card truncation. ".
 describe("Task brief fields", () => {
   it.each([
     {
-      name: "classified: three fields per row",
+      name: "classified: five fields",
       kanban: makeKanbanMetadata({
         classification: { workType: "Fix · accessibility", area: "Kanban & Cockpit" },
         implementationStartedAt: "2020-01-01T09:00:00Z",
       }),
       task: { statusText: "✅ Done", completedAt: "2020-01-01T09:12:00Z", progressPercent: 75 },
-      expected: { status: "✅ Done", progress: "75%", lane: "Done", start: "Execution" },
+      expected: { status: "✅ Done", progress: "75%", lane: "Done" },
     },
     {
-      name: "no metadata: two fields per row",
+      name: "no metadata: three fields",
       kanban: null,
       task: { statusText: longStatus, progressPercent: undefined },
-      expected: { status: longStatus, progress: "0%", lane: "Implementation", start: "Lane" },
+      expected: { status: longStatus, progress: "0%", lane: "Implementation" },
     },
   ])("orders and populates the fields for $name", ({ kanban, task, expected }) => {
     const { brief } = project(kanban, task);
-    expect(brief).toMatchObject({ classified: Boolean(kanban), secondRowStart: expected.start });
+    expect(brief.classified).toBe(Boolean(kanban));
     expect(brief.fields).toEqual([
       { label: "Status", value: expected.status },
       { label: "Progress", value: expected.progress },
       { label: "Lane", value: expected.lane },
-      { label: "Execution", value: kanban ? "12 min" : null },
       ...(kanban
         ? [
             { label: "Type", value: "Fix · accessibility" },
@@ -64,21 +63,6 @@ describe("Task brief fields", () => {
         : []),
     ]);
   });
-
-  it.each([
-    ["running without completion", "🟡 In progress", "2020-01-01T09:00:00Z", null, null],
-    ["long completion", "✅ Done", "2020-01-01T09:00:00Z", "2020-01-02T01:31:00Z", "16 h 31 min"],
-    ["interrupted without a start", "🟡 In progress", null, "2020-01-01T09:12:00Z", null],
-  ] as const)(
-    "keeps truthful duration when %s",
-    (_name, statusText, start, completedAt, duration) => {
-      const { brief } = project(makeKanbanMetadata({ implementationStartedAt: start }), {
-        statusText,
-        completedAt,
-      });
-      expect(brief.fields.find(({ label }) => label === "Execution")?.value).toBe(duration);
-    },
-  );
 });
 
 function row(
@@ -87,7 +71,7 @@ function row(
   knownCostUsd: number | null,
   incomplete = knownCostUsd === null,
 ) {
-  return { kind, model, knownCostUsd, incomplete };
+  return { kind, model, knownCostUsd, incomplete, workingMs: null, timeIncomplete: true };
 }
 
 describe("Task sessions", () => {
@@ -118,7 +102,8 @@ describe("Task sessions", () => {
     "projects totals for %s",
     (_label, rows, reviewed, extraFixes, total, reviewedLabel, fixesLabel) => {
       expect(projectTaskSessions({ rows: [...rows], reviewed, extraFixes })).toMatchObject({
-        total,
+        totalCost: total,
+        totalWorkingTime: rows.length ? "Unknown" : "—",
         reviewed: reviewedLabel,
         extraFixes: fixesLabel,
       });
@@ -139,7 +124,7 @@ describe("Task sessions", () => {
         ],
         reviewed: "yes",
         extraFixes: true,
-      }).rows,
+      }).rows.map(({ kind, model, cost }) => ({ kind, model, cost })),
     ).toEqual([
       { kind: "Planning", model: "planner/sonnet", cost: "$0.80" },
       { kind: "Implementation", model: "worker/sol", cost: "$2.65" },
@@ -149,6 +134,27 @@ describe("Task sessions", () => {
       { kind: "Review", model: "p/free", cost: "$0.00" },
       { kind: "Review", model: "p/small", cost: "$0.004321" },
     ]);
+  });
+
+  it("sums raw working time before rounding and keeps cost and time completeness independent", () => {
+    const details = projectTaskSessions({
+      rows: [
+        { ...row("planning", null, null), workingMs: 29_000, timeIncomplete: false },
+        { ...row("implementation", "worker/sol", 1), workingMs: 29_000 },
+        row("review", "reviewer/sonnet", 0.1),
+      ],
+      reviewed: "yes",
+      extraFixes: false,
+    });
+    expect(details).toMatchObject({
+      totalCost: "$1.10 + unknown",
+      totalWorkingTime: "1 min + unknown",
+      rows: [
+        { workingTime: "0 min", cost: "Unknown" },
+        { workingTime: "0 min + unknown", cost: "$1.00" },
+        { workingTime: "Unknown", cost: "$0.10" },
+      ],
+    });
   });
 
   it.each([

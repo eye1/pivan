@@ -11,10 +11,6 @@ import {
   type KanbanCard,
 } from "./kanbanBoard";
 import type { TaskSessionDetails, TaskSessionKind } from "../../../shared/kanban";
-import {
-  deriveTaskExecutionTimeDurationMs,
-  formatTaskDetailsExecutionTime,
-} from "./kanbanVelocity";
 import { formatTaskModel } from "./modelIdentity";
 
 function metadataText(value: string | null | undefined, fallback = "—") {
@@ -26,15 +22,10 @@ function projectTaskBrief({ task, metadata, laneId }: KanbanCard) {
   return {
     text: deriveTaskBrief(task, metadata),
     classified: Boolean(classification),
-    secondRowStart: classification ? "Execution" : "Lane",
     fields: [
       { label: "Status", value: metadataText(task.statusText, "unknown") },
       { label: "Progress", value: `${task.progressPercent ?? 0}%` },
       { label: "Lane", value: getKanbanLaneTitle(laneId) },
-      {
-        label: "Execution",
-        value: formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task)),
-      },
       ...(classification
         ? [
             { label: "Type", value: classification.workType },
@@ -59,8 +50,13 @@ const reviewedLabel: Record<TaskSessionDetails["reviewed"], string> = {
   unknown: "Unknown",
 };
 
-function formatSessionCost(known: number | null, incomplete: boolean) {
-  if (known === null) return incomplete ? "Unknown" : "—";
+function formatMeasurement(formatted: string | null, incomplete: boolean) {
+  if (formatted === null) return incomplete ? "Unknown" : "—";
+  return incomplete ? `${formatted} + unknown` : formatted;
+}
+
+function formatSessionCost(known: number | null) {
+  if (known === null) return null;
   const small = known > 0 && known < 0.01;
   const cost = new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -68,22 +64,47 @@ function formatSessionCost(known: number | null, incomplete: boolean) {
     minimumFractionDigits: small ? 4 : 2,
     maximumFractionDigits: small ? 6 : 2,
   }).format(known);
-  return incomplete ? `${cost} + unknown` : cost;
+  return cost;
+}
+
+function formatWorkingTime(durationMs: number | null): string | null {
+  if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
+
+  const totalMinutes = Math.round(durationMs / 60_000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  return (
+    [days ? `${days} d` : null, hours ? `${hours} h` : null, minutes ? `${minutes} min` : null]
+      .filter(Boolean)
+      .join(" ") || "0 min"
+  );
+}
+
+function sumKnown(values: (number | null)[]) {
+  return values.reduce<number | null>(
+    (sum, value) => (value === null ? sum : (sum ?? 0) + value),
+    null,
+  );
 }
 
 export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionDetails) {
-  const known = rows.flatMap(({ knownCostUsd }) => (knownCostUsd === null ? [] : [knownCostUsd]));
   return {
-    total: formatSessionCost(
-      known.length ? known.reduce((sum, amount) => sum + amount, 0) : null,
+    totalCost: formatMeasurement(
+      formatSessionCost(sumKnown(rows.map(({ knownCostUsd }) => knownCostUsd))),
       rows.some(({ incomplete }) => incomplete),
+    ),
+    totalWorkingTime: formatMeasurement(
+      formatWorkingTime(sumKnown(rows.map(({ workingMs }) => workingMs))),
+      rows.some(({ timeIncomplete }) => timeIncomplete),
     ),
     reviewed: reviewedLabel[reviewed],
     extraFixes: extraFixes ? "Yes" : "No",
-    rows: rows.map(({ kind, model, knownCostUsd, incomplete }) => ({
+    rows: rows.map(({ kind, model, knownCostUsd, incomplete, workingMs, timeIncomplete }) => ({
       kind: sessionKindLabel[kind],
       model: formatTaskModel(model),
-      cost: formatSessionCost(knownCostUsd, incomplete),
+      cost: formatMeasurement(formatSessionCost(knownCostUsd), incomplete),
+      workingTime: formatMeasurement(formatWorkingTime(workingMs), timeIncomplete),
     })),
   };
 }

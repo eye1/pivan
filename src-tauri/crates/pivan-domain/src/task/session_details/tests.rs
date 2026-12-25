@@ -92,6 +92,119 @@ fn sums_all_pi_usage_by_model_and_splits_resumed_work_at_first_reopening() {
 }
 
 #[test]
+fn times_completed_entries_without_waiting_and_keeps_tools_with_their_reply() {
+    let mut builder = SessionDetailsBuilder::new(&KanbanMetadata {
+        transitions: vec![reopen(20)],
+        ..Default::default()
+    });
+    let timed_entry = |minute, mut entry: Value| {
+        entry["timestamp"] = at(minute).into();
+        entry
+    };
+    let user = |minute| {
+        timed_entry(
+            minute,
+            json(r#"{"type":"message","message":{"role":"user"}}"#),
+        )
+    };
+    let mut calling = reply(3, "build", usage(1.0));
+    calling["message"]["timestamp"] = timestamp(&at(1)).unwrap().into();
+    calling["message"]["stopReason"] = "toolUse".into();
+    add(
+        &mut builder,
+        false,
+        vec![
+            user(1),
+            calling,
+            timed_entry(4, json(r#"{"type":"compaction"}"#)),
+            timed_entry(
+                5,
+                json(r#"{"type":"model_change","provider":"p","modelId":"second"}"#),
+            ),
+            timed_entry(
+                6,
+                json(r#"{"type":"message","message":{"role":"toolResult"}}"#),
+            ),
+            timed_entry(7, json(r#"{"type":"branch_summary"}"#)),
+            user(8),
+            reply(10, "second", usage(0.0)),
+            timed_entry(18, json(r#"{"type":"compaction"}"#)),
+            user(21),
+            reply(22, "second", Value::Null),
+        ],
+    );
+    let facts = builder.finish("");
+    let times: Vec<_> = facts
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.kind,
+                row.model.as_deref(),
+                row.working_ms,
+                row.time_incomplete,
+                row.incomplete,
+            )
+        })
+        .collect();
+    assert_eq!(
+        times,
+        [
+            (
+                SessionKind::Implementation,
+                Some("p/build"),
+                Some(5 * 60_000),
+                false,
+                false
+            ),
+            (
+                SessionKind::Implementation,
+                Some("p/second"),
+                Some(2 * 60_000),
+                false,
+                false
+            ),
+            (
+                SessionKind::FollowUpFixes,
+                Some("p/second"),
+                Some(60_000),
+                false,
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn missing_or_reversed_entry_times_preserve_unknown_and_measured_zero() {
+    let mut builder = SessionDetailsBuilder::new(&KanbanMetadata::default());
+    let mut untimed = reply(1, "partial", usage(0.0));
+    untimed.as_object_mut().unwrap().remove("timestamp");
+    untimed["message"]["timestamp"] = timestamp(&at(1)).unwrap().into();
+    let mut unknown = untimed.clone();
+    unknown["message"]["model"] = "unknown".into();
+    builder.add_planner_transcript(
+        [
+            unknown,
+            untimed,
+            reply(2, "partial", usage(0.0)),
+            reply(1, "partial", usage(0.0)),
+            reply(1, "partial", usage(0.0)),
+        ]
+        .into_iter()
+        .map(Ok::<_, ()>),
+    );
+    let facts = builder.finish("");
+    assert_eq!(facts.rows.len(), 2);
+    assert_eq!(facts.rows[0].model.as_deref(), Some("p/partial"));
+    assert_eq!(facts.rows[0].working_ms, Some(0));
+    assert!(facts.rows[0].time_incomplete);
+    assert_eq!(facts.rows[1].working_ms, None);
+    assert!(facts.rows[1].time_incomplete);
+    assert!(!facts.rows[1].incomplete);
+}
+
+#[test]
 fn missing_usage_is_not_zero_and_model_changes_alone_do_not_count_as_reviews() {
     let mut builder = SessionDetailsBuilder::new(&KanbanMetadata::default());
     add(
@@ -155,5 +268,8 @@ fn uses_latest_saved_observation_for_a_missing_worker_and_respects_review_preced
         assert_eq!(row.kind, SessionKind::FollowUpFixes);
         assert_eq!(row.model.as_deref(), Some("p/last"));
         assert_eq!(row.known_cost_usd, Some(0.25));
+        assert_eq!(row.working_ms, None);
+        assert!(row.time_incomplete);
+        assert!(!row.incomplete);
     }
 }

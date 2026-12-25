@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveKanbanVelocity,
-  deriveTaskExecutionTimeDurationMs,
   describeVelocityBucket,
   formatExecutionTimeDuration,
 } from "../features/kanban/model/kanbanVelocity";
@@ -24,6 +23,14 @@ import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageM
 
 const HOUR_MS = 60 * 60 * 1000;
 
+function monthlyVelocityFor(task: ReturnType<typeof makeTaskSummary>, now: Date) {
+  return deriveKanbanVelocity(
+    makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+    "monthly",
+    now,
+  );
+}
+
 describe("backend completion-evidence fixture reaches Daily/Weekly analytics", () => {
   it.each(["daily", "weekly"] as const)("keeps %s accounting stable after maintenance", (mode) => {
     const tasks = completionFixture.cases.map((row) =>
@@ -42,7 +49,7 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
     expect(before.executionTime).toMatchObject({ includedCount: 1, excludedCount: 0 });
     const oct28 = before.buckets.find((bucket) => bucket.key === "2026-10-28");
     if (mode === "daily") expect(oct28?.total).toBe(0);
-    expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(1500 * 60_000);
+    expect(before.executionTime.medianMs).toBe(1500 * 60_000);
     for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
     expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
     expect(deriveKanbanVelocity(workspace, mode, now, 1).period.offset).toBe(0);
@@ -91,7 +98,7 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
           ? "rolling median execution time (this day and the six before) 60 min"
           : "median execution time 60 min",
       );
-      expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(0);
+      expect(monthlyVelocityFor(tasks[0], now).executionTime.medianMs).toBe(0);
       for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
       expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
     },
@@ -251,7 +258,6 @@ describe("terminal age evidence stays independent of completion metrics", () => 
     expect(deriveKanbanVelocity(workspace, "daily", now)).toEqual(before);
     expect(before.grandTotal).toBe(1);
     expect(before.executionTime).toMatchObject({ includedCount: 1, medianMs: HOUR_MS });
-    expect(deriveTaskExecutionTimeDurationMs(done, now)).toBe(HOUR_MS);
     done.completedAt = null;
     expect(deriveKanbanVelocity(workspace, "daily", now).grandTotal).toBe(0);
   });
@@ -320,8 +326,9 @@ describe("decoded coverage preserves Velocity eligibility and accounting", () =>
           expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
             bucket.total,
           );
-        expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(HOUR_MS);
-        expect(deriveTaskExecutionTimeDurationMs(tasks[1], now)).toBe(HOUR_MS);
+        for (const task of tasks.slice(0, 2)) {
+          expect(monthlyVelocityFor(task, now).executionTime.medianMs).toBe(HOUR_MS);
+        }
         expect(JSON.stringify(workspace)).toBe(before);
         return model;
       });
@@ -418,7 +425,7 @@ const entry = (at: string | null) => ({
   reason: null,
 });
 
-describe("individual task execution time", () => {
+describe("Velocity execution time for one completion", () => {
   const now = new Date("2026-07-22T00:00:00Z");
   const completedTask = () =>
     makeTaskSummary({
@@ -433,16 +440,16 @@ describe("individual task execution time", () => {
       const task = completedTask();
       task.statusText = statusText;
       task.kanban!.scheduler = { ...task.kanban!.scheduler!, runState: "succeeded" };
-      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
+      expect(monthlyVelocityFor(task, now).grandTotal).toBe(0);
     },
   );
 
   it.each([null, "", "invalid", "2026-07-23T12:00:00Z", "2026-07-21T09:00:00Z"])(
     "rejects unavailable, future or inverted completion %s",
     (completedAt) => {
-      expect(
-        deriveTaskExecutionTimeDurationMs({ ...completedTask(), completedAt }, now),
-      ).toBeNull();
+      const velocity = monthlyVelocityFor({ ...completedTask(), completedAt }, now);
+      expect(velocity.executionTime.includedCount).toBe(0);
+      expect(velocity.executionTime.medianMs).toBeNull();
     },
   );
 
@@ -454,13 +461,17 @@ describe("individual task execution time", () => {
         implementationStartedAt,
         transitions: [entry("2026-07-21T10:00:00Z")],
       });
-      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
+      expect(monthlyVelocityFor(task, now).executionTime).toMatchObject({ excludedCount: 1 });
     },
   );
 
-  it("requires Kanban timing and a valid reference clock", () => {
-    expect(deriveTaskExecutionTimeDurationMs({ ...completedTask(), kanban: null }, now)).toBeNull();
-    expect(deriveTaskExecutionTimeDurationMs(completedTask(), new Date("invalid"))).toBeNull();
+  it("requires Kanban timing for a dated completion", () => {
+    expect(
+      monthlyVelocityFor({ ...completedTask(), kanban: null }, now).executionTime,
+    ).toMatchObject({
+      excludedCount: 1,
+      medianMs: null,
+    });
   });
 
   it.each([
@@ -468,24 +479,21 @@ describe("individual task execution time", () => {
     ["2026-07-21T11:58:30Z", "2026-07-21T12:00:00Z", "2 min"],
     ["2026-03-29T01:30:00+01:00", "2026-03-29T03:30:00+02:00", "60 min"],
     ["2026-07-01T12:00:00Z", "2026-07-21T12:00:00Z", "28800 min"],
-  ])("matches Velocity without its sample floor: %s → %s", (start, completedAt, expected) => {
-    const task = completedTask();
-    task.completedAt = completedAt;
-    task.kanban!.implementationStartedAt = start;
-    task.kanban!.transitions = [entry(completedAt)];
-    const before = JSON.stringify(task);
-    const reference = new Date(completedAt);
-    const duration = deriveTaskExecutionTimeDurationMs(task, reference);
-    const velocity = deriveKanbanVelocity(
-      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
-      "daily",
-      reference,
-    );
-    expect(duration).toBe(velocity.executionTime.medianMs);
-    expect(velocity.executionTime.includedCount).toBe(1);
-    expect(formatExecutionTimeDuration(duration)).toBe(expected);
-    expect(JSON.stringify(task)).toBe(before);
-  });
+  ])(
+    "retains the sample duration beneath the chart display floor: %s → %s",
+    (start, completedAt, expected) => {
+      const task = completedTask();
+      task.completedAt = completedAt;
+      task.kanban!.implementationStartedAt = start;
+      task.kanban!.transitions = [entry(completedAt)];
+      const before = JSON.stringify(task);
+      const reference = new Date(completedAt);
+      const { executionTime } = monthlyVelocityFor(task, reference);
+      expect(executionTime.includedCount).toBe(1);
+      expect(formatExecutionTimeDuration(executionTime.medianMs)).toBe(expected);
+      expect(JSON.stringify(task)).toBe(before);
+    },
+  );
 });
 
 describe("migrated ordinary-v1 execution timing", () => {
@@ -501,7 +509,9 @@ describe("migrated ordinary-v1 execution timing", () => {
   it("matches shared native projections and v1 per-task durations without mutation", () => {
     const before = JSON.stringify(tasks);
     tasks.forEach((task, index) => {
-      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBe(migratedFixtures[index].durationMs);
+      expect(monthlyVelocityFor(task, now).executionTime.medianMs).toBe(
+        migratedFixtures[index].durationMs,
+      );
     });
     expect(JSON.stringify(tasks)).toBe(before);
   });
@@ -551,7 +561,6 @@ describe("migrated ordinary-v1 execution timing", () => {
         transitions: [entry("2026-10-02T10:00:00Z")],
       }),
     };
-    expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
     const model = deriveKanbanVelocity(
       makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
       "daily",
@@ -561,20 +570,17 @@ describe("migrated ordinary-v1 execution timing", () => {
     expect(model.executionTime).toEqual({ includedCount: 0, excludedCount: 1, medianMs: null });
   });
 
-  it("retains completed/future/clock guards and genuine zero duration", () => {
+  it("retains completed and future guards and genuine zero duration", () => {
+    expect(monthlyVelocityFor({ ...tasks[1], statusText: "🟡 In progress" }, now).grandTotal).toBe(
+      0,
+    );
+    expect(monthlyVelocityFor(tasks[1], new Date("2026-10-01T00:00:00Z")).grandTotal).toBe(0);
+    expect(monthlyVelocityFor({ ...tasks[1], completedAt: null }, now).unbucketedDoneCount).toBe(1);
     expect(
-      deriveTaskExecutionTimeDurationMs({ ...tasks[1], statusText: "🟡 In progress" }, now),
-    ).toBeNull();
-    expect(deriveTaskExecutionTimeDurationMs(tasks[1], new Date("invalid"))).toBeNull();
-    expect(
-      deriveTaskExecutionTimeDurationMs(tasks[1], new Date("2026-10-01T00:00:00Z")),
-    ).toBeNull();
-    expect(deriveTaskExecutionTimeDurationMs({ ...tasks[1], completedAt: null }, now)).toBeNull();
-    expect(
-      deriveTaskExecutionTimeDurationMs(
+      monthlyVelocityFor(
         { ...tasks[1], completedAt: tasks[1].kanban!.implementationStartedAt },
         now,
-      ),
+      ).executionTime.medianMs,
     ).toBe(0);
   });
 });

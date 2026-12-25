@@ -2,6 +2,12 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { KanbanCardView } from "../features/kanban/ui/KanbanCardView";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { KanbanDetailRail } from "../features/kanban/ui/KanbanDetailRail";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import type { RootState } from "../store/store";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { piSessionStatusClass } from "../features/session-launch/domain/shellModel";
 import { selectKanbanDispatcherStatus } from "../features/kanban/state/kanbanSessionSelectors";
@@ -171,51 +177,61 @@ describe("recorded dispatcher identity", () => {
   });
 });
 
+function renderDispatcherSurface(surface: "card" | "kanban" | "cockpit", state: RootState) {
+  const card = dispatcherCard();
+  const store = createTestStore({
+    ...state,
+    workspace: { ...state.workspace, summary: makePivanWorkspaceWithTasks([card.task]) },
+  });
+  const localResumeSessionPath = "/fixture/recorded.jsonl";
+  if (surface === "cockpit") {
+    store.dispatch(taskRemembered({ sessionId: 10, taskPath: card.task.path }));
+    renderWithProviders(
+      <PiSessionShellContext.Provider value={createPiSessionShellMock().value}>
+        <TaskCockpitPane />
+      </PiSessionShellContext.Provider>,
+      { store },
+    );
+  } else {
+    renderWithProviders(
+      surface === "card" ? (
+        <KanbanCardView
+          card={card}
+          localResumeSessionPath={localResumeSessionPath}
+          selected={false}
+          onShowDetails={vi.fn()}
+        />
+      ) : (
+        <KanbanDetailRail
+          card={card}
+          localResumeSessionPath={localResumeSessionPath}
+          dispatcherSaving={false}
+          dispatcherError={null}
+          onOpenTask={vi.fn()}
+          onOpenArtifact={vi.fn()}
+          onClose={vi.fn()}
+        />
+      ),
+      { store },
+    );
+  }
+  return store;
+}
+
 describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surface) => {
   const role = surface === "card" ? "button" : "img";
   const queryDot = () => screen.queryByRole(role, { name: /Dispatcher session/ });
   it("hides a missing runtime status without falling back to the selected session", () => {
     const state = registeredStore().getState();
-    const store = createTestStore({
+    renderDispatcherSurface(surface, {
       ...state,
-      piRpc: {
-        ...state.piRpc,
-        sessions: { manual: state.piRpc.sessions.manual },
-      },
+      piRpc: { ...state.piRpc, sessions: { manual: state.piRpc.sessions.manual } },
     });
-    const card = dispatcherCard();
-    renderWithProviders(
-      surface === "card" ? (
-        <KanbanCardView card={card} selected={false} onShowDetails={vi.fn()} />
-      ) : (
-        <KanbanTaskDetailContent card={card} mode={surface} onOpenArtifact={vi.fn()} />
-      ),
-      { store },
-    );
     expect(queryDot()).toBeNull();
   });
 
   it("keeps dispatcher-dot wording and state aligned through live updates and closure", () => {
-    const store = registeredStore();
-    const card = dispatcherCard();
-    renderWithProviders(
-      surface === "card" ? (
-        <KanbanCardView
-          card={card}
-          selected={false}
-          onShowDetails={vi.fn()}
-          localResumeSessionPath="/fixture/recorded.jsonl"
-        />
-      ) : (
-        <KanbanTaskDetailContent
-          card={card}
-          mode={surface}
-          onOpenArtifact={vi.fn()}
-          localResumeSessionPath="/fixture/recorded.jsonl"
-        />
-      ),
-      { store },
-    );
+    const store = renderDispatcherSurface(surface, registeredStore().getState());
     const wording = {
       running: "Running",
       idle: "Idle",
@@ -237,11 +253,13 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
         expect(dot.parentElement).toHaveClass("kanban-card-actions");
         expect(within(screen.getByLabelText("Card overlays")).queryByRole("button")).toBeNull();
       } else {
-        expect(dot.closest(".kanban-card-actions")).toBeNull();
+        expect(dot.closest(".kanban-detail-title-row, .task-cockpit-title-row")).toBeVisible();
         expect(screen.queryByRole("button", { name: /Dispatcher session/ })).toBeNull();
       }
     }
-    expect(document.querySelector(".kanban-progress-badge")).toHaveTextContent("70%");
+    const progress =
+      surface === "cockpit" ? ".task-cockpit-header .tree-meta" : ".kanban-progress-badge";
+    expect(document.querySelector(progress)).toHaveTextContent("70%");
     for (const status of ["disconnected", "error"]) {
       act(() => setStatus(store, status));
       expect(queryDot()).toBeNull();
@@ -251,7 +269,7 @@ describe.each(["card", "kanban", "cockpit"] as const)("%s dispatcher dot", (surf
       store.dispatch(piRpcSessionUnregistered(9));
     });
     expect(queryDot()).toBeNull();
-    expect(screen.getByText("resume available")).toBeDefined();
+    if (surface !== "cockpit") expect(screen.getByText("resume available")).toBeVisible();
     expect(store.getState().harness.liveCockpitSessionId).toBe(10);
   });
 });
