@@ -26,6 +26,7 @@ pub(crate) enum Presence {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Snapshot {
     enabled: bool,
+    web_search: bool,
     revision: u64,
     presence: Presence,
     reason: Option<String>,
@@ -34,6 +35,8 @@ pub(crate) struct Snapshot {
 #[serde(rename_all = "camelCase")]
 struct Saved {
     enabled: bool,
+    #[serde(default)]
+    web_search: bool,
     revision: u64,
     #[serde(flatten)]
     unrelated: BTreeMap<String, serde_json::Value>,
@@ -225,12 +228,27 @@ fn read(path: &Path) -> Result<Saved, String> {
     }
     Ok(saved)
 }
-fn save_at(path: &Path, enabled: bool, revision: u64) -> Result<Saved, String> {
+#[derive(Clone, Copy)]
+struct Switches {
+    enabled: bool,
+    web_search: bool,
+}
+fn save_at(
+    path: &Path,
+    wanted: Switches,
+    revision: u64,
+    presence: impl FnOnce() -> Result<Presence, String>,
+) -> Result<Saved, String> {
     let mut saved = read(path)?;
     if saved.revision != revision {
         return Err("Claude Code settings changed; reload before saving".into());
     }
-    saved.enabled = enabled;
+    let turns_on = (wanted.enabled && !saved.enabled) || (wanted.web_search && !saved.web_search);
+    if turns_on && presence()? != Presence::Present {
+        return Err("Verify that Claude Code is installed before enabling".into());
+    }
+    saved.enabled = wanted.enabled;
+    saved.web_search = wanted.web_search;
     saved.revision = saved
         .revision
         .checked_add(1)
@@ -272,6 +290,7 @@ fn snapshot(saved: Saved) -> Result<Snapshot, String> {
     let (presence, reason) = cache().observation()?;
     Ok(Snapshot {
         enabled: saved.enabled,
+        web_search: saved.web_search,
         revision: saved.revision,
         presence,
         reason,
@@ -283,14 +302,21 @@ pub(crate) fn get() -> Result<Snapshot, String> {
         .map_err(|_e| "Claude Code settings lock unavailable")?;
     snapshot(read(&path()?)?)
 }
-pub(crate) fn save(enabled: bool, expected_revision: u64) -> Result<Snapshot, String> {
+pub(crate) fn save(
+    enabled: bool,
+    web_search: bool,
+    expected_revision: u64,
+) -> Result<Snapshot, String> {
     let _guard = STORAGE_LOCK
         .lock()
         .map_err(|_e| "Claude Code settings lock unavailable")?;
-    if enabled && cache().observation()?.0 != Presence::Present {
-        return Err("Verify that Claude Code is installed before enabling".into());
-    }
-    snapshot(save_at(&path()?, enabled, expected_revision)?)
+    let wanted = Switches {
+        enabled,
+        web_search,
+    };
+    snapshot(save_at(&path()?, wanted, expected_revision, || {
+        Ok(cache().observation()?.0)
+    })?)
 }
 pub(crate) fn recheck() -> Result<Snapshot, String> {
     cache().check(true, observe_presence)?;
@@ -301,6 +327,12 @@ pub(crate) fn enabled() -> Result<bool, String> {
         .lock()
         .map_err(|_e| "Claude Code settings lock unavailable")?;
     Ok(read(&path()?)?.enabled)
+}
+pub(crate) fn web_search_enabled() -> Result<bool, String> {
+    let _guard = STORAGE_LOCK
+        .lock()
+        .map_err(|_e| "Claude Code settings lock unavailable")?;
+    Ok(read(&path()?)?.web_search)
 }
 
 #[cfg(test)]

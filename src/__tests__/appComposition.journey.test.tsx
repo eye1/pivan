@@ -104,7 +104,7 @@ function configureNative(
         };
       case "get_claude_code_subscription":
         expect(args).toBeUndefined();
-        return { enabled: false, revision: 0, presence: "present", reason: null };
+        return { enabled: false, webSearch: false, revision: 0, presence: "present", reason: null };
       case "get_keep_awake_status":
         expect(args).toBeUndefined();
         return { enabled: false, holding: false };

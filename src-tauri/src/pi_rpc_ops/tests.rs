@@ -10,8 +10,9 @@ use super::prompt_context::{
 };
 use super::session_catalog::materialize_pivan_session_catalog;
 use super::session_launch::{
-    append_claude_code_extension, assemble_session_command, format_pi_spawn_error,
-    pi_rpc_child_path, spawn_rpc_session, PiRpcStartRequest, SessionCommandEnvironment,
+    append_claude_code_extension, append_web_search_extension, assemble_session_command,
+    format_pi_spawn_error, pi_rpc_child_path, spawn_rpc_session, PiRpcStartRequest,
+    SessionCommandEnvironment,
 };
 use super::shell_context::tests::{test_task_scratch, write_kanban};
 use super::wire::{map_raw_event, terminal_error_message_from_stderr_line};
@@ -863,6 +864,38 @@ fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
     assert_eq!(enabled.last().unwrap(), entry.to_str().unwrap());
     assert!(enabled.iter().any(|arg| arg == "--no-extensions"));
     assert_eq!(off, original);
+}
+
+#[test]
+fn web_search_and_subscription_extensions_load_independently() {
+    let _environment = crate::test_support::env_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let _bundle = EnvVarGuard::set("PIVAN_BUNDLED_PI_CLI_DIR", dir.path());
+    let original = pi_rpc_command_args(Path::new("/guard.ts"), Path::new("/skills"));
+    let root = dir
+        .path()
+        .join("node_modules/@earendil-works/pi-claude-code");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/index.ts"), "fixture").unwrap();
+    fs::write(root.join("LICENSE"), "MIT").unwrap();
+    let subscription = dir.path().join("pivan-claude-code.ts");
+    fs::write(&subscription, "fixture").unwrap();
+    assert!(append_web_search_extension(&mut original.clone(), true, None).is_err());
+    let search = dir.path().join("pivan-web-search.ts");
+    fs::write(&search, "fixture").unwrap();
+    for (provider, web_search) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut args = original.clone();
+        append_claude_code_extension(&mut args, provider, None).unwrap();
+        append_web_search_extension(&mut args, web_search, None).unwrap();
+        let mut expected = original.clone();
+        for (on, entry) in [(provider, &subscription), (web_search, &search)] {
+            if on {
+                expected.push("--extension".into());
+                expected.push(entry.to_str().unwrap().into());
+            }
+        }
+        assert_eq!(args, expected);
+    }
 }
 
 #[test]

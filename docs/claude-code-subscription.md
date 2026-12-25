@@ -22,6 +22,37 @@ Sign in separately with `claude auth login`; inspect status with `claude auth st
 
 Unavailable Claude Code defaults and saved Resume models produce explicit errors rather than allowing a Pivan-selected fallback to an API-billed provider. Choose another model deliberately when needed.
 
+## Web search
+
+**App Settings → Claude Code → Enable web search** gives newly started AI
+sessions of any model one tool, `web_search`, with one input: the question. It is
+off by default and independent of the subscription switch; both are saved in the
+same settings file and revision. Turning either off always works. A session gets
+the tool only when the switch is on and the CLI is found as it starts. Pivan loads
+`src-tauri/bundled-pi-cli/pivan-web-search.ts` for that.
+
+Each search is a separate `claude -p` run of Claude Haiku with `WebSearch` and
+`WebFetch` only: no file, shell, MCP or Pi tools, no user or project settings, no
+`CLAUDE.md`, file mentions or saved session, and an empty temporary working
+directory. The question travels on stdin. The run ends on cancel, session close
+or after 120 seconds. If Pi is force-killed, the run can continue until its next
+output or its own request timeout.
+
+Only a Claude plan login is used. `ANTHROPIC_API_KEY` is removed, other auth or
+backend overrides are refused and usage credits stay rejected as described under
+[privacy, quota and limitations](#privacy-quota-and-limitations). Searches count
+against your plan limits. The answer carries links and dates, is marked as web
+content and is cut at 16 KB. A run that searched or opened nothing is an error.
+
+**Page fetch runs on this Mac.** The run denies every IPv4 address literal and
+`localhost`, `.local`, `.internal`, `.lan` and `.home.arpa` names; Claude Code
+itself refuses names without a dot, including IPv6 literals. This does not cover a
+public DNS name that resolves to a private address, or a private zone with another
+suffix, so do not treat it as network isolation.
+
+The question is sent to Anthropic and drives public searches. Never put private
+workspace content or secrets in it.
+
 ## Model choices
 
 Shared pickers visibly identify **Claude Code** under Subscription,
@@ -77,5 +108,9 @@ The following historical warning is preserved at the operator's request; it is n
 ## Maintainer validation
 
 Build preparation consumes the nested committed lock and checks the complete runtime-module/license digest inventory in `src-tauri/bundled-pi-cli/claude-code-resource.json`, including warm/alias paths. Artifact verification checks that same packaged inventory. The checked system-message replay and signal-exit corrections described above are included in the final inventory. Remove each when upstream covers the same behavior; revalidate the input and final inventory hashes when changing the pin.
+
+`node scripts/test-web-search-extension.mjs` runs the web search extension against
+a fake CLI. It needs the prepared bundled Pi, so the nightly macOS job runs it and
+push CI does not.
 
 `node scripts/smoke-claude-code-subscription.mjs <fresh-task-scratch-child>` exercises the actual bundled extension and exact Pi RPC host with isolated synthetic CLI/auth/catalog/tool/abort/signal-exit auto-retry/recovery/Resume inputs, including a persisted unanswered tool call. It makes no real provider requests and is not subscription, billing, installed-app or real-service proof. Upstream's exact-pin relay/privacy/billing tests and affected native/UI suites complement it. Actual app smoke uses the [disposable identity-bound recipe](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures), without provider workers. Real-service proof requires legitimately available existing CLI authentication; never install, log in, copy credentials or opt into paid credits automatically.

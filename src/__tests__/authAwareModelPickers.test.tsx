@@ -30,7 +30,13 @@ beforeEach(() => {
 });
 it("uses acknowledged integration changes, not passive reads or stale replies, to retire Claude rows", async () => {
   const store = createTestStore();
-  const value = { enabled: true, revision: 1, presence: "present" as const, reason: null };
+  const value = {
+    enabled: true,
+    webSearch: false,
+    revision: 1,
+    presence: "present" as const,
+    reason: null,
+  };
   const acknowledge = (requestId: string, next = value) => {
     store.dispatch(claudeCodeRequested({ requestId, operation: "read" }));
     store.dispatch(claudeCodeReceived({ requestId, value: next }));

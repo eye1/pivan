@@ -216,3 +216,14 @@ it("caps only comparison; missing parser stops shadow but not baseline fallback 
   await expect(other.spawn("pwd")).resolves.toBeUndefined();
   expect(other.entries).toHaveLength(1);
 });
+it("permits web search by name in every mode while strict still refuses unknown tools", async () => {
+  const f = fixture();
+  for (const mode of ["baseline", "shadow", "strict"]) {
+    f.publish(mode);
+    expect(await f.evaluate("web_search", { question: "what is new?" })).toBeUndefined();
+  }
+  expect(await f.evaluate("web_fetch", { url: "https://example.com" })).toMatchObject({
+    block: true,
+    reason: expect.stringContaining("tool-schema-unsupported"),
+  });
+});
