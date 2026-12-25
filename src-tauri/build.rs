@@ -25,6 +25,7 @@ fn git_output(args: &[&str]) -> Option<String> {
         .filter(|candidate| candidate.is_file())
         .find_map(|git| {
             Command::new(git)
+                .env("GIT_OPTIONAL_LOCKS", "0")
                 .arg("-C")
                 .arg("..")
                 .args(args)
@@ -45,7 +46,12 @@ fn git_output(args: &[&str]) -> Option<String> {
 fn emit_git_build_identity() {
     println!("cargo:rerun-if-env-changed=PIVAN_GIT_SHA");
     for git_path_name in ["HEAD", "index"] {
-        if let Some(path) = git_output(&["rev-parse", "--git-path", git_path_name]) {
+        if let Some(path) = git_output(&[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            git_path_name,
+        ]) {
             println!("cargo:rerun-if-changed={path}");
         }
     }
