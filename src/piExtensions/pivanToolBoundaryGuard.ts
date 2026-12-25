@@ -68,6 +68,8 @@ function cacheWarmingExplicitlyEnabled(): boolean {
 }
 
 function structuredDecision(event: ToolCallEvent, cwd: string): GuardDecision {
+  if (event.toolName === "web_search")
+    return parserDecision("permitted", "web-search", [event.toolName]);
   if (!["read", "write", "edit", "ls"].includes(event.toolName))
     return parserDecision("unknown", "tool-schema-unsupported");
   const input = event.input as { path?: unknown } | null;

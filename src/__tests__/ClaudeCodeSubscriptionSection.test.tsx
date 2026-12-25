@@ -25,6 +25,7 @@ vi.mock("../services/claudeCodeSubscription", () => ({
 }));
 const off: ClaudeCodeSubscriptionSnapshot = {
   enabled: false,
+  webSearch: false,
   revision: 0,
   presence: "present",
   reason: null,
@@ -32,6 +33,9 @@ const off: ClaudeCodeSubscriptionSnapshot = {
 const get = vi.mocked(getClaudeCodeSubscription);
 const save = vi.mocked(saveClaudeCodeSubscription);
 const recheck = vi.mocked(recheckClaudeCodeSubscription);
+const subscription = () =>
+  screen.getByRole("checkbox", { name: "Enable Claude Code subscription" });
+const webSearch = () => screen.getByRole("checkbox", { name: "Enable web search" });
 function renderSection(store = createTestStore()) {
   return { ...renderWithProviders(<ClaudeCodeSubscriptionSection />, { store }), store };
 }
@@ -43,7 +47,7 @@ beforeEach(() => {
 describe("Claude Code opt-in Settings", () => {
   it("keeps opt-in wording clear about the route, billing and privacy before disclosure", async () => {
     renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
+    await waitFor(() => expect(subscription()).toBeEnabled());
     expect(screen.getByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
     const explanation = screen.getByText(/Pi routes subscription requests/);
     expect(explanation).toBeVisible();
@@ -56,9 +60,7 @@ describe("Claude Code opt-in Settings", () => {
     ]) {
       expect(explanation).toHaveTextContent(wording);
     }
-    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(
-      /App-wide.*future Pi processes.*Resume/,
-    );
+    expect(subscription()).toHaveAccessibleDescription(/App-wide.*future Pi processes.*Resume/);
     expect(
       screen.getByText("Warning and integration details").closest("details"),
     ).not.toHaveAttribute("open");
@@ -66,8 +68,8 @@ describe("Claude Code opt-in Settings", () => {
   it("reads cached presence on reopen without rechecking, changing model/session or browser persistence", async () => {
     const { store, unmount } = renderSection();
     const original = store.getState();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    await waitFor(() => expect(subscription()).toBeEnabled());
+    expect(subscription()).not.toBeChecked();
     unmount();
     renderSection(store);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
@@ -79,13 +81,13 @@ describe("Claude Code opt-in Settings", () => {
   it("keeps the app-wide acknowledgment when the selected workspace changes without another check", async () => {
     get.mockResolvedValue({ ...off, enabled: true });
     const { store } = renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeChecked());
+    await waitFor(() => expect(subscription()).toBeChecked());
     act(() =>
       store.dispatch(
         workspaceLoaded(makeWorkspaceSummary({ root: "/other-disposable-workspace" })),
       ),
     );
-    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(subscription()).toBeChecked();
     expect(store.getState().uiPrefs.claudeCode.value?.enabled).toBe(true);
     expect(get).toHaveBeenCalledTimes(1);
     expect(recheck).not.toHaveBeenCalled();
@@ -100,16 +102,16 @@ describe("Claude Code opt-in Settings", () => {
         }),
     );
     const { store, unmount } = renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    await waitFor(() => expect(subscription()).toBeEnabled());
+    fireEvent.click(subscription());
+    expect(subscription()).not.toBeChecked();
+    expect(subscription()).toBeDisabled();
     unmount();
     renderSection(store);
     expect(get).toHaveBeenCalledTimes(1);
     await act(async () => acknowledge({ ...off, enabled: true, revision: 1 }));
-    expect(screen.getByRole("checkbox")).toBeChecked();
-    expect(save).toHaveBeenCalledWith(true, 0);
+    expect(subscription()).toBeChecked();
+    expect(save).toHaveBeenCalledWith(true, false, 0);
     expect(recheck).not.toHaveBeenCalled();
   });
   it.each(["missing", "unknown", "checking"] as const)(
@@ -123,9 +125,9 @@ describe("Claude Code opt-in Settings", () => {
       recheck.mockResolvedValue(off);
       renderSection();
       await screen.findByText("Install or verify the CLI, then Recheck.");
-      expect(screen.getByRole("checkbox")).toBeDisabled();
+      expect(subscription()).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
-      await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
+      await waitFor(() => expect(subscription()).toBeEnabled());
       expect(recheck).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole("button", { name: "Recheck" })).not.toBeInTheDocument();
       expect(save).not.toHaveBeenCalled();
@@ -135,30 +137,30 @@ describe("Claude Code opt-in Settings", () => {
     get.mockResolvedValue({ ...off, enabled: true, presence: "missing" });
     save.mockResolvedValue({ ...off, revision: 1, presence: "missing" });
     renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
-    expect(screen.getByRole("checkbox")).toBeChecked();
-    fireEvent.click(screen.getByRole("checkbox"));
-    await waitFor(() => expect(save).toHaveBeenCalledWith(false, 0));
-    await waitFor(() => expect(screen.getByRole("checkbox")).not.toBeChecked());
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    await waitFor(() => expect(subscription()).toBeEnabled());
+    expect(subscription()).toBeChecked();
+    fireEvent.click(subscription());
+    await waitFor(() => expect(save).toHaveBeenCalledWith(false, false, 0));
+    await waitFor(() => expect(subscription()).not.toBeChecked());
+    expect(subscription()).toBeDisabled();
   });
   it("retains last confirmed choice on save failure and does not fabricate Off on read failure", async () => {
     save.mockRejectedValue(new Error("Cannot save settings"));
     const { unmount } = renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
-    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() => expect(subscription()).toBeEnabled());
+    fireEvent.click(subscription());
     expect(await screen.findByRole("alert")).toHaveTextContent("Cannot save settings");
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(subscription()).not.toBeChecked();
     unmount();
     get.mockRejectedValue(new Error("Malformed saved file"));
     const { store } = renderSection();
     expect(await screen.findByRole("alert")).toHaveTextContent("Malformed saved file");
     expect(store.getState().uiPrefs.claudeCode.value).toBeNull();
-    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(subscription()).toBeDisabled();
   });
   it("allows installed/signed-out enabling without claiming authentication, and preserves warning links", async () => {
     renderSection();
-    await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
+    await waitFor(() => expect(subscription()).toBeEnabled());
     expect(screen.getByText(/Presence is not login or subscription access/)).toBeInTheDocument();
     const disclosure = screen.getByText("Warning and integration details");
     expect(disclosure.tagName).toBe("SUMMARY");
@@ -171,6 +173,41 @@ describe("Claude Code opt-in Settings", () => {
       "href",
       "https://zed.dev/blog/anthropic-subscription-changes",
     );
+  });
+  it("saves web search on and off without changing the subscription choice", async () => {
+    get.mockResolvedValue({ ...off, enabled: true });
+    save.mockResolvedValueOnce({ ...off, enabled: true, webSearch: true, revision: 1 });
+    save.mockResolvedValueOnce({ ...off, enabled: true, revision: 2 });
+    renderSection();
+    await waitFor(() => expect(webSearch()).toBeEnabled());
+    expect(webSearch()).not.toBeChecked();
+    expect(webSearch()).toHaveAccessibleDescription(/newly started AI sessions of any model/);
+    fireEvent.click(webSearch());
+    await waitFor(() => expect(webSearch()).toBeChecked());
+    expect(save).toHaveBeenLastCalledWith(true, true, 0);
+    fireEvent.click(webSearch());
+    await waitFor(() => expect(webSearch()).not.toBeChecked());
+    expect(save).toHaveBeenLastCalledWith(true, false, 1);
+    expect(subscription()).toBeChecked();
+  });
+  it("blocks turning web search on without the CLI but always allows turning it off", async () => {
+    get.mockResolvedValue({ ...off, webSearch: true, presence: "missing" });
+    save.mockResolvedValue({ ...off, presence: "missing", revision: 1 });
+    renderSection();
+    await waitFor(() => expect(webSearch()).toBeEnabled());
+    expect(subscription()).toBeDisabled();
+    fireEvent.click(webSearch());
+    await waitFor(() => expect(webSearch()).toBeDisabled());
+    expect(webSearch()).not.toBeChecked();
+    expect(save).toHaveBeenCalledWith(false, false, 0);
+  });
+  it("shows a web search save error and keeps the confirmed choice", async () => {
+    save.mockRejectedValue(new Error("Cannot save settings"));
+    renderSection();
+    await waitFor(() => expect(webSearch()).toBeEnabled());
+    fireEvent.click(webSearch());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot save settings");
+    expect(webSearch()).not.toBeChecked();
   });
   it("rejects stale responses and excludes save/recheck overlap without workspace-scoping the choice", async () => {
     const store = createTestStore();

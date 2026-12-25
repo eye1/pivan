@@ -497,6 +497,7 @@ def observe_workspace_result(root: Path, *, refresh_metadata: bool = False) -> d
     started = time.monotonic()
     result = branch_health.observe(root, refresh_metadata=refresh_metadata)
     record_merged_change_sizes(root, budget_seconds=min(60.0, 165.0 - (time.monotonic() - started)))
+    record_merged_ci_times(root, budget_seconds=min(60.0, 165.0 - (time.monotonic() - started)))
     return result
 
 
@@ -509,3 +510,15 @@ def record_merged_change_sizes(root: Path, budget_seconds: float = 60.0) -> None
             pr_change_size_record.warn(outcome)
     except Exception as exc:
         print(f"WARNING: change-size sweep failed: {str(exc)[:200]}", file=sys.stderr)
+
+
+def record_merged_ci_times(root: Path, *, budget_seconds: float) -> None:
+    if budget_seconds < 10:
+        return
+    try:
+        import pr_ci_time_record
+        for outcome in pr_ci_time_record.sweep(root, budget_seconds=budget_seconds):
+            for warning in outcome["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
+    except (Exception, SystemExit) as exc:
+        print(f"WARNING: PR CI time sweep failed: {str(exc)[:200]}", file=sys.stderr)

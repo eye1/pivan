@@ -295,9 +295,17 @@ fn bundled_node_root(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn claude_code_extension(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    claude_code_entry(resource_dir, "pivan-claude-code.ts")
+}
+
+pub(crate) fn web_search_extension(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    claude_code_entry(resource_dir, "pivan-web-search.ts")
+}
+
+fn claude_code_entry(resource_dir: Option<&Path>, file_name: &str) -> Result<PathBuf, String> {
     let bundle = bundled_pi_root(resource_dir)?;
     let root = bundle.join("node_modules/@earendil-works/pi-claude-code");
-    let entry = bundle.join("pivan-claude-code.ts");
+    let entry = bundle.join(file_name);
     if !entry.is_file() || !root.join("src/index.ts").is_file() || !root.join("LICENSE").is_file() {
         return Err("Bundled Claude Code extension missing; rebuild or reinstall Pivan. Runtime package installation is not supported.".into());
     }

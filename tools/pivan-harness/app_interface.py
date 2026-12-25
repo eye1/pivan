@@ -27,7 +27,7 @@ OPERATIONS = {
     "remote-ci.repair-inspect": [],
     "remote-ci.repair-create": ["exact-task-publication"],
     "remote-ci.repair-start": ["repair-start-commitment"],
-    "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record"],
+    "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record", "pr-ci-time-record"],
     "remote-ci.run-facts": [],
     "remote-ci.run-decline": ["repair-decision-record"],
     "summaries.regenerate": ["generated-summaries"],

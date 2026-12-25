@@ -262,6 +262,20 @@ def backstop_change_size(ctx: FinalizeContext, result: FinalizeResult, *, rechec
         return None
 
 
+def backstop_ci_time(ctx: FinalizeContext, result: FinalizeResult, *, recheck) -> None:
+    if ctx.kanban_path is None:
+        return
+    try:
+        import pr_ci_time_record
+        for outcome in pr_ci_time_record.backstop(ctx.task_dir, recheck=recheck):
+            for warning in outcome["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
+            if outcome["record"] == "recorded":
+                result.changed.append("recorded PR CI time")
+    except (Exception, SystemExit) as exc:
+        print(f"WARNING: PR CI time backstop failed: {str(exc)[:200]}", file=sys.stderr)
+
+
 def dependent_checklists(ctx: FinalizeContext) -> list[Path]:
     epics_dir = ctx.workspace / "epics"
     if not epics_dir.is_dir():
@@ -504,8 +518,9 @@ def finalize(
             elif task_completion.read_regular(ctx.task_dir / "kanban.json") is not None:
                 raise ValueError("Kanban appeared during close tail; lock release refused.")
 
-        result.pending_tail = "change-size backstop"
+        result.pending_tail = "PR measurement backstop"
         backstop_change_size(ctx, result, recheck=recheck_close)
+        backstop_ci_time(ctx, result, recheck=recheck_close)
         result.pending_tail = "remote-CI enrollment"
         recheck_close()
         if not register_base_remote_ci(ctx, pr_json, result):

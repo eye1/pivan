@@ -8,6 +8,8 @@
         "scripts/smoke-claude-code-subscription.mjs!",
         "scripts/patch-bundled-claude-code.mjs!",
         "src-tauri/test-fixtures/claude-code-subscription.mjs!",
+        "scripts/test-web-search-extension.mjs!",
+        "src-tauri/test-fixtures/web-search-cli.mjs!",
         "scripts/test-tool-log-origin.mjs!",
         "scripts/smoke-tool-boundary.mjs!",
         "scripts/check-tool-boundary-roots.mjs!",
@@ -53,9 +55,9 @@
       "ignoreDependencies": ["@earendil-works/pi-coding-agent"]
     },
     "src-tauri/bundled-pi-cli": {
-      "entry": ["pivan-claude-code.ts!"],
+      "entry": ["pivan-claude-code.ts!", "pivan-web-search.ts!"],
       "project": ["*.ts"],
-      "ignoreDependencies": ["tree-sitter-bash", "web-tree-sitter"]
+      "ignoreDependencies": ["tree-sitter-bash", "typebox", "web-tree-sitter"]
     }
   }
 }

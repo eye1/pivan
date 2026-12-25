@@ -40,6 +40,27 @@ export function ClaudeCodeSubscriptionSection() {
           }
         />
       </label>
+      <label className="app-setting-row">
+        <span className="app-setting-copy">
+          <span className="app-setting-label">Enable web search</span>
+          <span id="claude-code-web-search-scope" className="app-setting-description">
+            Adds a web search tool to newly started AI sessions of any model. Each search runs
+            Claude Sonnet and counts against your Claude plan limits.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          aria-label="Enable web search"
+          aria-describedby="claude-code-web-search-scope claude-code-prerequisite"
+          checked={value?.webSearch === true}
+          disabled={!value || applying || (!value.webSearch && unavailable)}
+          onChange={(event) =>
+            void dispatch(
+              applyClaudeCodeSubscription({ kind: "save", webSearch: event.target.checked }),
+            )
+          }
+        />
+      </label>
       <p id="claude-code-prerequisite" className="app-setting-description">
         {!value
           ? "Reading saved choice and startup CLI check…"

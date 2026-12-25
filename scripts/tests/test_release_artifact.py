@@ -55,6 +55,7 @@ def package(tmp_path, monkeypatch):
                  "web-tree-sitter/web-tree-sitter.wasm", "tree-sitter-bash/tree-sitter-bash.wasm"):
         put(pi / f"node_modules/{name}", mode=0o755)
     put(pi / "pivan-claude-code.ts")
+    put(pi / "pivan-web-search.ts")
     extension = "@earendil-works/pi-claude-code"
     source = "https://codeload.github.com/earendil-works/pi-claude-code/tar.gz/53f46bb5f05ac97c01f077b5bc7b6bb765ce415f"
     dependencies[extension] = source

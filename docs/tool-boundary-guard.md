@@ -1,4 +1,3 @@
-
 # Parser-backed tool boundary
 
 The default guard parses shell operands and denies protected locations, broad
@@ -42,6 +41,10 @@ and real task/worker/safety controls remain separately authorized.
   malformed/missing config cannot silently downgrade an already-strict instance.
   Unknown mode/config cannot turn protection off. A real explicit valid baseline
   update is required to revert; neither a failed check nor baseline allow is fallback.
+
+Pivan's [`web_search`](claude-code-subscription.md#web-search) tool takes no path
+and is permitted by name in all three modes. Other unlisted tools are still
+refused in strict.
 
 ## Actual execution binding
 
@@ -165,7 +168,6 @@ static non-option words that look like paths. Known attached path options also c
 Grep/rg patterns, git revisions, printf/echo arguments and trace `--bullet`/`--note`
 values are data, not paths. Tilde matters only at the start of a path word. Shell
 substitutions within otherwise data-bearing words are still checked.
-
 
 Heredoc/herestring bodies are shell data, not file operands. Opaque interpreter input
 (Python, Node, Ruby, Perl, osascript, awk and sed programs) is separately scanned for

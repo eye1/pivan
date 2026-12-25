@@ -258,8 +258,8 @@
     "src/__tests__/BackgroundTaskStartsIndicator.test.tsx": 2639,
     "src/__tests__/CatalogCallbackCapture.test.tsx": 5981,
     "src/__tests__/ClaudeCodeSubscriptionSection.test.tsx": {
-      "bytes": 9034,
-      "reason": "Assert that changing provider integration leaves both default pairs intact."
+      "bytes": 10777,
+      "reason": "Assert that changing provider integration leaves both default pairs intact. Covers the web search switch: on, off, missing CLI and save error."
     },
     "src/__tests__/CleanupSettingsSection.test.tsx": 15435,
     "src/__tests__/CockpitActivityHydration.test.tsx": 12861,
@@ -441,7 +441,10 @@
     "src/__tests__/ThinkingLevelPickerModal.test.tsx": 1789,
     "src/__tests__/TraceConsumers.test.tsx": 4976,
     "src/__tests__/WorkspaceCiIndicator.component.test.tsx": 15247,
-    "src/__tests__/authAwareModelPickers.test.tsx": 12693,
+    "src/__tests__/authAwareModelPickers.test.tsx": {
+      "bytes": 12734,
+      "reason": "The Claude Code snapshot fixture carries the web search switch."
+    },
     "src/__tests__/builtInsBrowser.test.tsx": {
       "bytes": 10503,
       "reason": "Mock the new lazy Monaco seam without changing built-in document assertions."
@@ -490,7 +493,10 @@
     "src/__tests__/manualDiagnosticBackground.test.tsx": 4805,
     "src/__tests__/memoryObservations.test.tsx": 6009,
     "src/__tests__/mergeDelegation.test.tsx": 4593,
-    "src/__tests__/modelChoiceContext.test.tsx": 3283,
+    "src/__tests__/modelChoiceContext.test.tsx": {
+      "bytes": 3323,
+      "reason": "The Claude Code snapshot fixture carries the web search switch."
+    },
     "src/__tests__/monitoringStory.test.tsx": 7792,
     "src/__tests__/piResponseMeasurement.test.tsx": 16278,
     "src/__tests__/piSessionCompactions.test.tsx": 4504,
@@ -686,7 +692,10 @@
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 1989,
-    "src/__tests__/factories/modelChoices.ts": 1504,
+    "src/__tests__/factories/modelChoices.ts": {
+      "bytes": 1544,
+      "reason": "The Claude Code snapshot fixture carries the web search switch."
+    },
     "src/__tests__/factories/piEventBridge.ts": 2654,
     "src/__tests__/factories/piResponseMeasurement.ts": 1641,
     "src/__tests__/factories/piSessionShellMocks.ts": 1608,
@@ -697,8 +706,8 @@
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
     "src/__tests__/factories/settingsNative.ts": {
-      "bytes": 1751,
-      "reason": "Adds the Duty setting read the Settings modal now issues on open."
+      "bytes": 1792,
+      "reason": "Adds the Duty setting read the Settings modal now issues on open. The Claude Code snapshot fixture carries the web search switch."
     },
     "src/__tests__/factories/shellParserClock.ts": 599,
     "src/__tests__/factories/store.ts": 2311,

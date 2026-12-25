@@ -1583,34 +1583,41 @@ summary.kanban-completion-row:focus-visible {
   color: var(--text-soft);
 }
 
-.change-size-details {
+.pr-measurement-details {
   margin-top: 4px;
   font-size: 11px;
 }
 
-.change-size-details > summary {
+.pr-measurement-details > summary {
   cursor: pointer;
   color: var(--text-soft);
   list-style: none;
 }
 
-.change-size-details > summary::before {
+.pr-measurement-details > summary::before {
   content: "▸ ";
 }
 
-.change-size-details[open] > summary::before {
+.pr-measurement-details[open] > summary::before {
   content: "▾ ";
 }
 
-.change-size-details > summary:focus-visible {
+.pr-measurement-details > summary:focus-visible {
   outline: 2px solid #8aa8d0;
   outline-offset: 2px;
 }
 
-.change-size-details:not([open]) > :not(summary) {
+.pr-measurement-details:not([open]) > :not(summary) {
   display: none;
 }
 
-.change-size-details .change-size {
+.pr-measurement-details .change-size,
+.pr-ci-time-runs {
   margin: 4px 0 0 12px;
+}
+
+.pr-ci-time-runs {
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }

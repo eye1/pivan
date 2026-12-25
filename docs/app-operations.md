@@ -11,7 +11,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
 | `prerequisite_ops::check_harness_validation`                | `workspace.validate`         | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                                                                 | Native readiness and app contract tests; core validator tests     |
 | `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair` | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.                                   | Native Check tests; generated-progress repair and validator tests |
-| `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads and Git-private versioned branch-health writes only; finite task results, never historical task-alarm reconciliation, notification delivery, merge/dispatch/finalize/cleanup. | Remote CI tests, observation-no-mutation contract                 |
+| `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads, Git-private branch-health writes, finite task results and merged-PR measurements; no alarm reconciliation, notifications, merge, dispatch, finalize or cleanup. | Remote CI tests, observation-no-mutation contract                 |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                                                              | Native sync conflict tests; sync-progress tests                   |
 | `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation.                                  | Shared verifier/legacy parity and guided-create claim tests       |
 | `task_created::ready`                                       | `task.ready-produce`         | Generated summaries and one exclusive ready request bound to the exact live origin and receipt; never claims or launches a worker.                                                         | Shared producer and native idle claim tests                       |
@@ -23,6 +23,10 @@ Inventory searches cover native `pivan-harness` resolution, private `rh-*.py`
 paths and runtime references. CLI examples in diagnostics and conflict previews
 are intentional operator guidance, not app execution. Test fixtures are not
 production callers. Native Git/file operations remain native.
+
+`remote-ci.observe` can record [change size](cli/source.md#pr-change-size-breakdown)
+(`pr-change-size-record`) and [CI time](cli/source.md#pr-ci-time) (`pr-ci-time-record`)
+for provider-merged task PRs within the observation budget.
 
 `task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion`, `origin-branch-deletion` and `system-temp-deletion` effects), with `retention.inspect` as a read-only domain operation. Task resources come from the selected workspace's ownership records; the [system temp folder pass](task-scratch.md#system-temp-folder) uses the application environment. Neither operation accepts frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling does not depend on Pi or Remote CI readiness. Open/resume sweeps are immediate; subsequent sweeps run one hour after completion. Lifecycle/CI hints and eligibility deadlines never accelerate cleanup or grant deletion authority.
 
@@ -47,8 +51,6 @@ cleanup errors; those are not validation/mutation success. Retired delegation
 routes refuse without new execution effects. Interrupted native calls report
 cancelled/timed-out with unknown effects; reconcile before retry. Malformed
 operation-specific results and unexpected effect declarations are rejected.
-
-`remote-ci.observe` also records the breakdown of provider-merged task PRs (effect `pr-change-size-record`).
 
 `remote-ci.observe` retains its empty payload and additionally accepts only
 `{"refreshMetadata": true}` (or `false`) with a strict boolean. This is monitoring data

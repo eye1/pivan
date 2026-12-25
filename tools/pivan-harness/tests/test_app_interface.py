@@ -51,7 +51,7 @@ def test_monitor_refresh_intent_is_optional_strict_boolean_not_authority(tmp_pat
     assert result['ok'] is (type(value) is bool)
     assert execute.called is (type(value) is bool)
     if result['ok']:
-        assert result['effects'] == ['local-ci-evidence', 'pr-change-size-record']
+        assert result['effects'] == ['local-ci-evidence', 'pr-change-size-record', 'pr-ci-time-record']
         assert execute.call_args.args[2] == {'refreshMetadata': value}
 
 
@@ -379,7 +379,7 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
     with patch.object(branch_health, 'Provider', side_effect=lambda: Provider(query)):
         for _ in range(2):
             response = app.respond(request(root, 'remote-ci.observe'), 'test')
-            assert response['ok'] and response['effects'] == ['local-ci-evidence', 'pr-change-size-record']
+            assert response['ok'] and response['effects'] == ['local-ci-evidence', 'pr-change-size-record', 'pr-ci-time-record']
             result = response['result']
             assert result['schemaVersion'] == 2 and result['summary']['enrolledRepositories'] == 1
             assert result['repositories'][0]['eligibility']['state'] == 'active'
