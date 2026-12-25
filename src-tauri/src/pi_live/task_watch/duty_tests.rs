@@ -4,7 +4,6 @@ use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
 use pivan_domain::duty::runs::FailedRun;
 use pivan_domain::pi_history::PiSessionDisplayType;
-use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use std::path::PathBuf;
 use std::{
     fs,
@@ -150,25 +149,12 @@ impl World {
 
     fn coordinator(&mut self) {
         self.session("coordinator", false);
-        let control = super::super::coordinator::Control::new(
-            self.app.handle().clone(),
-            "coordinator".into(),
-        );
-        self.on("coordinator", |handle| {
-            handle.task_watch.coordinator = Some(control);
-        });
     }
 
     fn enable_coordinator(&self) {
-        use super::super::coordinator::view_or_set;
-        let view = view_or_set("coordinator", None, &self.state)
-            .unwrap()
-            .unwrap();
-        let change = serde_json::from_value(
-            json!({"enabled":true,"revision":serde_json::to_value(view).unwrap()["revision"]}),
-        )
-        .unwrap();
-        view_or_set("coordinator", Some(change), &self.state).unwrap();
+        self.on("coordinator", |handle| {
+            super::super::tests::assist(handle, "coordinator");
+        });
     }
 
     fn watch(&self, sid: &str) {
@@ -272,7 +258,7 @@ fn one_duty_session_per_epic_hears_of_each_new_item_once() {
 }
 
 #[test]
-fn only_a_coordinator_with_its_mode_on_takes_a_task_away() {
+fn only_a_live_epic_assistant_takes_a_task_away() {
     let _env = env_guard();
     let mut world = World::new();
     world.coordinator();
@@ -281,7 +267,7 @@ fn only_a_coordinator_with_its_mode_on_takes_a_task_away() {
     world.enable_coordinator();
     assert!(matches!(world.evaluate(), Reconsidered::Nothing));
     world.on("coordinator", |handle| {
-        handle.task_watch.clear_operator_grant();
+        handle.task_watch.display_type = None;
     });
     world.duty();
     world.check("review").unwrap();
@@ -308,7 +294,7 @@ fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unst
     world.check("start").unwrap();
     assert!(world.check("review").is_err());
     world.on("duty", |handle| {
-        handle.task_watch.revoke_operator(GrantEnd::Stop);
+        handle.task_watch.stop_duty();
     });
     assert!(authority(&world).is_none());
     assert!(world.check("start").is_err());
@@ -521,7 +507,7 @@ fn a_run_is_told_once_holds_the_session_open_and_its_repair_task_may_start() {
     world.watch("coordinator");
     assert!(world.check("start").unwrap_err().contains("coordinator"));
     world.on("coordinator", |handle| {
-        handle.task_watch.clear_operator_grant();
+        handle.task_watch.display_type = None;
     });
     world.status("🟡 In progress");
     assert!(world.check("start").is_err());
@@ -638,12 +624,12 @@ const WORKERS: [&str; 4] = ["current", "watched", "created", "unrelated"];
 const ACTIONS: [&str; 4] = ["start", "review", "resume", "approve-chain"];
 const NOT_LIVE: &str =
     "No live session for that task and role; task-message never starts or reopens a session";
-const COORDINATOR_OFF: &str =
-    "Coordinator mode is off; ask the operator to turn it on in this session. No message was sent.";
+const NOT_ASSISTANT: &str =
+    "Only an epic assistant can message other sessions. No message was sent.";
 const DUTY_OFF: &str =
     "Duty is off for this epic or this session was stopped. No message was sent.";
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
-const STALE_CHOICES: &str = "Model and thinking choices require the current Coordinator mode grant";
+const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
 const DUTY_CLOSES: &str = "A duty session closes only its reviewers and creators, and the original worker of an open item";
 
 fn case_world() -> World {
@@ -715,6 +701,16 @@ impl World {
                 (None, None) => "no-grant".into(),
             }
         })
+    }
+
+    fn confirm(&self, sid: &str, transcript: &std::path::Path) {
+        let emitter = super::super::EventLoopEmitter::new(self.app.handle().clone(), sid.into(), 1);
+        self.on(sid, |handle| {
+            let id = handle.task_watch.identity_probe.clone().unwrap();
+            let mut reply = json!({"type":"response", "command":"get_state", "id":id,
+                "success":true, "data":{"sessionFile":transcript}});
+            handle.observe_task_watch(&emitter, &mut reply);
+        });
     }
 
     fn binding_of(&self, sid: &str) -> Binding {
@@ -790,7 +786,13 @@ impl World {
         crate::task_start::CoordinatorAuthority::authorize(&self.watch_of(sid), &request).map(drop)
     }
 
-    fn assert_every_action_refuses(&self, sid: &str, message: &str, close: &str, start: &str) {
+    fn assert_every_action_refuses(
+        &self,
+        sid: &str,
+        message: &str,
+        close: &str,
+        [start, resume]: [&str; 2],
+    ) {
         for (worker, task) in WORKERS.into_iter().zip(TASKS) {
             assert_eq!(
                 self.plain(sid, task, None).unwrap_err(),
@@ -811,7 +813,7 @@ impl World {
             for action in ACTIONS {
                 assert_eq!(
                     self.authorize(sid, action, task).unwrap_err(),
-                    start,
+                    if action == "resume" { resume } else { start },
                     "{action} {worker}"
                 );
             }
@@ -826,15 +828,18 @@ fn case_table_coordinator() {
     let sid = "coordinator";
     world.assert_every_action_refuses(
         sid,
-        COORDINATOR_OFF,
-        "Coordinator mode is off",
-        "Coordinator mode is off or this grant is no longer current",
+        NOT_ASSISTANT,
+        "Only an epic assistant can close other sessions.",
+        [
+            "Only an epic assistant can do this without `--operator-message` naming the task.",
+            "Only an epic assistant can use `--resume`; otherwise use the task's Resume control.",
+        ],
     );
     assert_eq!(
         world
             .message(sid, json!({"task":TASK,"text":" "}))
             .unwrap_err(),
-        COORDINATOR_OFF
+        NOT_ASSISTANT
     );
     world.enable_coordinator();
     let grant = world.grant_id(sid);
@@ -948,15 +953,15 @@ fn case_table_duty_off_and_stopped() {
         world.assert_every_action_refuses(
             sid,
             DUTY_OFF,
-            "Coordinator mode is off",
-            "Duty is off or this session was stopped",
+            "Duty is off for this epic or this session was stopped. Nothing was closed.",
+            ["Duty is off or this session was stopped"; 2],
         );
     };
     world.switch(false);
     refuses();
     world.switch(true);
     world.on(sid, |handle| {
-        handle.task_watch.revoke_operator(GrantEnd::Stop)
+        handle.task_watch.stop_duty();
     });
     refuses();
 }
@@ -992,4 +997,97 @@ fn case_table_two_live_sessions_on_one_task() {
     );
     record_started(&mut world.handles(), duty, "second");
     assert_eq!(world.plain(duty, WATCHED, None).unwrap(), "second");
+}
+
+#[test]
+fn every_other_session_type_is_refused() {
+    use PiSessionDisplayType::{Creator, Duty, Other, Reviewer, Task};
+    let _env = env_guard();
+    let world = case_world();
+    let sid = "coordinator";
+    for kind in [
+        None,
+        Some(Other),
+        Some(Task),
+        Some(Creator),
+        Some(Reviewer),
+        Some(Duty),
+    ] {
+        world.enable_coordinator();
+        world.on(sid, |handle| handle.task_watch.display_type = kind);
+        world.assert_every_action_refuses(
+            sid,
+            NOT_ASSISTANT,
+            "Only an epic assistant can close other sessions.",
+            [
+                "Only an epic assistant can do this without `--operator-message` naming the task.",
+                "Only an epic assistant can use `--resume`; otherwise use the task's Resume control.",
+            ],
+        );
+    }
+}
+
+#[test]
+fn stop_keeps_the_permission_and_a_forked_conversation_gets_its_own() {
+    let _env = env_guard();
+    let world = case_world();
+    let sid = "coordinator";
+    world.enable_coordinator();
+    let before = world.grant_id(sid);
+    world.on(sid, |handle| handle.send_abort().unwrap());
+    assert_eq!(world.grant_id(sid), before);
+    assert_eq!(world.plain(sid, WATCHED, None).unwrap(), "watched");
+    world.authorize(sid, "resume", WATCHED).unwrap();
+
+    let fork = world.workspace.join("fork.jsonl");
+    world.on(sid, |handle| {
+        handle
+            .send_raw(r#"{"type":"fork","entryId":"e1"}"#)
+            .unwrap();
+        assert!(handle.task_watch.authority().is_none(), "not yet confirmed");
+        handle.probe_watch_identity().unwrap();
+    });
+    world.confirm(sid, &fork);
+    let after = world.grant_id(sid);
+    assert_ne!(after, before);
+    assert_eq!(
+        world.switch_to(sid, WATCHED, &before).unwrap_err(),
+        STALE_CHOICES
+    );
+    assert_eq!(world.plain(sid, WATCHED, None).unwrap_err(), OUTSIDE);
+    store::update(&world.store(), &world.name, |watches| {
+        watches.subscribe(WATCHED, fork.to_str().unwrap())
+    })
+    .unwrap();
+    for action in ACTIONS {
+        world.authorize(sid, action, WATCHED).unwrap();
+    }
+    assert_eq!(world.switch_to(sid, WATCHED, &after), Ok(()));
+    assert_eq!(world.close_on(sid, WATCHED, None), Ok(()));
+}
+
+#[test]
+fn only_a_duty_session_has_a_header_state_and_it_is_told_when_it_changes() {
+    let _env = env_guard();
+    let world = case_world();
+    let state_of =
+        |sid: &str| serde_json::to_value(session_state(sid, &world.state).unwrap()).unwrap();
+    let changes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = changes.clone();
+    world.on("duty", |handle| {
+        handle.task_watch.duty_changed = Some(Box::new(move || {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }));
+    });
+    world.enable_coordinator();
+    assert_eq!(state_of("coordinator"), json!(null));
+    assert_eq!(state_of("duty"), json!({"on":true, "stopped":false}));
+    world.switch(false);
+    assert_eq!(state_of("duty"), json!({"on":false, "stopped":false}));
+    world.on("duty", |handle| handle.send_abort().unwrap());
+    assert_eq!(state_of("duty"), json!({"on":false, "stopped":true}));
+    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    world.on("duty", |handle| handle.task_watch.leaving(false));
+    assert_eq!(state_of("duty"), json!(null));
+    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 2);
 }

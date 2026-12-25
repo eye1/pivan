@@ -39,7 +39,7 @@ pub fn validate_request(
     match &request.coordinator_grant_id {
         Some(grant_id) if request.operator_message_id.is_empty() => {
             if !coordinator.is_some_and(|grant| &grant.grant_id == grant_id) {
-                return Err("Coordinator mode is off or this grant is no longer current".into());
+                return Err("This session's conversation changed; nothing was started".into());
             }
         }
         None if native_messages.contains(&request.operator_message_id) => (),

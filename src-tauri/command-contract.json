@@ -173,7 +173,7 @@
   "pi_rpc_release_chat_drop": ["session_id", "attachment_ids", "state"],
   "pi_rpc_send_answer": ["session_id", "question_id", "value", "state"],
   "pi_rpc_send_abort": ["session_id", "state"],
-  "pi_rpc_operator_delegation": ["session_id", "change", "state"],
+  "pi_rpc_duty_session": ["session_id", "state"],
   "pi_rpc_resolve_session_path": ["session_path"],
   "pi_rpc_send_raw": ["session_id", "json", "app", "state"],
   "frontend_recovery_begin": [],

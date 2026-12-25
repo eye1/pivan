@@ -11,10 +11,9 @@ const LIVE_CAPACITY: usize = 64;
 use pivan_domain::{
     pi_history::delivery::SessionDelivery,
     pi_live::task_watch::{
-        coordinator_notice::user_message_text,
         delivery::{
-            cleared_steer_notice, delivery_input, render_delivery, take_batch, DeliveryRoute,
-            Queued,
+            cleared_steer_notice, delivery_input, render_delivery, take_batch, user_message_text,
+            DeliveryRoute, Queued,
         },
         turn::Input,
     },
@@ -186,10 +185,7 @@ fn send(
         sequence: 0,
         route,
     });
-    if handle
-        .write_run_input(&command, &command.to_string(), was_busy)
-        .is_err()
-    {
+    if handle.write_stdin(&command.to_string()).is_err() {
         handle.task_watch.retain_undelivered();
         return Err("Task session input could not be written. Watch events were retained; messages were not retried.".into());
     }
@@ -246,10 +242,6 @@ impl PiRpcSessionHandle {
         value: &mut Value,
     ) {
         let sid = &emitter.sid;
-        if let Some(text) = self.task_watch.notices.observe(value) {
-            progress(emitter, sid, "task_session_delivery", text, None);
-            return;
-        }
         let kind = value["type"].as_str().unwrap_or_default();
         let delivered = kind == "message_start"
             && self.task_watch.delivery.as_ref().is_some_and(|delivery| {
@@ -354,11 +346,7 @@ impl PiRpcSessionHandle {
         };
         if value["success"] == true && self.task_watch.binding.is_some() {
             self.task_watch.arrived(transcript);
-            self.task_watch.restore_coordinator_notice(transcript);
             self.task_watch.restore_pending = true;
-            if let Some(control) = &self.task_watch.coordinator {
-                control.notify();
-            }
         }
     }
 }

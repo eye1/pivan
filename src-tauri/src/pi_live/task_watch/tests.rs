@@ -3,6 +3,14 @@ use crate::test_support::task_world::TaskWorld;
 use pivan_domain::pi_live::task_watch::{delivery::delivery_input, turn::Input};
 use serde_json::json;
 
+pub(super) fn assist(handle: &mut crate::pi_rpc_ops::PiRpcSessionHandle, sid: &str) {
+    handle.task_watch.display_type = Some(pivan_domain::pi_history::PiSessionDisplayType::Epic);
+    handle.task_watch.grant = Some(pivan_domain::task_authority::CoordinatorGrant {
+        session_id: sid.into(),
+        grant_id: new_grant_id(),
+    });
+}
+
 pub(super) fn event(task: &str, role: Role, response: &str) -> IdleEvent {
     IdleEvent {
         version: 1,

@@ -69,7 +69,7 @@ import { TaskCockpitGitStateTab, type GitOpeningFocus } from "./TaskCockpitGitSt
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
-import { OperatorDelegationControl } from "../../session-interaction/ui/OperatorDelegationControl";
+import { DutySessionState } from "../../session-interaction/ui/DutySessionState";
 import {
   deriveCockpitTabAvailability,
   resolveActiveCockpitTab,
@@ -570,7 +570,7 @@ export function TaskCockpitPane() {
         sessionControl={
           livePiRpcSessionId && liveCockpitSessionId != null ? (
             <div className="task-cockpit-session-controls">
-              <OperatorDelegationControl key={livePiRpcSessionId} sessionId={livePiRpcSessionId} />
+              <DutySessionState key={livePiRpcSessionId} sessionId={livePiRpcSessionId} />
               <SessionToolBoundaryGuard
                 sessionId={livePiRpcSessionId}
                 cockpitSessionId={liveCockpitSessionId}

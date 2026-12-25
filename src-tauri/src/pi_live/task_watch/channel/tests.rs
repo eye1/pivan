@@ -3,7 +3,6 @@ use crate::{
     pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState},
     task_created, task_start,
 };
-use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use std::process::{Child, Command, Stdio};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 
@@ -57,9 +56,8 @@ fn register_fixture_session(state: &RpcGlobalState, id: &str) -> Child {
     child
 }
 
-fn bind_fixture_sessions<R: Runtime>(
+fn bind_fixture_sessions(
     state: &RpcGlobalState,
-    app: tauri::AppHandle<R>,
     binding: &Binding,
     origin: Arc<Mutex<task_start::Channel>>,
     creator: &str,
@@ -69,10 +67,6 @@ fn bind_fixture_sessions<R: Runtime>(
     let caller = handles.get_mut("caller").unwrap();
     caller.start_channel = Some(origin);
     caller.task_watch.binding = Some(binding.clone());
-    caller.task_watch.coordinator = Some(super::super::coordinator::Control::new(
-        app,
-        "caller".into(),
-    ));
     let workspace = Path::new(&binding.workspace);
     let target = handles.get_mut(creator).unwrap();
     target.task_created_channel = task_created::Channel::provision(
@@ -92,13 +86,8 @@ fn bind_fixture_sessions<R: Runtime>(
 }
 
 fn set_grant(state: &RpcGlobalState) {
-    use super::super::coordinator::view_or_set;
-    let view = view_or_set("caller", None, state).unwrap().unwrap();
-    let change = serde_json::from_value(
-        json!({"enabled":true,"revision":serde_json::to_value(view).unwrap()["revision"]}),
-    )
-    .unwrap();
-    view_or_set("caller", Some(change), state).unwrap();
+    let mut handles = state.0.lock().unwrap();
+    super::super::tests::assist(handles.get_mut("caller").unwrap(), "caller");
 }
 
 #[test]
@@ -192,14 +181,7 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         &workspace, &request, &creator,
     )));
     let children = ["caller", &creator].map(|id| register_fixture_session(&state, id));
-    bind_fixture_sessions(
-        &state,
-        app.handle().clone(),
-        &binding,
-        origin.clone(),
-        &creator,
-        &request,
-    );
+    bind_fixture_sessions(&state, &binding, origin.clone(), &creator, &request);
     let message = || {
         Request::Message(Message {
             task: None,
@@ -214,7 +196,7 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         |binding: &Binding| apply(&mut state.0.lock().unwrap(), "caller", binding, message());
     assert_eq!(
         request_creator_close(&state, &binding, &request).0["reason"],
-        "Coordinator mode is off"
+        "Only an epic assistant can close other sessions."
     );
     set_grant(&state);
     assert!(with_binding(&binding).is_err(), "launch not yet confirmed");
@@ -238,12 +220,18 @@ fn live_creator_messages_follow_the_callers_grant_and_exact_request() {
         ..binding.clone()
     })
     .is_err());
-    state.0.lock().unwrap()["caller"]
+    state
+        .0
+        .lock()
+        .unwrap()
+        .get_mut("caller")
+        .unwrap()
         .task_watch
-        .revoke_operator(GrantEnd::Stop);
-    assert!(with_binding(&binding)
-        .unwrap_err()
-        .starts_with("Coordinator mode is off"));
+        .display_type = None;
+    assert_eq!(
+        with_binding(&binding).unwrap_err(),
+        "Only an epic assistant can message other sessions. No message was sent."
+    );
     assert!(state.0.lock().unwrap()[&creator]
         .task_watch
         .queued
@@ -336,10 +324,7 @@ fn assert_creator_selection_is_bound<R: Runtime>(
         .get("caller")
         .unwrap()
         .task_watch
-        .coordinator
-        .as_ref()
-        .unwrap()
-        .grant()
+        .authority()
         .unwrap();
     let message = Message {
         task: None,
@@ -358,11 +343,7 @@ fn assert_creator_selection_is_bound<R: Runtime>(
         choice,
     )
     .unwrap();
-    handles
-        .get("caller")
-        .unwrap()
-        .task_watch
-        .revoke_operator(GrantEnd::Stop);
+    super::super::tests::assist(handles.get_mut("caller").unwrap(), "caller");
     drop(handles);
     let reply = attempt.run(
         &state.0,
@@ -409,19 +390,10 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
     }
 }
 
-fn bind_selection_worker<R: Runtime>(
-    state: &RpcGlobalState,
-    app: tauri::AppHandle<R>,
-    binding: &Binding,
-    task: &Path,
-) {
+fn bind_selection_worker(state: &RpcGlobalState, binding: &Binding, task: &Path) {
     let mut handles = state.0.lock().unwrap();
     let caller = handles.get_mut("caller").unwrap();
     caller.task_watch.binding = Some(binding.clone());
-    caller.task_watch.coordinator = Some(super::super::coordinator::Control::new(
-        app,
-        "caller".into(),
-    ));
     let worker = handles.get_mut("worker").unwrap();
     worker.task_path = Some(task.to_str().unwrap().into());
     worker.task_watch.binding = Some(Binding {
@@ -460,7 +432,7 @@ fn assert_watched_task_refuses_without_grant(
     for role in [None, Some(Role::Implementation)] {
         assert!(plain_task_message(state, binding, task, role)
             .unwrap_err()
-            .starts_with("Coordinator mode is off"));
+            .starts_with("Only an epic assistant"));
     }
     let reference = task_reference(Path::new(&binding.workspace), task, true).unwrap();
     store::update(&binding.store, &binding.workspace, |w| {
@@ -489,7 +461,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
         transcript: "/caller.jsonl".into(),
         store: workspace.join("store.json"),
     };
-    bind_selection_worker(&state, app.handle().clone(), &binding, &task);
+    bind_selection_worker(&state, &binding, &task);
     let mut message = Message {
         task: Some(task.to_str().unwrap().into()),
         creator_request_id: None,
@@ -512,7 +484,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     assert!(reserve(&message)
         .err()
         .unwrap()
-        .starts_with("Coordinator mode is off"));
+        .starts_with("Only an epic assistant"));
     {
         let handles = state.0.lock().unwrap();
         assert!(handles["worker"].task_watch.queued.is_empty());
@@ -521,10 +493,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
     set_grant(&state);
     message.coordinator_grant_id = state.0.lock().unwrap()["caller"]
         .task_watch
-        .coordinator
-        .as_ref()
-        .unwrap()
-        .grant()
+        .authority()
         .map(|grant| grant.grant_id);
     assert!(plain().unwrap_err().contains("outside this coordinator"));
     assert!(reserve(&message).is_err(), "out of scope");
@@ -544,9 +513,7 @@ fn idle_selection_rechecks_grant_scope_and_busy_target_before_use() {
         reserve(&message).is_err(),
         "a competing switch cannot reserve the inbox"
     );
-    state.0.lock().unwrap()["caller"]
-        .task_watch
-        .revoke_operator(GrantEnd::Stop);
+    set_grant(&state);
     let emitter = EventLoopEmitter::new(app.handle().clone(), "caller".into(), 1);
     let receipt = attempt.run(
         &state.0,
@@ -650,10 +617,7 @@ fn register_settings_session<R: Runtime>(
 fn switch_message(state: &RpcGlobalState, task: &Path) -> Message {
     let grant = state.0.lock().unwrap()["caller"]
         .task_watch
-        .coordinator
-        .as_ref()
-        .unwrap()
-        .grant()
+        .authority()
         .unwrap();
     Message {
         task: Some(task.to_str().unwrap().into()),
@@ -697,7 +661,7 @@ fn a_confirmed_switch_delivers_the_message_after_a_questionnaire_reply() {
         transcript: "/caller.jsonl".into(),
         store: workspace.join("store.json"),
     };
-    bind_selection_worker(&state, app.handle().clone(), &binding, &task);
+    bind_selection_worker(&state, &binding, &task);
     set_grant(&state);
     subscribe(&binding, task.to_str().unwrap()).unwrap();
     let message = switch_message(&state, &task);
@@ -878,7 +842,6 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     };
     subscribe(&binding, task).unwrap();
     let state = RpcGlobalState::new();
-    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let mut children =
         ["caller", "worker", "reviewer"].map(|id| register_fixture_session(&state, id));
     {
@@ -895,10 +858,6 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
         }
         let caller = handles.get_mut("caller").unwrap();
         caller.task_watch.binding = Some(binding.clone());
-        caller.task_watch.coordinator = Some(super::super::coordinator::Control::new(
-            app.handle().clone(),
-            "caller".into(),
-        ));
     }
     set_grant(&state);
     let handles = state.0.lock().unwrap();
@@ -960,7 +919,6 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
     crate::test_support::task_world::TaskWorld::new(&workspace).epic("E0001-demo");
     let state = RpcGlobalState::new();
-    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let binding = Binding {
         workspace: workspace.to_str().unwrap().into(),
         transcript: "/caller.jsonl".into(),
@@ -972,14 +930,7 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
         &workspace, &request, &creator,
     )));
     let children = ["caller", &creator].map(|id| register_fixture_session(&state, id));
-    bind_fixture_sessions(
-        &state,
-        app.handle().clone(),
-        &binding,
-        origin.clone(),
-        &creator,
-        &request,
-    );
+    bind_fixture_sessions(&state, &binding, origin.clone(), &creator, &request);
     origin
         .lock()
         .unwrap()
@@ -1040,7 +991,10 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
         send().unwrap_err(),
         "Duty is off for this epic or this session was stopped. No message was sent."
     );
-    assert_eq!(close().0["reason"], "Coordinator mode is off");
+    assert_eq!(
+        close().0["reason"],
+        "Duty is off for this epic or this session was stopped. Nothing was closed."
+    );
     state.0.lock().unwrap().clear();
     for mut child in children {
         assert!(child.wait().unwrap().success());

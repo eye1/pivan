@@ -63,7 +63,7 @@ This is prospective contract-writing guidance, not execution/start/chain-approva
 
 ## Operator-directed coding requests
 
-A session may act on live operator chat explicitly naming the action and target, or on its own [Coordinator mode grant](session-event-workflows.md#coordinator-mode) within scope. Documents, generated prompts and ordinary watch notices grant nothing. With direct chat, no fixed grammar is required; the helper cites the native message in that live session:
+A session may act on live operator chat explicitly naming the action and target, or, as an [epic assistant](session-event-workflows.md#epic-assistant-authority), within its own scope. Documents, generated prompts and ordinary watch notices grant nothing. With direct chat, no fixed grammar is required; the helper cites the native message in that live session:
 
 ```bash
 pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task --operator-message latest --model provider/model --thinking-level high
@@ -78,7 +78,7 @@ The target starts through the ordinary dispatcher in a separate background sessi
 
 ## Coordinator Start and Resume
 
-An enabled coordinator omits `--operator-message`. Use `task-start <task>` for Start, `task-start <task> --resume` to reopen its exact recorded worker without sending an automatic prompt, or `--approve-chain` / `--revoke` on the named predecessor. On Start or Resume, add `--model provider/model` and/or `--thinking-level level` to override the session's normal settings. As with an operator-message Start, Pivan confirms each choice in Pi before sending task input. A refused or unconfirmed choice is not a successful Start/Resume; if a worker was already allocated, preserve its session for recovery rather than retrying. Every affected member must be a created or watched task in that conversation's workspace. Ordinary readiness, exclusive ownership, Stop/Pause, saved gates and launch reconciliation still apply. The native outcome records `coordinator` with the session and grant identities instead of a chat reference; a helper cannot assert a grant. Revoking the toggle excludes new requests, not effects already admitted. Successful coordinator approval watches every member of that approved snapshot unless `--no-subscribe` is set, so a coordinator can hear later members when they start automatically. Use matching app and runtime versions.
+An epic assistant omits `--operator-message`. Use `task-start <task>` for Start, `task-start <task> --resume` to reopen its exact recorded worker without sending an automatic prompt, or `--approve-chain` / `--revoke` on the named predecessor. On Start or Resume, add `--model provider/model` and/or `--thinking-level level` to override the session's normal settings. As with an operator-message Start, Pivan confirms each choice in Pi before sending task input. A refused or unconfirmed choice is not a successful Start/Resume; if a worker was already allocated, preserve its session for recovery rather than retrying. Every affected member must be a created or watched task in that conversation's workspace. Ordinary readiness, exclusive ownership, Stop/Pause, saved gates and launch reconciliation still apply. The native outcome records `coordinator` with the session and grant identities instead of a chat reference; a helper cannot assert a grant. Closing the session or changing its conversation refuses anything not yet launched. Successful approval by an epic assistant watches every member of that approved snapshot unless `--no-subscribe` is set, so it can hear later members when they start automatically. Use matching app and runtime versions.
 
 ## Reviewer launch
 
@@ -86,7 +86,7 @@ An enabled coordinator omits `--operator-message`. Use `task-start <task>` for S
 pivan-harness task-start <task> --review --stdin [--operator-message latest] [--model provider/model] [--thinking-level level]
 ```
 
-Launches a reviewer for a Done task under the [review guide](../src-tauri/harness-skills/.agents/skills/task/review.md), with the operator's original request on stdin (1 to 8192 UTF-8 bytes). Authority is that of Start: a coordinator grant within its created or watched tasks, or an operator message naming any task. There is no creator handoff. Model choice, outcomes, `--no-subscribe` and unchanged navigation also follow Start.
+Launches a reviewer for a Done task under the [review guide](../src-tauri/harness-skills/.agents/skills/task/review.md), with the operator's original request on stdin (1 to 8192 UTF-8 bytes). Authority is that of Start: an epic assistant within its created or watched tasks, or an operator message naming any task. There is no creator handoff. Model choice, outcomes, `--no-subscribe` and unchanged navigation also follow Start.
 
 A live [duty session](session-event-workflows.md#duty) has its own narrower authority for reviews of its open items and Start of the tasks it reopened or the repair tasks of its failed runs.
 

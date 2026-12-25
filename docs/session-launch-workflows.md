@@ -91,9 +91,10 @@ cover absent or unusable context; Pivan supplies bytes, not proof the model foll
 
 ## Durable session display identity
 
-Known epic grouping and display type (epic/creator/task/reviewer/duty/other) are
-optional native display metadata, independent of the Pi-owned name and transient
-launch authority. Native context changes and correlated saved
+Known epic grouping and session type (epic/creator/task/reviewer/duty/other) are
+optional native metadata, independent of the Pi-owned name and transient launch
+claims. They place and mark sessions, and the type also decides two roles: the
+reviewer role and [epic assistant authority](session-event-workflows.md#epic-assistant-authority). Native context changes and correlated saved
 identity observations publish a bounded, atomic sidecar bound to canonical workspace,
 transcript/header and file inode. A successful fork or clone keeps the source's
 validated epic and known display type in Sidebar AI Sessions and saves them for the
@@ -102,12 +103,12 @@ neither association. Other identity-changing commands revoke inherited capture;
 old writers cannot replace newer associations. Selected Resume reads that exact file's
 companion before startup, validates workspace/catalog membership and projects it through
 the existing placement/interaction holds. Known types are captured at ordinary/epic,
-guided and task Start seams through a display-only option, never a Start claim.
+guided and task Start seams through their own option, never a Start claim.
 Selected Resume's unknown type is absence, not an instruction to overwrite a known
 type with ordinary. Current task/context controls association as before; an unrelated
 runtime history or a different workspace discards the saved fallback. Saved types do not
-supply task assignment, shell context, automatic naming, navigation, creator publication
-or execution permission. Missing metadata is compatible absence; unusable metadata is
+supply task assignment, shell context, automatic naming, navigation or creator publication,
+and only the epic assistant type carries permission. Missing metadata is compatible absence; unusable metadata is
 diagnosed without blocking history Resume or rewriting transcripts. Epic-only v1 remains
 group-only.
 
@@ -115,15 +116,15 @@ Native decides the live session's type, because a launch request can claim one. 
 names and pins prove nothing: a conversation without a saved type is an ordinary session,
 and there is no guessing or backfill from old names.
 
-| Moment | Live type |
-| --- | --- |
-| Fresh ordinary launch | The claimed type |
-| Launch from a task Start, successor, repair or creator request | Never epic assistant |
-| Resume with a saved type | The saved type wins over a claimed epic assistant or ordinary; task, reviewer and duty launches keep their claim |
-| Resume without a saved type | A claimed epic assistant is ignored and not saved |
-| Confirmed fork or clone | Kept, even before the new conversation has a record |
-| Cancelled or failed fork, clone or switch | Unchanged |
-| Confirmed new or switched conversation | That conversation's saved type, otherwise none |
+| Moment                                                         | Live type                                                                                                        |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Fresh ordinary launch                                          | The claimed type                                                                                                 |
+| Launch from a task Start, successor, repair or creator request | Never epic assistant                                                                                             |
+| Resume with a saved type                                       | The saved type wins over a claimed epic assistant or ordinary; task, reviewer and duty launches keep their claim |
+| Resume without a saved type                                    | A claimed epic assistant is ignored and not saved                                                                |
+| Confirmed fork or clone                                        | Kept, even before the new conversation has a record                                                              |
+| Cancelled or failed fork, clone or switch                      | Unchanged                                                                                                        |
+| Confirmed new or switched conversation                         | That conversation's saved type, otherwise none                                                                   |
 
 A [reviewer](task-successors.md#reviewer-launch) stays a reviewer in a conversation
 that records no type.

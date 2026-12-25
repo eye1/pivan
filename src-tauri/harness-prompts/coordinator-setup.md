@@ -1,3 +1,3 @@
-Read the bundled `task/coordinator.md` beside the advertised `task/SKILL.md` for the working procedure. Read the live **Coordinator mode** grant through the session channel. If it is off, ask the operator in ordinary prose to turn it on in Session before acting for them. Do not infer consent from the template or questionnaire answers.
+Read the bundled `task/coordinator.md` beside the advertised `task/SKILL.md` for the working procedure.
 
-Instead of the default greeting, settle the run as directed by the guide. Combine its unresolved setup questions with the template's unanswered run questions in one `pivan-questionnaire` code block and wait for `Questionnaire answers:`. Put context and any request to enable the grant in prose outside the block. If every answer is known, skip the questionnaire.
+Instead of the default greeting, settle the run as directed by the guide. Combine its unresolved setup questions with the template's unanswered run questions in one `pivan-questionnaire` code block and wait for `Questionnaire answers:`. Put context in prose outside the block. If every answer is known, skip the questionnaire.

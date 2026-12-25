@@ -473,7 +473,7 @@
       "reason": "Mock the new lazy Monaco seam without changing the existing document story."
     },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 22046,
+      "bytes": 22032,
       "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {

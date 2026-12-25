@@ -2,11 +2,11 @@
 
 **Your job is judgment across tasks.** Keep the operator's intent, decide what is worth doing, and notice what no single session can see. You may stay with a feature from the idea through building, feedback and replanning. Leave code, debugging and tests to the sessions that own them: ask for conclusions, not material. Keep decisions and the roadmap written down, so that your context can be compacted or replaced at any time.
 
-This is the epic assistant's work, and **Coordinator mode** is the switch that lets it decide for the operator. This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the live grant and scoped decisions. If **Coordinator mode** is off, keep observing and refer decisions to the operator.
+This is the epic assistant's work: it decides for the operator on tasks it created or watches. This guide covers several tasks in one epic and grants nothing: [Task → Operator authority for session actions](SKILL.md#operator-authority-for-session-actions) owns the scoped decisions.
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep one `briefs/<feature>.md` for each coordinated run, including day-to-day work, following the [epic brief rule](../epic/SKILL.md#epic-trace); use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies. Ask the operator to enable the grant if they want delegated decisions and it is off.
+For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and write down the settled run. From the start, keep one `briefs/<feature>.md` for each coordinated run, including day-to-day work, following the [epic brief rule](../epic/SKILL.md#epic-trace); use the file tools (read, write, edit), since only briefs reached that way appear in the Cockpit Brief tab. As you make decisions for the operator, list each in the brief with its reason in one line, including scope, design, accepted limits, skipped checks, rejected findings and tasks started without the operator's request; leave out routine starts, closes and reviews by the defaults. Extra stop conditions default to none; honor any the operator supplies.
 
 ### Workspace defaults
 
@@ -45,7 +45,7 @@ Push for the highest-value deliverable within the goal with the [lightest mechan
 
 ### Start a published task without autostart
 
-The settled planner can still be the published task's live owner. Read its final reply and close it with `pivan-harness task-session-close <task> --role planning` before Start. If Start already returned `live-session` naming the planner, it did not launch a worker: resolve that exact settled planner first. Start only after closure is confirmed (or no live planner remains), under the normal live grant and controls. A different live owner is not a planner to close.
+The settled planner can still be the published task's live owner. Read its final reply and close it with `pivan-harness task-session-close <task> --role planning` before Start. If Start already returned `live-session` naming the planner, it did not launch a worker: resolve that exact settled planner first. Start only after closure is confirmed (or no live planner remains), under the normal scope and controls. A different live owner is not a planner to close.
 
 ### Check the plan against the request
 
@@ -71,7 +71,7 @@ Once a task's worker has started, check whenever you next look at the task: afte
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; do not batch-merge its PR yourself. After merges check `main` health. If an integration failure affects another task, identify the introducing commit and whether a running task already owns the repair before assigning work. Tell workers with stale diagnoses to stop rather than duplicating a fix. Do not create repair tasks for failed runs on protected branches while `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; those runs belong to duty.
 
-When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. With **Coordinator mode** on, triage the findings yourself by default: verify evidence and recurrence, then route each finding first to a running task changing the same code. Group the remaining warranted findings by cause and delegate one ticket per cause with autostart. A workspace choice or explicit run instruction can override this default. Name a real owner once known. [Mark each decided finding](task-state.md#mark-a-friction-entry-processed), including when a running task takes it. Workers' own sweeps stay record-only and never authorize intake.
+When a task reports Done, read the handoff and any reported `friction.md` entries, using the count in the handoff. No new event or command is needed. Triage the findings yourself by default: verify evidence and recurrence, then route each finding first to a running task changing the same code. Group the remaining warranted findings by cause and delegate one ticket per cause with autostart. A workspace choice or explicit run instruction can override this default. Name a real owner once known. [Mark each decided finding](task-state.md#mark-a-friction-entry-processed), including when a running task takes it. Workers' own sweeps stay record-only and never authorize intake.
 
 ### Have merged work reviewed
 
@@ -93,4 +93,4 @@ pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 
 The reason may be read aloud. Follow the wording guidance in `pivan-harness notify --help` and keep secrets out. The caller session and task are the defaults; pass an explicit target only when the operator should land elsewhere. Read the receipt; only `delivered` means macOS accepted it, not that anyone saw it. Do not retry automatically, including on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
 
-[Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe and return to ordinary authority when delegation ends.
+[Epic → Epic trace](../epic/SKILL.md#epic-trace) says what to record and where. End with a PR grid per task, parked items and reasons, and any findings for the epic's next iteration. Unsubscribe when the run ends.

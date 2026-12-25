@@ -176,7 +176,6 @@ impl StartRequest {
 pub struct CoordinatorGrant {
     pub session_id: String,
     pub grant_id: String,
-    pub enabled_at: String,
 }
 
 #[derive(PartialEq, Eq)]

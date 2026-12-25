@@ -42,4 +42,4 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` using the 
 
 In every planner's `idea`, pass focus and exclusions and ask for the most valuable complete outcome the evidence supports, not a minimal slice. Avoid extra machinery and unrelated work; material expansion still requires approval. Keep the type's own rules (Optimize CI still picks one investment).
 
-Follow `task/coordinator.md` through delivery under the live grant and run controls. Report any selected type that yields no warranted ticket, run the other selected types, and do not add unselected types. If none yields a ticket, say so. Never invent work to meet the goal.
+Follow `task/coordinator.md` through delivery under the run controls. Report any selected type that yields no warranted ticket, run the other selected types, and do not add unselected types. If none yields a ticket, say so. Never invent work to meet the goal.

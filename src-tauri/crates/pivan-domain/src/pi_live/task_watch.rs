@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub mod coordinator_notice;
 pub mod delivery;
 pub mod eviction;
 pub mod relations;

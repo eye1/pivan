@@ -3,6 +3,7 @@ use crate::pi_history::delivery::{
     SessionDelivery, SessionInput, APP_NOTICE_HEADER, COORDINATOR_DECISION, DUTY_DECISION,
     SESSION_DELIVERY_HEADER,
 };
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -24,6 +25,19 @@ pub enum DeliveryRoute {
     Prompt,
     Steer,
     FollowUp,
+}
+
+pub fn user_message_text(message: &Value) -> Option<&str> {
+    if message["role"] != "user" {
+        return None;
+    }
+    let content = &message["content"];
+    content
+        .as_str()
+        .or_else(|| match content.as_array()?.as_slice() {
+            [block] if block["type"] == "text" => block["text"].as_str(),
+            _ => None,
+        })
 }
 
 pub fn delivery_input(entries: &[Queued]) -> Input {

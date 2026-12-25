@@ -1,5 +1,5 @@
 use super::{commands, pi_live, JsonValue, Path, PiRpcSessionHandle};
-use pivan_domain::pi_live::{model_refresh, task_watch::coordinator_notice::GrantEnd};
+use pivan_domain::pi_live::model_refresh;
 
 impl PiRpcSessionHandle {
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
@@ -18,38 +18,20 @@ impl PiRpcSessionHandle {
                 ))?;
             }
         }
-        let was_busy = self.notification.busy;
         self.notification.command(&val);
         let identity = commands::identity_wire_kind(cmd_type);
-        let ended = identity.is_some() && self.task_watch.clear_operator_grant();
         if cmd_type == "abort" {
-            self.task_watch.revoke_operator(GrantEnd::Stop);
+            self.task_watch.stop_duty();
         }
-        let change = ended.then(|| {
-            let reason = if cmd_type == "resume_session" {
-                GrantEnd::Reopened
-            } else {
-                GrantEnd::ConversationChanged
-            };
-            (val.get("id").cloned(), reason)
-        });
-        let result = pi_live::send(
+        pi_live::send(
             commands::intent(cmd_type),
             &mut NativeCommand {
                 handle: self,
                 json,
                 value: val,
-                was_busy,
             },
-        );
-        if result.is_err() && ended {
-            self.task_watch.announce_grant_end(GrantEnd::Ended);
-        }
-        result?;
+        )?;
         if let Some(kind) = identity {
-            if let Some((id, reason)) = change {
-                self.task_watch.defer_identity_grant_end(kind, id, reason);
-            }
             self.task_watch.leaving(matches!(kind, "fork" | "clone"));
             self.delegation.sent(kind);
         }
@@ -61,7 +43,6 @@ struct NativeCommand<'a> {
     handle: &'a mut PiRpcSessionHandle,
     json: &'a str,
     value: JsonValue,
-    was_busy: bool,
 }
 
 impl pi_live::CommandChannel for NativeCommand<'_> {
@@ -103,12 +84,10 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
                 .chat_files
                 .begin_reset(kind, self.value.get("id").cloned());
         }
-        self.handle
-            .write_run_input(&self.value, &encoded, self.was_busy)
-            .inspect_err(|_| {
-                if let Ok(mut recovery) = self.handle.recovery.lock() {
-                    recovery.work_write_failed(&self.value);
-                }
-            })
+        self.handle.write_stdin(&encoded).inspect_err(|_| {
+            if let Ok(mut recovery) = self.handle.recovery.lock() {
+                recovery.work_write_failed(&self.value);
+            }
+        })
     }
 }

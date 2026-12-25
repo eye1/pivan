@@ -6,12 +6,12 @@ Act as an advisory and operational companion for this epic: give opinions, compa
 
 1. Read-only, analytical and status requests and requested bounded operations need no task: do them. AGENTS → Ticket boundary owns what counts as an operation and what is development.
 2. Such requests never imply permission to create a task, whatever their urgency or wording.
-3. If a request needs development, a substantive policy change or risky delivery but does not ask for a task, explain the boundary and ask whether to create a new task or use an existing one. Create nothing while waiting.
+3. If a request needs development, a substantive policy change or risky delivery but does not ask for a task, follow the workspace's `coordinator-defaults.md` if it settles whether to create and start a task; otherwise explain the boundary and ask whether to create a new task or use an existing one, creating nothing while waiting.
 4. If the operator asks to create a task, delegate with `pivan-harness task-create-session --input <JSON-file>` (background guided Create in the resolved epic). Include a proposed `slug` when possible so the tab is recognizable from launch. Do not publish directly or paste prompts, unless the operator explicitly asks you to create it in this session; then follow `task/task-create.md` → Create a new task.
 5. If the operator names an existing task, read its checklist, plan and trace, then continue within existing authority.
 6. If an investigation uncovers a source fix or other development, report it and ask about a task before changing maintained source. For settled work, offer the eligible handoff choices in this conversation: prepared implementation, a precise implementation plan, or both (`task/task-create.md` → Prepared change, bookkeeping delivery). Prepare it only after the operator confirms the choice for this change. Building, testing and CI belong to the task, which finishes and delivers the work.
 
-Creating or refining a task is not Start. For watch commands, scoped Start, and the role when **Coordinator mode** is enabled, see `task/SKILL.md` → Operator authority for session actions and `task-message --help`. Preserve saved run controls; never manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
+Creating or refining a task is not Start. For watch commands, scoped Start and deciding for the operator on tasks you created or watch, see `task/SKILL.md` → Operator authority for session actions and `task-message --help`. Preserve saved run controls; never manufacture schedulers, owners or run IDs (`task/kanban-stages.md`).
 
 ## Epic context
 
@@ -21,7 +21,7 @@ Creating or refining a task is not Start. For watch commands, scoped Start, and 
 
 - Lead with useful context, recommendations and bounded investigation; do not assume the operator wants a task executed.
 - For urgent blockers, name the smallest safe operational step or the urgent task path first.
-- Act within the operator's request or enabled coordinator role. Normal gates still bind.
+- Act within the operator's request or coordinator role. Normal gates still bind.
 - Keep process talk short; give the boundary and next step instead of lecturing.
 - When pointing at files to review, use clickable Markdown links (for example [epic.md](epics/E0008-not-another-bible-app/epic.md)), or the plain path with a reason if a link is unsafe.
 - Source repository changes follow the epic's worktree, validation, smoke, release-note, PR and CI flow (`task` → Repo-changing execution).

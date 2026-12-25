@@ -48,18 +48,6 @@ impl World {
         world.session("caller", false);
         world.session("worker", true);
         world
-            .state
-            .0
-            .lock()
-            .unwrap()
-            .get_mut("caller")
-            .unwrap()
-            .task_watch
-            .coordinator = Some(super::super::coordinator::Control::new(
-            world.app.handle().clone(),
-            "caller".into(),
-        ));
-        world
     }
 
     fn session(&mut self, sid: &str, task: bool) {
@@ -89,13 +77,8 @@ impl World {
     }
 
     fn authorize(&self) {
-        use super::super::coordinator::view_or_set;
-        let view = view_or_set("caller", None, &self.state).unwrap().unwrap();
-        let change = serde_json::from_value(
-            json!({"enabled":true,"revision":serde_json::to_value(view).unwrap()["revision"]}),
-        )
-        .unwrap();
-        view_or_set("caller", Some(change), &self.state).unwrap();
+        let mut handles = self.state.0.lock().unwrap();
+        super::super::tests::assist(handles.get_mut("caller").unwrap(), "caller");
     }
 
     fn offer(&self) -> Result<Offer, String> {
@@ -149,7 +132,10 @@ fn checks_grant_scope_and_uniqueness_before_issuing_an_offer() {
         &world.workspace.clone(),
         &world.workspace.clone(),
     );
-    assert_eq!(world.offer().unwrap_err(), "Coordinator mode is off");
+    assert_eq!(
+        world.offer().unwrap_err(),
+        "Only an epic assistant can close other sessions."
+    );
     world.authorize();
     assert!(world.offer().unwrap_err().contains("outside"));
     world.watch();
@@ -359,7 +345,7 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
     let world = World::new();
     let _workspace =
         crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
-    let answer = |offer: &Offer| {
+    let answer = |offer: &Offer, refusal: &str| {
         let reply = Reply {
             request_id: offer.id.clone(),
             composer_has_input: false,
@@ -371,16 +357,17 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
         ));
         assert_eq!(
             offer.result.try_recv().unwrap(),
-            refused(Some("worker"), "Coordinator mode grant changed")
+            refused(Some("worker"), refusal)
         );
     };
     world.authorize();
     world.watch();
     let offer = world.offer().unwrap();
-    world.state.0.lock().unwrap()["caller"]
-        .task_watch
-        .clear_operator_grant();
-    answer(&offer);
+    world.authorize();
+    answer(
+        &offer,
+        "This session's conversation changed; nothing was closed",
+    );
 
     crate::duty::open_workspace(&world.binding.workspace).unwrap();
     let slots = Arc::<crate::duty::Slots>::default();
@@ -395,6 +382,15 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
         ),
     )
     .unwrap();
+    world
+        .state
+        .0
+        .lock()
+        .unwrap()
+        .get_mut("caller")
+        .unwrap()
+        .task_watch
+        .display_type = None;
     super::super::duty::attach(
         &mut world.state.0.lock().unwrap(),
         "caller",
@@ -404,5 +400,8 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
     );
     let offer = world.offer().unwrap();
     crate::duty::set_enabled(Some(&world.binding.workspace), false).unwrap();
-    answer(&offer);
+    answer(
+        &offer,
+        "Duty is off for this epic or this session was stopped. Nothing was closed.",
+    );
 }

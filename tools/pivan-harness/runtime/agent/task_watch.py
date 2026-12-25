@@ -58,7 +58,7 @@ def request_selection_message(payload):
         raise ValueError("Message choices need a matching app/runtime upgrade; no message was sent.")
     grant = delegation_grant(request({"action": "delegation"}, directory=directory))
     if grant is None:
-        raise ValueError("Coordinator mode is off; ask the operator to turn it on in this session. No message was sent.")
+        raise ValueError("Only an epic assistant can message other sessions. No message was sent.")
     return request({**payload, "coordinatorGrantId": grant}, wait=24, directory=directory)
 
 
