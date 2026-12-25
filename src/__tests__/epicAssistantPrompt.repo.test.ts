@@ -114,7 +114,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       "builtin:improvement-coordinator",
       "Improvement coordinator",
       "improvement-coordinator-assistant",
-      ["taskTypes", "focus"],
+      ["runMode", "taskTypes", "focus"],
     ],
   ] as const)(
     "appends %s with only its run questions and the shared setup guidance",
@@ -148,15 +148,18 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(opening?.allowOther).toBe(true);
   });
 
-  it("offers exactly the built-in Guided Create types", () => {
-    const questions = setupQuestionnaire(
+  it("offers direct first as one run mode and All types alongside exactly the built-in types", () => {
+    const [mode, types] = setupQuestionnaire(
       bundledPrompt("improvement-coordinator-assistant").content,
     );
-    const types = questions.find(({ id }) => id === "taskTypes");
+    expect(mode?.multiSelect).not.toBe(true);
+    expect(mode?.allowOther).not.toBe(true);
+    expect(mode?.options.map(({ value }) => value)).toEqual(["direct", "analyse-first"]);
     expect(types?.multiSelect).toBe(true);
     expect(types?.allowOther).not.toBe(true);
-    expect(types?.options).toEqual(
-      GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
-    );
+    expect(types?.options).toEqual([
+      { value: "all", label: "All types" },
+      ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
+    ]);
   });
 });

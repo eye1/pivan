@@ -87,7 +87,7 @@ Start with a link back to the epic, a plain-words title, and one line with the l
 
 1. **In progress:** A table with `Task`, `What you will notice` and `State`. Link each task; if there is no task yet, name the work.
 2. **Questions for you:** A numbered list of questions for the operator, with a recommendation when you have one. Say when nothing needs an answer.
-3. **Decided for you:** A table with `Task`, `Decision` and `Why`. Name the work if there is no task yet. Say when the operator made the decision. Write each decision so the operator can judge it without opening the task: what was chosen, what it means for them or what was given up, and why. Keep it even after the task is Done, until the operator settles it or installs a release with the change; for unreleased work, keep it until they have had a fair chance to correct it.
+3. **Decided for you:** A table with `Task`, `Decision` and `Why`. Name the work if there is no task yet. Say when the operator made the decision. Write each decision so the operator can judge it without opening the task: what was chosen, what it means for them or what was given up, and why. Leave out routine choices. Keep each decision until the operator settles it or has had a fair chance to correct it after using the change. Installing a release or finishing the task does not, by itself, remove a decision.
 
 For a feature you are shaping, put **Goal** and **Left out** before **In progress**. Put stages under **In progress**, open questions under **Questions for you**, and decisions under **Decided for you**. Put any other sections the operator needs after these three, for example what has not yet been tested on the installed app.
 
