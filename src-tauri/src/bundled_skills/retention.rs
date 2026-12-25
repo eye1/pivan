@@ -125,8 +125,7 @@ fn inventory(
         }
     }
     if preserved > 0 {
-        use std::io::Write;
-        drop(writeln!(std::io::stderr().lock(), "Pivan skill cache {}: preserved {preserved} non-generation entries (including private staging); excluded from retention count", cache.display()));
+        super::diagnostic::write_stderr(format_args!("Pivan skill cache {}: preserved {preserved} non-generation entries (including private staging); excluded from retention count\n", cache.display()));
     }
     sort(&mut generations);
     Ok(generations)

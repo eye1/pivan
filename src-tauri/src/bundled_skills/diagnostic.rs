@@ -12,13 +12,19 @@ pub(super) fn report(app_support: &Path, issues: &mut [String]) {
     } else {
         format!("Pivan skill cache:\n{}\n", issues.join("\n"))
     };
-    drop(io::stderr().lock().write_all(body.as_bytes()));
+    write_stderr(format_args!("{body}"));
     if let Err(error) = replace(app_support, body.as_bytes()) {
-        drop(writeln!(
-            io::stderr().lock(),
-            "Pivan skill cache: cannot update diagnostics/skill-cache.txt: {error}"
+        write_stderr(format_args!(
+            "Pivan skill cache: cannot update diagnostics/skill-cache.txt: {error}\n"
         ));
     }
+}
+
+pub(super) fn write_stderr(message: std::fmt::Arguments<'_>) {
+    #[cfg(test)]
+    eprint!("{message}");
+    #[cfg(not(test))]
+    drop(io::stderr().lock().write_fmt(message));
 }
 
 fn replace(app_support: &Path, body: &[u8]) -> io::Result<()> {
