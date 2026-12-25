@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 pivan_select_python() {
   PYTHON=python3
   PYTHON_REQUIREMENT="python3 in PATH must be Python 3.9 or newer; select a supported contributor environment"

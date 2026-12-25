@@ -70,10 +70,11 @@ fi
 npm run -s version:check
 echo "🧭 Source identity: git_sha=${PIVAN_GIT_SHA:-$build_git_sha} dirty=$git_dirty"
 echo "🔨 Building Pivan (release; bundles: $BUNDLE_SUMMARY)..."
+export PATH="$PATH:$HOME/.cargo/bin"
 if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then
-  PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build "${TAURI_BUILD_ARGS[@]}"
+  npx tauri build "${TAURI_BUILD_ARGS[@]}"
 else
-  PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build
+  npx tauri build
 fi
 app_bundle="$(pwd)/src-tauri/target/release/bundle/macos/Pivan.app"
 node scripts/check_notices_in_bundle.mjs "$app_bundle"

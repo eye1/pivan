@@ -36,7 +36,7 @@ function readJson(root, file) {
   try {
     return JSON.parse(readFileSync(resolve(root, file), "utf8"));
   } catch (error) {
-    throw new Error(`${file}: ${error.message}`);
+    throw new Error(`${file}: ${error.message}`, { cause: error });
   }
 }
 

@@ -18,6 +18,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "ci.yaml"
 NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.yaml"
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
+RUST_TOOLCHAIN_ACTION = "actions-rust-lang/setup-rust-toolchain@"
 
 
 def load_applicability_module():
@@ -246,7 +247,7 @@ def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     for member in ("rust-tests-git-ops", "rust-tests"):
         assert "rustflags: -D warnings -W unreachable-pub\n" in entries[member]
     assert "RUSTFLAGS" not in rust_job
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in rust_job
+    assert f"uses: {RUST_TOOLCHAIN_ACTION}" in rust_job
     assert 'build-warnings: ""' in rust_job
     assert "rustflags: ${{ matrix.rustflags }}" in rust_job
     assert rust_job.index("rustflags: ${{ matrix.rustflags }}") < rust_job.index("      - name: Run Rust check")
@@ -273,7 +274,7 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     text = NIGHTLY_WORKFLOW.read_text()
     macos_job = text.split("  macos-validation:", 1)[1]
 
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in macos_job
+    assert f"uses: {RUST_TOOLCHAIN_ACTION}" in macos_job
     assert "rustflags: -D warnings\n" in macos_job
     assert 'build-warnings: ""' in macos_job
     assert 'cache: "true"' in macos_job
@@ -284,12 +285,20 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     assert "actions/cache" not in text
 
 
-def test_rust_workflows_install_the_repository_toolchain():
+def test_rust_workflows_install_the_repository_toolchain_with_the_same_pinned_action():
+    pins = set()
     for workflow in (WORKFLOW, NIGHTLY_WORKFLOW):
-        step = workflow.read_text().split("uses: actions-rust-lang/setup-rust-toolchain@v2\n", 1)[1]
+        text = workflow.read_text()
+        marker = f"      - uses: {RUST_TOOLCHAIN_ACTION}"
+        assert text.count(marker) == 1, workflow.name
+        ref, step = text.split(marker, 1)[1].split("\n", 1)
+        pin = re.fullmatch(r"([a-f0-9]{40}) # (v\d+\.\d+\.\d+)", ref)
+        assert pin, f"{workflow.name}: pin the action to a full commit and label its version"
+        pins.add(pin.groups())
         step = step.split("\n      - ", 1)[0]
         assert not re.search(r"^\s+(toolchain|components|rust-src-dir):", step, re.M)
         assert "cache-workspaces: src-tauri" in step
+    assert len(pins) == 1
     assert (ROOT / "rust-toolchain.toml").is_file()
 
 
@@ -368,13 +377,15 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "if: ${{ always() && matrix.native-deps }}" in settle
     assert "timeout-minutes: 1" in settle
     assert "run: python3 scripts/rust_ci_setup.py settle" in settle
-    assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index("actions-rust-lang/setup-rust-toolchain@v2")
-    assert rust.index("actions-rust-lang/setup-rust-toolchain@v2") < rust.index("run: python3 scripts/rust_ci_setup.py join")
+    setup_marker = f"      - uses: {RUST_TOOLCHAIN_ACTION}"
+    assert rust.index("run: python3 scripts/rust_ci_setup.py start") < rust.index(setup_marker)
+    assert rust.index(setup_marker) < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("Rust format and backend guardrails") < rust.index("run: python3 scripts/rust_ci_setup.py join")
     assert rust.index("run: python3 scripts/rust_ci_setup.py join") < rust.index("      - name: Run Rust check")
     assert entries["rust-checks"].split("command:", 1)[1].strip() == "python3 scripts/check_rust_lint.py"
     assert "cargo clippy" not in rust
-    assert "uses: actions-rust-lang/setup-rust-toolchain@v2\n        timeout-minutes: 5\n" in rust
+    setup = rust.split(setup_marker, 1)[1].split("\n      - ", 1)[0]
+    assert "\n        timeout-minutes: 5\n" in setup
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
     assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2
@@ -399,7 +410,7 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
 
     assert package["scripts"]["ci:local-fast"] == "bash scripts/local-full-ci.sh --fast"
     assert package["scripts"]["ci:local-full"] == "bash scripts/local-full-ci.sh --final"
-    assert package["scripts"]["format:js"] == "prettier --check src/ --log-level warn"
+    assert package["scripts"]["format:js"] == 'prettier --check src/ "scripts/**/*.mjs" --log-level warn'
     assert "--cache" not in package["scripts"]["format:js"]
 
     required_commands = [

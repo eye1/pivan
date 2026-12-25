@@ -172,7 +172,7 @@ jobs:
         run: |
           python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # v2 no longer defaults RUSTFLAGS to -D warnings.
           rustflags: -D warnings

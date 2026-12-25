@@ -41,13 +41,19 @@ for (const [file, version, note] of rows) {
 
 const failures = [];
 if (!semverPattern.test(packageVersion ?? "")) {
-  failures.push(`package.json version must be semantic x.y.z[-prerelease][+build], got ${packageVersion ?? "<missing>"}`);
+  failures.push(
+    `package.json version must be semantic x.y.z[-prerelease][+build], got ${packageVersion ?? "<missing>"}`,
+  );
 }
 if (tauriVersion !== packageVersion) {
-  failures.push(`src-tauri/tauri.conf.json version ${tauriVersion ?? "<missing>"} does not match package.json ${packageVersion}`);
+  failures.push(
+    `src-tauri/tauri.conf.json version ${tauriVersion ?? "<missing>"} does not match package.json ${packageVersion}`,
+  );
 }
 if (cargoVersion !== packageVersion) {
-  failures.push(`src-tauri/Cargo.toml version ${cargoVersion ?? "<missing>"} does not match package.json ${packageVersion}`);
+  failures.push(
+    `src-tauri/Cargo.toml version ${cargoVersion ?? "<missing>"} does not match package.json ${packageVersion}`,
+  );
 }
 
 if (failures.length) {
@@ -55,7 +61,9 @@ if (failures.length) {
   for (const failure of failures) {
     console.error(`- ${failure}`);
   }
-  console.error("\nUpdate package.json first, then mirror that version into Tauri and Cargo metadata.");
+  console.error(
+    "\nUpdate package.json first, then mirror that version into Tauri and Cargo metadata.",
+  );
   process.exit(1);
 }
 
