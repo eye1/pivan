@@ -106,7 +106,7 @@ class TestDocBudgets(unittest.TestCase):
         self.assert_failure(f"{GUIDE} [(file)]", "growth", "recorded 49,153")
         self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, limit + 2, "(file)")])
         self.write_guide(limit + 1)
-        self.assert_failure(f"{GUIDE} [(file)]", "unlowered shrink", "lower the record")
+        self.assertEqual(budgets.check(self.root), [])
         self.write_guide(limit)
         self.assert_failure(f"{GUIDE} [(file)]", "stale exception", "remove")
         self.manifest(procedures=[row(PROCEDURE)])
@@ -164,12 +164,22 @@ class TestDocBudgets(unittest.TestCase):
                                     "common smoke path in docs/dev-bridge.md", "scenario page", "Scenario pages")
                 self.write_size(path, None, limit)
 
-    def test_unlowered_shrink_fails_until_record_is_lowered(self):
-        self.write_size(GUIDE, HEADING, 6200)
-        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, 6300, HEADING)])
-        self.assert_failure(GUIDE, HEADING, "unlowered shrink", "6,200 bytes", "recorded 6,300", "lower the record")
-        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, 6200, HEADING)])
+    def test_shrink_allowance_and_boundaries(self):
+        record = 7000
+        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, record, HEADING)])
+        for size in (record, record - 1, record - 512):
+            with self.subTest(size=size):
+                self.write_size(GUIDE, HEADING, size)
+                self.assertEqual(budgets.check(self.root), [])
+        self.write_size(GUIDE, HEADING, record - 513)
+        self.assert_failure(GUIDE, HEADING, "unlowered shrink", "6,487 bytes", "recorded 7,000", "lower the record")
+        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, record - 513, HEADING)])
         self.assertEqual(budgets.check(self.root), [])
+        self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, record, HEADING)])
+        self.write_size(GUIDE, HEADING, record + 1)
+        self.assert_failure(GUIDE, HEADING, "growth", "7,001 bytes", "recorded 7,000")
+        self.write_size(GUIDE, HEADING, 6144)
+        self.assert_failure(GUIDE, HEADING, "stale exception", "remove")
 
     def test_stale_exception_at_budget_missing_section_and_missing_file(self):
         self.manifest(procedures=[row(PROCEDURE)], exceptions=[row(GUIDE, 6200, HEADING)])
