@@ -209,7 +209,7 @@ def test_native_callers_cannot_bypass_app_contract():
             assert not re.search(r'(?:resolve_executable|resolved_path|Command::new)\("pivan-harness"\)', production), path
         for command in commands:
             assert not re.search(r'(?:\.arg\(\s*|[\[,]\s*)"' + re.escape(command) + r'"\s*[,\)\]]', production), (path, command)
-    assert re.search(r'command\s*\.arg\("app"\)', (source / "app_operations.rs").read_text())
+    assert re.search(r'command\s*\.arg\("app"\)', (source / "app_operations/process.rs").read_text())
 
 
 def test_ready_digest_is_read_only(tmp_path):

@@ -227,6 +227,23 @@ it("bounds storage presentation fixtures, labels synthetic provenance and never 
   ).toHaveLength(0);
   expect(invoke).not.toHaveBeenCalled();
 });
+it("seeds one labeled cleanup fixture only in development and clears it without a job", () => {
+  invoke.mockClear();
+  const fixtures = () =>
+    readFrontendSchedulerObservations().filter((cell) => cell.jobId === "retention");
+  vi.stubEnv("DEV", false);
+  expect(seedSchedulerSmoke("/cleanup-fixture", undefined, "failure")).toBe(false);
+  expect(fixtures()).toEqual([]);
+  vi.stubEnv("DEV", true);
+  for (let i = 0; i < 2; i++)
+    expect(seedSchedulerSmoke("/cleanup-fixture", undefined, "failure")).toBe(true);
+  expect(fixtures()).toHaveLength(1);
+  expect(fixtures()[0].instance).toContain("[fixture]");
+  expect(fixtures()[0].latest?.retentionFailure?.failedCount).toBe(1);
+  seedSchedulerSmoke("/cleanup-fixture", undefined, "clear");
+  expect(fixtures()).toEqual([]);
+  expect(invoke).not.toHaveBeenCalled();
+});
 it("denies production fixtures and bounds dev seeding without native calls", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", false);

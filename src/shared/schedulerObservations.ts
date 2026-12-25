@@ -97,12 +97,29 @@ interface StorageAttempt {
   unresolvedShared: number;
   refresh?: StorageRefreshFacts;
 }
+export const RETENTION_RESOURCES = [
+  "scratch",
+  "worktree",
+  "worktree-registration",
+  "origin-branch",
+] as const;
+export interface RetentionFailure {
+  failedCount: number;
+  items: {
+    taskId: string;
+    resource: (typeof RETENTION_RESOURCES)[number];
+    cause: string;
+  }[];
+  systemTempErrors: number;
+  sweepError?: "timeout" | "helper-error";
+}
 interface JobAttempt {
   id: number;
   startedAt: number;
   finishedAt: number | null;
   outcome: ExecutionOutcome | null;
   storageUsage?: StorageAttempt;
+  retentionFailure?: RetentionFailure;
 }
 export function storageExecutionLabel(attempt: JobAttempt): string | null {
   const detail = attempt.storageUsage;

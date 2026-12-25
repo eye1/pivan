@@ -195,7 +195,7 @@ def invalidate_scratch_measurement(root, scratch, expected, safety):
         if (info.st_uid != os.geteuid() or getattr(info, "st_flags", 0)
                 or info.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
                 or safety.directory_has_acl(fd)):
-            raise ValueError("protected/foreign scratch measurement root; preserve")
+            raise scratch_filesystem.ProtectedDirectory("protected/foreign scratch measurement root; preserve")
         os.utime(fd, ns=(info.st_atime_ns, max(time.time_ns(), info.st_mtime_ns + 1)))
         os.fsync(fd)
     finally:
@@ -367,6 +367,20 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
     return rows, records
 
 
+def record_effect_error(row, started, error, *, uncertain_branch=False):
+    reason = str(error)[:400 if uncertain_branch else 500]
+    if uncertain_branch and started:
+        reason = "uncertain branch effect; reconcile before retry: " + reason
+    row.update(state="failed" if started else "skipped", reason=reason)
+    if started:
+        if isinstance(error, (PermissionError, scratch_filesystem.ProtectedDirectory)):
+            row["failureCause"] = "permission"
+        elif isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+            row["failureCause"] = "timeout"
+        else:
+            row["failureCause"] = "unknown"
+
+
 def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent_stream):
     task = root / row["task"]
     mutation_started = False
@@ -414,7 +428,7 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
                        measurement_root=task_scratch_path(task, root))
         row.update(state="deleted", reason="expired canonical " + ("disposable category" if category else "scratch entry" if entry else "scratch") + " removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-        row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
+        record_effect_error(row, mutation_started, exc)
     finally:
         transaction.close()
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
@@ -577,9 +591,12 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
 def report(root, rows, now, applied, policy=None):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
     next_seconds = 3600
+    failures = [row for row in rows if row["state"] == "failed"][:REPORT_LIMIT]
+    remaining = REPORT_LIMIT - len(failures)
+    other = [row for row in rows if row["state"] != "failed"][-remaining:] if remaining else []
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
             "nextSweepSeconds": next_seconds,
             "effectivePolicy": policy.as_dict() if policy is not None else None,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
-            "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
+            "items": failures + other, "omitted": max(0, len(rows) - REPORT_LIMIT),
             "eligibility": "current canonical status/Closed at plus captured effectivePolicy periods; independent scratch categories; concrete target safeguards on apply"}

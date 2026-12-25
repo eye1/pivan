@@ -5,9 +5,8 @@ use std::path::{Path, PathBuf};
 mod process;
 mod repair_inspect;
 use pivan_domain::task_authority::reconcile_result_identity_is_valid;
-use process::{configure_app_command, stop_child};
+use process::{spawn_child_process, stop_child};
 use repair_inspect::validate_remote_ci_repair_inspect;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -430,7 +429,26 @@ pub(crate) fn call_cancellable(
     operation: Operation<'_>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<Value, String> {
-    call_with_deadline(workspace, operation, cancelled, None)
+    call_with_deadline(workspace, operation, cancelled, None).map_err(|error| error.message)
+}
+
+#[derive(Debug)]
+pub(crate) struct CallError {
+    pub(crate) message: String,
+    pub(crate) timed_out: bool,
+}
+
+impl From<String> for CallError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            timed_out: false,
+        }
+    }
+}
+
+pub(crate) fn call_retention(workspace: &Path, cancelled: &AtomicBool) -> Result<Value, CallError> {
+    call_with_deadline(workspace, Operation::RetentionSweep, Some(cancelled), None)
 }
 
 fn call_with_deadline(
@@ -438,7 +456,7 @@ fn call_with_deadline(
     operation: Operation<'_>,
     cancelled: Option<&AtomicBool>,
     budget: Option<Duration>,
-) -> Result<Value, String> {
+) -> Result<Value, CallError> {
     let id = format!(
         "app-{}-{}",
         std::process::id(),
@@ -464,11 +482,7 @@ fn call_with_deadline(
                 })
     });
     if retention && !not_admitted {
-        let outcome = if result
-            .as_ref()
-            .err()
-            .is_some_and(|error| error.starts_with("App operation retention.sweep timed out"))
-        {
+        let outcome = if result.as_ref().is_err_and(|error| error.timed_out) {
             "timeout"
         } else if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             "cancelled"
@@ -486,55 +500,22 @@ fn call_with_deadline(
         let observation = json!({"schemaVersion": 1, "runId": id, "nativePid": std::process::id(),
             "startedAt": started_at, "finishedAt": chrono::Utc::now().to_rfc3339(),
             "elapsedSeconds": started.elapsed().as_secs_f64(), "outcome": outcome,
-            "error": result.as_ref().err().map(|error| error.chars().take(1000).collect::<String>()),
+            "error": result.as_ref().err().map(|error| error.message.chars().take(1000).collect::<String>()),
             "counts": result.as_ref().ok().and_then(|report| report.get("counts")),
             "effects": "Consult same-run helper checkpoint and resource journals; interruption does not imply rollback"});
         let saved = crate::task_resource_fence::admit(workspace)
             .and_then(|lease| lease.record_retention_transport(&observation));
         if let Err(error) = saved {
             return match result {
-                Ok(_) => Err(format!("Retention returned but native diagnostic persistence failed: {error}; reconcile persisted effects")),
-                Err(original) => Err(format!("{original}; native diagnostic persistence failed: {error}")),
+                Ok(_) => Err(format!("Retention returned but native diagnostic persistence failed: {error}; reconcile persisted effects").into()),
+                Err(mut original) => {
+                    original.message.push_str(&format!("; native diagnostic persistence failed: {error}"));
+                    Err(original)
+                }
             };
         }
     }
     result
-}
-
-fn spawn_child_process(
-    workspace: &Path,
-    path: std::path::PathBuf,
-    name: &str,
-    id: &str,
-    graceful_cancellation: bool,
-) -> Result<
-    (
-        std::process::Child,
-        std::process::ChildStdin,
-        std::process::ChildStdout,
-        std::process::ChildStderr,
-    ),
-    String,
-> {
-    let mut command = Command::new(path);
-    command.arg("app");
-    configure_app_command(&mut command, workspace, name, id, graceful_cancellation);
-    let mut child = command
-        .spawn()
-        .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or("App operation stdin unavailable")?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or("App operation stdout unavailable")?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or("App operation stderr unavailable")?;
-    Ok((child, stdin, stdout, stderr))
 }
 
 #[allow(
@@ -543,9 +524,7 @@ fn spawn_child_process(
 )]
 fn collect_and_finalize_output<F: Fn() -> bool>(
     output_rx: std::sync::mpsc::Receiver<(u8, Result<Vec<u8>, String>)>,
-    mut interrupted: Option<&'static str>,
-    started: Instant,
-    timeout: Duration,
+    mut interrupted: Option<bool>,
     deadline_reached: F,
     cancelled: Option<&std::sync::atomic::AtomicBool>,
     graceful_cancellation: bool,
@@ -553,7 +532,7 @@ fn collect_and_finalize_output<F: Fn() -> bool>(
     id: &str,
     name: &str,
     status: std::io::Result<std::process::ExitStatus>,
-) -> Result<Value, String> {
+) -> Result<Value, CallError> {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let mut received = 0;
@@ -563,11 +542,7 @@ fn collect_and_finalize_output<F: Fn() -> bool>(
             || (!graceful_cancellation
                 && cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)))
         {
-            interrupted = Some(if started.elapsed() >= timeout {
-                "timed out"
-            } else {
-                "cancelled"
-            });
+            interrupted = Some(deadline_reached());
             break;
         }
         match output_rx.recv_timeout(Duration::from_millis(20)) {
@@ -585,7 +560,7 @@ fn collect_and_finalize_output<F: Fn() -> bool>(
                 received += 1;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(_) => return Err("App output readers disconnected".to_string()),
+            Err(_) => return Err("App output readers disconnected".to_string().into()),
         }
     }
     if interrupted.is_some() {
@@ -594,11 +569,15 @@ fn collect_and_finalize_output<F: Fn() -> bool>(
             unsafe { libc::kill(-group, libc::SIGKILL) };
         }
     }
-    if let Some(reason) = interrupted {
-        return Err(format!("App operation {name} {reason}; effects may be unknown. Reconcile persisted/remote state before retry"));
+    if let Some(timed_out) = interrupted {
+        let reason = if timed_out { "timed out" } else { "cancelled" };
+        return Err(CallError {
+            message: format!("App operation {name} {reason}; effects may be unknown. Reconcile persisted/remote state before retry"),
+            timed_out,
+        });
     }
     if let Some(error) = output_error {
-        return Err(error);
+        return Err(error.into());
     }
     let result = decode(&stdout, id, name)?;
     let status = status.map_err(|err| err.to_string())?;
@@ -610,7 +589,8 @@ fn collect_and_finalize_output<F: Fn() -> bool>(
                 .chars()
                 .take(4000)
                 .collect::<String>()
-        ));
+        )
+        .into());
     }
     Ok(result)
 }
@@ -621,7 +601,7 @@ fn call_process(
     cancelled: Option<&AtomicBool>,
     budget: Option<Duration>,
     id: &str,
-) -> Result<Value, String> {
+) -> Result<Value, CallError> {
     let path = executable(workspace).ok_or_else(|| {
         "Required installed command is missing: pivan-harness; reinstall compatible Pivan.pkg"
             .to_string()
@@ -632,14 +612,18 @@ fn call_process(
     let request = json!({"version": 1, "id": id, "operation": name,
         "workspace": workspace, "payload": payload});
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-        return Err("App operation cancelled before execution".to_string());
+        return Err("App operation cancelled before execution"
+            .to_string()
+            .into());
     }
     let mut input = serde_json::to_vec(&request).map_err(|err| err.to_string())?;
     if graceful_cancellation {
         input.push(b'\n');
     }
     if input.len() > 8192 {
-        return Err("App request exceeds native identity budget".to_string());
+        return Err("App request exceeds native identity budget"
+            .to_string()
+            .into());
     }
     let (mut child, mut stdin, stdout, stderr) =
         spawn_child_process(workspace, path, name, id, graceful_cancellation)?;
@@ -681,11 +665,7 @@ fn call_process(
             cancellation_sent = true;
         }
         if deadline_reached() || (cancel_requested && !graceful_cancellation) {
-            interrupted = Some(if deadline_reached() {
-                "timed out"
-            } else {
-                "cancelled"
-            });
+            interrupted = Some(deadline_reached());
             #[cfg(unix)]
             if let Ok(group) = i32::try_from(child.id()) {
                 unsafe { libc::kill(-group, libc::SIGKILL) };
@@ -705,8 +685,6 @@ fn call_process(
     collect_and_finalize_output(
         output_rx,
         interrupted,
-        started,
-        timeout,
         deadline_reached,
         cancelled,
         graceful_cancellation,

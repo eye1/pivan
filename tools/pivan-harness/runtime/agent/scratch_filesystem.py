@@ -7,6 +7,10 @@ import sys
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
+class ProtectedDirectory(ValueError):
+    pass
+
+
 def directory_has_acl(fd):
     if sys.platform == "darwin":
         libc = ctypes.CDLL(None, use_errno=True)
@@ -33,7 +37,7 @@ def prepare_scheduled_directory(fd, info):
     if (info.st_uid != os.geteuid() or getattr(info, "st_flags", 0)
             or info.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
             or directory_has_acl(fd)):
-        raise ValueError("protected/foreign read-only directory; scheduled preparation refused")
+        raise ProtectedDirectory("protected/foreign read-only directory; scheduled preparation refused")
     os.fchmod(fd, stat.S_IMODE(info.st_mode) | stat.S_IWUSR)
 
 
