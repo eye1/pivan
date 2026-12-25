@@ -82,11 +82,11 @@ Sessions without an active task (epic assistant, operational or analysis session
 
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: use the Cockpit friction wrench for one entry, or ask an epic assistant to [review recent friction](../epic/assistant.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
+Triage is separate from the sweep: follow [finished-task follow-ups](../epic/assistant.md#merges-done-replies-and-friction), or, on request, use the Cockpit friction wrench for one entry or [review recent friction](../epic/assistant.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability.
 
 ### Mark a friction entry processed
 
-The Cockpit wrench session, a coordinator triaging friction, or an epic assistant reviewing friction on request marks each entry once its disposition is decided. Verify the source entry before writing. Add one line after its other fields, outside fenced code, or replace that line if the decision changes. Leave the rest of the entry intact.
+The session handling follow-up, a Cockpit proposal or a requested batch review marks each entry once its disposition is decided. Verify the source entry before writing. Add one line after its other fields, outside fenced code, or replace that line if the decision changes. Leave the rest of the entry intact.
 
 ```text
 - Processed: YYYY-MM-DD · <outcome>

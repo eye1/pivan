@@ -187,7 +187,7 @@ For **Epic assistant** and **Plain session**, fill in **Name (optional)** to cho
 
 ### Let Duty pick up what nobody coordinates
 
-**Duty** is on by default, so Pivan starts AI sessions by itself. When a task in any epic finishes and no coordinator watches it, one short-lived session for that epic, marked **Duty** in AI Sessions, decides whether the work needs a review, deals with recorded friction and closes itself. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. Only work finished or failed since Duty came on for the workspace counts.
+An epic assistant follows up on finished tasks it watches, even without a Coordinator template: it decides whether to review the work and handles recorded friction. **Duty** is on by default. If no live epic assistant watches the task, Pivan starts a short-lived session for that epic, marked **Duty** in AI Sessions, to handle those follow-ups and close itself. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. Only work finished or failed since Duty came on for the workspace counts.
 
 Turn it off in App Settings → AI sessions → **Duty**. Keep it on for one Mac per shared workspace: two Macs, or two people, with Duty on can handle the same task twice and create two repair tasks for one failed run. [What it may do](session-event-workflows.md#duty).
 

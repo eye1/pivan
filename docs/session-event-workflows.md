@@ -263,7 +263,7 @@ Native gives each confirmed conversation one grant ID and records it with that c
 
 ## Duty
 
-A duty session handles the reviews and friction of finished tasks that no coordinator watches, and failed CI runs on protected branches, in every epic. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator changes it there; no command or session can.
+A duty session handles the reviews and friction of finished tasks that no live epic assistant watches, and failed CI runs on protected branches, in every epic. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator changes it there; no command or session can.
 
 **Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; nothing finished or failed before it is picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
 

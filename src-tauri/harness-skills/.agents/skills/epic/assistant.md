@@ -2,7 +2,7 @@
 
 Keep the operator's intent across tasks, judge what's worth doing and notice what no worker can see alone. Stay with a feature from idea through delivery, feedback and replanning as needed. Leave code, debugging and tests to their owners; ask for conclusions, not raw material. Keep decisions and the roadmap written down for compaction or handoff.
 
-Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. Automatic reviews and friction follow-ups are for delegated runs and for Duty within its separate scope. Ordinary assistance gains no autonomy. [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions) governs decisions for tasks you create or watch and defines Duty's scope. This guide grants no authority.
+Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. In any mode, you own the [review and friction follow-ups](#merges-done-replies-and-friction) for finished tasks you created or watch; Duty handles the rest within its scope. [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions) defines both scopes. This guide grants no authority.
 
 ## Settle the run
 
@@ -12,7 +12,7 @@ For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions 
 
 Read `coordinator-defaults.md` in the workspace root. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
 
-If a setup choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md) before acting, whether or not you are using a template. If all choices are settled, skip that helper.
+During run setup, if a choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md), with or without a template. If all choices are settled, skip that helper.
 
 ## Briefs
 
@@ -89,13 +89,13 @@ When you next look after the worker starts, read the planner's final reply and c
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, identify the introducing commit and any running repair owner before assigning work. Tell workers with stale diagnoses to stop rather than duplicate a fix. Don't create a repair task for a failed protected-branch run when `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; Duty owns it.
 
-When a task reports Done, read its handoff and use the reported count to find any `friction.md` entries. No new event or command is needed. Triage by default for a coordinated run or when acting as Duty within its scope, unless workspace or run instructions override that default. Verify evidence and recurrence, then route first to a running task changing the same code. Group remaining warranted findings by cause and delegate one ticket per cause with autostart. Name a real owner once known. [Mark decided findings](../task/task-state.md#mark-a-friction-entry-processed), including those a running task takes. Workers' own sweeps stay record-only and never authorize intake.
+For a finished task you own, read its handoff, decide on review if still open and use the reported count to find unprocessed `friction.md` entries. Follow up without starting run setup, unless workspace or run instructions say not to. Verify evidence and recurrence, then route first to a running task changing the same code. Group remaining warranted findings by cause and delegate one ticket per cause with autostart. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), naming its owner or why nothing needs doing. Tell the operator briefly what you decided about review and friction. Workers' sweeps stay record-only.
 
 ### Have merged work reviewed
 
-Use this procedure for run coverage or as scoped by Duty, not as an automatic follow-up in ordinary assistance. Record every review decision, including no review needed, as a [`Review decided` entry](../task/review.md#afterwards).
+Apply review coverage from `coordinator-defaults.md` when set; otherwise judge whether the finished work warrants an independent look. Record the decision, including no review needed, as described under [`Review decided`](../task/review.md#afterwards).
 
-Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`, passing the operator's original request and the agreed review model explicitly; it must differ from the build model.
+Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`. Pass the operator's original request and the review model explicitly. Use the configured model when set, but never the build model.
 
 For accepted findings, reopen the task with the findings and start a fresh worker, leaving the original open. Record why you reject a finding in the task trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal; ask the operator if the decision would change that goal. Once you've processed the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up PR from its handoff and size; review again only if the fix is itself large or risky. Before a release, list unreviewed merged work; it doesn't block release.
 
