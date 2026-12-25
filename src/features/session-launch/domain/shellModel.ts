@@ -161,9 +161,12 @@ export interface PiSessionIdentityFacts {
   >;
 }
 
-export function epicAssistantLaunchIdentity(label: string): PiSessionLaunchIdentity | undefined {
-  const match = label.match(/^Epic assistant(?: · (E\d{4}) · | (E\d{4}) )(?!·)\S.*$/);
-  return match ? { role: "epic", epicId: match[1] ?? match[2] } : undefined;
+export function resumedLaunchIdentity(
+  claimed: PiSessionLaunchIdentity | undefined,
+  savedType: PiSessionDisplayType | undefined,
+): PiSessionLaunchIdentity | undefined {
+  if (claimed?.role !== "epic" && claimed?.role !== "other") return claimed;
+  return { ...claimed, role: savedType ?? "other" };
 }
 
 function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {
@@ -172,8 +175,6 @@ function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity 
   if (tab.sessionId.startsWith("guided-create-task-")) {
     return { role: "creator", epicId: tab.label.match(/^Create task · [^·]+ · (E\d{4})$/)?.[1] };
   }
-  const epic = epicAssistantLaunchIdentity(tab.label);
-  if (epic) return epic;
   return { role: tab.sessionId.startsWith("kanban-task-") ? "task" : "other" };
 }
 

@@ -2,7 +2,7 @@ use super::{
     launch_origin::LaunchOrigin, live_process::NativeLiveStream, session_launch::NativeStartup,
     EventLoopEmitter, PiRpcSessionHandle,
 };
-use pivan_domain::pi_history::delivery::SessionDelivery;
+use pivan_domain::pi_history::{delivery::SessionDelivery, PiSessionDisplayType};
 use pivan_domain::pi_live::task_watch::{
     coordinator_notice::GrantEnd,
     delivery::Queued,
@@ -69,12 +69,18 @@ pub(crate) struct WatchSession {
     scheduled: bool,
     restore_pending: bool,
     identity_probe: Option<String>,
-    pub(crate) reviewer: bool,
+    pub(crate) display_type: Option<PiSessionDisplayType>,
+    left: Option<Left>,
     pub(crate) duty: Option<Box<duty::DutySession>>,
     input_hold: InputHold,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
     identity_grant_end: Option<(&'static str, Option<Value>, GrantEnd)>,
+}
+
+struct Left {
+    transcript: String,
+    copies_only: bool,
 }
 
 #[derive(Clone)]
@@ -95,6 +101,7 @@ impl WatchSession {
             transcript: transcript.to_owned(),
             store,
         });
+        self.left = None;
         self.restore_coordinator_notice(transcript);
         self.restore_pending = true;
         Ok(())
@@ -105,10 +112,19 @@ impl WatchSession {
             notice::Notices::from_saved(notice::saved_coordinator_notice(Path::new(transcript)));
     }
 
-    pub(super) fn leaving(&mut self) {
+    pub(super) fn leaving(&mut self, copy: bool) {
         self.retain_undelivered();
         if let Some(binding) = &mut self.binding {
-            binding.transcript.clear();
+            let transcript = std::mem::take(&mut binding.transcript);
+            match &mut self.left {
+                Some(left) => left.copies_only &= copy,
+                None => {
+                    self.left = Some(Left {
+                        transcript,
+                        copies_only: copy,
+                    });
+                }
+            }
         }
         self.identity_probe = None;
         self.duty = None;
@@ -139,6 +155,24 @@ impl WatchSession {
         self.turn.event_only()
     }
 
+    fn arrived(&mut self, transcript: &str) {
+        let Some(binding) = &mut self.binding else {
+            return;
+        };
+        transcript.clone_into(&mut binding.transcript);
+        let kept = self
+            .left
+            .take()
+            .is_some_and(|left| left.copies_only || left.transcript == transcript);
+        if !kept {
+            let saved = crate::pi_session_grouping::saved_display_type(
+                Path::new(transcript),
+                Path::new(&binding.workspace),
+            );
+            self.display_type = saved.or(self.display_type.filter(|kind| kind.is_reviewer()));
+        }
+    }
+
     fn binding(&self) -> Option<&Binding> {
         self.binding
             .as_ref()
@@ -155,7 +189,11 @@ impl Drop for WatchSession {
 
 impl PiRpcSessionHandle {
     pub(crate) fn watch_role(&self) -> Role {
-        if self.task_watch.reviewer {
+        if self
+            .task_watch
+            .display_type
+            .is_some_and(PiSessionDisplayType::is_reviewer)
+        {
             Role::Review
         } else if self.task_created_channel.as_ref().is_some_and(|channel| {
             channel

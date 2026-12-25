@@ -255,3 +255,78 @@ fn a_rejected_or_handled_steer_does_not_end_the_active_run_or_retry() {
         assert_eq!(commands.len(), 1);
     }
 }
+
+#[test]
+fn the_live_type_follows_the_conversation() {
+    use pivan_domain::pi_history::PiSessionDisplayType::{self, Epic, Reviewer};
+
+    let _env = crate::test_support::env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _home = crate::test_support::HomeGuard::set(&workspace);
+    let conversation = |id: &str, saved: Option<PiSessionDisplayType>| {
+        let path = workspace.join(format!("{id}.jsonl"));
+        let header = json!({"type":"session", "id":id, "cwd":workspace});
+        std::fs::write(&path, format!("{header}\n")).unwrap();
+        let path = path.to_str().unwrap().to_owned();
+        if saved.is_some() {
+            let mut grouping = crate::pi_session_grouping::LiveGrouping::default();
+            grouping.display_type(saved);
+            grouping
+                .observe(workspace.to_str().unwrap(), &path)
+                .unwrap();
+        }
+        path
+    };
+    let start = conversation("start", None);
+    let untyped = conversation("untyped", None);
+    let assistant = conversation("assistant", Some(Epic));
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);
+    let switch = json!({"type":"switch_session", "sessionPath":untyped}).to_string();
+    let new = r#"{"type":"new_session"}"#;
+    let fork = r#"{"type":"fork","entryId":"e1"}"#;
+    let clone = r#"{"type":"clone"}"#;
+
+    capture_prompts(|handle| {
+        for (case, before, commands, arrives, expected) in [
+            (
+                "cancelled",
+                Epic,
+                &[switch.as_str()][..],
+                &start,
+                Some(Epic),
+            ),
+            ("fork", Epic, &[fork], &untyped, Some(Epic)),
+            ("clone", Epic, &[clone], &untyped, Some(Epic)),
+            ("new", Epic, &[new], &untyped, None),
+            ("switch", Epic, &[&switch], &untyped, None),
+            (
+                "switch to assistant",
+                Reviewer,
+                &[&switch],
+                &assistant,
+                Some(Epic),
+            ),
+            ("fork after switch", Epic, &[&switch, fork], &untyped, None),
+            ("reviewer", Reviewer, &[new], &untyped, Some(Reviewer)),
+        ] {
+            handle.task_watch.binding = Some(super::super::Binding {
+                workspace: workspace.to_str().unwrap().into(),
+                transcript: start.clone(),
+                store: "/unused".into(),
+            });
+            handle.task_watch.display_type = Some(before);
+            for command in commands {
+                handle.send_raw(command).unwrap();
+            }
+            assert!(handle.task_watch.binding().is_none(), "{case}");
+            handle.probe_watch_identity().unwrap();
+            let id = handle.task_watch.identity_probe.clone().unwrap();
+            let mut reply = json!({"type":"response", "command":"get_state", "id":id,
+                "success":true, "data":{"sessionFile":arrives}});
+            handle.observe_task_watch(&emitter, &mut reply);
+            assert_eq!(handle.task_watch.display_type, expected, "{case}");
+        }
+    });
+}

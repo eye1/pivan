@@ -22,7 +22,7 @@ impl Renewal {
         self.outstanding.push_back((wire_kind, self.generation));
     }
 
-    pub(crate) fn confirmed(&mut self, value: &Value) -> Option<u64> {
+    pub(crate) fn settled(&mut self, value: &Value) -> Option<(u64, bool)> {
         if value["type"] != "response" {
             return None;
         }
@@ -35,7 +35,8 @@ impl Renewal {
             self.outstanding.clear();
             return None;
         }
-        (value["success"] == true && self.is_current(generation)).then_some(generation)
+        self.is_current(generation)
+            .then(|| (generation, value["success"] == true))
     }
 
     pub(crate) fn is_current(&self, generation: u64) -> bool {
