@@ -80,6 +80,27 @@ fn capture_handle_output(
 }
 
 #[test]
+fn only_a_mid_turn_session_holds_its_task_and_transcript_busy() {
+    capture_handle_output(|handle| {
+        handle.task_path = Some("/workspace/epics/E0001-demo/T0001-first".into());
+        handle
+            .task_watch
+            .configure("rpc", Path::new("/workspace"), "/sessions/worker.jsonl")?;
+        let mut busy = task_sessions::save::Busy::default();
+        handle.note_busy(&mut busy)?;
+        assert!(busy.tasks.is_empty() && busy.files.is_empty());
+        handle.notification.busy = true;
+        handle.note_busy(&mut busy)?;
+        assert!(busy.files.contains("worker.jsonl"));
+        assert!(busy
+            .tasks
+            .contains(Path::new("/workspace/epics/E0001-demo/T0001-first")));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
     let fixture = tempdir().unwrap();
     let root = fixture.path().canonicalize().unwrap();

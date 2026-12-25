@@ -216,6 +216,33 @@ impl Drop for WatchSession {
 }
 
 impl PiRpcSessionHandle {
+    pub(crate) fn note_busy(&self, busy: &mut Busy) -> Result<(), String> {
+        let working = self.notification.busy
+            || self.task_watch.input_hold != InputHold::None
+            || self
+                .recovery
+                .lock()
+                .map_err(|error| error.to_string())?
+                .selection_obstruction()
+                .is_some();
+        if !working {
+            return Ok(());
+        }
+        let binding = self.task_watch.binding();
+        busy.tasks.extend(self.task_path.as_ref().map(|task| {
+            binding.map_or_else(
+                || PathBuf::from(task),
+                |binding| Path::new(&binding.workspace).join(task),
+            )
+        }));
+        busy.files.extend(
+            binding
+                .and_then(|binding| Path::new(&binding.transcript).file_name()?.to_str())
+                .map(str::to_owned),
+        );
+        Ok(())
+    }
+
     pub(crate) fn watch_role(&self) -> Role {
         if self
             .task_watch
@@ -236,31 +263,9 @@ impl PiRpcSessionHandle {
 }
 
 pub(crate) fn busy_work(sessions: &Sessions) -> Result<Busy, String> {
-    let handles = sessions.lock().map_err(|error| error.to_string())?;
     let mut busy = Busy::default();
-    for handle in handles.values() {
-        let working = handle.notification.busy
-            || handle.task_watch.input_hold != InputHold::None
-            || handle
-                .recovery
-                .lock()
-                .map_err(|error| error.to_string())?
-                .selection_obstruction()
-                .is_some();
-        if !working {
-            continue;
-        }
-        if let Some(binding) = handle.task_watch.binding() {
-            let workspace = Path::new(&binding.workspace);
-            busy.tasks
-                .extend(handle.task_path.as_ref().map(|task| workspace.join(task)));
-            busy.files.extend(
-                Path::new(&binding.transcript)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .map(str::to_owned),
-            );
-        }
+    for handle in sessions.lock().map_err(|error| error.to_string())?.values() {
+        handle.note_busy(&mut busy)?;
     }
     Ok(busy)
 }
