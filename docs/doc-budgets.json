@@ -82,7 +82,7 @@
     {
       "path": "docs/release-notes.md",
       "section": "## Release/version cut runbook",
-      "bytes": 20550,
+      "bytes": 20549,
       "reason": "Move the ordered release cut procedure and artifact verification into a dedicated release runbook."
     },
     {

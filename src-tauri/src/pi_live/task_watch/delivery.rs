@@ -352,20 +352,12 @@ impl PiRpcSessionHandle {
             );
             return;
         };
-        if value["success"] == true {
-            if let Some(binding) = &mut self.task_watch.binding {
-                binding.transcript = transcript.to_owned();
-                if let Some(saved) = crate::pi_session_grouping::saved_display_type(
-                    Path::new(transcript),
-                    Path::new(&binding.workspace),
-                ) {
-                    self.task_watch.reviewer = saved.is_reviewer();
-                }
-                self.task_watch.restore_coordinator_notice(transcript);
-                self.task_watch.restore_pending = true;
-                if let Some(control) = &self.task_watch.coordinator {
-                    control.notify();
-                }
+        if value["success"] == true && self.task_watch.binding.is_some() {
+            self.task_watch.arrived(transcript);
+            self.task_watch.restore_coordinator_notice(transcript);
+            self.task_watch.restore_pending = true;
+            if let Some(control) = &self.task_watch.coordinator {
+                control.notify();
             }
         }
     }

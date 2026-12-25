@@ -185,8 +185,8 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 27482,
-      "reason": "Report a live duty session's epic in the reload inventory so the tab keeps its role. Publish sleep-eligibility changes at the existing live command and event boundaries without restoring the coordinator questionnaire gate, and let a session attaching its epic publish pending grouping first. Work correlation and assertion effects stay in their owners."
+      "bytes": 26381,
+      "reason": "Keep the correlated recovery snapshot and event cut together; the reload inventory now has a separate owner."
     },
     {
       "path": "src/pi_live/wire.rs",

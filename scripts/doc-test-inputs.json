@@ -69,6 +69,7 @@
     {"path": "tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json", "domains": ["node"], "reader": "src/__tests__/mergeDelegation.test.tsx"},
     {"path": "tools/pivan-harness/tests/fixtures/exact-merge-control-v2.json", "domains": ["node"], "reader": "src/__tests__/mergeDelegation.test.tsx"},
     {"path": "src-tauri/test-fixtures/pi_diagnostic_cases.json", "domains": ["node"], "reader": "src/__tests__/piDiagnostic.rules.test.ts"},
+    {"path": "src-tauri/test-fixtures/frontend_recovery_tabs.json", "domains": ["node"], "reader": "src/__tests__/frontendRecoveryTabs.repo.test.ts"},
     {"path": "src-tauri/crates/pivan-domain/src/pi_history/attachments.rs", "domains": ["node"], "reader": "src/__tests__/pivanSessionCatalog.repo.test.ts"},
     {"path": "src-tauri/crates/pivan-domain/src/readiness.rs", "domains": ["node"], "reader": "src/__tests__/prerequisitePackagingScripts.repo.test.ts"},
     {"path": "src-tauri/src/harness_runtime.rs", "domains": ["node"], "reader": "src/__tests__/prerequisitePackagingScripts.repo.test.ts"},

@@ -46,7 +46,7 @@ import {
 } from "../../../services/piRpc";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
 import { formatError } from "../../../lib/format";
-import { epicAssistantLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
+import { resumedLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import {
   isPiSessionDisplayType,
@@ -131,10 +131,10 @@ export function openOrdinaryPiSession(
   const overrides = resumeSession || openResumePicker ? undefined : options?.overrides;
   const launchIdentity =
     options?.launchIdentity ??
-    (resumeSession ? epicAssistantLaunchIdentity(resumeSession.label) : undefined) ??
     (resumeSession || openResumePicker
       ? undefined
       : { role: "other" as const, epicId: shellContext?.epicId });
+  let resumedIdentity = options?.launchIdentity;
   const freshDefaults = defaultsForFreshSession(aiSessionDefaults, launchIdentity);
   let resumeDefaults = aiSessionDefaults.planner;
   let savedSettings: SavedSessionSettings | undefined;
@@ -150,7 +150,7 @@ export function openOrdinaryPiSession(
       sessionId: sid,
       cockpitSessionId: null,
       label,
-      launchIdentity: resumeSession ? options?.launchIdentity : launchIdentity,
+      launchIdentity,
       ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
     },
   ]);
@@ -188,18 +188,18 @@ export function openOrdinaryPiSession(
             workspaceSummary,
           );
           const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspaceSummary);
-          const knownSavedType = isPiSessionDisplayType(grouping?.displayType);
+          resumedIdentity = resumedLaunchIdentity(
+            options?.launchIdentity,
+            isPiSessionDisplayType(grouping?.displayType) ? grouping.displayType : undefined,
+          );
           const explicitEpic = options?.launchIdentity?.epicId;
           const useSavedGrouping = grouping && (!explicitEpic || grouping.epicId === explicitEpic);
-          if (knownSavedType && !options?.launchIdentity) {
-            delete selectedResumeSessionStartOptions.displayType;
-          }
           setPiTabs((tabs) =>
             tabs.map((tab) =>
               tab.sessionId === sid
                 ? {
                     ...tab,
-                    launchIdentity: knownSavedType ? options?.launchIdentity : launchIdentity,
+                    launchIdentity: resumedIdentity,
                     ...(useSavedGrouping
                       ? { savedGrouping: { ...grouping, path: resumeSession.path } }
                       : {}),
@@ -258,7 +258,7 @@ export function openOrdinaryPiSession(
           rpcSessionId: sid,
           cockpitSessionId,
           session: resumeSession!,
-          launchDisplayType: options?.launchIdentity?.role,
+          launchDisplayType: resumedIdentity?.role,
           workspace: workspaceSummary ?? null,
           isCurrent: responseReadiness.isCurrent,
         }),

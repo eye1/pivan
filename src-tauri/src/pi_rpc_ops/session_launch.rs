@@ -56,12 +56,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
     let workspace_root = current_workspace_root()?;
-    let reviewer = is_reviewer_launch(display_type, session_file_path, &workspace_root);
-    let display_type = if reviewer {
-        Some(PiSessionDisplayType::Reviewer)
-    } else {
-        display_type
-    };
+    let display_type =
+        launch_display_type(display_type, origin, session_file_path, &workspace_root);
+    let reviewer = display_type.is_some_and(PiSessionDisplayType::is_reviewer);
     let ownership = ownership::Ownership::acquire(
         &require_app_support_dir()?.join("pi-worker-ownership"),
         session_id,
@@ -129,16 +126,31 @@ fn admit_duty(
     crate::duty::slots().admit(workspace, epic)
 }
 
-fn is_reviewer_launch(
-    display_type: Option<PiSessionDisplayType>,
+fn launch_display_type(
+    claimed: Option<PiSessionDisplayType>,
+    origin: LaunchOrigin<'_>,
     session_file: Option<&str>,
     workspace_root: &Path,
-) -> bool {
-    display_type.is_some_and(PiSessionDisplayType::is_reviewer)
-        || session_file.is_some_and(|path| {
-            crate::pi_session_grouping::saved_display_type(Path::new(path), workspace_root)
-                .is_some_and(PiSessionDisplayType::is_reviewer)
-        })
+) -> Option<PiSessionDisplayType> {
+    use PiSessionDisplayType::{Epic, Other, Reviewer};
+    let saved = session_file.and_then(|path| {
+        crate::pi_session_grouping::saved_display_type(Path::new(path), workspace_root)
+    });
+    if [claimed, saved]
+        .into_iter()
+        .flatten()
+        .any(PiSessionDisplayType::is_reviewer)
+    {
+        return Some(Reviewer);
+    }
+    let unproven = claimed.filter(|claimed| *claimed != Epic);
+    match (origin, session_file) {
+        (LaunchOrigin::Ordinary, None) => claimed,
+        (LaunchOrigin::Ordinary, Some(_)) if matches!(claimed, None | Some(Epic | Other)) => {
+            saved.or(unproven)
+        }
+        _ => unproven,
+    }
 }
 
 pub(crate) fn check_task_is_free(
@@ -677,7 +689,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 .shell_context
                 .as_ref()
                 .and_then(|context| context.task_path.clone());
-            handle.task_watch.reviewer = self.reviewer;
+            handle.task_watch.display_type = self.display_type;
             handle.notification.history = self.session_file_path.map(str::to_owned);
         }
         task_watch::start(self, &watch_transcript);
@@ -714,3 +726,7 @@ pub(super) fn pi_rpc_child_path() -> Result<String, String> {
 pub(super) fn format_pi_spawn_error(error: std::io::Error) -> String {
     format!("Failed to spawn pi --mode rpc --no-extensions --extension <pivan-tool-boundary-guard>: {error}")
 }
+
+#[cfg(test)]
+#[path = "session_launch/tests.rs"]
+mod tests;

@@ -476,8 +476,8 @@
       "reason": "Mock the new lazy Monaco seam without changing the existing document story."
     },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 22046,
-      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
+      "bytes": 23795,
+      "reason": "Prove the connected Cockpit renders the selected epic assistant's Brief after a fresh document attaches."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {
       "bytes": 10419,
@@ -526,7 +526,7 @@
       "reason": "Assert focus wrapping from the actual last enabled control independently of disclosure focus."
     },
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6387,
-    "src/__tests__/selectedResumeTaskStory.test.tsx": 17048,
+    "src/__tests__/selectedResumeTaskStory.test.tsx": 16959,
     "src/__tests__/sessionThinkingIsolation.test.tsx": {
       "bytes": 6434,
       "reason": "Include the unset Epic assistant pair in the live-session isolation check."
@@ -640,7 +640,7 @@
     "src/__tests__/schedulerObservations.test.ts": 13145,
     "src/__tests__/serviceInvokeWrappers.test.ts": 23297,
     "src/__tests__/sessionRestore.test.ts": {
-      "bytes": 15582,
+      "bytes": 15447,
       "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history A duty session is never remembered for restore on launch."
     },
     "src/__tests__/sessionShellLifetime.test.ts": 4747,

@@ -96,7 +96,7 @@ and drive each row:
 B=scripts/dev_bridge.sh; TP="$SCRATCH/fixture/epics/E0001-fixture/T0001-progress-task"
 d(){ "$B" dispatch "$1"; }
 reg(){ d "{\"type\":\"harness/piRpcSessionRegistered\",\"payload\":$1}"; }
-reg '{"cockpitSessionId":101,"rpcSessionId":"epic-a","label":"Epic assistant · E0001 · fixture"}'
+reg '{"cockpitSessionId":101,"rpcSessionId":"epic-a","label":"Epic assistant · E0001 · fixture","launchIdentity":{"role":"epic","epicId":"E0001"}}'
 reg '{"cockpitSessionId":102,"rpcSessionId":"chat-a","label":"Ordinary session"}'
 reg "{\"cockpitSessionId\":103,\"rpcSessionId\":\"kanban-task-a\",\"label\":\"T0001 · progress-task\",\"context\":{\"taskPath\":\"$TP\",\"taskId\":\"T0001\",\"taskSlug\":\"progress-task\",\"runId\":null,\"epicId\":\"E0001\"}}"
 reg '{"cockpitSessionId":104,"rpcSessionId":"guided-create-task-a","label":"Create task · new-idea · E0001"}'
@@ -112,10 +112,9 @@ for s in epic-a chat-a; do
   d "{\"type\":\"piRpc/sessionPathUpdated\",\"payload\":{\"sessionId\":\"$s\",\"sessionPath\":\"$SCRATCH/fixture/$s.jsonl\"}}"; done
 ```
 
-The live row type comes from the ID and label: `kanban-task-` IDs are task rows,
-`guided-create-task-` IDs are Create rows, a label matching
-`Epic assistant · <EPIC-ID> · <name>` is an epic row, and anything else is
-ordinary. A label alone does not save epic grouping for Resume. For Resume smoke,
+The live row type comes from `launchIdentity`, otherwise from the ID: `kanban-task-`
+IDs are task rows, `guided-create-task-` IDs are Create rows and anything else is
+ordinary. A label never sets the type, and neither saves epic grouping for Resume. For Resume smoke,
 seed a synthetic session transcript under the isolated launch HOME's `.pi/agent/sessions/`,
 with a newline-terminated header containing `type: "session"`, its `id` and fixture
 workspace `cwd`. In `.pi/agent/pivan-session-groups/`, seed a schema-v2 JSON record with

@@ -1244,7 +1244,7 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
     let state = RpcGlobalState::new().0;
     let mut child = Command::new("/bin/cat")
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     register_session_handle(
@@ -1325,7 +1325,7 @@ fn check_identity_change_delegation(
         std::sync::Mutex<std::collections::HashMap<String, crate::pi_rpc_ops::PiRpcSessionHandle>>,
     >,
     workspace: &Path,
-    mut child: std::process::Child,
+    child: std::process::Child,
     response: &impl Fn(&str, bool) -> serde_json::Value,
 ) {
     send(r#"{"type":"session_branch","entryId":"e1"}"#);
@@ -1400,6 +1400,10 @@ fn check_identity_change_delegation(
         .join(format!("create-request-{old}.json"))
         .exists());
     drop(state.lock().unwrap().remove("caller"));
-    drop(child.kill());
-    drop(child.wait());
+    let written = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(
+        written.matches("task-session-identity-").count(),
+        2,
+        "the refused and the confirmed change each re-read the conversation"
+    );
 }

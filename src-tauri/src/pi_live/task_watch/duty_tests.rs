@@ -3,6 +3,7 @@ use super::*;
 use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
 use pivan_domain::duty::runs::FailedRun;
+use pivan_domain::pi_history::PiSessionDisplayType;
 use pivan_domain::pi_live::task_watch::coordinator_notice::GrantEnd;
 use std::path::PathBuf;
 use std::{
@@ -266,7 +267,7 @@ fn one_duty_session_per_epic_hears_of_each_new_item_once() {
         }
     ));
     assert_eq!(notices(&world), 1);
-    world.on("duty", |handle| handle.task_watch.leaving());
+    world.on("duty", |handle| handle.task_watch.leaving(false));
     assert!(matches!(world.evaluate(), Reconsidered::Requested));
 }
 
@@ -324,7 +325,9 @@ fn closes_only_its_helpers_and_the_idle_original_worker_of_an_item() {
     world.duty();
     world.session("worker", true);
     world.session("reviewer", true);
-    world.on("reviewer", |handle| handle.task_watch.reviewer = true);
+    world.on("reviewer", |handle| {
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
+    });
     assert!(world.close("review").unwrap_err().contains("closes only"));
     record_started(&mut world.handles(), "duty", "reviewer");
     world.on("worker", |handle| handle.notification.question = true);
@@ -351,7 +354,9 @@ fn closes_itself_only_when_nothing_is_left_and_no_helper_is_open() {
     assert!(world.leave(&[]).unwrap_err().contains("T0001-one"));
     world.leave(&["T0001-one"]).unwrap();
     world.session("reviewer", true);
-    world.on("reviewer", |handle| handle.task_watch.reviewer = true);
+    world.on("reviewer", |handle| {
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
+    });
     record_started(&mut world.handles(), "duty", "reviewer");
     assert!(world
         .leave(&["T0001-one"])
@@ -406,7 +411,9 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     let mut world = World::new();
     world.duty();
     world.session("reviewer", true);
-    world.on("reviewer", |handle| handle.task_watch.reviewer = true);
+    world.on("reviewer", |handle| {
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
+    });
     let route = |world: &World| {
         let message: super::super::channel::Message =
             serde_json::from_value(json!({"task":TASK,"role":"review","text":"Look again"}))

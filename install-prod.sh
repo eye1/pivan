@@ -9,6 +9,7 @@ DEFAULT_APP_DIR="$HOME/Applications"
 DEST_APP="${PIVAN_PROD_APP_PATH:-}"
 APP_DIR="${PIVAN_PROD_APP_DIR:-$DEFAULT_APP_DIR}"
 SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
+SIGNING_TIMEOUT_SECONDS=300
 SKIP_BUILD=0
 NO_SIGN=0
 PRINT_CONFIG=0
@@ -145,6 +146,36 @@ echo "   Source: $SOURCE_APP"
 echo "   Target: $DEST_APP"
 cp -R "$SOURCE_APP" "$TMP_APP"
 
+sign_with_timeout() {
+  local step="$1"
+  shift
+  "${PIVAN_HARNESS_PYTHON:-python3}" -c '
+import subprocess
+import sys
+
+seconds, step, *args = sys.argv[1:]
+try:
+    status = subprocess.call(["codesign", *args], timeout=int(seconds))
+except subprocess.TimeoutExpired:
+    print(
+        f"Signing the {step} stopped after five minutes. A macOS Keychain prompt is the likely reason. "
+        "Only the operator must answer it (preferably Always Allow), then run the same command again. "
+        "If no prompt is on screen, rerun while at the Mac with the operator, who must answer it when it appears.",
+        file=sys.stderr, flush=True,
+    )
+    try:
+        subprocess.run(
+            ["pivan-harness", "notify", "--stdin"],
+            input=f"Signing the {step} stopped. Answer the macOS Keychain prompt and run signing again.",
+            text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    sys.exit(124)
+sys.exit(status if status >= 0 else 128 - status)
+' "$SIGNING_TIMEOUT_SECONDS" "$step" "$@"
+}
+
 if [ "$NO_SIGN" -eq 1 ]; then
   echo "⚠️  Skipping codesign (--no-sign). Screen Recording permission may not persist across rebuilds."
 elif [ -n "$SIGN_IDENTITY" ]; then
@@ -160,8 +191,8 @@ elif [ -n "$SIGN_IDENTITY" ]; then
   fi
   printf '%s' 'Pivan is signing the app. Approve the macOS Keychain prompt if it appears.' |
     pivan-harness notify --stdin >/dev/null 2>&1 &
-  codesign --force --options runtime --entitlements "$(pwd -P)/src-tauri/entitlements/bundled-node.entitlements.plist" --sign "$SIGN_IDENTITY" "$BUNDLED_NODE"
-  codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$TMP_APP"
+  sign_with_timeout "bundled Node" --force --options runtime --entitlements "$(pwd -P)/src-tauri/entitlements/bundled-node.entitlements.plist" --sign "$SIGN_IDENTITY" "$BUNDLED_NODE"
+  sign_with_timeout "Pivan app" --force --deep --options runtime --sign "$SIGN_IDENTITY" "$TMP_APP"
   codesign --verify --deep --strict "$TMP_APP"
 else
   echo "⚠️  No PIVAN_CODESIGN_IDENTITY / --sign provided."

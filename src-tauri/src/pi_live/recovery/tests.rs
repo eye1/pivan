@@ -244,6 +244,12 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
         .unwrap()
         .is_none());
     live.capture_launch_display(Some(PiSessionDisplayType::Epic), None);
+    let epic_assistant = |live: &LiveRecovery| {
+        live.grouping
+            .recovery_grouping()
+            .epic_assistant(workspace.to_str().unwrap())
+    };
+    assert_eq!(epic_assistant(&live).as_deref(), Some("E0005"));
     live.command(&json!({"type":"get_state", "id":"current"}));
     observe(&mut live, reply("current"));
     assert_eq!(
@@ -256,6 +262,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     resumed.update_grouping_context(None);
     resumed.command(&json!({"type":"get_state", "id":"resume"}));
     observe(&mut resumed, reply("resume"));
+    assert_eq!(epic_assistant(&resumed).as_deref(), Some("E0005"));
     assert_eq!(
         crate::pi_session_grouping::read(&path, &workspace)
             .unwrap()
@@ -269,6 +276,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
         "epic"
     );
     resumed.update_grouping_context(context("E0007"));
+    assert_eq!(epic_assistant(&resumed).as_deref(), Some("E0007"));
     assert_eq!(
         crate::pi_session_grouping::read(&path, &workspace)
             .unwrap()
@@ -285,6 +293,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     assert!(crate::pi_session_grouping::read(&switched, &workspace)
         .unwrap()
         .is_none());
+    assert_eq!(epic_assistant(&live), None);
     live.close_timing();
     live.update_grouping_context(context("E0005"));
     live.command(&json!({"type":"get_state", "id":"closed"}));

@@ -50,7 +50,7 @@ impl PiRpcSessionHandle {
             if let Some((id, reason)) = change {
                 self.task_watch.defer_identity_grant_end(kind, id, reason);
             }
-            self.task_watch.leaving();
+            self.task_watch.leaving(matches!(kind, "fork" | "clone"));
             self.delegation.sent(kind);
         }
         Ok(())

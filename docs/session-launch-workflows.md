@@ -105,15 +105,28 @@ the existing placement/interaction holds. Known types are captured at ordinary/e
 guided and task Start seams through a display-only option, never a Start claim.
 Selected Resume's unknown type is absence, not an instruction to overwrite a known
 type with ordinary. Current task/context controls association as before; an unrelated
-runtime history or a different workspace discards the saved fallback. Saved types do not override
-explicit launch identity or supply task assignment, shell context, automatic naming,
-navigation, creator publication or execution permission. Missing metadata is compatible
-absence; unusable metadata is diagnosed without blocking history Resume or rewriting
-transcripts. Existing bounded canonical Epic assistant name recognition is retained;
-there is no guessing/backfill for arbitrary old names. Durable type takes precedence
-over this legacy cosmetic-name recognition, so renaming an ordinary session to a
-canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
+runtime history or a different workspace discards the saved fallback. Saved types do not
+supply task assignment, shell context, automatic naming, navigation, creator publication
+or execution permission. Missing metadata is compatible absence; unusable metadata is
+diagnosed without blocking history Resume or rewriting transcripts. Epic-only v1 remains
 group-only.
+
+Native decides the live session's type, because a launch request can claim one. Session
+names and pins prove nothing: a conversation without a saved type is an ordinary session,
+and there is no guessing or backfill from old names.
+
+| Moment | Live type |
+| --- | --- |
+| Fresh ordinary launch | The claimed type |
+| Launch from a task Start, successor, repair or creator request | Never epic assistant |
+| Resume with a saved type | The saved type wins over a claimed epic assistant or ordinary; task, reviewer and duty launches keep their claim |
+| Resume without a saved type | A claimed epic assistant is ignored and not saved |
+| Confirmed fork or clone | Kept, even before the new conversation has a record |
+| Cancelled or failed fork, clone or switch | Unchanged |
+| Confirmed new or switched conversation | That conversation's saved type, otherwise none |
+
+A [reviewer](task-successors.md#reviewer-launch) stays a reviewer in a conversation
+that records no type.
 
 An epic assistant can start without an epic. It is saved as an epic assistant with no
 epic, shows under **Other** and has no epic shell context. It gets its epic once, through
@@ -337,7 +350,7 @@ The Sidebar's **Open** view shows live tabs; **Pinned** shows explicit bookmarks
 
 `pivan.pinned-ai-sessions.<encoded workspace root>` holds a versioned per-workspace list of exact history paths, labels, display kinds and optional epic IDs. It holds no transcript or draft content. A full record (64 pins) refuses the next pin without evicting any; unknown record versions are left untouched.
 
-Pinned entries select an existing tab by path. Closed entries use the normal exact-file resolver and recheck current workspace and open tabs before launching selected Resume. The pin supplies the label and display role, plus the epic if it is still in the workspace catalog; it does not supply task or shell context. An unavailable file stays pinned until removed. Pin persistence is independent of [reopening on launch](#reopening-open-sessions-on-launch) and never sends Continue.
+Pinned entries select an existing tab by path. Closed entries use the normal exact-file resolver and recheck current workspace and open tabs before launching selected Resume. The pin supplies the label, plus the epic if it is still in the workspace catalog; the role comes from the conversation's [saved type](#durable-session-display-identity), and the pin does not supply task or shell context. An unavailable file stays pinned until removed. Pin persistence is independent of [reopening on launch](#reopening-open-sessions-on-launch) and never sends Continue.
 
 <a id="reopening-open-sessions-on-launch"></a>
 

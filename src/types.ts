@@ -1,6 +1,6 @@
 import type { KanbanMetadata } from "./shared/kanban";
 
-export type SidebarView = "project" | "tasks" | "diff" | "pi-sessions";
+export type { SidebarView } from "./shared/recoveryTabs";
 
 type WorkspaceCurrentUser = {
   name: string | null;

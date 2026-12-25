@@ -92,13 +92,13 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         let is_state_response =
             value.get("command").and_then(JsonValue::as_str) == Some("get_state");
         let mut state_response = None;
-        let mut renewal = None;
+        let mut settled = None;
         if let Ok(mut sessions) = self.state.lock() {
             if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
-                if let (Some(generation), Some(channel)) =
-                    (handle.delegation.confirmed(value), &handle.start_channel)
+                if let (Some((generation, succeeded)), Some(channel)) =
+                    (handle.delegation.settled(value), &handle.start_channel)
                 {
-                    renewal = Some((generation, channel.clone()));
+                    settled = Some(succeeded.then(|| (generation, channel.clone())));
                 }
                 if value.get("type").and_then(JsonValue::as_str) == Some("response")
                     && value.get("command").and_then(JsonValue::as_str) == Some("get_state")
@@ -148,17 +148,19 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         }) {
             return Ok(Some(StreamItem::Event(event)));
         }
-        if let Some((generation, channel)) = renewal {
-            if let Err(error) = current_workspace_root().and_then(|workspace| {
-                delegation::renew(
-                    &self.state,
-                    &self.emitter.sid,
-                    generation,
-                    channel,
-                    &workspace,
-                )
-            }) {
-                eprintln!("[creator delegation] renewal unavailable: {error}");
+        if let Some(renewal) = settled {
+            if let Some((generation, channel)) = renewal {
+                if let Err(error) = current_workspace_root().and_then(|workspace| {
+                    delegation::renew(
+                        &self.state,
+                        &self.emitter.sid,
+                        generation,
+                        channel,
+                        &workspace,
+                    )
+                }) {
+                    eprintln!("[creator delegation] renewal unavailable: {error}");
+                }
             }
             let result = super::task_watch::attach(&self.state, &self.emitter).and_then(|()| {
                 let mut sessions = self
