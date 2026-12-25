@@ -251,7 +251,7 @@ not change the link. App and runtime must both support the command.
 
 ## Epic assistant authority
 
-To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.
+To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [epic assistant guide](../src-tauri/harness-skills/.agents/skills/epic/assistant.md) owns when to use the commands in this guide.
 
 Every live epic assistant can start, resume, review, message and close sessions within the tasks its conversation created or watches, and can message the creators it delegated. There is nothing to turn on: this holds from its first message, after Resume, app restart, frontend reload, fork, clone and Stop, and with or without an epic. Ordinary, worker, planner and reviewer sessions never have it.
 

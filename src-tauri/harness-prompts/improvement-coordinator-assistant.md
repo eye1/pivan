@@ -69,4 +69,4 @@ Deliver at least one ticket unless no eligible type warrants one. For `epic-retr
 4. Send picks via `task-message --creator <requestId>`: plan and publish only the picked scope from the report. If the creator is gone, reconcile publication, then delegate with autostart off and the report and pick in `idea`. Do not redo analysis. Start only confirmed published picks via `task-start` with the run's implementation model per the coordinator's Start guidance.
 5. After the choice or if none qualify, close all unpicked creators via `task-session-close --creator <requestId>`. Transcripts remain.
 
-Follow `task/coordinator.md` through delivery under run controls. Report types with no warranted ticket. Never invent work.
+Use `epic/assistant.md` through delivery under run controls. Report types with no warranted ticket. Never invent work.
