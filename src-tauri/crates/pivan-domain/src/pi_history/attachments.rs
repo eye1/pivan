@@ -110,13 +110,13 @@ fn split_file_context(message: &str) -> Option<(&str, usize)> {
         .then_some((human, manifest.len()))
 }
 
-pub fn attachment_prompt_display_text(message: &str) -> Option<String> {
+pub(super) fn attachment_prompt_text(message: &str, label_attachment_only: bool) -> Option<String> {
     let (remaining, files) = split_file_context(message).unwrap_or((message, 0));
     let (human, images) = split_image_context(remaining).unwrap_or((remaining, 0));
     if files == 0 && images == 0 {
         return None;
     }
-    if !human.is_empty() {
+    if !human.is_empty() || !label_attachment_only {
         return Some(human.into());
     }
     let mut labels = Vec::new();

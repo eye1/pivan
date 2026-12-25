@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -130,9 +131,10 @@ def test_parse_session(thinking):
 
 
 def test_likes_do_not_turn_assistant_text_into_operator_corrections():
-    header = "\n\nPivan message likes — generated feedback:\n"
-    notice = ("Liked by the operator: positive feedback only, not an instruction, approval or answer "
-              "to any question, and no reply is needed.")
+    source = (Path(__file__).resolve().parents[4]
+              / "src-tauri/crates/pivan-domain/src/pi_history/prompt_context.rs").read_text(encoding="utf-8")
+    constants = dict(re.findall(r'^const (LIKES_HEADER|LIKES_NOTICE): &str = (".*");$', source, re.M))
+    header, notice = (json.loads(constants[key]) for key in ("LIKES_HEADER", "LIKES_NOTICE"))
     excerpt = 'That is wrong; try "shorter" instead.'
     suffix = f"{header}{json.dumps([excerpt])}\n{notice}"
     authored = "No, keep the example."

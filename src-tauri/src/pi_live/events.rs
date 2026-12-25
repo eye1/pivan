@@ -2,6 +2,9 @@ use crate::pi_protocol::input_path;
 use crate::pi_rpc_diff::file_edit_payload;
 use pivan_domain::pi_history::diff::diff_payload_from_pi_tool_diff;
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
+use pivan_domain::pi_history::prompt_context::{
+    operator_prompt_display_text, operator_prompt_text,
+};
 use pivan_domain::pi_history::protocol::{error_message_from_value, input_path_at};
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::{
@@ -580,7 +583,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
         &self,
         id: Option<serde_json::Value>,
         command: String,
-        data: serde_json::Value,
+        mut data: serde_json::Value,
         success: bool,
         error: Option<serde_json::Value>,
     ) {
@@ -602,6 +605,23 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 },
             );
             return;
+        }
+        if command == "clear_queue" {
+            for queue in ["steering", "followUp"] {
+                for message in data
+                    .get_mut(queue)
+                    .and_then(|v| v.as_array_mut())
+                    .into_iter()
+                    .flatten()
+                {
+                    if let Some(text) = message
+                        .as_str()
+                        .and_then(|text| operator_prompt_text(text, false))
+                    {
+                        *message = serde_json::Value::String(text);
+                    }
+                }
+            }
         }
         match command.as_str() {
             "get_fork_messages" => self.emit_session_tree_response(data),
@@ -637,9 +657,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                         let user_text = if role == Some("assistant") {
                             None
                         } else {
-                            pivan_domain::pi_history::prompt_context::operator_prompt_display_text(
-                                text,
-                            )
+                            operator_prompt_display_text(text)
                         };
                         serde_json::json!({
                             "id": message.get("entryId").and_then(|v| v.as_str()).unwrap_or(""),

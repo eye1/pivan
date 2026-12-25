@@ -316,7 +316,7 @@ fn ordinary_chat_preserves_its_existing_image_count_semantics_without_relaxing_g
     assert_eq!(payload["images"].as_array().unwrap().len(), 9);
     assert_eq!(ordinary.source_paths().len(), 9);
     assert_eq!(
-        pivan_domain::pi_history::attachments::attachment_prompt_display_text(
+        pivan_domain::pi_history::prompt_context::operator_prompt_display_text(
             payload["message"].as_str().unwrap()
         )
         .as_deref(),
