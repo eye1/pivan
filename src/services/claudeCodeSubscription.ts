@@ -6,9 +6,10 @@ export function getClaudeCodeSubscription(): Promise<ClaudeCodeSubscriptionSnaps
 }
 export function saveClaudeCodeSubscription(
   enabled: boolean,
+  webSearch: boolean,
   expectedRevision: number,
 ): Promise<ClaudeCodeSubscriptionSnapshot> {
-  return invoke("save_claude_code_subscription", { enabled, expectedRevision });
+  return invoke("save_claude_code_subscription", { enabled, webSearch, expectedRevision });
 }
 export function recheckClaudeCodeSubscription(): Promise<ClaudeCodeSubscriptionSnapshot> {
   return invoke("recheck_claude_code_subscription");

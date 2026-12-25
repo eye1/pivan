@@ -25,6 +25,7 @@ it("reads the canonical saved setting once when two consumers open before Settin
   const store = createTestStore();
   vi.mocked(getClaudeCodeSubscription).mockResolvedValue({
     enabled: true,
+    webSearch: false,
     revision: 7,
     presence: "present",
     reason: null,
@@ -50,7 +51,7 @@ it("reads the canonical saved setting once when two consumers open before Settin
     store.dispatch(
       claudeCodeReceived({
         requestId: "toggle",
-        value: { enabled: false, revision: 8, presence: "present", reason: null },
+        value: { enabled: false, webSearch: false, revision: 8, presence: "present", reason: null },
       }),
     );
   });

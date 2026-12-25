@@ -7,6 +7,7 @@ import { claudeCodeRequested, claudeCodeReceived } from "../../store/slices/uiPr
 vi.mock("../../services/claudeCodeSubscription", () => ({
   getClaudeCodeSubscription: vi.fn(async () => ({
     enabled: false,
+    webSearch: false,
     revision: 0,
     presence: "present",
     reason: null,
@@ -34,7 +35,7 @@ export function seedModelContext(store: ReturnType<typeof createTestStore>) {
   store.dispatch(
     claudeCodeReceived({
       requestId: "known-context",
-      value: { enabled: false, revision: 0, presence: "present", reason: null },
+      value: { enabled: false, webSearch: false, revision: 0, presence: "present", reason: null },
     }),
   );
 }

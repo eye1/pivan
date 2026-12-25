@@ -213,10 +213,11 @@ pub(crate) async fn get_claude_code_subscription(
 #[tauri::command]
 pub(crate) async fn save_claude_code_subscription(
     enabled: bool,
+    web_search: bool,
     expected_revision: u64,
 ) -> Result<crate::claude_code_subscription::Snapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::claude_code_subscription::save(enabled, expected_revision)
+        crate::claude_code_subscription::save(enabled, web_search, expected_revision)
     })
     .await
     .map_err(|_e| "Claude Code settings save interrupted")?

@@ -474,6 +474,11 @@ impl<R: Runtime> NativeStartup<'_, R> {
             crate::claude_code_subscription::enabled()?,
             runtime.resource_dir.as_deref(),
         )?;
+        append_web_search_extension(
+            &mut command_args,
+            crate::claude_code_subscription::web_search_enabled()?,
+            runtime.resource_dir.as_deref(),
+        )?;
         let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
         let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
         let shell_context_path = materialize_pi_rpc_shell_context(
@@ -733,11 +738,25 @@ pub(super) fn append_claude_code_extension(
     resource_dir: Option<&Path>,
 ) -> Result<(), String> {
     if enabled {
-        let extension = pi_runtime::claude_code_extension(resource_dir)?;
-        args.push("--extension".into());
-        args.push(extension.to_string_lossy().into_owned());
+        push_extension(args, pi_runtime::claude_code_extension(resource_dir)?);
     }
     Ok(())
+}
+
+pub(super) fn append_web_search_extension(
+    args: &mut Vec<String>,
+    enabled: bool,
+    resource_dir: Option<&Path>,
+) -> Result<(), String> {
+    if enabled {
+        push_extension(args, pi_runtime::web_search_extension(resource_dir)?);
+    }
+    Ok(())
+}
+
+fn push_extension(args: &mut Vec<String>, extension: PathBuf) {
+    args.push("--extension".into());
+    args.push(extension.to_string_lossy().into_owned());
 }
 
 pub(super) fn pi_rpc_child_path() -> Result<String, String> {
