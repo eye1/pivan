@@ -177,6 +177,16 @@ impl InheritedLease {
         self.0.try_clone().map(Self).map_err(|e| e.to_string())
     }
 
+    pub(crate) fn unlock(&self) -> Result<(), String> {
+        if unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) } == 0 {
+            return Ok(());
+        }
+        Err(format!(
+            "Cannot release a worker lock: {}",
+            std::io::Error::last_os_error()
+        ))
+    }
+
     pub(crate) fn names(&self, path: &Path) -> bool {
         match (path.symlink_metadata(), self.0.metadata()) {
             (Ok(named), Ok(held)) => named.is_file() && identity(&named) == identity(&held),

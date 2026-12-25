@@ -497,7 +497,7 @@
     {"module": "rh-window-capture", "bytes": 1563, "reason": "Thin argument, output and exit-code shell over the window capture use case."},
     {"module": "rh-notify", "bytes": 2127, "reason": "Notification input and outcome shell; CLI help owns the speech-friendly reason guidance and example."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
-    {"module": "rh-task-start", "bytes": 6535, "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."},
+    {"module": "rh-task-start", "bytes": 6533, "reason": "Add the review mode: its options, the request on stdin and no creator handoff fallback."},
     {"module": "rh-task-subscriptions", "bytes": 3091, "reason": "Accept the review role as a message target."},
     {"module": "rh-trace", "bytes": 3178, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},

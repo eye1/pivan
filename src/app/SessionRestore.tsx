@@ -18,9 +18,8 @@ export function SessionRestore() {
         .workspace.summary?.epics.flatMap((epic) => epic.tasks)
         .find((candidate) => candidate.path === entry.taskPath);
       if (!task) return { action: "skip", reason: "task is no longer in the workspace" };
-      if (isDoneTask(task)) return { action: "open-history" };
-      if (task.kanban?.scheduler?.runId !== entry.runId) {
-        return { action: "skip", reason: "task run has changed" };
+      if (isDoneTask(task) || task.kanban?.scheduler?.runId !== entry.runId) {
+        return { action: "open-history" };
       }
       try {
         await dispatch(

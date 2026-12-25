@@ -276,6 +276,36 @@ fn only_a_live_epic_assistant_takes_a_task_away() {
 }
 
 #[test]
+fn duty_replaces_the_worker_of_a_task_it_reopened_and_cannot_close_one() {
+    let _env = env_guard();
+    let mut world = World::new();
+    world.duty();
+    world.session("worker", true);
+    world.originate("duty");
+    let task = world.workspace.join(TASK);
+    let replaced = |world: &World| {
+        crate::task_start::CoordinatorAuthority::earlier_worker(
+            &world.watch_of("duty"),
+            task.to_str().unwrap(),
+        )
+        .map(|earlier| earlier.session_id)
+    };
+    assert_eq!(replaced(&world), None);
+    world.status("🟡 In progress");
+    fs::write(
+        task.join("kanban.json"),
+        br#"{"substate":"Reopened","scheduler":{"runState":"idle"}}"#,
+    )
+    .unwrap();
+    world.check("start").unwrap();
+    assert_eq!(replaced(&world).as_deref(), Some("worker"));
+    assert_eq!(
+        world.close("implementation").unwrap_err(),
+        "A duty session closes only its reviewers and creators"
+    );
+}
+
+#[test]
 fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unstopped_session() {
     let _env = env_guard();
     let mut world = World::new();
@@ -305,7 +335,7 @@ fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unst
 }
 
 #[test]
-fn closes_only_its_helpers_and_the_idle_original_worker_of_an_item() {
+fn closes_only_the_idle_helpers_it_started() {
     let _env = env_guard();
     let mut world = World::new();
     world.duty();
@@ -316,20 +346,18 @@ fn closes_only_its_helpers_and_the_idle_original_worker_of_an_item() {
     });
     assert!(world.close("review").unwrap_err().contains("closes only"));
     record_started(&mut world.handles(), "duty", "reviewer");
-    world.on("worker", |handle| handle.notification.question = true);
-    assert!(world
-        .close("implementation")
-        .unwrap_err()
-        .contains("pending question"));
-    world.on("worker", |handle| handle.notification.question = false);
-    world.close("implementation").unwrap();
-    world.close("review").unwrap();
-    world.status("🟡 In progress");
-    world.on("worker", |handle| handle.task_watch.pending_close = None);
+    record_started(&mut world.handles(), "duty", "worker");
     assert!(world
         .close("implementation")
         .unwrap_err()
         .contains("closes only"));
+    world.on("reviewer", |handle| handle.notification.question = true);
+    assert!(world
+        .close("review")
+        .unwrap_err()
+        .contains("pending question"));
+    world.on("reviewer", |handle| handle.notification.question = false);
+    world.close("review").unwrap();
 }
 
 #[test]
@@ -630,7 +658,7 @@ const DUTY_OFF: &str =
     "Duty is off for this epic or this session was stopped. No message was sent.";
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
 const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
-const DUTY_CLOSES: &str = "A duty session closes only its reviewers and creators, and the original worker of an open item";
+const DUTY_CLOSES: &str = "A duty session closes only its reviewers and creators";
 
 fn case_world() -> World {
     let mut world = World::new();
@@ -909,12 +937,11 @@ fn case_table_duty() {
             started.map(drop),
             "{worker}"
         );
-        let closed = if task == TASK {
-            Ok(())
-        } else {
-            Err(DUTY_CLOSES.to_owned())
-        };
-        assert_eq!(world.close_on(sid, task, None), closed, "{worker}");
+        assert_eq!(
+            world.close_on(sid, task, None).unwrap_err(),
+            DUTY_CLOSES,
+            "{worker}"
+        );
         let refused = "A duty session may only review an open item or start a task it reopened";
         for action in ["resume", "approve-chain"] {
             assert_eq!(world.authorize(sid, action, task).unwrap_err(), refused);
@@ -935,12 +962,6 @@ fn case_table_duty() {
         STALE_CHOICES
     );
     assert_eq!(world.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
-    world.enable_coordinator();
-    store::update(&world.store(), &world.name, |watches| {
-        watches.subscribe(TASK, "/coordinator.jsonl")
-    })
-    .unwrap();
-    assert_eq!(world.close_on(sid, TASK, None).unwrap_err(), DUTY_CLOSES);
 }
 
 #[test]

@@ -86,15 +86,15 @@ fn duty_starts_only_reviews_of_items_and_workers_for_what_it_reopened() {
 }
 
 #[test]
-fn duty_closes_its_helpers_and_the_original_worker_of_an_item() {
-    for (role, started, item, allowed) in [
-        (Role::Review, true, false, true),
-        (Role::Review, false, true, false),
-        (Role::Planning, true, false, true),
-        (Role::Planning, false, true, false),
-        (Role::Implementation, false, true, true),
-        (Role::Implementation, true, false, false),
+fn duty_closes_only_the_helpers_it_started() {
+    for (role, started, allowed) in [
+        (Role::Review, true, true),
+        (Role::Review, false, false),
+        (Role::Planning, true, true),
+        (Role::Planning, false, false),
+        (Role::Implementation, true, false),
+        (Role::Implementation, false, false),
     ] {
-        assert_eq!(may_close(role, started, item), allowed, "{role:?}");
+        assert_eq!(may_close(role, started), allowed, "{role:?}");
     }
 }

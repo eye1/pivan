@@ -29,7 +29,9 @@ and returns an existing Kanban card to Implementation. See the
 [CLI contract](https://github.com/eye1/pivan/blob/main/docs/cli/task.md#reopen-a-done-task)
 for eligibility, `--dry-run` and recovery of a partial result. Follow-up asked for
 in the task's live session continues there under the same run contract, without
-asking the operator to Start or Resume it. Otherwise use normal Start or Resume when
+asking the operator to Start or Resume it, unless `kanban.json` records a newer
+worker session: then answer questions, change nothing and name that session.
+Otherwise use normal Start or Resume when
 separately authorized; reopening never starts a worker or approves a successor.
 
 ## Release a task lock

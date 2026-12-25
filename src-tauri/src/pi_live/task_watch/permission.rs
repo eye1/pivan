@@ -97,7 +97,7 @@ impl<'a> Caller<'a> {
         binding: &Binding,
         target: &Target,
     ) -> Result<&'h str, String> {
-        let (sid, task) = match (&target.task, &target.creator_request_id, target.role) {
+        let sid = match (&target.task, &target.creator_request_id, target.role) {
             (Some(task), None, role) => {
                 let workspace = Path::new(&binding.workspace);
                 let task = task_reference(workspace, task, true)?;
@@ -121,12 +121,11 @@ impl<'a> Caller<'a> {
                         _ => reason,
                     })?;
                 crate::task_start::check_worker_controls(task_path)?;
-                (sid, Some(task))
+                sid
             }
-            (None, Some(request), None) => (
-                creator_target(handles, self.handle, binding, request, None)?,
-                None,
-            ),
+            (None, Some(request), None) => {
+                creator_target(handles, self.handle, binding, request, None)?
+            }
             _ => return Err("Supply a task and optional role, or a creator request ID".into()),
         };
         if let Some(duty) = self.duty {
@@ -134,16 +133,8 @@ impl<'a> Caller<'a> {
                 .get(sid)
                 .ok_or("Target session no longer live")?
                 .watch_role();
-            let current_item = task.and_then(|task| {
-                let workspace = Path::new(&binding.workspace);
-                let item = work::item(workspace, &task, duty.since()?)?;
-                duty::unwatched(handles, &binding.store, &binding.workspace, vec![item]).pop()
-            });
-            if !may_close(role, duty.started(sid), current_item.is_some()) {
-                return Err(
-                    "A duty session closes only its reviewers and creators, and the original worker of an open item"
-                        .into(),
-                );
+            if !may_close(role, duty.started(sid)) {
+                return Err("A duty session closes only its reviewers and creators".into());
             }
         }
         Ok(sid)

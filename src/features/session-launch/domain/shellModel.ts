@@ -23,13 +23,40 @@ interface DisplayedPiSessionTab extends PiSessionTabInfo {
 export interface PiSessionTabView extends DisplayedPiSessionTab {
   status: string;
   taskProgressPercent?: number | null;
+  earlierWorker?: boolean;
 }
 
 interface PiSessionTaskProgressFacts {
   byTaskPath: ReadonlyMap<string, number | null>;
+  recordedWorkerByTaskPath?: ReadonlyMap<string, string>;
+  rpcSessionPaths?: Readonly<Record<string, string | null>>;
   creationSessionIds: ReadonlySet<string>;
   sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
   contextByCockpitId: Readonly<Record<number, { taskPath?: string | null }>>;
+}
+
+function taskPathForTab(tab: PiSessionTabInfo, facts: PiSessionTaskProgressFacts) {
+  if (tab.cockpitSessionId === null) return null;
+  return (
+    facts.sessionsById[tab.cockpitSessionId]?.taskPath ??
+    facts.contextByCockpitId[tab.cockpitSessionId]?.taskPath
+  );
+}
+
+const WORKER_TRANSCRIPT = /^kanban__workflow-.*\.jsonl$/;
+
+function fileName(path: string) {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+function isEarlierWorker(tab: DisplayedPiSessionTab, facts: PiSessionTaskProgressFacts) {
+  if (tab.displayRole !== "task") return false;
+  const transcript = facts.rpcSessionPaths?.[tab.sessionId] || tab.resumeSessionPath;
+  const taskPath = taskPathForTab(tab, facts);
+  const recorded = taskPath ? facts.recordedWorkerByTaskPath?.get(taskPath) : undefined;
+  if (!transcript || !recorded) return false;
+  const name = fileName(transcript);
+  return name !== fileName(recorded) && WORKER_TRANSCRIPT.test(name);
 }
 
 function taskProgressForTab(
@@ -39,9 +66,7 @@ function taskProgressForTab(
   if (!facts || tab.cockpitSessionId === null || facts.creationSessionIds.has(tab.sessionId)) {
     return null;
   }
-  const taskPath =
-    facts.sessionsById[tab.cockpitSessionId]?.taskPath ??
-    facts.contextByCockpitId[tab.cockpitSessionId]?.taskPath;
+  const taskPath = taskPathForTab(tab, facts);
   const progress = taskPath ? facts.byTaskPath.get(taskPath) : null;
   return typeof progress === "number" && Number.isFinite(progress)
     ? Math.min(100, Math.max(0, progress))
@@ -292,6 +317,7 @@ export function buildPiSessionTabViews(
     ...tab,
     status: statuses[tab.sessionId] ?? "disconnected",
     taskProgressPercent: taskProgressForTab(tab, taskProgress),
+    ...(taskProgress && isEarlierWorker(tab, taskProgress) ? { earlierWorker: true } : {}),
   }));
 }
 

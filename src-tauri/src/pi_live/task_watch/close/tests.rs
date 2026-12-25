@@ -82,6 +82,10 @@ impl World {
     }
 
     fn offer(&self) -> Result<Offer, String> {
+        self.offer_to(Role::Implementation)
+    }
+
+    fn offer_to(&self, role: Role) -> Result<Offer, String> {
         prepare(
             &mut self.state.0.lock().unwrap(),
             "caller",
@@ -89,7 +93,7 @@ impl World {
             Target {
                 task: Some(TASK.into()),
                 creator_request_id: None,
-                role: Some(Role::Implementation),
+                role: Some(role),
             },
         )
     }
@@ -398,7 +402,12 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
         Vec::new(),
         Vec::new(),
     );
-    let offer = world.offer().unwrap();
+    world.target(|target| {
+        target.task_watch.display_type =
+            Some(pivan_domain::pi_history::PiSessionDisplayType::Reviewer)
+    });
+    super::super::duty::record_started(&mut world.state.0.lock().unwrap(), "caller", "worker");
+    let offer = world.offer_to(Role::Review).unwrap();
     crate::duty::set_enabled(Some(&world.binding.workspace), false).unwrap();
     answer(
         &offer,
