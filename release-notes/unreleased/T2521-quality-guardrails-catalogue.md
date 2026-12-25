@@ -4,4 +4,4 @@ category: Added
 release_note_required: true
 ---
 
-- T2521 — The new quality guardrails guide lists every automatic check in the Pivan repository, with a short pick list for other repositories.
+- T2521 — Find Pivan’s automatic quality checks in one guide, including branch protection, test-suite safeguards and workspace validators, with a starter list for other repositories.

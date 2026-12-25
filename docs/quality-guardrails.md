@@ -28,9 +28,11 @@ Python command-line tool, `pivan-harness`, called the **harness** below.
   can refuse the call.
 - **Before a push.** The [`.githooks/pre-push`](../.githooks/pre-push) hook runs the fast
   repository checks every time, and language checks only for what the push touches. A
-  failure refuses the push. If some tools are not installed, their check is skipped with a
-  hint. Git lets anyone bypass a local hook, so CI repeats the checks.
-  [Details](development-testing.md#pre-push-checks)
+  failure refuses the push. The hook runs only when `core.hooksPath` points to
+  `.githooks`; [`scripts/prepare_dev_checkout.sh`](../scripts/prepare_dev_checkout.sh)
+  sets it if unset and leaves another value alone. Some missing tools cause a check to
+  be skipped with a hint. Git lets anyone bypass a local hook, so CI repeats the checks.
+  [Setup](contributor-setup.md#prepare-a-checkout) · [Checks](development-testing.md#pre-push-checks)
 - **On request, locally.** `npm run ci:local-fast` and `npm run ci:local-full` run larger
   sets. Not every change needs them. [Details](development-testing.md#validation)
 - **Every branch push.** [`ci.yaml`](../.github/workflows/ci.yaml) always runs the
@@ -53,8 +55,8 @@ The order is the author's judgment: value first, then how little work each takes
 
 **Starter set.** These suit almost any repository:
 
-1. **One required CI result** that fails when an expected job is missing or
-   skipped without a reason. [How](#ci-that-cannot-pass-by-accident)
+1. **A protected base branch with one required CI result** that fails when an
+   expected job is missing or skipped without a reason. [How](#ci-that-cannot-pass-by-accident)
 2. **Formatter, strict types and warnings as errors**, with tool versions pinned
    in the repository. [How](#formatting-types-and-standard-lint)
 3. **No skipped or focused tests.** One leftover `.only` can hide a whole suite.
@@ -174,9 +176,10 @@ every push. Both read source without running it, so they are fast but can miss
 indirect calls. Owners: [Backend enforcement](backend-architecture.md#enforcement-and-validation),
 [Harness enforcement](harness-architecture.md#enforcement).
 
-- **Pure Rust core** (Adapt). Prevents file, network, clock, process or `unsafe` access in the domain and application crates. The check also reads the resolved dependency graph, so an innocent-looking crate cannot bring them in.
+- **Pure Rust core** (Adapt). Prevents file, network, clock, process or `unsafe` access in the domain and application crates, [including their tests](backend-testing.md#core-test-purity). The check also reads the resolved dependency graph, so an innocent-looking crate cannot bring them in.
 - **[Declared Rust dependencies](../src-tauri/backend-ownership.json)** (Adapt). Prevents backend modules without an owner, and calls between areas that nobody approved. An approval that is no longer used also fails.
 - **Rust layer flags** (Idea). Prevents pure logic piling up in the outer, hard-to-test layer. [Measured from syntax](../scripts/rust_layers.py), with reviewed exceptions.
+- **[Composition-only app entry point](backend-architecture.md#final-composition-and-local-reasoning)** (Adapt). Keeps `lib.rs` for wiring: the backend checker allows only named composition functions and rejects command attributes, structs and enums there.
 - **Command contract** (Adapt). Prevents an accidental change to the commands, or their argument names, that the frontend calls. A [test](../scripts/tests/test_rust_backend_guardrails.py) compares them with a [saved list](../src-tauri/command-contract.json).
 - **[Python harness layers](../scripts/check_harness_layers.py)** (Adapt). Prevents imports in the wrong direction, side effects in domain code, command parsing outside entry points, and modules not assigned to a layer. [Assignments](../tools/pivan-harness/harness-layers.json) include a baseline.
 - **[Tests separate from production](../scripts/python_test_separation.py)** (Copy). Prevents Python tests, fixtures or test frameworks inside production modules, and production code that loads test files.
@@ -220,9 +223,16 @@ These protect the test suite, not a feature. The frontend rules run with
 before a push when relevant files changed. The rest run inside the test suites.
 
 - **[No skipped or focused frontend tests](frontend-lint-enforcement.md#a12-frontend-test-enforcement)** (Copy). Prevents `skip`, `only`, `todo`, `fails` and similar in frontend tests. Inline disables do not work in test files. Fix the test or delete it.
+- **[Fail on unstable selectors](../src/__tests__/setup.ts)** (Copy). Vitest's shared setup turns Redux selector-stability warnings into errors. A selector returning a fresh object for the same input can no longer warn and pass unnoticed.
+- **[Fail on leaked locks](../tools/pivan-harness/tests/conftest.py)** (Copy). The harness pytest controller snapshots untracked task ID reservation locks before the suite and fails an otherwise green run if new ones remain in the source checkout. Adapt the path to catch leftover files your tests must isolate.
+- **[Mocks refuse unexpected native calls](../src/__tests__/__mocks__/tauri.ts)** (Copy). Tests using this frontend Tauri mock get an error if no handler was installed. [Settings](../src/__tests__/factories/settingsNative.ts) and [workspace](../src/__tests__/factories/workspaceMocks.ts) fakes also throw for unhandled operations instead of inventing a success.
+- **[Prove the fake provider is selected](harness-testing.md#fake-github-for-harness-smoke)** (Adapt). In harness tests that use [`pinned_fake_gh`](../tools/pivan-harness/tests/fixtures/pinned_fake_gh.py), adapter setup fails if the supplied fake is unsafe or `gh` does not resolve to it. This prevents falling back to real `gh`; it does not cover other network transports.
+- **[Isolate test `PATH` changes](../src-tauri/src/test_support.rs)** (Copy). The Rust test helper refuses to change `PATH` in the shared test process. Its isolated rerun requires both a successful child exit and a marker proving the named test actually entered the child.
 - **[Test types by file name](frontend-testing.md#name-each-new-test-by-its-type)** (Adapt). Prevents slow browser tests for logic that needs no browser. The suffix says what a test proves and where it runs; logic tests may not render. A [ratchet](../scripts/check_frontend_test_types.mjs) keeps older, untyped rendering tests from growing.
 - **[Every script test is enrolled](ci-infrastructure.md#script-test-enrollment)** (Adapt). Prevents a test file that no CI job or package command runs. The [exception list](../scripts/script-test-enrollment-exceptions.json) may only shrink. [Checker](../scripts/check_script_test_enrollment.py).
 - **[Test inputs are registered](ci-infrastructure.md#test-input-routing)** (Idea). Prevents a change that skips the very test that reads the changed file. Only needed when CI selects jobs by path. [Checker](../scripts/check_doc_test_inputs.py).
+- **[Check frontend shard enrollment](../src/__tests__/frontendTestScheduling.repo.test.ts)** (Adapt). The frontend suite fails for stale timing paths or if the real Vitest runner loses or duplicates tests across shards in a fixture checkout. It also checks that empty selections and test failures exit nonzero.
+- **[Reject invalid Python batches](../scripts/harness_test_batches.py)** (Adapt). The pytest collection plugin refuses duplicate test identities, invalid timing weights or an empty batch before a hosted harness batch runs. The [local final profile](ci-infrastructure.md#test-suites) refuses missing pytest or xdist rather than falling back to a different interpreter or serial run.
 - **No lost Rust tests** (Adapt). Prevents tests that drop out when a suite is split by name. The [runner](../scripts/rust_test_timing.py) fails if anything was filtered out where it should not be.
 - **[Nightly tests must run](../scripts/nightly_macos_selection.py)** (Adapt). Prevents a green nightly run that tested nothing. Named tests must execute, and each Rust file with macOS-only code needs an assigned test or a stated reason.
 - **[Shared examples across languages](../src/__tests__/checklist-progress-parity.repo.test.ts)** (Copy). Prevents TypeScript, Rust or Python reading the same data differently. The implementations run against one set of examples.
@@ -243,8 +253,9 @@ The first three run on every push, in the pre-push hook and in CI.
 
 ## CI that cannot pass by accident
 
-Owner: [CI infrastructure](ci-infrastructure.md#required-ci).
+Owner for CI: [CI infrastructure](ci-infrastructure.md#required-ci).
 
+- **[Protect the base branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)** (Copy). GitHub requires changes to `main` to go through a PR and blocks force pushes and deletion. These rules also apply to administrators.
 - **[One required result](../scripts/required_ci.py)** (Adapt). Prevents a merge while a job is missing, cancelled, stale or skipped by mistake. `Required CI` always runs and checks that every expected job of this attempt succeeded, and that each skipped one was meant to be skipped. It is the only check `main` requires.
 - **[Run only what changed, safely](../scripts/ci_path_classifier.py)** (Adapt). Prevents running every job on every push, without missing one that matters. A path it does not know, or an error, selects everything.
 - **Compare with the last green `main`** (Adapt). Prevents a broken change hiding behind a newer push that cancelled its run. `main` checks everything since its last success.
@@ -262,6 +273,7 @@ Owner: [CI infrastructure](ci-infrastructure.md#required-ci).
 - **[Checksums for a patched dependency](../scripts/patch-bundled-claude-code.mjs)** (Copy). Prevents applying a local patch to code it was not written for. Both the original and the patched file must match a known hash. _When: App build._
 - **[Bundled versions match](../scripts/prepare-bundled-pi-cli.sh)** (Adapt). Prevents shipping a different version of the bundled AI runtime than the one that was reviewed. The script also starts its shell parser once. _When: App build._
 - **[Licence notices](../scripts/generate-third-party-notices.mjs)** (Adapt). Prevents shipping a dependency without its licence text, or notices that do not match the installed versions. _When: App build._
+- **[Compatible Git for isolated fixtures](../scripts/prepare-ci-git.sh)** (Adapt). Prevents Python and Rust test jobs running with a Git older than the runtime minimum. Hosted jobs use the runner's Git if compatible or build from checksummed source, then verify the selected version. The harness's portable fixtures also fail on managed Git selection errors. _When: Hosted test setup and pytest fixture setup, respectively._
 - **[Trusted Linux packages](ci-infrastructure.md#routine-linux-dependency-deadlines)** (Idea). Prevents CI hanging on, or silently trusting, a bad package mirror. Only known official sources are used; signature or hash errors never fall back. _When: CI, Rust jobs._
 
 GitHub Actions are pinned to major version tags, not to commit hashes.
@@ -288,11 +300,17 @@ refuse actions rather than check code.
 - **[Checked merge](cli/source.md#foreground-pr-merge-and-primary-sync)** (Adapt). Prevents merging a commit other than the one reviewed, or one whose required checks are pending, skipped, failed or out of date. The caller names the exact commit.
 - **[Safe base update](cli/source.md#pre-pr-task-base-sync)** (Idea). Prevents updating a branch with uncommitted work, or from the wrong base. Conflicts are left for review, never resolved automatically.
 - **[Separate worktree per task](cli/source.md#source-setup-and-worktree-contracts)** (Adapt). Prevents parallel agents editing the same checkout.
-- **[Task record checks](cli/task.md#workspace-validation-command)** (Idea). Prevents task files that no longer parse, contradict each other or have a broken structure. `pivan-harness validate-harness` covers a workspace; smaller commands cover one task.
+- **[Workspace consistency audit](cli/task.md#workspace-validation-command)** (Adapt). `validate-harness` fails on invalid task IDs, malformed task records or repository catalogs, unsafe skill plugin references, and inconsistent generated summaries. [INDEX audit](cli/task.md#dependency-aware-index-audit-and-repair) distinguishes warnings on active progress drift from blocking errors; repair is explicit and limited to derived summaries.
+- **[Creation packet checks](cli/task.md#creation-readiness-and-scoped-diagnostics)** (Adapt). On request before handing off a new task, `task-creation-check` checks the checklist, plan/checklist duplication, Kanban creation configuration and workspace-relative links, including heading anchors. `checklist verify`, `plan-checklist-lint`, `kanban-json-validate` and [repository catalog verification](cli/task.md#repository-catalog-verification) also run independently. A long Goal is a lint warning, not a refusal. [Summary sync](cli/task.md#summary-synchronization-and-guided-handoff) refuses an invalid checklist before writing derived progress.
+- **[Start and successor admission](task-successors.md#operator-directed-coding-requests)** (Idea). At launch, task readiness, native consent or scoped delegation, exclusive ownership and Stop/Pause can each refuse a start. The chain validator rejects cyclic declarations; changing a link requires fresh approval of the affected snapshot. A valid packet alone cannot launch a worker.
+- **[Safe close and reopen](cli/task.md#finalization-admission-and-recovery)** (Idea). At close, the helper refuses foreign writers, unsafe Git state and proven substantial generated output in the wrong scratch category without an exact recovery justification. It does not certify CI. [Reopen](cli/task.md#reopen-a-done-task) refuses a task with a live worker or an incomplete close.
+- **[Exact lock recovery](cli/managed-git.md#explicit-index-lock-inspection-and-recovery)** (Adapt). Recovery refuses a possibly live Git index lock or one whose identity changed after inspection. It requires fresh confirmation bound to the exact checkout and lock.
+- **[Safe storage removal](cli/storage.md#storage-cleanup-report-and-removal)** (Adapt). An explicit removal rechecks candidate status, use and path identity before deleting anything. Protected, busy or uncertain targets are kept; a report alone cannot authorize deletion.
 - **[Exact-file publishing](cli/managed-git.md#explicit-workspace-maintenance-publication)** (Idea). Prevents an approved small edit carrying unrelated files to `main`.
 
-The task and publishing checks run in the user's Pivan workspace, not in this
-repository's CI.
+The workspace validators run when requested or invoked by a managed operation.
+The task, publishing and cleanup checks protect the user's Pivan workspace, not
+this repository's CI.
 
 ## Written but not automatic
 
