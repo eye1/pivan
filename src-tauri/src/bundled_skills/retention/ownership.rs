@@ -4,6 +4,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 
 pub(super) const COORDINATOR_HELPER: &str = ".agents/skills/task/coordinator.md";
 pub(super) const REVIEW_HELPER: &str = ".agents/skills/task/review.md";
+pub(super) const ASSISTANT_HELPER: &str = ".agents/skills/epic/assistant.md";
 const CONTEXT: &str = "pivan-skill-context.txt";
 
 pub(super) fn allowed_paths() -> Vec<&'static str> {
@@ -14,9 +15,15 @@ fn owned_paths(path: &Path, inventory: &BTreeSet<String>) -> Result<Vec<&'static
     if inventory.contains(REVIEW_HELPER) && !inventory.contains(COORDINATOR_HELPER) {
         return Err("unknown additive canonical review helper inventory".into());
     }
+    if inventory.contains(ASSISTANT_HELPER) && !inventory.contains(REVIEW_HELPER) {
+        return Err("unknown additive canonical assistant helper inventory".into());
+    }
     let paths: Vec<_> = allowed_paths()
         .into_iter()
-        .filter(|p| ![COORDINATOR_HELPER, REVIEW_HELPER].contains(p) || inventory.contains(*p))
+        .filter(|p| {
+            ![COORDINATOR_HELPER, REVIEW_HELPER, ASSISTANT_HELPER].contains(p)
+                || inventory.contains(*p)
+        })
         .collect();
     let expected: BTreeSet<_> = paths
         .iter()
