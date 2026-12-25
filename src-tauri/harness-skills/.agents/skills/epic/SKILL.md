@@ -73,7 +73,7 @@ TRACE_BODY
 
 Append only:
 
-- an **operator decision** that no task or brief records. Every operator decision is recorded somewhere: its task, its feature's brief or here;
+- every **operator decision** not recorded in a task;
 - **real work done outside a task:** a change in an external system, epic configuration, workspace administration or an artifact someone will use;
 - working notes the next session needs, excluding task records.
 
@@ -85,11 +85,11 @@ A brief is the operator's page. Use plain words, without request IDs, code detai
 
 Start with a link back to the epic, a plain-words title, and one line with the last update date and any context the operator needs first. Always include these three headings in this order; write `None` or `Nothing yet` under an empty heading:
 
-1. **In progress:** A table with `Task`, `What you will notice` and `State`. Link each task; if there is no task yet, name the work.
+1. **In progress:** A table with `Task`, `What you will notice` and `State`, newest tasks first. Link each task by its ID and plain name; if there is no task yet, name the work.
 2. **Questions for you:** A numbered list of questions for the operator, with a recommendation when you have one. Say when nothing needs an answer.
-3. **Decided for you:** A table with `Task`, `Decision` and `Why`. Name the work if there is no task yet. Say when the operator made the decision. Write each decision so the operator can judge it without opening the task: what was chosen, what it means for them or what was given up, and why. Leave out routine choices. Keep each decision until the operator settles it or has had a fair chance to correct it after using the change. Installing a release or finishing the task does not, by itself, remove a decision.
+3. **Decided for you:** A table with `When`, `Task`, `Decision` and `Why`, newest decisions first. Give the date and time of the decision (e.g. 25 Dec 11:45); if it changes, use the new time and move it to the top. Label tasks as in **In progress**. List only decisions you made for the operator, including how you interpreted an unclear instruction. Write each decision so the operator can judge it without opening the task: what was chosen, what it means for them or what was given up, and why. Leave out routine choices. Keep each decision until the operator settles it or has had a fair chance to correct it after using the change. Installing a release or finishing the task does not, by itself, remove a decision.
 
-For a feature you are shaping, put **Goal** and **Left out** before **In progress**. Put stages under **In progress**, open questions under **Questions for you**, and decisions under **Decided for you**. Put any other sections the operator needs after these three, for example what has not yet been tested on the installed app.
+For a feature you are shaping, show its agreed scope in **Goal** and **Left out** before **In progress**. Put stages under **In progress**, open questions under **Questions for you**, and your decisions under **Decided for you**. Put any other sections the operator needs after these three, for example what has not yet been tested on the installed app.
 
 ## Reviews on request
 
