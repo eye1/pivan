@@ -108,11 +108,11 @@ def test_same_run_proof_is_read_before_rejecting_contract(monkeypatch):
     assert calls == [(failed, success)]
 
 
-@pytest.mark.parametrize('elapsed,budget', [(8, 60), (114, 51), (156, None)])
-def test_observe_then_sweep_with_remaining_budget(monkeypatch, elapsed, budget):
+@pytest.mark.parametrize('elapsed,after_size,size_budget,ci_budget', [(8, 30, 60, 60), (114, 150, 51, 15), (114, 156, 51, None), (156, 156, None, None)])
+def test_observe_then_sweep_with_remaining_budget(monkeypatch, elapsed, after_size, size_budget, ci_budget):
     root = Path('/fixture/workspace')
     calls = []
-    times = iter((0, elapsed))
+    times = iter((0, elapsed, after_size))
     result = {'schemaVersion': 2}
 
     def observe(workspace, *, refresh_metadata):
@@ -127,8 +127,13 @@ def test_observe_then_sweep_with_remaining_budget(monkeypatch, elapsed, budget):
     monkeypatch.setattr(branch_health, 'observe', observe)
     monkeypatch.setattr(pr_change_size_record, 'sweep_merged', sweep)
     monkeypatch.setattr(pr_change_size_record, 'warn', lambda outcome: calls.append(('warn', outcome)))
+    import pr_ci_time_record
+    monkeypatch.setattr(pr_ci_time_record, 'sweep', lambda workspace, *, budget_seconds:
+                        calls.append(('ci time', workspace, budget_seconds)) or [])
     assert registration.observe_workspace_result(root, refresh_metadata=True) is result
-    assert calls == [('observe', root, True)] + ([] if budget is None else [('sweep', root, budget), ('warn', 'receipt')])
+    assert calls == ([('observe', root, True)]
+                     + ([] if size_budget is None else [('sweep', root, size_budget), ('warn', 'receipt')])
+                     + ([] if ci_budget is None else [('ci time', root, ci_budget)]))
 
 
 @pytest.mark.parametrize('name', ['remote-ci-operation.lock', 'remote-ci-control.lock'])

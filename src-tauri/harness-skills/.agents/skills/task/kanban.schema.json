@@ -125,7 +125,8 @@
         "deliveryDisposition": {
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/deliveryDisposition" }]
         },
-        "changeSize": { "$ref": "#/$defs/changeSize" }
+        "changeSize": { "$ref": "#/$defs/changeSize" },
+        "ciTime": { "$ref": "#/$defs/ciTime" }
       }
     },
     "deliveryDisposition": {
@@ -135,6 +136,49 @@
       "properties": {
         "kind": { "const": "accepted-unmerged" },
         "reason": { "$ref": "#/$defs/nonBlankText" }
+      }
+    },
+    "ciTime": {
+      "type": "object",
+      "required": ["mergeCommit", "headRepository", "measuredAt", "runs"],
+      "properties": {
+        "mergeCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "headRepository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+        "measuredAt": { "type": "string", "$ref": "#/$defs/nullableTimestamp" },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/ciTimeRun" } }
+      }
+    },
+    "ciTimeRun": {
+      "type": "object",
+      "required": [
+        "runId",
+        "attempt",
+        "workflow",
+        "headSha",
+        "conclusion",
+        "requestedAt",
+        "completedAt",
+        "runners"
+      ],
+      "properties": {
+        "runId": { "type": "integer", "minimum": 1 },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "workflow": { "$ref": "#/$defs/nonBlankText" },
+        "headSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "conclusion": { "$ref": "#/$defs/nonBlankText" },
+        "requestedAt": { "type": "string", "$ref": "#/$defs/nullableTimestamp" },
+        "completedAt": { "$ref": "#/$defs/nullableTimestamp" },
+        "runners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["runner", "seconds"],
+            "properties": {
+              "runner": { "$ref": "#/$defs/nonBlankText" },
+              "seconds": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
       }
     },
     "changeSize": {

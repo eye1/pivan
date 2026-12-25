@@ -590,6 +590,33 @@ merge that replayed N commits. A missing local checkout, an unfetchable commit o
 comment failure becomes a warning and leaves the record or comment for the next event;
 it never changes the merge, finalize or monitoring result.
 
+## PR CI time
+
+Confirmed task PR merges record GitHub Actions timing independently of change
+size. The checked merge reports the recording outcome as `ciTime` in its JSON;
+remote CI can also discover provider-confirmed merges, with `task-finalize` as a
+backstop. The recorder needs GitHub access, not a local source checkout. It writes
+only timing metadata, not a PR comment or a CI verdict.
+
+The measurement includes completed attempts for runs created on the PR's head
+branch and repository through merge, including replaced commits, push-triggered
+runs and reruns. If an earlier PR reused that branch, only runs created after its
+close count. Skipped and merge-queue runs are excluded, as are post-merge runs on
+`main`. Each rerun is a separate row; jobs carried over from an earlier attempt do
+not count again.
+
+Details shows CI minutes used (the sum of job time, not billed minutes) and the
+slowest success or failure response. The response runs from run creation, or
+attempt start for a rerun, to the last executed job's completion. Cancelled runs
+can use machine time but do not give a result. Expand CI time to see each attempt
+and its runner breakdown.
+
+The optional Kanban `ciTime` field is written once per merge commit. If a data
+request fails or a run is incomplete, the writer warns and stores nothing rather
+than inventing a total; a later merge observation can retry. No runs is a complete
+empty record. Missing or empty records show no timing line. There is no sweep of
+closed tasks or reread of timings already saved.
+
 ## Exact delayed merge handoff
 
 There is no unattended merge CLI command. See

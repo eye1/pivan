@@ -6,7 +6,8 @@ import {
 } from "../features/kanban/model/kanbanJson";
 import { makeKanbanMetadata } from "./factories/index";
 import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
-import type { KanbanMetadata } from "../shared/kanban";
+import { presentPrCiTime } from "../features/kanban/model/prCiTime";
+import type { KanbanCiTime, KanbanCiTimeRun, KanbanMetadata } from "../shared/kanban";
 import chainWire from "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json";
 import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
 import invalidWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json";
@@ -86,6 +87,88 @@ const repositories = [
     pullRequests: [],
   },
 ];
+
+const ciTimeRun: KanbanCiTimeRun = {
+  runId: 51846659393,
+  attempt: 1,
+  workflow: "CI",
+  headSha: "a".repeat(40),
+  conclusion: "success",
+  requestedAt: "2026-12-25T20:54:45Z",
+  completedAt: "2026-12-25T20:59:27Z",
+  runners: [{ runner: "ubuntu-latest", seconds: 1065 }],
+};
+
+const ciTime: KanbanCiTime = {
+  mergeCommit: "b".repeat(40),
+  measuredAt: "2026-12-25T21:00:26Z",
+  headRepository: "fork/pivan",
+  runs: [ciTimeRun],
+};
+
+it.each([
+  ["old record", undefined],
+  ["no runs", { ...ciTime, runs: [] }],
+  ["record with a run", ciTime],
+] as const)("keeps timing metadata for %s without changing the PR", (_, value) => {
+  const pr = { ...repositories[0].pullRequests[1], ...(value ? { ciTime: value } : {}) };
+  const original = makeKanbanMetadata({
+    repositories: [{ ...repositories[0], pullRequests: [pr] }],
+  });
+  const wire: unknown = JSON.parse(validate(original));
+  expect(validatePublishedSchema(wire)).toBe(true);
+  const parsed = parseKanbanJsonContent(JSON.stringify(wire));
+  expect(parsed?.repositories[0].pullRequests[0]).toEqual(pr);
+  expect(
+    buildKanbanBranchPrSnapshot(parsed, null).repositoryRecords[0].pullRequests[0].ciTime,
+  ).toEqual(value);
+});
+
+it("distinguishes minutes used from slowest result and does not treat cancellation as a result", () => {
+  const rerun = {
+    ...ciTimeRun,
+    attempt: 2,
+    conclusion: "failure",
+    requestedAt: "2026-12-25T21:00:00Z",
+    completedAt: "2026-12-25T21:05:12Z",
+    runners: [{ runner: "ubuntu-latest", seconds: 125 }],
+  };
+  const cancelled = {
+    ...ciTimeRun,
+    runId: 99,
+    conclusion: "cancelled",
+    requestedAt: "2026-12-25T21:07:00Z",
+    completedAt: "2026-12-25T21:27:00Z",
+    runners: [{ runner: "self-hosted", seconds: 3 }],
+  };
+  expect(presentPrCiTime(ciTime).summary).toBe(
+    "CI time · 1 run · 17.8 min used · result after 4.7 min",
+  );
+  const { rows, summary } = presentPrCiTime({ ...ciTime, runs: [cancelled, rerun, ciTimeRun] });
+  expect(summary).toBe("CI time · 3 runs · 19.9 min used · slowest result after 5.2 min");
+  expect(rows.map(({ conclusion, result }) => [conclusion, result])).toEqual([
+    ["success", "result after 4.7 min"],
+    ["failure", "result after 5.2 min"],
+    ["cancelled", null],
+  ]);
+  expect(rows[1].href).toBe(
+    `https://github.com/fork/pivan/actions/runs/${ciTimeRun.runId}/attempts/2`,
+  );
+});
+
+it("does not project unusable optional timing as a known zero", () => {
+  const pr = { ...repositories[0].pullRequests[1], ciTime: { ...ciTime, headRepository: "../.." } };
+  const parsed = parseKanbanJsonContent(
+    JSON.stringify(
+      makeKanbanMetadata({
+        repositories: [{ ...repositories[0], pullRequests: [pr] }],
+      }),
+    ),
+  );
+  const view = buildKanbanBranchPrSnapshot(parsed, null).repositoryRecords[0].pullRequests[0];
+  expect(view.href).toBe(pr.url);
+  expect(view.ciTime).toBeUndefined();
+});
 
 describe("published Kanban v1 structural schema (Draft 2020-12)", () => {
   it("accepts the shared writer shapes and opaque extensions", () => {

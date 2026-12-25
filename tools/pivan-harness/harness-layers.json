@@ -111,6 +111,7 @@
         "task_pr_identity",
         "ci_expectation_rules",
         "remote_ci_attempts",
+        "pr_ci_time_rules",
         "remote_ci_repair_rules",
         "remote_ci_receipt_compat",
         "branch_health_events",
@@ -420,7 +421,7 @@
     {
       "name": "ci-use-cases",
       "layer": "application",
-      "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR change size; saved CI expectations.",
+      "role": "Remote CI registration, observation and repair; protected-branch monitoring; PR measurements; saved CI expectations.",
       "modules": [
         "ci_wait",
         "ci_wait_failure",
@@ -436,6 +437,7 @@
         "branch_health_references",
         "pr_change_size",
         "pr_change_size_record",
+        "pr_ci_time_record",
         "repo_ci_expectations"
       ]
     }
@@ -451,7 +453,7 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17464, "reason": "Route the duty run-facts read and decline operations beside read-only idle handoff inspection."},
+    {"module": "app_interface", "bytes": 17485, "reason": "Declare the PR CI time record effect in the native operation envelope."},
     {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6282, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27283, "reason": "Register session-brief in command dispatch and help; validation stays in the app."},

@@ -22,7 +22,7 @@ EXIT = ("-index", "-task", "-kanban")
 RECHECK = ("unchanged-lifecycle-lock", "read-closed-kanban")
 CLOSED = LOCKED_PREFLIGHT + (
     "write-checklist", "read-closed-checklist", "unchanged-closed", "write-kanban", "read-closed-kanban",
-) + EXIT + ("backstop",) + RECHECK + ("remote",)
+) + EXIT + ("backstop", "ci-time") + RECHECK + ("remote",)
 SUMMARY = CLOSED + ("+task", "+index") + RECHECK + ("dependents",)
 SUMMARY_EXIT = ("-index", "-task")
 
@@ -114,7 +114,8 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
         "resolve_current_owner": reply("owner", "tester"), "verify_lock_owner": reply("lock-owner", True),
         "verify_checklist": reply("verify", True), "validate_kanban": reply("schema"),
         "set_checklist_done": write_checklist, "set_kanban_done": write_kanban,
-        "backstop_change_size": reply("backstop"), "register_base_remote_ci": reply("remote", stop != "remote"),
+        "backstop_change_size": reply("backstop"), "backstop_ci_time": reply("ci-time"),
+        "register_base_remote_ci": reply("remote", stop != "remote"),
         "unblock_dependents": reply("dependents", stop != "dependents"),
         "run_index_row_sync": reply("index-sync", stop != "index-sync"), "remove_lock": reply("release"),
     }.items():
