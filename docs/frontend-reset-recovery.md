@@ -1,4 +1,3 @@
-
 # Frontend-only reset recovery
 
 A replacement frontend document can reattach surviving sessions in the current
@@ -42,12 +41,16 @@ older checkpoints; unknown enums/fields and unsupported versions fail closed.
 It also holds at most 64 numeric timing baselines, keyed by RPC ID, saved path and
 native measurement generation, within a 256 KiB whole-checkpoint limit. Paths grant no
 file access: explicit opening still uses ordinary validation. Restore validates
-catalog membership and current live identities. A disappeared selection falls
-back safely. Editor uses its empty marker, not a reopened file.
+catalog membership and current live identities. Brief reopens for its recovered,
+selected epic assistant when a brief is available. The picker choice is not
+checkpointed; the usual default brief opens. A disappeared session cannot give
+another session its Brief panel. Editor uses its empty marker, not a reopened file.
 
 Relevant changes are coalesced in a 250 ms leading window, so continuous activity
-does not defer capture forever. Bootstrap reads before allowing new saves. A reset
-inside that window can lose the last metadata change. Monaco cursor/scroll changes
+does not defer capture forever. Bootstrap reads and completes attachment before
+allowing new saves. A rejected save warns once per workspace load; later changes
+still save complete snapshots. Results from an obsolete workspace or document lease
+cannot affect the new one. A reset inside the save window can lose the last metadata change. Monaco cursor/scroll changes
 are separately coalesced for 250 ms before checkpoint capture (up to 500 ms total
 under normal timer delivery), without reading or serializing draft text. Preview
 scroll/release uses the existing editor snapshot event with a three-number recent
@@ -85,7 +88,9 @@ whereas an actual native Start/Resume creates a new enabled config. This value i
 transient session state, never checkpoint/localStorage data.
 
 Inventory enumerates actual live handles, not transcript filenames or stale numeric
-registrations. It retains the existing RPC and cockpit identities. All current
+registrations. It retains the existing RPC and cockpit identities and supplies the
+current epic grouping for epic assistants from native facts, including validated
+saved grouping for resumed sessions. All current
 frontend listeners are installed before attachment; events are buffered up to
 2,048 records / 2 MiB of UTF-8 payload.
 
@@ -152,7 +157,8 @@ Typed regression suites cover a fresh real provider/store/event workflow against
 surviving service identities, repeated documents, cold start, newer user intent,
 listener/timeout/close/workspace failures, bounded event cuts and excluded receipt
 effects. Native tests cover checkpoint validation, current state/identity changes,
-original history before file flush and private-response suppression.
+original history before file flush and private-response suppression. Both suites
+check the same wire tokens for sidebar views, Files subtabs and Cockpit panels.
 
 Use the separately configured provider-free raw-RPC fixture route described in
 [the integration guide](integration-event-sources.md#error-visibility-and-run-settlement)

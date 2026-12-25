@@ -1,7 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { piRpcSessionRegistered, piRpcSessionUnregistered } from "./harnessSlice";
 import { sessionRemoved, taskRemembered } from "./sessionsSlice";
-import type { SidebarView, WorkspaceSummary } from "../../types";
+import type { WorkspaceSummary } from "../../types";
+import type { CockpitRailPanel, FilesSubtab, SidebarView } from "../../shared/recoveryTabs";
 import type { CleanupPreference } from "../../shared/taskCleanup";
 import type { ClaudeCodeSubscriptionSnapshot } from "../../shared/claudeCodeSubscription";
 import {
@@ -22,19 +23,7 @@ import {
   encodePreference,
 } from "../../shared/diagnostics/preferenceCodec";
 
-export type CockpitRailPanel =
-  | "session"
-  | "general"
-  | "brief"
-  | "checklist"
-  | "trace"
-  | "friction"
-  | "smoke-screenshots"
-  | "plan"
-  | "tech-spec"
-  | "git"
-  | "ai"
-  | "details";
+export type { CockpitRailPanel } from "../../shared/recoveryTabs";
 
 type CockpitAiActivityCategory = "assistant" | "thinking" | "operator";
 type CockpitAiActivityEnabledCategories = Record<CockpitAiActivityCategory, boolean>;
@@ -120,7 +109,7 @@ interface UiPrefsState {
     error: string | null;
   };
   sidebarView: SidebarView;
-  filesSubtab: "workspace" | "sources" | "built-ins";
+  filesSubtab: FilesSubtab;
   aiSessionsSubtab: "open" | "pinned";
   fileBrowserIntentGeneration: number;
   fileBrowserRevealRevision: number;
@@ -421,12 +410,16 @@ export const uiPrefsSlice = createSlice({
         sidebarView?: SidebarView;
         filesSubtab?: UiPrefsState["filesSubtab"];
         cockpitPanel?: CockpitRailPanel;
+        epicBriefPanelOwner?: string;
       }>,
     ) {
-      const { sidebarView, filesSubtab, cockpitPanel } = action.payload;
+      const { sidebarView, filesSubtab, cockpitPanel, epicBriefPanelOwner } = action.payload;
       if (sidebarView) state.sidebarView = sidebarView;
       if (filesSubtab) state.filesSubtab = filesSubtab;
-      if (cockpitPanel) state.activeCockpitRailPanel = cockpitPanel;
+      if (cockpitPanel) {
+        state.activeCockpitRailPanel = cockpitPanel;
+        state.epicBriefPanelOwner = cockpitPanel === "brief" ? epicBriefPanelOwner : undefined;
+      }
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.gitRepositoryReveal = null;

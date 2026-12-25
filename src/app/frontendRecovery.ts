@@ -20,6 +20,7 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { publishResumedSessionHistory } from "../store/thunks/piResumeSessionThunks";
 import { loadCockpitContent } from "../store/thunks/harnessThunks";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { recoveryTabs } from "../shared/recoveryTabs";
 import { captureSessionTiming, validTimingBaseline } from "../shared/piSessionTiming";
 import { normalizeSessionUsage } from "../shared/piSessionStatus";
 
@@ -62,6 +63,7 @@ export function startFrontendRecovery(store: Store) {
   let generation = 0;
   let root: string | null = null;
   let ready = false;
+  let saveWarningShown = false;
   let revision = 0;
   let lease: Awaited<ReturnType<typeof beginFrontendRecovery>>["lease"] | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,15 +81,20 @@ export function startFrontendRecovery(store: Store) {
   const snapshot = (): RecoveryCheckpoint => {
     const state = store.getState();
     const id = state.harness.liveCockpitSessionId;
+    const sessionId = id === null ? null : (state.harness.piRpcSessionIdByCockpitId[id] ?? null);
+    const { activeCockpitRailPanel, epicBriefPanelOwner } = state.uiPrefs;
     const checkpoint: RecoveryCheckpoint = {
       schemaVersion: 1,
       epicId: state.selection.epicId,
       taskPath: state.selection.taskPath,
-      sessionId: id === null ? null : (state.harness.piRpcSessionIdByCockpitId[id] ?? null),
+      sessionId,
       surface,
       sidebarView: state.uiPrefs.sidebarView,
       filesSubtab: state.uiPrefs.filesSubtab,
-      cockpitPanel: state.uiPrefs.activeCockpitRailPanel,
+      cockpitPanel:
+        activeCockpitRailPanel === "brief" && epicBriefPanelOwner !== sessionId
+          ? "session"
+          : activeCockpitRailPanel,
       timings: Object.values(state.piRpc.sessions)
         .filter(
           (session) => session.isConnected && session.activeSessionPath && session.sessionTiming,
@@ -119,8 +126,8 @@ export function startFrontendRecovery(store: Store) {
       timer = undefined;
       if (!ready || !lease || scope !== generation || disposed) return;
       void saveFrontendRecovery(lease, ++revision, snapshot()).catch(() => {
-        if (scope !== generation || disposed) return;
-        ready = false;
+        if (scope !== generation || disposed || saveWarningShown) return;
+        saveWarningShown = true;
         warn("Frontend recovery checkpoint could not be saved. Native sessions are unchanged.");
       });
     }, 250);
@@ -366,9 +373,11 @@ export function startFrontendRecovery(store: Store) {
             harnessSlice.actions.piRpcSessionRegistered({
               cockpitSessionId,
               rpcSessionId: sessionId,
-              ...(session.dutyEpicId
-                ? { launchIdentity: { role: "duty", epicId: session.dutyEpicId } }
-                : {}),
+              launchIdentity: session.dutyEpicId
+                ? { role: "duty", epicId: session.dutyEpicId }
+                : session.epicAssistantEpicId
+                  ? { role: "epic", epicId: session.epicAssistantEpicId }
+                  : undefined,
               context:
                 task && epic
                   ? {
@@ -406,6 +415,7 @@ export function startFrontendRecovery(store: Store) {
         state.harness.liveCockpitSessionId === initialLive &&
         surface === initialSurface &&
         surfaceIntent === initialSurfaceIntent;
+      let restoredBriefOwner: string | undefined;
       if (checkpoint && untouched) {
         const epic = state.workspace.summary?.epics.find((epic) => epic.id === checkpoint.epicId);
         const task = epic?.tasks.find((task) => task.path === checkpoint.taskPath);
@@ -415,11 +425,14 @@ export function startFrontendRecovery(store: Store) {
             taskPath: task?.path ?? null,
           }),
         );
-        const selected = inventory.find(
+        const selectedIndex = inventory.findIndex(
           (item) =>
             item.sessionId === checkpoint.sessionId &&
             store.getState().piRpc.sessions[item.sessionId]?.isConnected,
         );
+        const selected = inventory[selectedIndex];
+        if (selected && results[selectedIndex].status === "fulfilled")
+          restoredBriefOwner = selected.sessionId;
         store.dispatch(harnessSlice.actions.liveSessionChanged(selected?.cockpitSessionId ?? null));
         surface = checkpoint.surface === "cockpit" && !selected ? "kanban" : checkpoint.surface;
         if (surface === "editor") store.dispatch(tabsSlice.actions.editorOpened());
@@ -432,37 +445,16 @@ export function startFrontendRecovery(store: Store) {
         const prefs = store.getState().uiPrefs;
         const filesUntouched = prefs.fileBrowserIntentGeneration === initialFileIntent;
         const panelUntouched = prefs.cockpitPanelIntentGeneration === initialPanelIntent;
-        const sidebarView =
-          checkpoint.sidebarView &&
-          ["project", "tasks", "diff", "pi-sessions"].includes(checkpoint.sidebarView)
-            ? checkpoint.sidebarView
-            : undefined;
-        const filesSubtab =
-          checkpoint.filesSubtab &&
-          ["workspace", "sources", "built-ins"].includes(checkpoint.filesSubtab)
-            ? checkpoint.filesSubtab
-            : undefined;
-        const cockpitPanel =
-          checkpoint.cockpitPanel &&
-          [
-            "session",
-            "general",
-            "checklist",
-            "trace",
-            "friction",
-            "smoke-screenshots",
-            "plan",
-            "tech-spec",
-            "git",
-            "ai",
-            "details",
-          ].includes(checkpoint.cockpitPanel)
-            ? checkpoint.cockpitPanel
-            : undefined;
+        const sidebarView = recoveryTabs.sidebarView.find(
+          (view) => view === checkpoint.sidebarView,
+        );
+        const filesSubtab = recoveryTabs.filesSubtab.find((tab) => tab === checkpoint.filesSubtab);
+        const panel = recoveryTabs.cockpitPanel.find((panel) => panel === checkpoint.cockpitPanel);
+        const cockpitPanel = panel === "brief" && !restoredBriefOwner ? "session" : panel;
         store.dispatch(
           uiPrefsSlice.actions.recoveryTabsApplied({
             ...(filesUntouched ? { sidebarView, filesSubtab } : {}),
-            ...(panelUntouched ? { cockpitPanel } : {}),
+            ...(panelUntouched ? { cockpitPanel, epicBriefPanelOwner: restoredBriefOwner } : {}),
           }),
         );
       }
@@ -486,6 +478,7 @@ export function startFrontendRecovery(store: Store) {
       root = nextRoot;
       generation += 1;
       ready = false;
+      saveWarningShown = false;
       lease = null;
       revision = 0;
       if (timer) clearTimeout(timer);
@@ -517,6 +510,7 @@ export function startFrontendRecovery(store: Store) {
       state.uiPrefs.sidebarView,
       state.uiPrefs.filesSubtab,
       state.uiPrefs.activeCockpitRailPanel,
+      state.uiPrefs.epicBriefPanelOwner,
       ...Object.values(state.piRpc.sessions)
         .slice(0, 64)
         .map((session) => session.sessionTiming),

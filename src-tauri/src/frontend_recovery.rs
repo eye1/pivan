@@ -2,6 +2,9 @@ use pivan_domain::frontend_recovery::{Checkpoint, CheckpointOwner, Lease};
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(test)]
+mod tests;
+
 fn owner() -> &'static Mutex<CheckpointOwner> {
     static OWNER: OnceLock<Mutex<CheckpointOwner>> = OnceLock::new();
     OWNER.get_or_init(|| Mutex::new(CheckpointOwner::default()))
