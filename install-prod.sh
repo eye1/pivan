@@ -159,8 +159,8 @@ try:
 except subprocess.TimeoutExpired:
     print(
         f"Signing the {step} stopped after five minutes. A macOS Keychain prompt is the likely reason. "
-        "Answer it (preferably Always Allow), then run the same command again. "
-        "If no prompt is on screen, rerun while at the Mac and answer it when it appears.",
+        "Only the operator must answer it (preferably Always Allow), then run the same command again. "
+        "If no prompt is on screen, rerun while at the Mac with the operator, who must answer it when it appears.",
         file=sys.stderr, flush=True,
     )
     try:
