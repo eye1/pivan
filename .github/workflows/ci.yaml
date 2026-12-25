@@ -70,6 +70,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: ShellCheck
+        shell: bash
+        run: |
+          shellcheck --version
+          shell_shebang='^#![[:blank:]]*([^[:blank:]]*/)?(env[[:blank:]]+(-S[[:blank:]]+)?)?(sh|bash|dash|ash|ksh|bats)([[:blank:]]|$)'
+          git ls-files -z | while IFS= read -r -d '' path; do
+            case "$path" in
+              *.sh|*.bash|*.dash|*.ksh|*.bats) ;;
+              *)
+                [[ -f "$path" && ! -L "$path" ]] || continue
+                IFS= read -r -n 128 shebang < "$path" || [[ -n "$shebang" ]] || continue
+                [[ "$shebang" =~ $shell_shebang ]] || continue
+                ;;
+            esac
+            printf '%s\0' "$path"
+          done | xargs -0 -r shellcheck --severity=warning --
       - name: Lightweight routing and ownership contracts
         run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_ci_feature_reuse scripts.tests.test_release_metadata scripts.tests.test_local_full_ci_applicability.TestLocalFullCiApplicability scripts.tests.test_scaffold_ownership scripts.tests.test_required_ci scripts.tests.test_check_no_comments scripts.tests.test_check_adr_code_locations scripts.tests.test_check_harness_layers scripts.tests.test_python_test_separation scripts.tests.test_install_script scripts.tests.test_check_production_file_sizes scripts.tests.test_check_python_lint scripts.tests.test_check_rust_lint scripts.tests.test_check_doc_budgets scripts.tests.test_check_markdown_links scripts.tests.test_check_doc_test_inputs scripts.tests.test_documentation_routes scripts.tests.test_check_script_test_enrollment
       - name: No code comments
@@ -282,7 +298,7 @@ jobs:
         if: ${{ matrix.native-deps }}
         timeout-minutes: 1
         run: python3 scripts/rust_ci_setup.py start
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         timeout-minutes: 5
         with:
           rustflags: ${{ matrix.rustflags }}

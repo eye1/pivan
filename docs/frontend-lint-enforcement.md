@@ -1,6 +1,8 @@
 # Frontend lint enforcement
 
-`npm run lint` checks `src/` with the real flat config in `eslint.config.mjs`.
+`npm run lint` uses [`eslint.config.mjs`](../eslint.config.mjs). Frontend rules
+apply in `src/`. In `scripts/**/*.mjs`, ESLint uses its recommended JavaScript
+rules with Node built-in globals, not the frontend architecture rules.
 The [lint enforcement](../src/__tests__/frontendLintEnforcement.repo.test.ts) and
 [architecture](../src/__tests__/eslintArchitectureRules.repo.test.ts) suites exercise
 rejected and valid controls and file routing through ESLint; they run in the normal
@@ -264,7 +266,7 @@ boundaries. There is no production dead-code exclusion.
 
 `npm run lint` fails on any error or warning, including `react-hooks/exhaustive-deps`
 and warnings inherited from presets. Unused ESLint disable directives are errors.
-Every production `eslint-disable`, `eslint-disable-line` and
+In frontend production code, every `eslint-disable`, `eslint-disable-line` and
 `eslint-disable-next-line` needs a non-empty ` -- <reason>` description. Use the
 narrowest applicable directive; test files don't allow inline configuration.
 
