@@ -59,7 +59,7 @@ impl WorkspaceCatalog for Catalog {
                 is_file: true,
             })
     }
-    fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String> {
+    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String> {
         Ok((!self.path_is_symlink(path))
             .then(|| self.read_text(path))
             .flatten())
@@ -123,7 +123,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     let json = serde_json::to_value(summary).unwrap();
     let expected: serde_json::Value = serde_json::from_str(r#"{
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
-        "hasChecklist":true,"hasTechSpec":false,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
+        "hasChecklist":true,"hasTechSpec":false,"hasReview":false,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
         "goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();
@@ -197,7 +197,7 @@ fn cached_summary_matches_uncached_and_clean_refresh_does_not_read_or_stat_task_
     let cached = cache.scan(&catalog, repos, now, false).unwrap();
     let expected = serde_json::to_value(uncached).unwrap();
     assert_eq!(serde_json::to_value(cached).unwrap(), expected);
-    assert_eq!(catalog.stamp_reads.replace(0), 14);
+    assert_eq!(catalog.stamp_reads.replace(0), 16);
     assert!(!task_reads(&catalog).is_empty());
     let repeat = cache.scan(&catalog, repos, now, false).unwrap();
     assert_eq!(serde_json::to_value(repeat).unwrap(), expected);
@@ -420,6 +420,31 @@ fn full_refresh_discovers_and_evicts_task_and_epic_folders_without_a_sweep() {
 }
 
 #[test]
+fn targeted_review_refresh_ignores_blank_content_on_done_task() {
+    let mut catalog = sample_catalog();
+    let mut cache = SummaryCache::new("/ws".into());
+    let repos = Path::new("/repos");
+    catalog.file(&format!("{FIRST_TASK}/checklist.md"), "## Status: ✅ Done");
+    let summary = cache.scan(&catalog, repos, Duration::ZERO, false).unwrap();
+    assert!(!summary.epics[0].tasks[0].has_review);
+    let review = format!("{FIRST_TASK}/review.md");
+    for (body, expected) in [
+        (" \t\n", false),
+        ("**Keep.** Looks good.", true),
+        ("\n", false),
+    ] {
+        catalog.file(&review, body);
+        let patch = cache
+            .refresh(&catalog, repos, std::slice::from_ref(&review))
+            .unwrap()
+            .unwrap();
+        assert_eq!(patch.tasks.len(), 1);
+        assert_eq!(patch.tasks[0].id, "T0001");
+        assert_eq!(patch.tasks[0].has_review, expected);
+    }
+}
+
+#[test]
 fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
     let mut catalog = sample_catalog();
     let mut cache = SummaryCache::new("/ws".into());
@@ -436,7 +461,7 @@ fn targeted_file_changes_touch_only_the_exact_task_or_epic_fields() {
     assert!(patch.epics.is_empty());
     assert_eq!(patch.tasks.len(), 1);
     assert_eq!(patch.tasks[0].goal_text.as_deref(), Some("Fresh"));
-    assert_eq!(catalog.stamp_reads.get(), 7);
+    assert_eq!(catalog.stamp_reads.get(), 8);
     let reads = task_reads(&catalog);
     assert_eq!(
         reads

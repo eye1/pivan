@@ -115,7 +115,7 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
   worker state or mtimes and never changes successful-only `completedAt` metrics.
   [Board filters](kanban-workflows.md#friction-on-the-board) combine terminal age and unprocessed friction.
-- `unprocessedFrictionCount` uses the same entry and processing rules as Cockpit, ignoring fenced examples. The native catalog reads only physical regular UTF-8 files within the Cockpit preview size limit. An unavailable file yields null; a readable file without unprocessed entries yields zero.
+- `unprocessedFrictionCount` uses the same entry and processing rules as Cockpit, ignoring fenced examples. An unavailable file yields null; a readable file without unprocessed entries yields zero. `hasReview` requires nonblank review text. For both, the native catalog reads only physical regular UTF-8 files within the preview size limit.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user lookup failure
   is a summary value; optional file failures use their field defaults.
@@ -124,7 +124,7 @@ The selected root owns an in-memory cache of parsed task summaries. Each rebuild
 uses the same task assembly as an uncached scan and shares repeated text reads
 within that task. Full refreshes list the current epic/task directories but do not
 read or stat clean cached tasks. Startup, workspace selection and the hourly
-safety sweep compare presence, size and nanosecond mtime of the seven summary
+safety sweep compare presence, size and nanosecond mtime of the summary
 files; only changed, dirty or uncached tasks are rebuilt. A failed file read keeps
 its normal fallback value for that response, without caching the failure.
 

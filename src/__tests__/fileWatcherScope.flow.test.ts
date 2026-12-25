@@ -12,6 +12,8 @@ import {
   filesSubtabChanged,
   notificationDismiss,
   sidebarHiddenSet,
+  kanbanDetailOpened,
+  kanbanDetailClosed,
 } from "../store/slices/uiPrefsSlice";
 import { tabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
 import { openFile, refreshOpenCleanTabsFromDisk } from "../features/editor/commands";
@@ -45,6 +47,26 @@ function lastInterests() {
   const calls = vi.mocked(invoke).mock.calls;
   return calls[calls.length - 1]?.[1];
 }
+it("watches a closed task's review while its Kanban details are open", async () => {
+  const { store } = fixture();
+  const task = makeTaskSummary({ statusText: "✅ Done" });
+  store.dispatch(kanbanDetailOpened({ workspaceRoot: "/ws", taskPath: task.path }));
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: {
+      gitLive: false,
+      liveWorkspaceFiles: [`${task.path}/review.md`, `${task.path}/trace.md`],
+    },
+  });
+  store.dispatch(kanbanDetailClosed());
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: [] },
+  });
+});
+
 it("derives balanced shared Git ownership without Sources observation or UI intent effects", async () => {
   const { store } = fixture();
   await settle();

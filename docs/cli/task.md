@@ -467,7 +467,7 @@ pivan-harness trace append "$PIVAN_TASK_PATH/trace.md" --stdin <<'TRACE_BODY'
 TRACE_BODY
 ```
 
-Exactly one of the three modes is required. `--stdin` reads the complete stream until EOF and decodes UTF-8 independently of locale; no other mode reads stdin. Both stdin and UTF-8 `--body-file` require each nonblank line to be a nonempty canonical `- ` bullet. Blank lines are ignored, CRLF is normalized like file input, and accepted bullet content is preserved. Repeated bullets and existing body-file callers remain supported.
+Choose exactly one mode. Repeated `--bullet` works for both targets. `--stdin` alone reads stdin, decoding UTF-8 through EOF regardless of locale. Both stdin and `--body-file` take nonblank UTF-8 and normalize line endings. `trace.md` requires canonical `- ` bullets and ignores blank lines. `review.md` preserves blank lines and indentation for Markdown paragraphs and lists. Use bold titles; `#`-style headings are reserved for the helper.
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, body lines, UTF-8 or input-read failures reject before append, with no partial entry from a malformed later line. No shell evaluation or automatic scratch-file fallback occurs. After `appended trace entry`, an In-progress Kanban task also gets the advisory [checklist progress reminder](../kanban-workflows.md#checklist-progress-reminders) progress line (no warning).
 

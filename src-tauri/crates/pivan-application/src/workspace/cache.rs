@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 mod targeted;
 
 const SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
-const TASK_FILES: [&str; 7] = [
+const TASK_FILES: [&str; 8] = [
     "checklist.md",
     "plan.md",
     "kanban.json",
@@ -17,6 +17,7 @@ const TASK_FILES: [&str; 7] = [
     "friction.md",
     "trace.md",
     "tech-spec.md",
+    "review.md",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -146,10 +147,11 @@ impl SummaryCache {
             text: RefCell::new(BTreeMap::new()),
             read_failed: Cell::new(false),
         };
-        let friction = catalog.read_friction_text(&entry.path.join("friction.md"));
-        let retry = friction.is_err() || signature.contains(&FileStamp::Unavailable);
-        let summary = scan_task(catalog, &reader, entry, friction.ok().flatten());
-        if retry || reader.read_failed.get() {
+        let (summary, preview_read_failed) = scan_task(catalog, &reader, entry);
+        if preview_read_failed
+            || reader.read_failed.get()
+            || signature.contains(&FileStamp::Unavailable)
+        {
             self.tasks.remove(&entry.path);
         } else {
             self.tasks.insert(

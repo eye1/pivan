@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Sequence
 
@@ -40,6 +41,16 @@ def body_lines(body_text: str, source: str) -> list[str]:
         raise TraceError(f"{source} must contain at least one nonempty canonical '- ' bullet")
     return lines
 
+
+
+def review_body_lines(body_text: str, source: str) -> list[str]:
+    if not body_text.strip():
+        raise TraceError(f"{source} must contain nonblank Markdown")
+    lines = body_text.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n").split("\n")
+    for number, line in enumerate(lines, start=1):
+        if re.match(r"^\s*#{1,6}(?:[ \t]|$)", line):
+            raise TraceError(f"{source} line {number}: use bold titles, not '#' headings")
+    return lines
 
 
 def format_entry(now: datetime, note: str | None, lines: Sequence[str]) -> str:

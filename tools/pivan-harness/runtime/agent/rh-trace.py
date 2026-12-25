@@ -32,12 +32,12 @@ def parser() -> argparse.ArgumentParser:
     body.add_argument(
         "--body-file",
         type=resolve_arg,
-        help="UTF-8 file whose nonblank lines are canonical nonempty '- ' bullets",
+        help="UTF-8 file: '- ' bullets for trace.md, Markdown without '#' headings for review.md",
     )
     body.add_argument(
         "--stdin",
         action="store_true",
-        help="read UTF-8 canonical nonempty '- ' bullets from stdin until EOF",
+        help="read the same UTF-8 body format from stdin",
     )
     return root
 
