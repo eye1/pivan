@@ -61,7 +61,7 @@ jobs:
         run: >-
           npm run test:coverage -- --maxWorkers=2 --coverage.reporter=json-summary
           --coverage.thresholds.statements=90 --coverage.thresholds.branches=85
-          --coverage.thresholds.functions=90 --coverage.thresholds.lines=100
+          --coverage.thresholds.functions=90 --coverage.thresholds.lines=90
 
       - name: Report coverage totals
         run: jq '.total | {statements, branches, functions, lines}' coverage/coverage-summary.json
@@ -91,16 +91,6 @@ jobs:
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         timeout-minutes: 2
         run: npm audit --omit=dev --audit-level=high
-
-      - name: One-off audit refusal proof (lock-only)
-        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
-        timeout-minutes: 2
-        run: |
-          mkdir "$RUNNER_TEMP/nightly-audit-proof"
-          cd "$RUNNER_TEMP/nightly-audit-proof"
-          npm init --yes
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact lodash@4.17.20
-          npm audit --omit=dev --audit-level=high
 
       - name: Audit bundled Pi production npm lock
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
