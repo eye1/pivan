@@ -1,3 +1,4 @@
+use pivan_domain::task_retention::RetentionFailure;
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 
@@ -64,13 +65,19 @@ pub(crate) struct StorageAttempt {
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+enum AttemptDetails {
+    StorageUsage(StorageAttempt),
+    RetentionFailure(RetentionFailure),
+}
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Attempt {
     id: u64,
     started_at: i64,
     finished_at: Option<i64>,
     outcome: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    storage_usage: Option<StorageAttempt>,
+    #[serde(flatten)]
+    details: Option<AttemptDetails>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -161,20 +168,17 @@ impl Registry {
             started_at: now,
             finished_at: None,
             outcome: None,
-            storage_usage: None,
+            details: None,
         });
         Some(self.sequence)
     }
-    fn finish(&mut self, generation: u64, id: Option<u64>, outcome: &'static str, now: i64) {
-        self.finish_with_details(generation, id, outcome, now, None);
-    }
-    fn finish_with_details(
+    fn finish(
         &mut self,
         generation: u64,
         id: Option<u64>,
         outcome: &'static str,
         now: i64,
-        storage: Option<StorageAttempt>,
+        details: Option<AttemptDetails>,
     ) {
         let Some(cell) = self
             .cells
@@ -191,7 +195,13 @@ impl Registry {
         };
         run.finished_at = Some(now);
         run.outcome = Some(outcome);
-        run.storage_usage = storage.filter(|_| cell.job_id == "storage-usage");
+        run.details = details.filter(|detail| {
+            matches!(
+                (cell.job_id.as_str(), outcome, detail),
+                ("storage-usage", _, AttemptDetails::StorageUsage(_))
+                    | ("retention", "failure", AttemptDetails::RetentionFailure(_))
+            )
+        });
         cell.latest = Some(run);
     }
 }
@@ -235,23 +245,32 @@ impl Observer {
         outcome: &'static str,
         detail: StorageAttempt,
     ) {
-        if let Ok(mut state) = registry().lock() {
-            state.finish_with_details(
-                self.generation,
-                id,
-                outcome,
-                chrono::Utc::now().timestamp_millis(),
-                Some(detail),
-            );
-        }
+        self.finish_with_details(id, outcome, Some(AttemptDetails::StorageUsage(detail)));
+    }
+    pub(crate) fn finish_retention(
+        &self,
+        id: Option<u64>,
+        outcome: &'static str,
+        detail: Option<RetentionFailure>,
+    ) {
+        self.finish_with_details(id, outcome, detail.map(AttemptDetails::RetentionFailure));
     }
     pub(crate) fn finish(&self, id: Option<u64>, outcome: &'static str) {
+        self.finish_with_details(id, outcome, None);
+    }
+    fn finish_with_details(
+        &self,
+        id: Option<u64>,
+        outcome: &'static str,
+        details: Option<AttemptDetails>,
+    ) {
         if let Ok(mut state) = registry().lock() {
             state.finish(
                 self.generation,
                 id,
                 outcome,
                 chrono::Utc::now().timestamp_millis(),
+                details,
             );
         }
     }

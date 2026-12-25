@@ -12,6 +12,7 @@ enum Signal {
 use pivan_application::task_retention::{self as application, Maintenance};
 #[cfg(test)]
 use pivan_domain::task_retention::delay;
+use pivan_domain::task_retention::{attempt_result, SweepError};
 
 #[derive(Default)]
 pub(crate) struct Scheduler {
@@ -76,13 +77,16 @@ pub(crate) fn start(
                 return;
             }
             let attempt = observer.start();
-            let result = crate::app_operations::call_cancellable(
-                &requested,
-                crate::app_operations::Operation::RetentionSweep,
-                Some(&cancelled),
-            );
-            let outcome = attempt_outcome(cancelled.load(Ordering::Acquire), &result);
-            observer.finish(attempt, outcome);
+            let result = crate::app_operations::call_retention(&requested, &cancelled);
+            let facts = result.as_ref().map_err(|error| {
+                if error.timed_out {
+                    SweepError::Timeout
+                } else {
+                    SweepError::HelperError
+                }
+            });
+            let (outcome, failure) = attempt_result(cancelled.load(Ordering::Acquire), facts);
+            observer.finish_retention(attempt, outcome, failure);
             match result {
                 Ok(report) => {
                     let diagnostics = report
@@ -116,38 +120,13 @@ pub(crate) fn start(
                     eprintln!(
                         "Task retention {}: {}",
                         requested.display(),
-                        error.chars().take(1000).collect::<String>()
+                        error.message.chars().take(1000).collect::<String>()
                     );
                 }
             }
         });
     });
     Ok(())
-}
-
-fn attempt_outcome(cancelled: bool, result: &Result<serde_json::Value, String>) -> &'static str {
-    if cancelled {
-        "cancelled"
-    } else if result.as_ref().map_or(true, |report| {
-        report
-            .pointer("/counts/failed")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0)
-            > 0
-            || report
-                .pointer("/systemTemp/errors")
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(0)
-                > 0
-    }) {
-        "failure"
-    } else if result.as_ref().is_ok_and(|report| {
-        report.get("deferred").and_then(serde_json::Value::as_bool) == Some(true)
-    }) {
-        "cancelled"
-    } else {
-        "success"
-    }
 }
 
 pub(crate) fn cancel_current(state: &SchedulerState) -> Result<(), String> {

@@ -1,5 +1,6 @@
 import { invoke } from "./nativeTransport";
 import {
+  RETENTION_RESOURCES,
   STORAGE_CACHE_ERRORS,
   STORAGE_CAPACITY_CAUSES,
   STORAGE_CAPACITY_KEYS,
@@ -129,6 +130,30 @@ function storageDetail(value: unknown): boolean {
     Number(value.unresolvedShared) <= Number(value.sharedInodes)
   );
 }
+function retentionDetail(value: unknown): boolean {
+  return (
+    record(value) &&
+    [value.failedCount, value.systemTempErrors].every(
+      (count) => Number.isSafeInteger(count) && Number(count) >= 0,
+    ) &&
+    Array.isArray(value.items) &&
+    value.items.length <= Math.min(3, Number(value.failedCount)) &&
+    value.items.every(
+      (item: unknown) =>
+        record(item) &&
+        typeof item.taskId === "string" &&
+        /^T(?!0000)[0-9]{4}$/.test(item.taskId) &&
+        RETENTION_RESOURCES.some((resource) => resource === item.resource) &&
+        typeof item.cause === "string" &&
+        /^[a-z-]{1,32}$/.test(item.cause),
+    ) &&
+    (value.sweepError === undefined
+      ? Number(value.failedCount) > 0 || Number(value.systemTempErrors) > 0
+      : (value.sweepError === "timeout" || value.sweepError === "helper-error") &&
+        value.failedCount === 0 &&
+        value.systemTempErrors === 0)
+  );
+}
 function attempt(value: unknown, completed: boolean, jobId: unknown): boolean {
   if (value === null) return true;
   return (
@@ -138,6 +163,11 @@ function attempt(value: unknown, completed: boolean, jobId: unknown): boolean {
     Number.isFinite(value.startedAt) &&
     (value.storageUsage === undefined ||
       (completed && jobId === "storage-usage" && storageDetail(value.storageUsage))) &&
+    (value.retentionFailure === undefined ||
+      (completed &&
+        jobId === "retention" &&
+        value.outcome === "failure" &&
+        retentionDetail(value.retentionFailure))) &&
     (completed
       ? typeof value.finishedAt === "number" &&
         Number.isFinite(value.finishedAt) &&

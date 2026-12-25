@@ -507,7 +507,7 @@
     {"module": "rh-worktree-audit", "bytes": 1562, "reason": "Worktree audit shell parses arguments and emits the chosen report."},
     {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},
     {"module": "storage_report", "bytes": 8961, "reason": "Size after storage rule extraction."},
-    {"module": "task_retention_branches", "bytes": 17313, "reason": "Shrunk by the origin branch rule extraction (T2103)."},
+    {"module": "task_retention_branches", "bytes": 17288, "reason": "Shrunk by sharing retention effect error reporting."},
     {"module": "task_scratch_closure", "bytes": 7598, "reason": "Size when the ratchet was introduced."}
   ]
 }

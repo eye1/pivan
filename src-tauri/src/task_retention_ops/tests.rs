@@ -1,27 +1,6 @@
 use super::*;
 
 #[test]
-fn shared_deferral_is_not_success_and_cannot_mask_failure() {
-    let deferred = Ok(serde_json::json!({"deferred":true,"counts":{"failed":0,"skipped":1}}));
-    assert_eq!(attempt_outcome(false, &deferred), "cancelled");
-    let failed = Ok(serde_json::json!({"deferred":true,"counts":{"failed":1}}));
-    assert_eq!(attempt_outcome(false, &failed), "failure");
-    let temp_error = Ok(serde_json::json!({"counts":{"failed":0},"systemTemp":{"errors":1}}));
-    assert_eq!(attempt_outcome(false, &temp_error), "failure");
-    let capped =
-        Ok(serde_json::json!({"counts":{"failed":0},"systemTemp":{"errors":0,"capped":true}}));
-    assert_eq!(attempt_outcome(false, &capped), "success");
-    assert_eq!(
-        attempt_outcome(false, &Err("transport failed".into())),
-        "failure"
-    );
-    assert_eq!(
-        attempt_outcome(false, &Ok(serde_json::json!({"counts":{"failed":0}}))),
-        "success"
-    );
-}
-
-#[test]
 fn first_open_hourly_and_clock_rollback() {
     let start = SystemTime::UNIX_EPOCH + HOUR * 10;
     assert_eq!(delay(None, start, HOUR), Duration::ZERO);
