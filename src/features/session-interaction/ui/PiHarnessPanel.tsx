@@ -344,6 +344,7 @@ export function PiHarnessPanel({
         cockpitTaskArtifacts?.cockpitFrictionPath,
         cockpitTaskArtifacts?.cockpitPlanPath,
         cockpitTaskArtifacts?.cockpitTechSpecPath,
+        cockpitTaskArtifacts?.cockpitReviewPath,
       ]),
     [cockpitTaskArtifacts],
   );

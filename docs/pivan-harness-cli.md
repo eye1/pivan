@@ -117,7 +117,7 @@ Use `pivan-harness <command> --help` for options.
 | --------------------- | -------------------------------------------------------------------- |
 | `checklist`           | Inspect, verify or complete selected task checkboxes.                |
 | `repo-catalog`        | Verify versioned JSON repository catalogs (read-only).               |
-| `trace`               | Append a canonical entry to an existing task trace.                  |
+| `trace`               | Append a dated entry to a trace or task review.                       |
 | `sync-progress`       | Verify a task checklist and sync summaries, or use legacy selectors. |
 | `plan-checklist-lint` | Flag duplicate plan/checklist steps and Goals over 50 words.         |
 | `task-creation-check` | Check one new task packet, including relative links; read-only.      |

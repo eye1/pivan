@@ -9,9 +9,13 @@ import {
   userInputSent,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
-import { listTaskScreenshots } from "../services/workspace";
+import { listTaskScreenshots, readWorkspaceFile } from "../services/workspace";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
+import {
+  loadCockpitContent,
+  refreshCockpitContentForTouchedFiles,
+} from "../store/thunks/harnessThunks";
 import { makeTaskSummary } from "./factories";
 import { cockpitTabLabels } from "./factories/cockpitTabLabels";
 import { cockpitRpcId, makeCockpitStore, renderTaskCockpit } from "./factories/taskCockpit";
@@ -30,9 +34,11 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
 vi.mock("../services/workspace", async (original) => ({
   ...(await original<typeof import("../services/workspace")>()),
   listTaskScreenshots: vi.fn<typeof listTaskScreenshots>(async () => []),
+  readWorkspaceFile: vi.fn<typeof readWorkspaceFile>(async () => ""),
 }));
 afterEach(() => {
   vi.mocked(listTaskScreenshots).mockReset().mockResolvedValue([]);
+  vi.mocked(readWorkspaceFile).mockReset().mockResolvedValue("");
   vi.unstubAllGlobals();
 });
 
@@ -208,6 +214,46 @@ it.each([
   expect(container.querySelector(`.tab-${panel}`)).toHaveTextContent(text);
   expect(screen.getByText(`${task.id} — ${task.slug}`)).toBeVisible();
   if (panel === "friction") expect(tab).toHaveTextContent("1");
+});
+
+it("shows a new nonblank review on refresh, then hides it on removal without changing tab intent", async () => {
+  const task = makeTaskSummary();
+  const store = makeCockpitStore({ task });
+  const path = `${task.path}/review.md`;
+  let body: string | null = null;
+  vi.mocked(readWorkspaceFile).mockImplementation(async (file) => {
+    if (file !== path) return "";
+    if (body === null) throw new Error("missing");
+    return body;
+  });
+  await store.dispatch(loadCockpitContent({ sessionId: 1 }));
+  renderTaskCockpit(store);
+  const refresh = () =>
+    act(async () => {
+      await store.dispatch(
+        refreshCockpitContentForTouchedFiles({ sessionId: 1, filePaths: [path] }),
+      );
+    });
+  const review = { name: "Review" };
+  expect(screen.queryByRole("button", review)).toBeNull();
+  body = " \n\t ";
+  await refresh();
+  expect(screen.queryByRole("button", review)).toBeNull();
+
+  body = "### 2026-12-25 01:23 — Review\n\n- Verdict: Keep";
+  await refresh();
+  const labels = cockpitTabLabels();
+  expect(labels[labels.indexOf("Checklist") + 1]).toBe("Review");
+  expect(button("Session")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", review));
+  expect(screen.getByRole("heading", { name: "2026-12-25 01:23 — Review" })).toBeVisible();
+  expect(screen.getByText("Verdict: Keep")).toBeVisible();
+
+  body = null;
+  await refresh();
+  expect(screen.queryByRole("button", review)).toBeNull();
+  expect(button("Session")).toHaveAttribute("aria-pressed", "true");
+  expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("review");
 });
 
 it("withholds sampled timing until its display boundaries, even after a failed tool ends", () => {

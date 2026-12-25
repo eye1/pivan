@@ -11,7 +11,7 @@ session is unregistered or its RPC mapping changes.
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Artifact IO ordering and fallback   | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                              |
 | Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                  |
-| Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                         |
+| Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional task artifacts; reusable checklist/trace parsing in `shared/documents/`                         |
 | Activity/inspection projection      | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                             |
 | Widget analysis and Friction launch | `application/cockpitSessionLaunch.ts` sequences launch; `domain/cockpitLaunchOrigins.ts` owns origin and entry identity; hooks own confirmation and wiring             |
 | Debug original lifetime             | `domain/debugHydrationRules.ts` checks eligibility and whether a request is still current; the hook owns Debug’s leases and scope; Session interaction reads originals |
@@ -59,10 +59,10 @@ both Debug contracts; widget analysis also reads the projection it consumes.
 ## Artifact reads and activation
 
 Artifact capabilities expose only session snapshots, task-path resolution, file reads
-and fact publication. Load reads checklist/trace/friction/plan/tech-spec concurrently.
+and fact publication. Load reads Checklist, Trace, Friction, Plan, Tech Spec and Review concurrently.
 A missing checklist becomes empty text; other missing artifacts become null while
 retaining their paths. Refresh reads touched paths only, preserving old content on
-failure except Tech Spec, epic Trace and Brief, whose failed reads clear the preview.
+failure except Tech Spec, Review, epic Trace and Brief, whose failed reads clear the preview.
 Empty content is readable, distinct from missing content. No read operation has a
 file-write or navigation capability.
 
@@ -268,8 +268,8 @@ of production multi-GiB growth or prevention of every WebKit termination.
 
 `features/cockpit/domain/taskCockpitShell.ts` owns the rail (`COCKPIT_TABS`,
 `deriveCockpitTabAvailability`, `visibleCockpitTabs`, `resolveActiveCockpitTab`).
-The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Friction, Smoke,
-Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
+The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Review, Friction,
+Smoke, Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
 edge when space permits; two-row packing and horizontal overflow keep it reachable.
 
 Unassigned sessions show only Session, Indicators and Debug, plus Trace for a live
@@ -289,11 +289,13 @@ file-watcher refresh as Trace. It opens relative links from the brief's folder a
 can open the brief in the editor. A deleted or renamed brief stays in the picker
 and shows a missing notice at its old path.
 
-Guided Create, reviewer and plain sessions keep the three-tab set. Task-only tabs
-follow the live session's effective assignment, not Sidebar selection or catalog
-availability. Assigned sessions show the full rail except four conditional tabs:
+Task-only tabs follow the live session's effective assignment, not Sidebar selection,
+role or catalog availability. Assigned sessions, including reviewers and workers,
+show the full rail except for conditional tabs:
 
 - **Tech Spec** needs readable content (including empty content).
+- **Review** shows nonblank `review.md` as read-only Markdown in file order. It appears
+  on a file change without selecting itself, and disappears when the file is removed or cleared.
 - **Friction** and **Smoke** appear only while the task has friction entries or
   screenshots. A source known to be empty hides its tab. While a source is unknown
   (loading, hidden document, listing error) its tab stays available only if it is the

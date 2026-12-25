@@ -18,6 +18,7 @@ describe("Friction tab projection", () => {
       friction: { path: "/task/friction.md", content },
       plan: absent,
       techSpec: absent,
+      review: absent,
     });
     expect(result.frictionBadge).toEqual(label === null ? null : { label, description });
     expect(result.frictionContentState).toBe(label === null ? "empty" : "has-content");

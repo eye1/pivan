@@ -33,6 +33,8 @@ const artifacts = (path = "/task"): CockpitArtifacts => ({
   planContent: "old plan",
   techSpecPath: `${path}/tech-spec.md`,
   techSpecContent: "old spec",
+  reviewPath: `${path}/review.md`,
+  reviewContent: "old review",
 });
 function fixture() {
   const sessions: Record<number, NonNullable<ReturnType<ArtifactReadCapabilities["session"]>>> = {
@@ -70,10 +72,13 @@ describe("framework-independent Cockpit artifact reads", () => {
       frictionContent: null,
       planContent: null,
       techSpecContent: null,
+      reviewContent: null,
     });
     expect(f.sessions[2]).toBe(foreign);
     expect(f.readFile.mock.calls.map(([path]) => path)).toEqual(
-      ["checklist", "trace", "friction", "plan", "tech-spec"].map((name) => `/task/${name}.md`),
+      ["checklist", "trace", "friction", "plan", "tech-spec", "review"].map(
+        (name) => `/task/${name}.md`,
+      ),
     );
   });
   it("preserves refresh fallbacks except missing tech spec, and reads only matching paths", async () => {
@@ -339,6 +344,7 @@ describe("pure artifact and AI inspection projections", () => {
       friction: absent,
       plan: absent,
       techSpec: { path: "/task/tech-spec.md", content: null },
+      review: { path: null, content: null },
     });
     expect(view.checklistTab).toMatchObject({
       isReadOnly: true,

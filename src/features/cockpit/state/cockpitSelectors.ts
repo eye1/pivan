@@ -135,6 +135,17 @@ export const selectCockpitTechSpec = createSelector(
   },
 );
 
+const selectCockpitReview = createSelector(
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
+  (liveSid, byId) => {
+    const session = liveSid === null ? undefined : byId[liveSid];
+    return {
+      path: session?.cockpitReviewPath ?? null,
+      content: session?.cockpitReviewContent ?? null,
+    };
+  },
+);
+
 export const selectCockpitArtifactView = createSelector(
   [
     selectCockpitChecklist,
@@ -142,7 +153,8 @@ export const selectCockpitArtifactView = createSelector(
     selectCockpitFriction,
     selectCockpitPlan,
     selectCockpitTechSpec,
+    selectCockpitReview,
   ],
-  (checklist, trace, friction, plan, techSpec) =>
-    projectTaskArtifacts({ checklist, trace, friction, plan, techSpec }),
+  (checklist, trace, friction, plan, techSpec, review) =>
+    projectTaskArtifacts({ checklist, trace, friction, plan, techSpec, review }),
 );

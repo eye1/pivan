@@ -6,7 +6,7 @@ A review asks one thing: **now that this exists and we can see what it cost, sho
 
 You share the author's habits, so a large, well-tested, well-explained solution will look right to you. Passing tests, a complete checklist and a plan that was followed are not reasons to keep it.
 
-The review is advisory and never holds a merge. Your only write is the verdict in the task's trace.
+The review is advisory and never holds a merge. Your only write is the verdict in the task's `review.md`.
 
 ## Read in this order
 
@@ -80,7 +80,7 @@ A finding means reopening a task, another PR and another CI run. A small flaw th
 - **Follow up:** worth keeping, with findings worth a PR.
 - **Reconsider:** the approach is wrong. Name the one you would take instead.
 
-Append it to the task's trace with `pivan-harness trace append <task>/trace.md --note Review --stdin`, one bullet per line below, then give the same text as your final reply. Keep it under 300 words; it must stand alone.
+Append it to the task's review file with `pivan-harness trace append <task>/review.md --note Review --stdin`, one bullet per line below, then give the same text as your final reply. Keep it under 300 words; it must stand alone.
 
 ```text
 Verdict: Keep | Follow up | Reconsider

@@ -92,7 +92,7 @@ A live [duty session](session-event-workflows.md#duty) has its own narrower auth
 
 A review needs a Done checklist status, checked at claim and again before spawn, and no pending Stop or Pause. A task has at most one live reviewer: another request reports `live-session` with role `review`, on both authority routes.
 
-The reviewer is a task-linked session with role `review`, not a worker: it takes no task lock, scheduler record, worktree or chain channel, and Start, Resume and the worker's ownership ignore it, so a follow-up worker can run beside it. It receives no shared task guidance; its bundled starting prompt names the guide, the task and the request. A newer helper refuses an app without the `review` capability before publishing.
+The reviewer is a task-linked session with role `review`, not a worker: it takes no task lock, scheduler record, worktree or chain channel, and Start, Resume and the worker's ownership ignore it, so a follow-up worker can run beside it. It receives no shared task guidance; its bundled starting prompt names the guide, the task and the request. The verdict is appended to the task's `review.md`; the decision on that verdict still belongs in the trace. A newer helper refuses an app without the `review` capability before publishing.
 
 ## Running links and revocation
 

@@ -13,7 +13,7 @@ instance's queued callbacks, not a replacement listener or already-started nativ
 
 - clean open tabs whose files changed (dirty editor buffers are never touched);
 - workspace/task summary after coalescing affected paths; task artifacts re-read only their task, and folder changes update affected topology;
-- loaded Cockpit checklist/trace/friction/plan/tech-spec and the selected epic Brief for every path-matched registered session and the live-session fallback, with a 250 ms settling reread and load tokens rejecting stale completions; Brief still refreshes on an editor save echo, without rereading the editor tab;
+- loaded [Cockpit artifacts](cockpit-projections.md#artifact-reads-and-activation) for every path-matched registered session and the live-session fallback, with a 250 ms settling reread and load tokens rejecting stale completions; Review and Brief still refresh on an editor save echo, without rereading the editor tab;
 - Git status/diff views when relevant files change.
 
 `epic.md` refreshes epic status; the task ID association file and repository

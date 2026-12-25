@@ -50,6 +50,8 @@ describe("sessionsSlice — session cleared", () => {
         planContent: "# plan",
         techSpecPath: "/ws/task/tech-spec.md",
         techSpecContent: "# tech spec",
+        reviewPath: "/ws/task/review.md",
+        reviewContent: "# Review",
       }),
     );
     s = seedFullSession(s, 2);
@@ -68,6 +70,8 @@ describe("sessionsSlice — session cleared", () => {
       cockpitPlanContent: null,
       cockpitTechSpecPath: null,
       cockpitTechSpecContent: null,
+      cockpitReviewPath: null,
+      cockpitReviewContent: null,
     });
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T0001");
   });

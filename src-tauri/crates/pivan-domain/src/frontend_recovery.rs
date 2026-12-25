@@ -54,6 +54,7 @@ pub enum CockpitPanel {
     Session,
     General,
     Checklist,
+    Review,
     Trace,
     Friction,
     SmokeScreenshots,

@@ -34,7 +34,7 @@ Watcher-only task activation flow:
   → refresh workspace summary
   → sessionsSlice.taskRemembered(sessionId, taskPath)
   → harnessSlice.taskActivated(sessionId)
-  → load cockpit checklist/trace/friction/plan/tech-spec content with stale-read rejection
+  → load Cockpit task artifacts with stale-read rejection
 ```
 
 A `.lock` write outside a registered Pi RPC cockpit session, or one that is ambiguous across sessions, does not activate cockpit state.

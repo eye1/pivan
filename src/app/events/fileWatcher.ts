@@ -79,6 +79,7 @@ function liveWorkspaceFiles(
         session.cockpitFrictionPath,
         session.cockpitPlanPath,
         session.cockpitTechSpecPath,
+        session.cockpitReviewPath,
       ].filter((path): path is string => Boolean(path)),
     );
   }
@@ -242,7 +243,7 @@ function sessionOwnsCockpitArtifactPath(
 ): boolean {
   const session = state.sessions.byId[sessionId];
   if (!session) return false;
-  if (path === session.cockpitBrief?.path) return true;
+  if (path === session.cockpitBrief?.path || path === session.cockpitReviewPath) return true;
   if (saveEcho) return false;
   return (
     path === session.cockpitChecklistPath ||

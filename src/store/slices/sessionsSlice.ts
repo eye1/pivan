@@ -14,6 +14,8 @@ export interface SessionState {
   cockpitPlanContent: string | null;
   cockpitTechSpecPath: string | null;
   cockpitTechSpecContent: string | null;
+  cockpitReviewPath: string | null;
+  cockpitReviewContent: string | null;
 }
 
 export interface TaskCreationDelivery {
@@ -47,6 +49,8 @@ function createEmptySession(): SessionState {
     cockpitPlanContent: null,
     cockpitTechSpecPath: null,
     cockpitTechSpecContent: null,
+    cockpitReviewPath: null,
+    cockpitReviewContent: null,
   };
 }
 
@@ -120,6 +124,8 @@ export const sessionsSlice = createSlice({
         planContent: string | null;
         techSpecPath?: string | null;
         techSpecContent?: string | null;
+        reviewPath?: string | null;
+        reviewContent?: string | null;
         brief?: EpicBriefArtifact;
       }>,
     ) {
@@ -134,6 +140,8 @@ export const sessionsSlice = createSlice({
       session.cockpitPlanContent = action.payload.planContent;
       session.cockpitTechSpecPath = action.payload.techSpecPath ?? null;
       session.cockpitTechSpecContent = action.payload.techSpecContent ?? null;
+      session.cockpitReviewPath = action.payload.reviewPath ?? null;
+      session.cockpitReviewContent = action.payload.reviewContent ?? null;
       if (action.payload.brief) session.cockpitBrief = action.payload.brief;
     },
   },
