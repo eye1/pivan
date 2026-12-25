@@ -48,12 +48,15 @@ export function useSessionPromptSubmission({
             dispatch(userInputSent({ sessionId, text, questionnaireAnswerKey, imageCount }));
             dispatch(promptSubmitted({ sessionId, requestId, likes: includeLikes }));
           },
-          send: (...args) =>
-            sendInput(...args).catch((error: unknown) => {
+          send: async (...args) => {
+            try {
+              await sendInput(...args);
+            } catch (error) {
               const requestId = args[4];
               if (requestId) dispatch(promptRejected({ sessionId, requestId }));
               throw error;
-            }),
+            }
+          },
           fail,
           release,
         },

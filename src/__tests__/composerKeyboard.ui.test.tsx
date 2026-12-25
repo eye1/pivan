@@ -53,6 +53,31 @@ it("keeps likes on slash commands and includes them on an attachment-only send",
   );
 });
 
+it("returns a Like to pending after the native prompt write rejects", async () => {
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  store.dispatch(messageLikeToggled({ sessionId: "s1", entryId: "entry-0", text: "A reply" }));
+  sendInput.mockRejectedValueOnce(new Error("Offline"));
+  renderWithProviders(<Composer initialDraft="Please expand" />, { store });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  await waitFor(() =>
+    expect(store.getState().piRpc.sessions.s1.messageLikes?.["entry-0"].status).toBe("pending"),
+  );
+  fireEvent.change(composer(), { target: { value: "Please expand" } });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).toHaveBeenCalledTimes(2);
+  expect(sendInput).toHaveBeenLastCalledWith(
+    "s1",
+    "Please expand",
+    undefined,
+    true,
+    expect.any(String),
+    undefined,
+    undefined,
+    ["A reply"],
+  );
+});
+
 it("recalls before stale autocomplete and restores a draft", () => {
   const autocomplete = vi.fn(() => true);
   const view = renderWithProviders(
