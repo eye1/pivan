@@ -58,10 +58,86 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run frontend tests with coverage
-        run: npm run test:coverage -- --maxWorkers=4
+        run: npm run test:coverage -- --maxWorkers=2 --coverage.reporter=json-summary
 
       - name: Report coverage totals
         run: jq '.total' coverage/coverage-summary.json
+
+  dependency-audit:
+    name: Shipped dependency audits
+    needs: change-gate
+    if: ${{ needs.change-gate.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_AUDIT_VERSION: "0.23.0"
+      CARGO_AUDIT_SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+    steps:
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        id: node
+        with:
+          node-version: "22.23.4"
+          package-manager-cache: false
+
+      - name: Audit frontend production npm lock
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        timeout-minutes: 2
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit bundled Pi production npm lock
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        timeout-minutes: 2
+        working-directory: src-tauri/bundled-pi-cli
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Fetch current RustSec advisory database
+        id: rustsec-db
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 2
+        run: git clone --quiet --depth=1 https://github.com/RustSec/advisory-db.git "$RUNNER_TEMP/rustsec-db"
+
+      - name: Install pinned cargo-audit
+        id: cargo-audit
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 2
+        working-directory: ${{ runner.temp }}
+        run: |
+          release="cargo-audit-x86_64-unknown-linux-gnu-v${CARGO_AUDIT_VERSION}"
+          curl --fail --silent --show-error --location --max-time 60 \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/${release}.tgz" \
+            --output cargo-audit.tgz
+          printf '%s  %s\n' "$CARGO_AUDIT_SHA256" cargo-audit.tgz | sha256sum --check
+          tar -xzf cargo-audit.tgz --strip-components=1 "$release/cargo-audit"
+
+      - name: Audit Rust lock against RustSec
+        if: ${{ !cancelled() && steps.rustsec-db.outcome == 'success' && steps.cargo-audit.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          "$RUNNER_TEMP/cargo-audit" audit --no-fetch --no-yanked \
+            --db "$RUNNER_TEMP/rustsec-db" --file src-tauri/Cargo.lock
+
+      - uses: actions/setup-python@v6
+        id: python
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned pip-audit
+        id: pip-audit
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 2
+        run: |
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: pip-audit==2.10.1
+
+      - name: Audit installed Python pins against PyPI
+        if: ${{ !cancelled() && steps.pip-audit.outcome == 'success' }}
+        timeout-minutes: 2
+        run: pip-audit --strict --no-deps --disable-pip --timeout 15 --requirement installer/pivan-python-requirements.txt
 
   macos-validation:
     name: macOS Tauri / Native evidence
@@ -182,3 +258,31 @@ jobs:
       - name: Selected macOS Rust tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.fixture-git.outcome == 'success' }}
         run: python3 scripts/nightly_macos_selection.py rust
+
+      - name: Install pinned cargo-udeps and nightly Rust
+        id: udeps
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          . scripts/cargo-udeps-pins.sh
+          release="cargo-udeps-v${PINNED_UDEPS_VERSION}-aarch64-apple-darwin"
+          archive="$RUNNER_TEMP/cargo-udeps.tar.gz"
+          curl --fail --silent --show-error --location --max-time 60 \
+            "https://github.com/est31/cargo-udeps/releases/download/v${PINNED_UDEPS_VERSION}/${release}.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$PINNED_UDEPS_MACOS_ARM64_SHA256" "$archive" | shasum -a 256 -c
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "./$release/cargo-udeps"
+          printf '%s/%s\n' "$RUNNER_TEMP" "$release" >> "$GITHUB_PATH"
+          rustup toolchain install "$PINNED_UDEPS_TOOLCHAIN" --profile minimal -c rust-src
+
+      - name: Check for unused Rust dependencies
+        if: ${{ !cancelled() && steps.udeps.outcome == 'success' }}
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          . scripts/cargo-udeps-pins.sh
+          test "$(rustup run "$PINNED_UDEPS_TOOLCHAIN" cargo udeps --version)" = "cargo-udeps $PINNED_UDEPS_VERSION"
+          rustup run "$PINNED_UDEPS_TOOLCHAIN" cargo udeps --workspace \
+            --manifest-path src-tauri/Cargo.toml --all-targets --locked \
+            --target-dir "$RUNNER_TEMP/udeps-target"

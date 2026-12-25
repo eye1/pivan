@@ -42,8 +42,10 @@ Python command-line tool, `pivan-harness`, called the **harness** below.
   reuses a proven identical feature run. A failure marks `main` red; the merge has already
   happened. [Details](ci-infrastructure.md#main-reuse-of-feature-ci)
 - **Nightly.** [`nightly-macos-validation.yaml`](../.github/workflows/nightly-macos-validation.yaml)
-  builds the macOS app and runs selected native tests. It reports failures and does not
-  block merges. [Details](ci-infrastructure.md#nightly-macos)
+  builds the macOS app and runs selected native tests, bundled runtime and tool boundary
+  smokes, and the Objective-C syntax check. It checks unused Rust dependencies, frontend
+  coverage floors and dependency advisories. It reports failures and does not block merges.
+  [Details](ci-infrastructure.md#nightly-macos)
 - **Building, releasing and installing.** [Package checks](#build-release-and-install) stop
   a bad build, release or install.
 
@@ -208,7 +210,7 @@ with the frontend tests.
 - **Test file length** (Copy). Prevents endless frontend test files, through ESLint `max-lines`. _When: Frontend changes._
 - **[Unused TypeScript](dead-code.md)** (Copy). Prevents unused files, exports and dependencies. Knip runs in production mode, so a test does not keep dead code alive. _When: Pre-push and CI, frontend changes._
 - **[Unused Python](dead-code.md#python-production-only-ratchet)** (Adapt). Prevents unused Python functions, classes and variables, using Vulture and a [reviewed ratchet](../scripts/python-dead-code.json). [Checker](../scripts/check_python_dead_code.py). _When: Pre-push for Python changes; CI for any source change._
-- **Unused Rust dependencies** (Copy). Prevents crates nobody uses, through `cargo-udeps`. _When: Only in `npm run ci:local-full` when Rust is in scope; never in CI._
+- **Unused Rust dependencies** (Copy). Detects unused crates with `cargo-udeps`. _When: Nightly macOS and `npm run ci:local-full` when Rust is in scope._
 - **[Unused CSS](../src/__tests__/appCssUnusedClasses.repo.test.ts)** (Adapt). Prevents classes in the main stylesheet that no source file mentions. Names built at runtime are listed with a reason. _When: Frontend tests._
 - **[No code comments](adr/0001-no-code-comments.md)** (Idea). Prevents comments that go stale or excuse a workaround. Decisions go to `docs/adr/` instead. Tool directives stay allowed. _When: Pre-push and CI, every push._
 
@@ -274,6 +276,7 @@ Owner for CI: [CI infrastructure](ci-infrastructure.md#required-ci).
 - **[Bundled versions match](../scripts/prepare-bundled-pi-cli.sh)** (Adapt). Prevents shipping a different version of the bundled AI runtime than the one that was reviewed. The script also starts its shell parser once. _When: App build._
 - **[Licence notices](../scripts/generate-third-party-notices.mjs)** (Adapt). Prevents shipping a dependency without its licence text, or notices that do not match the installed versions. _When: App build._
 - **[Compatible Git for isolated fixtures](../scripts/prepare-ci-git.sh)** (Adapt). Prevents Python and Rust test jobs running with a Git older than the runtime minimum. Hosted jobs use the runner's Git if compatible or build from checksummed source, then verify the selected version. The harness's portable fixtures also fail on managed Git selection errors. _When: Hosted test setup and pytest fixture setup, respectively._
+- **[Known vulnerabilities in shipped dependencies](ci-infrastructure.md#nightly-macos)** (Copy). Audits both npm locks, the Rust lock and installed Python pins. _When: Nightly, behind the change gate._
 - **[Trusted Linux packages](ci-infrastructure.md#routine-linux-dependency-deadlines)** (Idea). Prevents CI hanging on, or silently trusting, a bad package mirror. Only known official sources are used; signature or hash errors never fall back. _When: CI, Rust jobs._
 
 GitHub Actions are pinned to major version tags, not to commit hashes.
@@ -314,13 +317,7 @@ this repository's CI.
 
 ## Written but not automatic
 
-These exist and work only when someone runs them. No hook or CI job does.
-
-- **Coverage:** `npm run test:coverage` measures frontend coverage. Nothing enforces a minimum.
-- **Tool boundary against the real runtime:** [`smoke-tool-boundary.mjs`](../scripts/smoke-tool-boundary.mjs) and [`check-tool-boundary-roots.mjs`](../scripts/check-tool-boundary-roots.mjs). Unit tests for the guard do run in CI.
-- **Bundled runtime smokes:** `npm run smoke:bundled-skills`, `npm run smoke:bundled-pi`, `npm run smoke:tool-log-origin` and [`smoke-claude-code-subscription.mjs`](../scripts/smoke-claude-code-subscription.mjs). They need the bundled runtime prepared first.
-- **App smokes:** the [dev bridge recipes](dev-bridge.md#risk-selected-smoke-recipe) drive a real development app.
-- **Objective-C compile check:** a [command in the testing guide](development-testing.md#pre-push-checks) for new Apple framework calls.
+The [dev bridge app smokes](dev-bridge.md#risk-selected-smoke-recipe) drive a real development app. No hook or CI job runs them.
 
 ## What we do not check, and why
 

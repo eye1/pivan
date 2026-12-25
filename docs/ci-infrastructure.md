@@ -103,16 +103,24 @@ See the [Rust lint policy](rust-lint.md) for the shared Clippy check and toolcha
 
 Missing prerequisites fail the profile: install them and rerun, never claim a pass from partial evidence.
 
-Rust/full final profiles preflight the nightly toolchain before npm or builds, resolving tools with `rustup which --toolchain` (no Cargo proxy symlinks needed). `UDEPS_TOOLCHAIN` defaults to `nightly-2026-06-06`; only nightly children get `RUSTUP_TOOLCHAIN`/`RUSTC`/`RUSTDOC`. Cargo compiler-cache wrappers are tested with a tiny offline compile; fix incompatible wrappers rather than bypass them. The preflight never installs tools. Suggested setup when authorized:
+Rust/full final profiles preflight the nightly toolchain and exact `cargo-udeps` version before npm or builds. The [shared pins](../scripts/cargo-udeps-pins.sh) also drive the hosted check. Local `UDEPS_TOOLCHAIN` can select an installed nightly for diagnostics. The preflight resolves tools with `rustup which --toolchain` (no Cargo proxy symlinks needed); only nightly children get `RUSTUP_TOOLCHAIN`/`RUSTC`/`RUSTDOC`. Cargo compiler-cache wrappers are tested with a tiny offline compile; fix incompatible wrappers rather than bypass them. The preflight never installs tools. Suggested setup when authorized:
 
 ```bash
-rustup toolchain install nightly-2026-06-06 -c rust-src
-rustup run nightly-2026-06-06 cargo install cargo-udeps --locked --version 0.1.61
+. scripts/cargo-udeps-pins.sh
+rustup toolchain install "$PINNED_UDEPS_TOOLCHAIN" -c rust-src
+rustup run "$PINNED_UDEPS_TOOLCHAIN" cargo install cargo-udeps --locked --version "$PINNED_UDEPS_VERSION"
 ```
 
 ## Nightly macOS
 
-Nightly macOS validation runs at 02:00 UTC, separate from push, as additional evidence only, without coverage. `scripts/nightly_macos_gate.py` skips only with positive proof that the newest successful macOS baseline is current or an ancestor differing only in documentation prose (embedded Markdown under `src-tauri/` counts as relevant); anything uncertain runs, and manual dispatch always runs. The job assembles the unsigned app (`./build-prod.sh --bundles app`), then `scripts/nightly_macos_selection.py python|rust` runs risk-selected native-behavior tests and fails on an empty selection or missing required cases; every Rust file with macOS `cfg` needs a selection owner. No artifacts are uploaded; this is not launch smoke or release verification. The [standard PKG and support DMG](installer.md#support-artifacts-and-troubleshooting) and [release runbook](release-notes.md#releaseversion-cut-runbook) checks are separate.
+[Nightly macOS Validation](../.github/workflows/nightly-macos-validation.yaml) is scheduled at 02:00 UTC, separate from push and not required for merge. `scripts/nightly_macos_gate.py` skips scheduled checks only on positive proof: the newest successful run that actually validated macOS tested the current commit, or an ancestor with no relevant changes since. Registered test inputs and embedded Markdown are relevant, not prose-only changes. Uncertainty runs the checks, and manual dispatch always validates its requested revision. A failed run cannot establish a new baseline.
+
+- **macOS native evidence.** Assemble the unsigned app (`./build-prod.sh --bundles app`), then reuse its prepared runtime for the bundled skills, bundled Pi, tool-log origin and synthetic Claude Code smokes. The [tool boundary smokes](tool-boundary-guard.md#source-dev-nonvisual-smoke) use a fixture exported by the native test. The [Objective-C syntax check](development-testing.md#pre-push-checks) covers every tracked `.m` file at both targets. `scripts/nightly_macos_selection.py python|rust` still requires the selected tests to execute and every Rust file with macOS `cfg` to have an owner.
+- **Unused Rust dependencies.** The macOS job checks all workspace targets with `cargo-udeps`, using the [same pins as the local profile](#final-profiles) and a checksum-verified upstream executable. macOS is necessary to cover its target-specific dependencies.
+- **Frontend coverage (Linux).** Vitest runs the full frontend suite with V8 coverage and enforces fixed, global floors for statements, branches, functions and lines. The workflow owns the floors; ordinary `npm test` and push CI still run without coverage.
+- **Shipping dependency audits (Linux).** `npm audit` checks both the frontend and bundled Pi npm locks, excluding development-only dependencies and failing on high/critical advisories. `cargo audit` checks the Rust lock against a fresh RustSec advisory database; `pip-audit` checks the exact installer requirements against PyPI without resolving or installing the inspected packages. These two tools fail on known vulnerabilities without a severity cutoff; RustSec notices such as unmaintained crates are warnings. The Rust lock audit includes development and platform-specific entries because it cannot distinguish the shipped graph. Advisory lookup errors fail the check and are reported separately from findings. A skipped nightly does not refresh the advisory data; use manual dispatch for a fresh scan.
+
+Once each check's prerequisites pass, sibling failures do not skip it, but any failing check makes the workflow fail. These are nonvisual checks with no artifact upload, app launch, signing or release verification. [Installer and release checks](release-notes.md#releaseversion-cut-runbook) are separate.
 
 ## Routine Linux dependency deadlines
 
