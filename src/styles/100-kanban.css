@@ -425,7 +425,8 @@
 }
 
 .kanban-detail-grid dt,
-.kanban-detail-next-action dt {
+.kanban-detail-next-action dt,
+.kanban-task-sessions h4 {
   color: var(--text-dim, var(--text-soft));
   font-size: 9.5px;
   font-weight: 700;
@@ -725,8 +726,6 @@
 
 .kanban-task-sessions h4 {
   margin: 0;
-  font-size: inherit;
-  color: var(--text-heading);
 }
 
 .kanban-task-sessions-summary {
