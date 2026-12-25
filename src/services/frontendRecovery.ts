@@ -3,8 +3,7 @@ import type { PiRpcShellContext } from "./piRpc";
 import type { PiSessionHistory } from "../shared/piActivity";
 import type { PiTimingBaseline } from "../shared/piSessionTiming";
 import type { PiResponseMeasurement } from "../shared/piResponseMeasurement";
-import type { SidebarView } from "../types";
-import type { CockpitRailPanel } from "../store/slices/uiPrefsSlice";
+import type { CockpitRailPanel, FilesSubtab, SidebarView } from "../shared/recoveryTabs";
 import { taskCreatedSnapshot } from "./taskCreated";
 import { pendingTaskReady } from "./taskReady";
 
@@ -32,7 +31,7 @@ export interface RecoveryCheckpoint {
   sessionId: string | null;
   surface: "kanban" | "editor" | "cockpit";
   sidebarView?: SidebarView | null;
-  filesSubtab?: "workspace" | "sources" | "built-ins" | null;
+  filesSubtab?: FilesSubtab | null;
   cockpitPanel?: CockpitRailPanel | null;
   timings?: PiTimingBaseline[];
   recents: Array<{
@@ -52,6 +51,7 @@ export interface RecoverySession {
   cockpitSessionId: number;
   context: PiRpcShellContext | null;
   dutyEpicId?: string | null;
+  epicAssistantEpicId?: string | null;
 }
 export interface RecoveryAttachment {
   toolBoundaryGuardEnabled?: boolean | null;

@@ -473,8 +473,8 @@
       "reason": "Mock the new lazy Monaco seam without changing the existing document story."
     },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 22046,
-      "reason": "Check that recovery reads coordinator relations without arguments or changes to coordination state."
+      "bytes": 23795,
+      "reason": "Prove the connected Cockpit renders the selected epic assistant's Brief after a fresh document attaches."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {
       "bytes": 10419,

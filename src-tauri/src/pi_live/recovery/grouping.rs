@@ -1,4 +1,4 @@
-use crate::pi_session_grouping::LiveGrouping;
+use crate::pi_session_grouping::{saved_grouping, LiveGrouping};
 use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::PiRpcEvent};
 use serde_json::Value;
 use std::path::Path;
@@ -17,7 +17,40 @@ pub(super) struct GroupingCapture {
     source_path: Option<String>,
 }
 
+pub(super) struct RecoveryGrouping {
+    display_type: Option<PiSessionDisplayType>,
+    epic: Option<Option<String>>,
+    path: Option<String>,
+}
+
+impl RecoveryGrouping {
+    pub(super) fn epic_assistant(self, workspace: &str) -> Option<String> {
+        let epic_role = Some(PiSessionDisplayType::Epic);
+        if self.display_type.is_some() && self.display_type != epic_role || self.epic == Some(None)
+        {
+            return None;
+        }
+        if let (Some(PiSessionDisplayType::Epic), Some(epic)) = (self.display_type, &self.epic) {
+            return epic.clone();
+        }
+        let saved =
+            saved_grouping(Path::new(self.path.as_deref()?), Path::new(workspace)).ok()??;
+        (self.display_type.or(saved.display_type) == epic_role)
+            .then(|| self.epic.unwrap_or(saved.epic_id))
+            .flatten()
+    }
+}
+
 impl GroupingCapture {
+    pub(super) fn recovery_grouping(&self) -> RecoveryGrouping {
+        let (display_type, epic) = self.live.recovery_context();
+        RecoveryGrouping {
+            display_type,
+            epic,
+            path: self.path.clone(),
+        }
+    }
+
     pub(super) fn display_type(&mut self, display_type: Option<PiSessionDisplayType>) {
         self.live.display_type(display_type);
     }

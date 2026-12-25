@@ -70,11 +70,14 @@ afterEach(() => {
 async function start(
   cold = false,
   sessions?: Array<{ sessionId: string; cockpitSessionId: number; context: null }>,
+  checkpoint = bootstrap.checkpoint,
 ) {
   const api = await import("../services/frontendRecovery");
-  vi.mocked(api.beginFrontendRecovery).mockResolvedValue(
-    cold ? { ...bootstrap, checkpoint: null } : bootstrap,
-  );
+  vi.mocked(api.saveFrontendRecovery).mockReset().mockResolvedValue(undefined);
+  vi.mocked(api.beginFrontendRecovery).mockResolvedValue({
+    ...bootstrap,
+    checkpoint: cold ? null : checkpoint,
+  });
   vi.mocked(api.listFrontendRecovery).mockResolvedValue(
     cold ? [] : (sessions ?? [{ sessionId: "survivor", cockpitSessionId: 24, context: null }]),
   );
@@ -200,11 +203,13 @@ describe("same-native frontend bootstrap", () => {
   });
 
   it("protects newer tab gestures even when they return to the default value", async () => {
-    const { api, store, recovery } = await start();
+    const { api, store, recovery } = await start(false, undefined, {
+      ...bootstrap.checkpoint!,
+      sidebarView: "project",
+      filesSubtab: "sources",
+      cockpitPanel: "brief",
+    });
     const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
-    bootstrap.checkpoint!.sidebarView = "project";
-    bootstrap.checkpoint!.filesSubtab = "sources";
-    bootstrap.checkpoint!.cockpitPanel = "general";
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("diff"));
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
@@ -220,9 +225,35 @@ describe("same-native frontend bootstrap", () => {
       expect.any(Number),
       expect.objectContaining({ sidebarView: "tasks", cockpitPanel: "session" }),
     );
-    delete bootstrap.checkpoint!.sidebarView;
-    delete bootstrap.checkpoint!.filesSubtab;
-    delete bootstrap.checkpoint!.cockpitPanel;
+  });
+
+  it("does not assign a lost session's Brief panel to any other session", async () => {
+    const { store, recovery } = await start(false, undefined, {
+      ...bootstrap.checkpoint!,
+      sessionId: "lost",
+      cockpitPanel: "brief",
+    });
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().uiPrefs.epicBriefPanelOwner).toBeUndefined();
+  });
+
+  it("does not save Brief as active when it belongs to a different session", async () => {
+    const { api, store, recovery } = await start();
+    const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    store.dispatch(
+      uiPrefsSlice.actions.cockpitRailPanelSet({ panel: "brief", rpcSessionId: "other" }),
+    );
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(
+      bootstrap.lease,
+      expect.any(Number),
+      expect.objectContaining({ sessionId: "survivor", cockpitPanel: "session" }),
+    );
   });
 
   it("does not replace a newer explicit surface gesture even if the surface value stays the same", async () => {
@@ -315,6 +346,74 @@ describe("same-native frontend bootstrap", () => {
     expect(api.attachFrontendRecovery).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(250);
     expect(api.saveFrontendRecovery).toHaveBeenCalledOnce();
+  });
+
+  it("keeps saving newer revisions without repeating a dismissed save warning", async () => {
+    const { api, store } = await start(true);
+    const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
+    vi.mocked(api.saveFrontendRecovery)
+      .mockRejectedValueOnce(new Error("first write refused"))
+      .mockRejectedValueOnce(new Error("second write refused"));
+    const warnings = () => store.getState().uiPrefs.notifications;
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(warnings()).toEqual([
+      expect.objectContaining({
+        type: "warning",
+        message: expect.stringContaining("checkpoint could not be saved"),
+      }),
+    ]);
+    store.dispatch(uiPrefsSlice.actions.notificationDismiss(warnings()[0].id));
+
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("general"));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(
+      bootstrap.lease,
+      2,
+      expect.objectContaining({ cockpitPanel: "general" }),
+    );
+    expect(warnings()).toEqual([]);
+
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(
+      bootstrap.lease,
+      3,
+      expect.objectContaining({ cockpitPanel: "trace" }),
+    );
+    expect(warnings()).toEqual([]);
+  });
+
+  it("ignores a stale save rejection and allows the new workspace's own warning", async () => {
+    const { api, store, workspaceSlice } = await start(true);
+    let rejectOld!: (error: Error) => void;
+    vi.mocked(api.saveFrontendRecovery).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectOld = reject;
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(250);
+
+    const otherLease = { document: bootstrap.lease.document, workspaceEpoch: 2 };
+    vi.mocked(api.beginFrontendRecovery).mockResolvedValue({
+      ...bootstrap,
+      workspaceRoot: "/other",
+      lease: otherLease,
+      checkpoint: null,
+    });
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({ root: "/other", epics: [], repos: [] }),
+    );
+    rejectOld(new Error("obsolete lease"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+
+    vi.mocked(api.saveFrontendRecovery).mockRejectedValueOnce(
+      new Error("new workspace write refused"),
+    );
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(otherLease, 1, expect.anything());
+    expect(store.getState().uiPrefs.notifications).toHaveLength(1);
   });
 
   it("keeps a cold native start blank and never reopens recent files", async () => {
