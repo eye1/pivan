@@ -1,6 +1,10 @@
 use super::{lid::LidOwner, *};
 use pivan_domain::keep_awake::lid::LidStatus;
 
+fn later(awake: Duration) -> Duration {
+    awake + Duration::from_secs(600)
+}
+
 fn without_lid() -> LidOwner {
     LidOwner::new(
         None,
@@ -67,7 +71,7 @@ impl TestHold {
         assert!(self.controller.power.holding);
         let (notice, token) = self
             .controller
-            .step(Duration::from_secs(31), Duration::from_secs(31))
+            .step(Duration::from_secs(31), later(Duration::from_secs(31)))
             .expect("the grace period expired");
         assert_eq!(notice, expected);
         self.controller
@@ -75,7 +79,7 @@ impl TestHold {
             .posted(token, Duration::from_secs(33), false);
         assert_eq!(
             self.controller
-                .step(Duration::from_secs(38), Duration::from_secs(38)),
+                .step(Duration::from_secs(38), later(Duration::from_secs(38))),
             None
         );
         assert!(!self.controller.power.holding);
@@ -89,7 +93,7 @@ impl TestHold {
             panic!("expected a session fact")
         };
         self.controller.policy.observe(id, activity, interrupted);
-        assert_eq!(self.controller.step(now, now), None);
+        assert_eq!(self.controller.step(now, later(now)), None);
     }
 }
 
@@ -170,19 +174,14 @@ fn the_lid_stays_covered_through_the_completion_sound() {
 
     signal.update(Activity::Idle, false);
     hold.consume(Duration::from_secs(1));
-    let (_, token) = hold
-        .controller
-        .step(Duration::from_secs(31), Duration::from_secs(31))
-        .unwrap();
+    let end = Duration::from_secs(31);
+    let (_, token) = hold.controller.step(end, later(end)).unwrap();
     hold.controller
         .policy
         .posted(token, Duration::from_secs(33), false);
     assert_eq!(writes(directory.path()), "set\n");
-    assert_eq!(
-        hold.controller
-            .step(Duration::from_secs(38), Duration::from_secs(38)),
-        None
-    );
+    let after_sound = Duration::from_secs(38);
+    assert_eq!(hold.controller.step(after_sound, later(after_sound)), None);
     assert_eq!(writes(directory.path()), "set\nclear\n");
     assert!(!fake(directory.path(), "marker").exists());
     assert_eq!(hold.controller.snapshot().lid, None);
@@ -197,10 +196,8 @@ fn a_completion_signal_releases_both_holds_after_speech() {
     hold.acquired();
     signal.update(Activity::Idle, false);
     hold.consume(Duration::from_secs(1));
-    let (_, token) = hold
-        .controller
-        .step(Duration::from_secs(31), Duration::from_secs(31))
-        .unwrap();
+    let end = Duration::from_secs(31);
+    let (_, token) = hold.controller.step(end, later(end)).unwrap();
     let (finished, speech) = mpsc::channel();
     let completion = service.0.clone();
     let start = Instant::now().checked_sub(Duration::from_secs(33)).unwrap();
@@ -214,7 +211,7 @@ fn a_completion_signal_releases_both_holds_after_speech() {
     assert!(speaking);
     assert!(hold.controller.policy.posted(token, at, speaking));
     let after_sound = at + Duration::from_secs(6);
-    hold.controller.step(after_sound, after_sound);
+    hold.controller.step(after_sound, later(after_sound));
     assert!(hold.controller.power.holding);
     assert_eq!(writes(directory.path()), "set\n");
 
@@ -225,7 +222,7 @@ fn a_completion_signal_releases_both_holds_after_speech() {
     };
     assert_eq!(spoken, token);
     assert!(hold.controller.policy.spoken(spoken));
-    hold.controller.step(after_sound, after_sound);
+    hold.controller.step(after_sound, later(after_sound));
     assert!(!hold.controller.power.holding);
     assert_eq!(writes(directory.path()), "set\nclear\n");
 }
@@ -240,7 +237,10 @@ fn turning_off_or_exiting_clears_the_lid_switch() {
         hold.acquired();
         if turn_off {
             hold.controller.status.enabled = false;
-            assert_eq!(hold.controller.step(Duration::ZERO, Duration::ZERO), None);
+            assert_eq!(
+                hold.controller.step(Duration::ZERO, later(Duration::ZERO)),
+                None
+            );
         } else {
             hold.controller.release();
         }

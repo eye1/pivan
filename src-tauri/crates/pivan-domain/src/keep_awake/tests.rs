@@ -4,10 +4,17 @@ fn at(secs: u64) -> Duration {
     Duration::from_secs(secs)
 }
 
+fn later(secs: u64) -> Duration {
+    at(600 + secs)
+}
+
 fn holding() -> Policy {
     let mut policy = Policy::default();
     policy.observe(1, Activity::Working, false);
-    assert_eq!(policy.advance(true, at(0), at(0)), Some(Action::Acquire));
+    assert_eq!(
+        policy.advance(true, later(0), later(0)),
+        Some(Action::Acquire)
+    );
     policy.acquired();
     policy
 }
@@ -26,26 +33,26 @@ fn grace_and_notice_follow_the_last_working_session() {
         let mut policy = holding();
         policy.observe(2, Activity::Working, false);
         policy.observe(1, activity, interrupted);
-        assert_eq!(policy.advance(true, at(100), at(100)), None);
+        assert_eq!(policy.advance(true, later(100), later(100)), None);
         assert_eq!(policy.deadline(), None);
         policy.observe(2, activity, false);
-        assert_eq!(policy.advance(true, at(101), at(101)), None);
-        assert_eq!(policy.deadline(), Some(at(131)));
-        assert_eq!(policy.advance(true, at(130), at(130)), None);
+        assert_eq!(policy.advance(true, later(101), later(101)), None);
+        assert_eq!(policy.deadline(), Some(later(131)));
+        assert_eq!(policy.advance(true, later(130), later(130)), None);
         assert_eq!(
-            policy.advance(true, at(131), at(131)),
+            policy.advance(true, later(131), later(131)),
             Some(Action::Notify {
                 notice: expected,
                 token: 1
             })
         );
-        policy.posted(1, at(133), false);
-        assert_eq!(policy.advance(true, at(137), at(137)), None);
+        policy.posted(1, later(133), false);
+        assert_eq!(policy.advance(true, later(137), later(137)), None);
         assert_eq!(
-            policy.advance(true, at(138), at(138)),
+            policy.advance(true, later(138), later(138)),
             Some(Action::Release)
         );
-        assert_eq!(policy.advance(true, at(139), at(139)), None);
+        assert_eq!(policy.advance(true, later(139), later(139)), None);
     }
 }
 
@@ -53,34 +60,34 @@ fn grace_and_notice_follow_the_last_working_session() {
 fn renewed_work_cancels_grace_and_invalidates_an_in_flight_post() {
     let mut policy = holding();
     policy.observe(1, Activity::Idle, false);
-    policy.advance(true, at(1), at(1));
+    policy.advance(true, later(1), later(1));
     policy.observe(1, Activity::Working, false);
-    assert_eq!(policy.advance(true, at(31), at(31)), None);
+    assert_eq!(policy.advance(true, later(31), later(31)), None);
     assert_eq!(policy.deadline(), None);
     policy.observe(1, Activity::Idle, false);
-    policy.advance(true, at(32), at(32));
+    policy.advance(true, later(32), later(32));
     assert_eq!(
-        policy.advance(true, at(62), at(62)),
+        policy.advance(true, later(62), later(62)),
         Some(Action::Notify {
             notice: Notice::Finished,
             token: 1
         })
     );
     policy.observe(1, Activity::Working, false);
-    policy.posted(1, at(63), false);
+    policy.posted(1, later(63), false);
     assert_eq!(policy.deadline(), None);
     policy.observe(1, Activity::Idle, false);
-    policy.advance(true, at(64), at(64));
+    policy.advance(true, later(64), later(64));
     assert_eq!(
-        policy.advance(true, at(94), at(94)),
+        policy.advance(true, later(94), later(94)),
         Some(Action::Notify {
             notice: Notice::Finished,
             token: 2
         })
     );
-    policy.posted(1, at(95), false);
+    policy.posted(1, later(95), false);
     assert_eq!(
-        policy.advance(true, at(101), at(101)),
+        policy.advance(true, later(101), later(101)),
         Some(Action::Release)
     );
 }
@@ -88,9 +95,9 @@ fn renewed_work_cancels_grace_and_invalidates_an_in_flight_post() {
 fn posting() -> Policy {
     let mut policy = holding();
     policy.observe(1, Activity::Idle, false);
-    policy.advance(true, at(1), at(1));
+    policy.advance(true, later(1), later(1));
     assert_eq!(
-        policy.advance(true, at(31), at(31)),
+        policy.advance(true, later(31), later(31)),
         Some(Action::Notify {
             notice: Notice::Finished,
             token: 1
@@ -103,20 +110,26 @@ fn posting() -> Policy {
 fn settling_waits_for_both_sound_and_speech_but_never_past_the_speech_limit() {
     for (speech_ends, release) in [(Some(35), 38), (Some(45), 45), (None, 93)] {
         let mut policy = posting();
-        assert!(policy.posted(1, at(33), true));
-        assert_eq!(policy.deadline(), Some(at(93)));
+        assert!(policy.posted(1, later(33), true));
+        assert_eq!(policy.deadline(), Some(later(93)));
         if let Some(ends) = speech_ends {
-            assert_eq!(policy.advance(true, at(ends - 1), at(ends - 1)), None);
+            assert_eq!(policy.advance(true, later(ends - 1), later(ends - 1)), None);
             assert!(!policy.spoken(2));
             assert!(policy.spoken(1));
             if ends < release {
-                assert_eq!(policy.advance(true, at(release - 1), at(release - 1)), None);
+                assert_eq!(
+                    policy.advance(true, later(release - 1), later(release - 1)),
+                    None
+                );
             }
         } else {
-            assert_eq!(policy.advance(true, at(release - 1), at(release - 1)), None);
+            assert_eq!(
+                policy.advance(true, later(release - 1), later(release - 1)),
+                None
+            );
         }
         assert_eq!(
-            policy.advance(true, at(release), at(release)),
+            policy.advance(true, later(release), later(release)),
             Some(Action::Release)
         );
         assert!(!policy.spoken(1));
@@ -126,32 +139,35 @@ fn settling_waits_for_both_sound_and_speech_but_never_past_the_speech_limit() {
 #[test]
 fn no_post_still_expires_at_the_posting_limit() {
     let mut policy = posting();
-    assert_eq!(policy.advance(true, at(37), at(37)), None);
-    assert_eq!(policy.advance(true, at(38), at(38)), Some(Action::Release));
-    assert!(!policy.posted(1, at(39), true));
+    assert_eq!(policy.advance(true, later(37), later(37)), None);
+    assert_eq!(
+        policy.advance(true, later(38), later(38)),
+        Some(Action::Release)
+    );
+    assert!(!policy.posted(1, later(39), true));
 }
 
 #[test]
 fn new_work_invalidates_speech_and_disabling_releases_even_during_speech() {
     let mut policy = posting();
-    assert!(policy.posted(1, at(33), true));
+    assert!(policy.posted(1, later(33), true));
     policy.observe(1, Activity::Working, false);
     assert!(!policy.spoken(1));
-    assert_eq!(policy.advance(true, at(93), at(93)), None);
+    assert_eq!(policy.advance(true, later(93), later(93)), None);
     assert!(policy.holding());
     policy.observe(1, Activity::Idle, false);
-    policy.advance(true, at(100), at(100));
+    policy.advance(true, later(100), later(100));
     assert_eq!(
-        policy.advance(true, at(130), at(130)),
+        policy.advance(true, later(130), later(130)),
         Some(Action::Notify {
             notice: Notice::Finished,
             token: 2
         })
     );
-    assert!(policy.posted(2, at(131), true));
+    assert!(policy.posted(2, later(131), true));
     assert!(!policy.spoken(1));
     assert_eq!(
-        policy.advance(false, at(132), at(132)),
+        policy.advance(false, later(132), later(132)),
         Some(Action::Release)
     );
     assert!(!policy.spoken(2));
@@ -160,10 +176,13 @@ fn new_work_invalidates_speech_and_disabling_releases_even_during_speech() {
 #[test]
 fn disabling_releases_immediately_without_a_notice() {
     let mut policy = holding();
-    assert_eq!(policy.advance(false, at(1), at(1)), Some(Action::Release));
-    assert_eq!(policy.advance(false, at(100), at(100)), None);
     assert_eq!(
-        policy.advance(true, at(100), at(100)),
+        policy.advance(false, later(1), later(1)),
+        Some(Action::Release)
+    );
+    assert_eq!(policy.advance(false, later(100), later(100)), None);
+    assert_eq!(
+        policy.advance(true, later(100), later(100)),
         Some(Action::Acquire)
     );
 }
@@ -173,9 +192,9 @@ fn an_idle_session_closing_does_not_replace_a_normal_outcome() {
     let mut policy = holding();
     policy.observe(1, Activity::Idle, false);
     policy.observe(1, Activity::Idle, true);
-    policy.advance(true, at(1), at(1));
+    policy.advance(true, later(1), later(1));
     assert_eq!(
-        policy.advance(true, at(31), at(31)),
+        policy.advance(true, later(31), later(31)),
         Some(Action::Notify {
             notice: Notice::Finished,
             token: 1
@@ -215,7 +234,7 @@ fn finish_period(
             Some(Action::Release)
         );
     } else {
-        assert_eq!(action, Some(Action::Release), "repeat of {notice:?}");
+        assert_eq!(action, Some(Action::Release), "{notice:?} at {elapsed}s");
     }
     assert!(!policy.holding());
     assert_eq!(policy.deadline(), None);
@@ -224,6 +243,29 @@ fn finish_period(
             policy.observe(id, Activity::Idle, false);
         }
     }
+}
+
+#[test]
+fn startup_quiet_applies_to_every_notice_at_grace_expiry() {
+    for notice in [Notice::Finished, Notice::Stopped, Notice::Waiting(1)] {
+        for (awake, elapsed, token) in [
+            (599, 599, None),
+            (600, 600, Some(1)),
+            (601, 601, Some(1)),
+            (90, 600, Some(1)),
+        ] {
+            finish_period(&mut Policy::default(), notice, awake, elapsed, token);
+        }
+    }
+}
+
+#[test]
+fn startup_skip_is_not_deferred_or_counted_as_a_repeat() {
+    let mut policy = Policy::default();
+    finish_period(&mut policy, Notice::Finished, 599, 599, None);
+    assert_eq!(policy.advance(true, at(600), at(600)), None);
+    assert_eq!(policy.advance(false, at(600), at(600)), None);
+    finish_period(&mut policy, Notice::Finished, 631, 631, Some(1));
 }
 
 #[test]
@@ -237,24 +279,24 @@ fn repeat_window_uses_time_including_sleep_and_only_posting_restarts_it() {
         (90, 90, true, None),
     ] {
         let mut policy = Policy::default();
-        finish_period(&mut policy, Notice::Finished, 31, 31, Some(1));
+        finish_period(&mut policy, Notice::Finished, 631, 631, Some(1));
         if toggle_off {
-            assert_eq!(policy.advance(false, at(40), at(40)), None);
+            assert_eq!(policy.advance(false, later(40), later(40)), None);
         }
         finish_period(
             &mut policy,
             Notice::Finished,
-            awake,
-            elapsed,
+            600 + awake,
+            600 + elapsed,
             expected_token,
         );
     }
 
     let mut policy = Policy::default();
-    finish_period(&mut policy, Notice::Finished, 31, 31, Some(1));
-    finish_period(&mut policy, Notice::Finished, 90, 90, None);
-    finish_period(&mut policy, Notice::Finished, 631, 631, Some(2));
-    finish_period(&mut policy, Notice::Finished, 731, 731, None);
+    finish_period(&mut policy, Notice::Finished, 631, 631, Some(1));
+    finish_period(&mut policy, Notice::Finished, 690, 690, None);
+    finish_period(&mut policy, Notice::Finished, 1231, 1231, Some(2));
+    finish_period(&mut policy, Notice::Finished, 1331, 1331, None);
 }
 
 #[test]
@@ -270,7 +312,7 @@ fn each_notification_text_has_an_independent_window() {
         (270, Notice::Finished, None),
         (310, Notice::Waiting(2), None),
     ] {
-        finish_period(&mut policy, notice, when, when, expected_token);
+        finish_period(&mut policy, notice, 600 + when, 600 + when, expected_token);
     }
 }
 
