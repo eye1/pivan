@@ -202,11 +202,7 @@ export function TaskCockpitPane() {
 
   const requestedRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const workspaceRoot = workspace?.root ?? null;
-  const epicBrief = useCockpitEpicBrief(workspaceRoot, {
-    taskPath: cockpitTaskPath,
-    tabs: piSessionTabs,
-    epics: workspace?.epics ?? [],
-  });
+  const epicBrief = useCockpitEpicBrief(workspaceRoot, cockpitTaskPath);
   const activeCockpitRailPanel =
     requestedRailPanel === "brief" && !epicBrief.active ? "session" : requestedRailPanel;
   const epicTracePath = useCockpitEpicTrace({

@@ -5,7 +5,7 @@ use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sidecar::{load, read_saved};
+use sidecar::{load, read_saved, SavedEnvelope};
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
@@ -163,6 +163,8 @@ struct Envelope {
     epic_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     display_type: Option<DisplayType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    brief_file: Option<String>,
 }
 
 pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
@@ -203,13 +205,19 @@ fn check_root(root: &Path) -> Result<(), String> {
         _ => Err("Grouping directory unavailable or aliased".into()),
     }
 }
+enum BriefUpdate<'a> {
+    Link(&'a Path),
+    Copy(Option<&'a str>),
+}
+
 fn save(
     root: &Path,
     identity: &Identity,
     generation: u64,
     epic: Option<Option<&str>>,
     display_type: Option<DisplayType>,
-) -> Result<(), String> {
+    brief: Option<BriefUpdate<'_>>,
+) -> Result<Option<PathBuf>, String> {
     let _disk = DISK.lock().map_err(|_e| "Grouping storage busy")?;
     check_root(root)?;
     fs::create_dir_all(root)
@@ -249,33 +257,54 @@ fn save(
         .map(|value| value.map(str::to_owned))
         .unwrap_or_else(|| saved.as_ref().and_then(|value| value.epic_id.clone()));
     let display_type = display_type.or_else(|| saved.as_ref().and_then(|value| value.display_type));
+    let (brief_file, linked_path) = match brief {
+        Some(BriefUpdate::Link(path)) => {
+            let (name, path) = validate_brief(&identity.workspace, saved.as_ref(), path)?;
+            (Some(name), Some(path))
+        }
+        Some(BriefUpdate::Copy(name)) => (name.map(str::to_owned), None),
+        None => (
+            saved.as_ref().and_then(|value| value.brief_file.clone()),
+            None,
+        ),
+    };
     if let Some(saved) = &saved {
         if saved.generation >= generation {
             return if saved.epic_id == epic_id
                 && saved.display_type == display_type
+                && saved.brief_file == brief_file
                 && saved.generation == generation
             {
-                Ok(())
+                Ok(linked_path)
             } else {
                 Err("Superseded grouping writer".into())
             };
         }
     }
+    persist(
+        root,
+        Envelope {
+            schema_version: 2,
+            identity: identity.clone(),
+            generation,
+            epic_id,
+            display_type,
+            brief_file,
+        },
+    )?;
+    Ok(linked_path)
+}
+
+fn persist(root: &Path, envelope: Envelope) -> Result<(), String> {
     check_root(root)?;
-    let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 2,
-        identity: identity.clone(),
-        generation,
-        epic_id,
-        display_type,
-    })
-    .inspect_err(|e| {
-        eprintln!(
-            "[session grouping] encode: {}",
-            sanitize_diagnostic(&e.to_string())
-        )
-    })
-    .map_err(|_e| "Grouping encoding failed")?;
+    let bytes = serde_json::to_vec(&envelope)
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] encode: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping encoding failed")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
@@ -296,21 +325,87 @@ fn save(
             )
         })
         .map_err(|_e| "Grouping write failed")?;
-    identity.revalidate()?;
-    file.persist(root.join(identity.filename())).map_err(|e| {
-        eprintln!(
-            "[session grouping] persist: {}",
-            sanitize_diagnostic(&e.to_string())
-        );
-        "Grouping replacement failed"
-    })?;
+    envelope.identity.revalidate()?;
+    file.persist(root.join(envelope.identity.filename()))
+        .map_err(|e| {
+            eprintln!(
+                "[session grouping] persist: {}",
+                sanitize_diagnostic(&e.to_string())
+            );
+            "Grouping replacement failed"
+        })?;
     Ok(())
+}
+
+fn validate_brief(
+    workspace: &Path,
+    saved: Option<&SavedEnvelope>,
+    path: &Path,
+) -> Result<(String, PathBuf), String> {
+    let saved = saved
+        .filter(|saved| saved.display_type == Some(DisplayType::Epic))
+        .ok_or("Open or resume an epic assistant to link its brief")?;
+    let folder = saved
+        .epic_id
+        .as_deref()
+        .and_then(|epic| epic_folder(workspace, epic))
+        .ok_or("Attach this assistant to its epic with pivan-harness session-epic first")?;
+    let resolved = path
+        .canonicalize()
+        .ok()
+        .filter(|file| file.is_file())
+        .ok_or("Pass the path to an existing file to link a brief")?;
+    let name = resolved
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| {
+            sidecar::valid_brief_file(name) && resolved.parent() == Some(&folder.join("briefs"))
+        })
+        .ok_or("Choose a .md file directly inside this epic's briefs/ folder")?;
+    Ok((name.into(), resolved))
+}
+
+pub(crate) fn link_brief(
+    path: &Path,
+    workspace: &Path,
+    brief: &Path,
+) -> Result<Option<PathBuf>, String> {
+    let identity = Identity::read(path, workspace)?;
+    let root = root();
+    let linked = save(
+        &root,
+        &identity,
+        generation(),
+        None,
+        None,
+        Some(BriefUpdate::Link(brief)),
+    )?;
+    let confirmed = load(&root, &identity)
+        .ok()
+        .flatten()
+        .filter(|_| identity.revalidate().is_ok())
+        .and_then(|saved| saved.brief_path(&identity.workspace));
+    Ok(linked
+        .filter(|expected| Some(expected) == confirmed.as_ref())
+        .and_then(|path| {
+            path.strip_prefix(&identity.workspace)
+                .ok()
+                .map(|relative| workspace.join(relative))
+        }))
+}
+
+pub(crate) fn linked_brief_path(path: &Path, workspace: &Path) -> Option<PathBuf> {
+    let identity = Identity::read(path, workspace).ok()?;
+    let saved = load(&root(), &identity).ok()??;
+    identity.revalidate().ok()?;
+    saved.brief_path(workspace)
 }
 
 #[derive(Default)]
 pub(crate) struct LiveGrouping {
     desired: Option<Option<String>>,
     copied_epic: Option<Option<String>>,
+    copied_brief: Option<Option<String>>,
     display_type: Option<DisplayType>,
     generation: u64,
     published: Option<(String, Option<String>)>,
@@ -354,6 +449,7 @@ impl LiveGrouping {
             }
         });
         self.copied_epic = Some(saved.as_ref().and_then(|saved| saved.epic_id.clone()));
+        self.copied_brief = Some(saved.as_ref().and_then(|saved| saved.brief_file.clone()));
         self.display_type = self
             .display_type
             .or(saved.and_then(|saved| saved.display_type));
@@ -379,7 +475,17 @@ impl LiveGrouping {
             epic.as_deref()
                 .filter(|epic| valid_epic(&identity.workspace, epic))
         });
-        save(&root(), &identity, self.generation, epic, self.display_type)?;
+        save(
+            &root(),
+            &identity,
+            self.generation,
+            epic,
+            self.display_type,
+            self.copied_brief
+                .as_ref()
+                .map(|name| BriefUpdate::Copy(name.as_deref())),
+        )?;
+        self.copied_brief = None;
         self.published = Some(key);
         Ok(())
     }

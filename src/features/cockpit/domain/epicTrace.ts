@@ -4,7 +4,7 @@ interface EpicAssistantTab {
   groupId?: string | null;
 }
 
-export function epicFolderForSession(input: {
+function epicFolderForSession(input: {
   liveCockpitSessionId: number | null;
   taskPath: string | null;
   tabs: readonly EpicAssistantTab[];

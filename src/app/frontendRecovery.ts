@@ -23,6 +23,7 @@ import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { recoveryTabs } from "../shared/recoveryTabs";
 import { captureSessionTiming, validTimingBaseline } from "../shared/piSessionTiming";
 import { normalizeSessionUsage } from "../shared/piSessionStatus";
+import { sessionPathFact } from "../shared/piSessionIdentity";
 
 type RecoverySeed = {
   running: boolean;
@@ -225,6 +226,9 @@ export function startFrontendRecovery(store: Store) {
                 })
               )
                 throw new Error("Obsolete frontend history identity");
+              const identity = sessionPathFact(runtime);
+              if (identity)
+                store.dispatch(piRpcSlice.actions.sessionPathUpdated({ sessionId, ...identity }));
               const compacting = attachment.compacting;
               const running =
                 attachment.running ||

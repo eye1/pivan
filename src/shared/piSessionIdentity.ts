@@ -34,7 +34,14 @@ export interface PiSessionLaunchIdentity {
   epicId?: string | null;
 }
 
-export function sessionPathFact(data: unknown) {
+export interface PiSessionPathFact {
+  sessionPath: string | null;
+  savedSessionId?: string | null;
+  forkedFromSessionFile?: string;
+  linkedBriefPath?: string | null;
+}
+
+export function sessionPathFact(data: unknown): PiSessionPathFact | undefined {
   if (!data || typeof data !== "object" || !("sessionFile" in data)) return undefined;
   const sessionPath =
     typeof data.sessionFile === "string" && data.sessionFile.trim() ? data.sessionFile : null;
@@ -48,6 +55,16 @@ export function sessionPathFact(data: unknown) {
     typeof data.forkedFromSessionFile === "string" &&
     data.forkedFromSessionFile.startsWith("/")
       ? { forkedFromSessionFile: data.forkedFromSessionFile }
+      : {}),
+    ...("linkedBriefPath" in data
+      ? {
+          linkedBriefPath:
+            sessionPath &&
+            typeof data.linkedBriefPath === "string" &&
+            data.linkedBriefPath.startsWith("/")
+              ? data.linkedBriefPath
+              : null,
+        }
       : {}),
   };
 }

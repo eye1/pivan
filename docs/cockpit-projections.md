@@ -279,15 +279,12 @@ resolution). That Trace tab renders `epics/<epic>/trace.md` with the task trace 
 through the session's ordinary trace read and file-watcher refresh, so an append updates it in
 place, and shows "No epic trace entries yet" when the file is missing or deleted.
 
-**Brief**, immediately after Indicators, is available only to a live, unassigned epic
-assistant when at least one of its epic's `briefs/*.md` files was read, written or edited
-successfully with a file tool. The most recent write/edit wins over reads; the picker
-can override that default for the open session. Saved history reports these accesses
-before bounding the display tail, so Resume needs no persisted selection or new
-command. The chosen path uses the same Cockpit artifact reader and Workspace
-file-watcher refresh as Trace. It opens relative links from the brief's folder and
-can open the brief in the editor. A deleted or renamed brief stays in the picker
-and shows a missing notice at its old path.
+**Brief**, immediately after Indicators, shows the one brief a live, unassigned epic
+assistant has [linked to its session](session-event-workflows.md#link-a-brief-to-an-epic-assistant).
+Without a link there is no tab. Brief shows the filename and **Open in editor**,
+resolves relative links from the brief's folder, and refreshes when the file changes
+regardless of what edited it. A deleted or renamed brief keeps its tab and shows a
+missing notice. Relinking replaces the content without selecting the tab or moving focus.
 
 Task-only tabs follow the live session's effective assignment, not Sidebar selection,
 role or catalog availability. Assigned sessions, including reviewers and workers,

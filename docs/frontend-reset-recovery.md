@@ -42,8 +42,8 @@ It also holds at most 64 numeric timing baselines, keyed by RPC ID, saved path a
 native measurement generation, within a 256 KiB whole-checkpoint limit. Paths grant no
 file access: explicit opening still uses ordinary validation. Restore validates
 catalog membership and current live identities. Brief reopens for its recovered,
-selected epic assistant when a brief is available. The picker choice is not
-checkpointed; the usual default brief opens. A disappeared session cannot give
+selected epic assistant when the native attachment reports a linked brief. The
+checkpoint keeps panel intent, not the file path. A disappeared session cannot give
 another session its Brief panel. Editor uses its empty marker, not a reopened file.
 
 Relevant changes are coalesced in a 250 ms leading window, so continuous activity

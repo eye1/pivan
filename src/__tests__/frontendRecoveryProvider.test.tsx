@@ -19,6 +19,7 @@ import type {
 import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { useAppSelector } from "../store/hooks";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 import type { EpicSummary } from "../types";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -256,6 +257,8 @@ describe("fresh document with the real provider and session event workflow", () 
       tasks: [],
     };
     const path = `${epic.path}/briefs/recovery.md`;
+    const relinked = `${epic.path}/briefs/relinked.md`;
+    let content = "# Recovered brief";
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation(async (command, args) => {
       if (command === "frontend_recovery_begin")
@@ -275,16 +278,46 @@ describe("fresh document with the real provider and session event workflow", () 
       if (command === "frontend_recovery_attach")
         return {
           ...attachment,
-          history: { ...attachment.history, briefAccesses: [{ path, written: true }] },
+          runtime: { ...runtime, linkedBriefPath: path },
         };
       if (command === "workspace_directory_missing") return false;
-      if (command === "read_workspace_file" && args?.path === path) return "# Recovered brief";
+      if (command === "read_workspace_file" && args?.path === path) return content;
+      if (command === "read_workspace_file" && args?.path === relinked) return "# Relinked brief";
       return original(command, args);
     });
     const { store } = mountDocument(true, [epic]);
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID));
     expect(screen.getByRole("button", { name: "Brief" })).toHaveClass("active");
     expect(await screen.findByRole("heading", { name: "Recovered brief" })).toBeVisible();
+    const editorButton = screen.getByRole("button", { name: "Open in editor" });
+    editorButton.focus();
+
+    content = "# Edited outside Pi";
+    await act(() =>
+      store.dispatch(refreshCockpitContentForTouchedFiles({ sessionId: 24, filePaths: [path] })),
+    );
+    expect(await screen.findByRole("heading", { name: "Edited outside Pi" })).toBeVisible();
+
+    act(() =>
+      emit("response", {
+        sessionId: "survivor",
+        command: "get_state",
+        success: true,
+        data: { ...runtime, linkedBriefPath: relinked },
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Relinked brief" })).toBeVisible();
+    expect(editorButton).toHaveFocus();
+
+    act(() =>
+      emit("response", {
+        sessionId: "survivor",
+        command: "get_state",
+        success: true,
+        data: { ...runtime, sessionFile: "/history/switched.jsonl", linkedBriefPath: null },
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Brief" })).not.toBeInTheDocument();
   });
 
   it("recovers non-default tabs and nonzero numeric facts before any new model response", async () => {

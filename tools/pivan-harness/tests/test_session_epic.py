@@ -57,6 +57,46 @@ def test_attach_submits_the_epic_id_and_maps_the_receipt_to_exit(workspace, sele
                 runner.terminate()
 
 
+def test_link_needs_its_own_capability(workspace):
+    inbox = workspace / "session-watch-v1"
+    publish(inbox / "session-epic.json", {"sessionEpic": 1})
+    result = subprocess.run([sys.executable, CLI, "session-brief", "draft.md"], cwd=workspace,
+                            capture_output=True, timeout=60)
+    assert result.returncode == 1, result.stderr
+    receipt = json.loads(result.stdout)
+    assert receipt["status"] == "rejected"
+    assert "matching app/runtime upgrade" in receipt["message"]
+    assert not list(inbox.glob("request-*.json"))
+
+
+@pytest.mark.parametrize("status", ["ok", "rejected", "unknown"])
+def test_link_sends_an_absolute_path_from_the_callers_directory(workspace, status):
+    inbox = workspace / "session-watch-v1"
+    publish(inbox / "session-brief.json", {"sessionBrief": 1})
+    directory = workspace / "epics/E0014-demo"
+    path = directory / "briefs/my draft.md"
+    outcome = ({"status": "ok", "path": str(path)} if status == "ok"
+               else {"status": "rejected", "message": "Fixture refusal"})
+    with subprocess.Popen([sys.executable, CLI, "session-brief", "briefs/my draft.md"],
+                          cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
+        try:
+            deadline = time.monotonic() + 10
+            while not (requests := list(inbox.glob("request-*.json"))) and runner.poll() is None:
+                assert time.monotonic() < deadline, "session-brief did not submit to the inbox"
+                time.sleep(0.02)
+            request, = requests
+            assert json.loads(request.read_text()) == {"action": "session-brief", "path": str(path)}
+            suffix = request.name.removeprefix("request-")
+            request.rename(inbox / f"claim-{suffix}")
+            publish(inbox / f"outcome-{suffix}", outcome)
+            stdout, stderr = runner.communicate(timeout=60)
+            assert runner.returncode == (0 if status == "ok" else 1), stderr
+            assert json.loads(stdout) == outcome
+        finally:
+            if runner.poll() is None:
+                runner.terminate()
+
+
 @pytest.mark.parametrize(("selection", "channel", "reason"), [
     ("E0099", True, "existing, unambiguous epic"),
     ("demo", True, "existing, unambiguous epic"),

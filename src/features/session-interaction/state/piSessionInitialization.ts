@@ -5,6 +5,7 @@ import {
   normalizeSessionUserMessageCount,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
+import type { PiSessionPathFact } from "../../../shared/piSessionIdentity";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "./piRpcStatusSnapshot";
 import { clearConnectionRecovery } from "./piSessionPresentationState";
@@ -147,6 +148,7 @@ export function replaceSessionPath(
 ) {
   if (session.activeSessionPath !== sessionPath) {
     session.forkedFromSessionFile = undefined;
+    session.linkedBriefPath = undefined;
     clearConnectionRecovery(session);
     if (session.activityHistoryRequest?.sessionPath !== sessionPath)
       session.activityHistoryRequest = undefined;
@@ -172,14 +174,10 @@ export function replaceSessionPath(
 
 export function receiveSessionPath(
   state: PiRpcState,
-  action: PayloadAction<{
-    sessionId: string;
-    sessionPath: string | null;
-    savedSessionId?: string | null;
-    forkedFromSessionFile?: string;
-  }>,
+  action: PayloadAction<PiSessionPathFact & { sessionId: string }>,
 ) {
-  const { sessionId, sessionPath, savedSessionId, forkedFromSessionFile } = action.payload;
+  const { sessionId, sessionPath, savedSessionId, forkedFromSessionFile, linkedBriefPath } =
+    action.payload;
   const session = state.sessions[sessionId];
   if (!session) return;
   if (
@@ -190,6 +188,7 @@ export function receiveSessionPath(
     session.responseMeasurement = undefined;
   replaceSessionPath(session, sessionPath);
   if (sessionPath && forkedFromSessionFile) session.forkedFromSessionFile = forkedFromSessionFile;
+  if (linkedBriefPath !== undefined) session.linkedBriefPath = linkedBriefPath ?? undefined;
   if (savedSessionId) {
     const priorIdentity = session.activityRuntimeSessionId ?? session.activityRange?.sessionId;
     if (priorIdentity && priorIdentity !== savedSessionId) resetActivityIdentity(session);

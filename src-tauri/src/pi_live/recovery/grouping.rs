@@ -1,7 +1,36 @@
-use crate::pi_session_grouping::{saved_grouping, LiveGrouping};
+use super::{LiveRecovery, PiRpcShellContextInput};
+use crate::pi_session_grouping::{linked_brief_path, saved_grouping, LiveGrouping};
 use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::PiRpcEvent};
 use serde_json::Value;
 use std::path::Path;
+
+pub(super) fn brief_fact(workspace: &str, path: &str) -> Value {
+    serde_json::json!(linked_brief_path(Path::new(path), Path::new(workspace)))
+}
+
+impl LiveRecovery {
+    pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
+        if self.context != context {
+            self.connection.invalidate();
+        }
+        self.grouping.context(
+            context.as_ref().and_then(|c| c.epic_id.clone()),
+            context
+                .as_ref()
+                .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
+        );
+        self.context = context;
+        self.publish_grouping();
+    }
+
+    pub(crate) fn publish_grouping(&mut self) {
+        if !self.flags.timing_closed {
+            if let Some(workspace) = &self.workspace {
+                self.grouping.publish(workspace);
+            }
+        }
+    }
+}
 
 struct CopyCommand {
     command: &'static str,
@@ -126,7 +155,7 @@ impl GroupingCapture {
         }
     }
 
-    pub(super) fn project(&self, event: &mut PiRpcEvent) {
+    pub(super) fn project(&self, workspace: Option<&str>, event: &mut PiRpcEvent) {
         let PiRpcEvent::Response {
             data,
             success: true,
@@ -139,11 +168,14 @@ impl GroupingCapture {
             return;
         };
         data.remove("forkedFromSessionFile");
+        data.remove("linkedBriefPath");
         let path = data.get("sessionFile").and_then(Value::as_str);
         if path != self.path.as_deref() && self.copy.is_some() {
             data.remove("sessionFile");
             data.remove("sessionId");
-        } else if path.is_some() && path == self.path.as_deref() {
+        } else if let Some(path) = path.filter(|path| Some(*path) == self.path.as_deref()) {
+            let brief = workspace.map_or(Value::Null, |root| brief_fact(root, path));
+            data.insert("linkedBriefPath".into(), brief);
             if let Some(source) = &self.source_path {
                 data.insert(
                     "forkedFromSessionFile".into(),

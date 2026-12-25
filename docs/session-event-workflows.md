@@ -231,6 +231,24 @@ The argument is an epic ID or exact folder name in the workspace. The command us
 
 The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
 
+## Link a brief to an epic assistant
+
+In the epic assistant's own live session, run:
+
+```bash
+pivan-harness session-brief epics/E0014-example/briefs/plan.md
+```
+
+A relative path starts in the caller's directory. The resolved file must exist and
+be a `.md` file directly inside the session's attached epic's `briefs/` folder. If
+the assistant has no epic yet, run `session-epic` first. For a closed session, Resume
+that exact saved conversation as the epic assistant, then run `session-brief` there.
+
+The command returns one JSON receipt: `ok` with `path` after saved readback, or
+`rejected` or `unknown` with `message`. Only `ok` exits zero. Running it again is
+safe; linking another file replaces the previous link. A validation refusal does
+not change the link. App and runtime must both support the command.
+
 ## Epic assistant authority
 
 To set up a coordinated run, use the [Coordinator assistant template](epic-task-templates.md#epic-assistant-templates). The bundled [coordinator guide](../src-tauri/harness-skills/.agents/skills/task/coordinator.md) owns when to use the commands in this guide.

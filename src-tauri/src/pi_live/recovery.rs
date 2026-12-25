@@ -119,28 +119,6 @@ impl LiveRecovery {
         self.session_path = None;
     }
 
-    pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
-        if self.context != context {
-            self.connection.invalidate();
-        }
-        self.grouping.context(
-            context.as_ref().and_then(|c| c.epic_id.clone()),
-            context
-                .as_ref()
-                .is_some_and(|c| c.epic_id.is_some() || c.task_path.is_some()),
-        );
-        self.context = context;
-        self.publish_grouping();
-    }
-
-    pub(crate) fn publish_grouping(&mut self) {
-        if !self.flags.timing_closed {
-            if let Some(workspace) = &self.workspace {
-                self.grouping.publish(workspace);
-            }
-        }
-    }
-
     pub(crate) fn close_timing(&mut self) {
         self.disconnect_work();
         self.flags.timing_closed = true;
@@ -149,7 +127,7 @@ impl LiveRecovery {
     }
 
     pub(super) fn project_grouping(&self, event: &mut pivan_domain::pi_live::PiRpcEvent) {
-        self.grouping.project(event);
+        self.grouping.project(self.workspace.as_deref(), event);
     }
 
     pub(crate) fn timing_binding(&self, path: &str) -> Result<(String, u64), String> {
@@ -665,6 +643,11 @@ pub(crate) fn attach(
     {
         return Err("Live session ended or changed during attachment".into());
     }
+    let brief = grouping::brief_fact(root, path);
+    runtime
+        .as_object_mut()
+        .ok_or("Missing live history path")?
+        .insert("linkedBriefPath".into(), brief);
     let tool_boundary_guard_enabled = handles
         .get(session_id)
         .and_then(|handle| handle.tool_boundary_guard.as_ref())

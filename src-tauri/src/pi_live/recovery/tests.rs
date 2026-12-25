@@ -9,7 +9,9 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
     let _home = crate::test_support::HomeGuard::set(temp.path());
     let workspace = temp.path().canonicalize().unwrap();
     let epic = workspace.join("epics/E0005-five");
-    std::fs::create_dir_all(&epic).unwrap();
+    let brief = epic.join("briefs/draft.md");
+    std::fs::create_dir_all(brief.parent().unwrap()).unwrap();
+    std::fs::write(&brief, "# Fixture brief").unwrap();
     let history = |id: &str| {
         let path = workspace.join(format!("{id}.jsonl"));
         std::fs::write(
@@ -40,6 +42,10 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         ..Default::default()
     }));
     snapshot(&mut original, &source);
+    assert_eq!(
+        crate::pi_session_grouping::link_brief(&source, &workspace, &brief).unwrap(),
+        Some(brief.clone())
+    );
     let groups = crate::pi_history::pi_agent_dir().join("pivan-session-groups");
     let original_sidecar = std::fs::read_dir(&groups)
         .unwrap()
@@ -84,7 +90,7 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         assert!(saved["generation"].as_u64().unwrap() > original_generation);
     }
 
-    std::fs::remove_dir(&epic).unwrap();
+    std::fs::remove_dir_all(&epic).unwrap();
     for (source, id) in [
         (&source, "removed-epic"),
         (&history("no-grouping"), "ungrouped-copy"),
@@ -118,7 +124,8 @@ fn check_one_copy_command(
     read: &impl Fn(&std::path::Path, &std::path::Path) -> Result<Option<serde_json::Value>, String>,
 ) {
     let mut resumed = start();
-    snapshot(&mut resumed, source);
+    let brief = json!(workspace.join("epics/E0005-five/briefs/draft.md"));
+    assert_eq!(snapshot(&mut resumed, source)["linkedBriefPath"], brief);
     let target = history(command);
     for (success, cancelled) in [(true, true), (false, false)] {
         resumed.command(&json!({"type":command, "id":"cancelled"}));
@@ -141,6 +148,7 @@ fn check_one_copy_command(
         .is_none());
     let data = snapshot(&mut resumed, &target);
     assert_eq!(data["forkedFromSessionFile"], json!(source));
+    assert_eq!(data["linkedBriefPath"], brief);
     resumed.update_grouping_context(None);
     let saved = read(&target, workspace).unwrap().unwrap();
     assert_eq!(saved["epicId"], "E0005");
@@ -154,9 +162,9 @@ fn check_one_copy_command(
     ] {
         let unrelated = history(unrelated_command);
         resumed.command(&json!({"type":unrelated_command}));
-        assert!(snapshot(&mut resumed, &unrelated)
-            .get("forkedFromSessionFile")
-            .is_none());
+        let data = snapshot(&mut resumed, &unrelated);
+        assert!(data.get("forkedFromSessionFile").is_none());
+        assert_eq!(data.get("linkedBriefPath"), Some(&Value::Null));
         assert!(read(&unrelated, workspace).unwrap().is_none());
     }
 }

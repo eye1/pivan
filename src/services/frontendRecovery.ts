@@ -60,6 +60,7 @@ export interface RecoveryAttachment {
   sequence: number;
   runtime: {
     sessionFile: string;
+    linkedBriefPath?: string | null;
     sessionId?: string;
     sessionName?: string;
     isStreaming: boolean;

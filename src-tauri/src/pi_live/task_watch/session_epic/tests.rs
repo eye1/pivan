@@ -178,3 +178,62 @@ fn an_epic_assistant_attaches_its_epic_once_and_reports_only_a_saved_result() {
     assert_eq!(fixture.emitted.lock().unwrap().len(), 3);
     fixture.close();
 }
+
+#[test]
+fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchanged() {
+    let _env = env_guard();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().canonicalize().unwrap();
+    let _workspace = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+    let mut fixture = Fixture::new(workspace.clone());
+    let epic = workspace.join("epics/E0001-demo");
+    let directory = epic.join("briefs");
+    let make = |path: PathBuf| {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "# Fixture brief").unwrap();
+        path
+    };
+    let first = make(directory.join("first.md"));
+    let second = make(directory.join("second.md"));
+    let foreign = make(workspace.join("epics/E0002-other/briefs/other.md"));
+    let nested = make(directory.join("nested/draft.md"));
+    let text = make(directory.join("not-markdown.txt"));
+    let alias = directory.join("escape.md");
+    std::os::unix::fs::symlink(&foreign, &alias).unwrap();
+    let link = |binding: &Binding, file: &Path| {
+        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file)
+    };
+    let projected = |binding: &Binding| {
+        pi_session_grouping::linked_brief_path(Path::new(&binding.transcript), &workspace)
+    };
+    let a = fixture.open("a", Some(PiSessionDisplayType::Epic), false);
+    let b = fixture.open("b", Some(PiSessionDisplayType::Epic), false);
+    let plain = fixture.open("plain", Some(PiSessionDisplayType::Other), false);
+    assert!(link(&plain, &first).unwrap_err().contains("epic assistant"));
+    assert!(link(&a, &first).unwrap_err().contains("session-epic"));
+    fixture.attach("a", &a, "E0001").unwrap();
+    fixture.attach("b", &b, "E0001").unwrap();
+    assert_eq!(link(&a, &first).unwrap(), Some(first.clone()));
+    assert_eq!(projected(&b), None);
+    for (path, message) in [
+        (directory.join("missing.md"), "existing file"),
+        (nested, "directly inside"),
+        (foreign, "directly inside"),
+        (alias, "directly inside"),
+        (text, "directly inside"),
+    ] {
+        assert!(link(&a, &path).unwrap_err().contains(message));
+        assert_eq!(projected(&a), Some(first.clone()));
+    }
+    assert_eq!(link(&b, &first).unwrap(), Some(first.clone()));
+    assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
+    assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
+    assert_eq!(projected(&a), Some(second.clone()));
+    assert_eq!(projected(&b), Some(first));
+    fs::remove_file(&second).unwrap();
+    assert_eq!(projected(&a), Some(second));
+    let renamed = workspace.join("epics/E0001-renamed");
+    fs::rename(epic, &renamed).unwrap();
+    assert_eq!(projected(&b), Some(renamed.join("briefs/first.md")));
+    fixture.close();
+}

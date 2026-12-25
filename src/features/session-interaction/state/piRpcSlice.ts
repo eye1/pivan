@@ -74,7 +74,7 @@ import {
   restoreHydrateRefsFromDurableActivity,
 } from "../../../shared/piRpcActivityLog";
 
-import type { PiBriefAccess, PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
 type UserInputPayload = Pick<
@@ -107,7 +107,6 @@ export type PiRpcSessionState = ContextFacts &
     sessionCompactionCount?: number | null;
     sessionUserMessageCount?: number | null;
     activityLog: PiRpcActivityEntry[];
-    briefAccesses?: PiBriefAccess[];
     nextTraceId?: number;
     activityGeneration?: number;
     activeQuestion: { id: string; method: string; params: unknown } | null;
@@ -117,6 +116,7 @@ export type PiRpcSessionState = ContextFacts &
     lastAssistantOutcomeKey?: string;
     activeSessionPath?: string | null;
     forkedFromSessionFile?: string;
+    linkedBriefPath?: string;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -783,7 +783,6 @@ export const piRpcSlice = createSlice({
       }
       state.sessions[sid].activityGeneration = (state.sessions[sid].activityGeneration ?? 0) + 1;
       state.sessions[sid].activityLog = [];
-      state.sessions[sid].briefAccesses = undefined;
       state.sessions[sid].error = null;
     },
 

@@ -91,25 +91,26 @@ Use `pivan-harness <command> --help` for options.
 
 **Task and epic lifecycle**
 
-| Command               | What it does                                                      |
-| --------------------- | ----------------------------------------------------------------- |
-| `create-epic`         | Create and publish a canonical epic.                              |
-| `create-task-stub`    | Create and publish a minimal task packet.                         |
-| `lock`                | Acquire or refresh a task lock.                                   |
-| `task-start`          | Request an [authorized session or chain action](task-successors.md#operator-directed-coding-requests).      |
-| `task-create-session` | Request a background guided Create session from the live GUI.     |
-| `task-subscribe`      | Watch a task for idle events.                                     |
-| `task-unsubscribe`    | Stop watching a task.                                             |
-| `task-subscriptions`  | List conversation watches and whether Duty is on.                 |
-| `task-message`        | Message [one live task session or delegated creator](session-event-workflows.md#watch-a-task-and-message-its-session).              |
-| `notify`              | [Ask for attention](session-event-workflows.md#needs-you-notifications) with a macOS notification. |
-| `session-epic`        | [Attach an epic assistant](session-event-workflows.md#attach-an-epic-assistant-to-its-epic) started without an epic. |
-| `task-session-close`  | [Close one helper tab](session-event-workflows.md#close-a-helper-tab) as coordinator. |
-| `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
+| Command | What it does |
+| --- | --- |
+| `create-epic` | Create and publish a canonical epic. |
+| `create-task-stub` | Create and publish a minimal task packet. |
+| `lock` | Acquire or refresh a task lock. |
+| `task-start` | Request an [authorized session or chain action](task-successors.md#operator-directed-coding-requests). |
+| `task-create-session` | Request a background guided Create session from the live GUI. |
+| `task-subscribe` | Watch a task for idle events. |
+| `task-unsubscribe` | Stop watching a task. |
+| `task-subscriptions` | List conversation watches and whether Duty is on. |
+| `task-message` | Message [one live task session or delegated creator](session-event-workflows.md#watch-a-task-and-message-its-session). |
+| `notify` | [Ask for attention](session-event-workflows.md#needs-you-notifications) with a macOS notification. |
+| `session-epic` | [Attach an epic assistant](session-event-workflows.md#attach-an-epic-assistant-to-its-epic) started without an epic. |
+| `session-brief` | [Link the brief](session-event-workflows.md#link-a-brief-to-an-epic-assistant) for the calling epic assistant. |
+| `task-session-close` | [Close one helper tab](session-event-workflows.md#close-a-helper-tab) as coordinator. |
+| `task-create-name` | Set the temporary slug for the current guided Create tab. |
 | `duty` | [Duty session](session-event-workflows.md#duty) work and close. |
-| `models`              | List the live GUI model catalog as JSON (read-only).              |
-| `task-finalize`       | Persist attributed task completion and reconcile its close tail.  |
-| `task-reopen`         | Reopen a Done task with follow-up work without starting a worker. |
+| `models` | List the live GUI model catalog as JSON (read-only). |
+| `task-finalize` | Persist attributed task completion and reconcile its close tail. |
+| `task-reopen` | Reopen a Done task with follow-up work without starting a worker. |
 
 **Task state and validation**
 

@@ -2,11 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
-import type {
-  PiBriefAccess,
-  PiRpcActivityEntry,
-  PiSessionActivityRange,
-} from "../../../shared/piActivity";
+import type { PiRpcActivityEntry, PiSessionActivityRange } from "../../../shared/piActivity";
 import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
 import { compactSessionActivity } from "../domain/openQuestionnaire";
 import { acceptActivityHistory } from "./piSessionActivityRangeState";
@@ -33,11 +29,10 @@ export function loadActivityHistory(
     entries: PiRpcActivityEntry[];
     sessionPath?: string | null;
     activityRange?: PiSessionActivityRange | null;
-    briefAccesses?: PiBriefAccess[];
     requestId?: string;
   }>,
 ) {
-  const { sessionId, entries, sessionPath, briefAccesses } = action.payload;
+  const { sessionId, entries, sessionPath } = action.payload;
   const session = state.sessions[sessionId];
   if (!session || !acceptActivityHistory(session, action.payload)) return;
   session.activityGeneration = (session.activityGeneration ?? 0) + 1;
@@ -82,5 +77,4 @@ export function loadActivityHistory(
   );
   session.error = null;
   if (sessionPath) replaceSessionPath(session, sessionPath, true);
-  session.briefAccesses = briefAccesses;
 }
