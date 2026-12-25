@@ -7,8 +7,6 @@ mod macos;
 #[cfg(target_os = "macos")]
 mod switch;
 
-#[cfg(target_os = "macos")]
-use macos::elapsed_including_sleep;
 use pivan_domain::keep_awake::{lid::LidStatus, Action, Activity, Notice, Policy};
 use serde::Serialize;
 use std::{
@@ -75,7 +73,14 @@ impl Service {
         let (sender, receiver) = mpsc::channel();
         let effects_app = app.clone();
         let completion = sender.clone();
-        std::thread::spawn(move || run(receiver, completion, effects_app));
+        #[cfg(target_os = "macos")]
+        let elapsed_including_sleep = {
+            let start = macos::sleep_inclusive_time();
+            move |_| macos::sleep_inclusive_time().saturating_sub(start)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let elapsed_including_sleep = |awake| awake;
+        std::thread::spawn(move || run(receiver, completion, effects_app, elapsed_including_sleep));
         app.manage(Self(sender));
     }
 
@@ -177,7 +182,12 @@ impl<P: Power, L: Lid> Controller<P, L> {
     }
 }
 
-fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
+fn run(
+    receiver: Receiver<Input>,
+    completion: Sender<Input>,
+    app: AppHandle,
+    elapsed_including_sleep: impl Fn(Duration) -> Duration,
+) {
     #[cfg(target_os = "macos")]
     let power = macos::Assertion::default();
     #[cfg(not(target_os = "macos"))]
@@ -278,11 +288,6 @@ fn run(receiver: Receiver<Input>, completion: Sender<Input>, app: AppHandle) {
             sender.send(Ok(())).ok();
         }
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn elapsed_including_sleep(awake: Duration) -> Duration {
-    awake
 }
 
 fn report_notification(

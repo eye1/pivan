@@ -146,9 +146,12 @@ use the real switch, which it then shares with an installed app.
 After about 30 seconds with no working sessions, Pivan posts a completion
 notification and lets go after a short sound window. If **Speak notifications** is
 on and the message is queued, Pivan also waits for speech to finish, up to 60
-seconds after posting. If Pivan already posted the same message in the last 10
-minutes, it lets go at the end of the grace period without a banner, sound or
-speech. Time asleep counts, and skipping a repeat does not restart the window.
+seconds after posting. At the end of the grace period, Pivan skips the message
+and lets go without a banner, sound or speech if the app started less than 10
+minutes ago or it already posted the same message in the last 10 minutes. Time
+asleep counts toward both windows. Reloading the window or toggling keep-awake
+does not restart them. Skipped messages are not queued and do not start a
+repeat window. Needs-you notifications are unaffected.
 A waiting question takes precedence in the message; a different waiting count
 is a different message, and only normal settlement is called “All work done.”
 

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 const GRACE: Duration = Duration::from_secs(30);
+const STARTUP_QUIET: Duration = Duration::from_secs(10 * 60);
 const NOTICE_WINDOW: Duration = Duration::from_secs(10 * 60);
 const POST_LIMIT: Duration = Duration::from_secs(7);
 const SOUND: Duration = Duration::from_secs(5);
@@ -164,7 +165,7 @@ impl Policy {
                 };
                 self.last_notice
                     .retain(|_, posted| elapsed.saturating_sub(*posted) < NOTICE_WINDOW);
-                if self.last_notice.contains_key(&notice) {
+                if elapsed < STARTUP_QUIET || self.last_notice.contains_key(&notice) {
                     self.hold = None;
                     return Some(Action::Release);
                 }
