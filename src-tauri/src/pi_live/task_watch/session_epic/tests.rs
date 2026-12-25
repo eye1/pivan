@@ -204,10 +204,7 @@ fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchan
         pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file)
     };
     let projected = |binding: &Binding| {
-        pi_session_grouping::read(Path::new(&binding.transcript), &workspace)
-            .unwrap()
-            .unwrap()["linkedBriefPath"]
-            .clone()
+        pi_session_grouping::linked_brief_path(Path::new(&binding.transcript), &workspace)
     };
     let a = fixture.open("a", Some(PiSessionDisplayType::Epic), false);
     let b = fixture.open("b", Some(PiSessionDisplayType::Epic), false);
@@ -217,7 +214,7 @@ fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchan
     fixture.attach("a", &a, "E0001").unwrap();
     fixture.attach("b", &b, "E0001").unwrap();
     assert_eq!(link(&a, &first).unwrap(), Some(first.clone()));
-    assert!(projected(&b).is_null());
+    assert_eq!(projected(&b), None);
     for (path, message) in [
         (directory.join("missing.md"), "existing file"),
         (nested, "directly inside"),
@@ -226,17 +223,17 @@ fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchan
         (text, "directly inside"),
     ] {
         assert!(link(&a, &path).unwrap_err().contains(message));
-        assert_eq!(projected(&a), json!(first));
+        assert_eq!(projected(&a), Some(first.clone()));
     }
     assert_eq!(link(&b, &first).unwrap(), Some(first.clone()));
     assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
     assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
-    assert_eq!(projected(&a), json!(second));
-    assert_eq!(projected(&b), json!(first));
+    assert_eq!(projected(&a), Some(second.clone()));
+    assert_eq!(projected(&b), Some(first));
     fs::remove_file(&second).unwrap();
-    assert_eq!(projected(&a), json!(second));
+    assert_eq!(projected(&a), Some(second));
     let renamed = workspace.join("epics/E0001-renamed");
     fs::rename(epic, &renamed).unwrap();
-    assert_eq!(projected(&b), json!(renamed.join("briefs/first.md")));
+    assert_eq!(projected(&b), Some(renamed.join("briefs/first.md")));
     fixture.close();
 }

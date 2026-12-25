@@ -281,22 +281,30 @@ fn save(
             };
         }
     }
+    persist(
+        root,
+        Envelope {
+            schema_version: 2,
+            identity: identity.clone(),
+            generation,
+            epic_id,
+            display_type,
+            brief_file,
+        },
+    )?;
+    Ok(linked_path)
+}
+
+fn persist(root: &Path, envelope: Envelope) -> Result<(), String> {
     check_root(root)?;
-    let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 2,
-        identity: identity.clone(),
-        generation,
-        epic_id,
-        display_type,
-        brief_file,
-    })
-    .inspect_err(|e| {
-        eprintln!(
-            "[session grouping] encode: {}",
-            sanitize_diagnostic(&e.to_string())
-        )
-    })
-    .map_err(|_e| "Grouping encoding failed")?;
+    let bytes = serde_json::to_vec(&envelope)
+        .inspect_err(|e| {
+            eprintln!(
+                "[session grouping] encode: {}",
+                sanitize_diagnostic(&e.to_string())
+            )
+        })
+        .map_err(|_e| "Grouping encoding failed")?;
     if bytes.len() as u64 > LIMIT {
         return Err("Grouping metadata exceeds bound".into());
     }
@@ -317,15 +325,16 @@ fn save(
             )
         })
         .map_err(|_e| "Grouping write failed")?;
-    identity.revalidate()?;
-    file.persist(root.join(identity.filename())).map_err(|e| {
-        eprintln!(
-            "[session grouping] persist: {}",
-            sanitize_diagnostic(&e.to_string())
-        );
-        "Grouping replacement failed"
-    })?;
-    Ok(linked_path)
+    envelope.identity.revalidate()?;
+    file.persist(root.join(envelope.identity.filename()))
+        .map_err(|e| {
+            eprintln!(
+                "[session grouping] persist: {}",
+                sanitize_diagnostic(&e.to_string())
+            );
+            "Grouping replacement failed"
+        })?;
+    Ok(())
 }
 
 fn validate_brief(
@@ -371,7 +380,11 @@ pub(crate) fn link_brief(
         None,
         Some(BriefUpdate::Link(brief)),
     )?;
-    let confirmed = linked_brief_path(path, &identity.workspace);
+    let confirmed = load(&root, &identity)
+        .ok()
+        .flatten()
+        .filter(|_| identity.revalidate().is_ok())
+        .and_then(|saved| saved.brief_path(&identity.workspace));
     Ok(linked
         .filter(|expected| Some(expected) == confirmed.as_ref())
         .and_then(|path| {
@@ -588,16 +601,12 @@ fn read_from(root: &Path, path: &Path, workspace: &Path) -> Result<Option<Value>
     let saved = load(root, &identity)?;
     identity.revalidate()?;
     Ok(saved.map(|saved| {
-        let brief = saved.brief_path(workspace);
         let epic = saved
             .epic_id
             .filter(|epic| valid_epic(&identity.workspace, epic));
         let mut fact = serde_json::json!({"workspaceRoot": identity.workspace, "epicId": epic});
-        if let Some(display_type) = saved.display_type {
-            fact["displayType"] = serde_json::json!(display_type);
-        }
-        if let Some(brief) = brief {
-            fact["linkedBriefPath"] = serde_json::json!(brief);
+        if let (Some(display_type), Some(fields)) = (saved.display_type, fact.as_object_mut()) {
+            fields.insert("displayType".into(), serde_json::json!(display_type));
         }
         fact
     }))

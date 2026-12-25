@@ -185,7 +185,7 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 25765,
+      "bytes": 25880,
       "reason": "Keep the correlated snapshot and event cut in recovery; group context and brief projection live with grouping capture."
     },
     {

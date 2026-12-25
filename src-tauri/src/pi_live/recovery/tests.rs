@@ -46,10 +46,6 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
         crate::pi_session_grouping::link_brief(&source, &workspace, &brief).unwrap(),
         Some(brief.clone())
     );
-    assert_eq!(
-        snapshot(&mut original, &source)["linkedBriefPath"],
-        json!(brief)
-    );
     let groups = crate::pi_history::pi_agent_dir().join("pivan-session-groups");
     let original_sidecar = std::fs::read_dir(&groups)
         .unwrap()

@@ -381,7 +381,9 @@ fn process<R: Runtime>(
             handle
                 .recovery
                 .lock()
-                .map_err(|_| "Session state unavailable; retry session-brief")?
+                .map_err(|error| {
+                    format!("Session state unavailable ({error}); retry session-brief")
+                })?
                 .publish_grouping();
             let Some(path) = crate::pi_session_grouping::link_brief(
                 Path::new(&binding.transcript),

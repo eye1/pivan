@@ -156,7 +156,7 @@ Use `pivan-harness <command> --help` for options.
 | `storage-remove` | Remove exact named storage-report candidates after fresh checks.           |
 | `window-capture` | [Picture one named window](dev-bridge/screenshots.md#another-apps-window). |
 
-**Setup, testing and hygiene**
+## Setup, testing and hygiene commands
 
 | Command                    | What it does                                                          |
 | -------------------------- | --------------------------------------------------------------------- |
