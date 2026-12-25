@@ -61,6 +61,9 @@ enum Request {
         #[serde(rename = "epicId")]
         epic_id: String,
     },
+    SessionBrief {
+        path: PathBuf,
+    },
     Notify {
         task: Option<String>,
         session: Option<String>,
@@ -112,6 +115,7 @@ enum FollowUp {
     },
     DutyRead(Option<Vec<String>>),
     SessionEpic(String),
+    SessionBrief(PathBuf),
     Switch(Box<Message>, StartSelection),
 }
 
@@ -242,6 +246,7 @@ fn announce_capabilities(directory: &Path) -> Result<(), String> {
         ("message-selection.json", "taskMessageSelection"),
         ("session-close.json", "sessionClose"),
         ("session-epic.json", "sessionEpic"),
+        ("session-brief.json", "sessionBrief"),
         ("duty.json", "dutySession"),
         ("notify.json", "sessionNotify"),
     ] {
@@ -316,7 +321,12 @@ fn drain<R: Runtime>(
                 });
                 continue;
             }
-            Some(FollowUp::DutyRead(_) | FollowUp::SessionEpic(_) | FollowUp::Switch(..))
+            Some(
+                FollowUp::DutyRead(_)
+                | FollowUp::SessionEpic(_)
+                | FollowUp::SessionBrief(_)
+                | FollowUp::Switch(..),
+            )
             | None => {}
         }
         write_json(&outcome, &body)?;
@@ -363,6 +373,32 @@ fn process<R: Runtime>(
             drop(handles);
             let receipt = super::session_epic::attach(state, emitter, &binding, &epic_id)?;
             Ok((receipt, None))
+        }
+        Some(FollowUp::SessionBrief(path)) => {
+            let handle = handles
+                .get_mut(&emitter.sid)
+                .ok_or("The calling conversation is no longer live")?;
+            handle
+                .recovery
+                .lock()
+                .map_err(|_| "Session state unavailable; retry session-brief")?
+                .publish_grouping();
+            let Some(path) = crate::pi_session_grouping::link_brief(
+                Path::new(&binding.transcript),
+                Path::new(&binding.workspace),
+                &path,
+            )?
+            else {
+                return Ok((
+                    json!({"status":"unknown", "message":"The app could not confirm the saved brief. Running session-brief again is safe."}),
+                    None,
+                ));
+            };
+            let refresh = json!({"type":"get_state", "id":uuid::Uuid::new_v4().to_string()});
+            if let Err(error) = handle.send_raw(&refresh.to_string()) {
+                diagnostic(emitter, &emitter.sid, error);
+            }
+            Ok((json!({"status":"ok", "path":path}), None))
         }
         Some(FollowUp::Switch(message, selection)) => {
             let attempt = super::selection::Attempt::reserve(
@@ -511,6 +547,7 @@ fn apply(
             return Ok(later(FollowUp::Notify(notice)));
         }
         Request::SessionEpic { epic_id } => return Ok(later(FollowUp::SessionEpic(epic_id))),
+        Request::SessionBrief { path } => return Ok(later(FollowUp::SessionBrief(path))),
         Request::Message(message) => {
             if let Some(selection) = message.selection.clone() {
                 return Ok(later(FollowUp::Switch(Box::new(message), selection)));

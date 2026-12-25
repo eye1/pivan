@@ -41,7 +41,7 @@ A new epic, or a feature larger than one task, is shaped with the operator befor
 3. Agree what is left out.
 4. Once the epic is settled, write a one-page brief at `briefs/<feature>.md` in the epic: goal, decisions, left out, stages and open questions.
 5. Turn only the first stage into tasks.
-6. Keep the brief current, so the session can be compacted or replaced at any time; read and edit it with the file tools so it appears in Cockpit.
+6. Keep the brief current, so the session can be compacted or replaced at any time.
 
 ## Create a new epic
 
@@ -79,7 +79,7 @@ Append only:
 
 Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
-A brief is the operator's page: what is in progress and what they will notice, questions for them and decisions made for them, in plain words, without request IDs, code details or notes to yourself. Rewrite it rather than append, and drop what no longer matters to them. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
+A brief is the operator's page: what is in progress and what they will notice, questions for them and decisions made for them, in plain words, without request IDs, code details or notes to yourself. Rewrite it rather than append, and drop what no longer matters to them. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none. When you write or take over a brief, link it with `pivan-harness session-brief <path>`; your Cockpit Brief tab shows only that file.
 
 ## Reviews on request
 

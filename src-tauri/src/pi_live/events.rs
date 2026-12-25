@@ -1,6 +1,5 @@
 use crate::pi_protocol::input_path;
 use crate::pi_rpc_diff::file_edit_payload;
-use pivan_domain::pi_history::briefs::brief_tool_path;
 use pivan_domain::pi_history::diff::diff_payload_from_pi_tool_diff;
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
 use pivan_domain::pi_history::protocol::{error_message_from_value, input_path_at};
@@ -423,15 +422,12 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 session_id: self.sid.clone(),
                 cockpit_session_id: Some(self.numeric_id),
                 id: Some(id),
-                file_path: brief_tool_path(&name, &input, self.read_cwd.as_deref())
-                    .or_else(|| {
-                        if name.eq_ignore_ascii_case("read") {
-                            input_path_at(&input, self.read_cwd.as_deref())
-                        } else {
-                            None
-                        }
-                    })
-                    .map(|path| path.to_string_lossy().into_owned()),
+                file_path: if name.eq_ignore_ascii_case("read") {
+                    input_path_at(&input, self.read_cwd.as_deref())
+                        .map(|path| path.to_string_lossy().into_owned())
+                } else {
+                    None
+                },
                 name: Some(name),
                 input: Some(input),
                 ..Default::default()

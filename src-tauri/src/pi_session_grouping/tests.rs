@@ -7,7 +7,7 @@ fn save(
     generation: u64,
     epic: Option<&str>,
 ) -> Result<(), String> {
-    super::save(root, identity, generation, Some(epic), None)
+    super::save(root, identity, generation, Some(epic), None, None).map(|_| ())
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
@@ -47,7 +47,7 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         let old = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert_eq!(old["epicId"], "E0007");
         assert!(old.get("displayType").is_none());
-        super::save(&root, &identity, 2, None, Some(display_type)).unwrap();
+        super::save(&root, &identity, 2, None, Some(display_type), None).unwrap();
         let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert_eq!(fact["displayType"], serde_json::json!(display_type));
         assert_eq!(fact["epicId"], "E0007");
@@ -57,17 +57,17 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         );
         let written: Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
         assert_eq!(written["schemaVersion"], 2);
-        super::save(&root, &identity, 3, Some(None), None).unwrap();
+        super::save(&root, &identity, 3, Some(None), None, None).unwrap();
         let cleared = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert!(cleared["epicId"].is_null());
         assert_eq!(cleared["displayType"], fact["displayType"]);
-        assert!(super::save(&root, &identity, 2, None, Some(DisplayType::Other)).is_err());
+        assert!(super::save(&root, &identity, 2, None, Some(DisplayType::Other), None).is_err());
         assert!(
-            super::save(&root, &identity, 3, None, Some(DisplayType::Task)).is_err()
+            super::save(&root, &identity, 3, None, Some(DisplayType::Task), None).is_err()
                 || display_type == DisplayType::Task
         );
         let before = fs::read(&target).unwrap();
-        super::save(&root, &identity, 3, None, None).unwrap();
+        super::save(&root, &identity, 3, None, None, None).unwrap();
         assert_eq!(fs::read(&target).unwrap(), before);
         let disk: Value = serde_json::from_slice(&before).unwrap();
         assert_ne!(disk["schemaVersion"], 1);
@@ -89,7 +89,7 @@ fn invalid_type_and_schema_leave_original_bytes_untouched() {
         let bytes = serde_json::to_vec(&serde_json::json!({"schemaVersion":schema,"identity":identity,"generation":1,"epicId":"E0007","displayType":display_type})).unwrap();
         fs::write(&target, &bytes).unwrap();
         assert!(read_from(&root, &path, &workspace).is_err());
-        assert!(super::save(&root, &identity, 10, None, Some(DisplayType::Epic)).is_err());
+        assert!(super::save(&root, &identity, 10, None, Some(DisplayType::Epic), None).is_err());
         assert_eq!(fs::read(&target).unwrap(), bytes);
     }
 }
@@ -178,6 +178,7 @@ fn malformed_unsupported_oversized_and_io_errors_preserve_bytes() {
             generation: 1,
             epic_id: Some("E0007".into()),
             display_type: None,
+            brief_file: None,
         })
         .unwrap(),
     ] {
@@ -249,6 +250,7 @@ fn picker_projection_uses_current_identity_and_not_role_name_or_catalog_metadata
         1,
         Some(Some("E0007")),
         Some(DisplayType::Other),
+        None,
     )
     .unwrap();
     assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
@@ -290,9 +292,9 @@ fn picker_projection_matches_selected_reader_and_optional_failures() {
     let paths = HashSet::from([path.clone()]);
     let project = || picker_epics(&root, &workspace, &paths, &|| false).unwrap();
     let identity = Identity::read(&path, &workspace).unwrap();
-    super::save(&root, &identity, 1, Some(Some("E0007")), None).unwrap();
+    super::save(&root, &identity, 1, Some(Some("E0007")), None, None).unwrap();
     assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
-    super::save(&root, &identity, 2, Some(Some("E0005")), None).unwrap();
+    super::save(&root, &identity, 2, Some(Some("E0005")), None, None).unwrap();
     assert_eq!(project().get(&path).map(String::as_str), Some("E0005"));
     fs::write(root.join(identity.filename()), "corrupt").unwrap();
     assert!(project().is_empty());

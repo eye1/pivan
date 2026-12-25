@@ -12,17 +12,11 @@ export interface PiSessionActivityRange {
   activityCount: number;
 }
 
-export interface PiBriefAccess {
-  path: string;
-  written: boolean;
-}
-
 export interface PiSessionHistory {
   savedEpicGrouping?: PiSessionSavedGrouping;
   sessionPath: string;
   entries: PiRpcActivityEntry[];
   operatorEntries?: PiRpcActivityEntry[];
-  briefAccesses?: PiBriefAccess[];
   activityRange?: PiSessionActivityRange | null;
   savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
 }

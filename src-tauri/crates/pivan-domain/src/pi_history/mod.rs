@@ -3,7 +3,6 @@ use serde_json::Value as JsonValue;
 pub mod activity;
 pub mod activity_range;
 pub mod attachments;
-pub mod briefs;
 pub mod compactions;
 pub mod delivery;
 pub mod diff;

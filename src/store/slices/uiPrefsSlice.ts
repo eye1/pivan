@@ -123,7 +123,6 @@ interface UiPrefsState {
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
   epicBriefPanelOwner?: string;
-  epicBriefBySession: Record<number, { rpcSessionId: string; path: string }>;
   cockpitPanelIntentGeneration: number;
   sidebarHidden: boolean;
   aiSessionDefaults: AiSessionDefaults;
@@ -239,7 +238,6 @@ const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
   cockpitAiToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS },
   cockpitAiSelection: null,
   smokeScreenshotBySession: {},
-  epicBriefBySession: {},
   notifications: [],
   workspaceError: null,
   showKanbanStartApprovalOptions:
@@ -397,13 +395,6 @@ export const uiPrefsSlice = createSlice({
       state.activeCockpitRailPanel = typeof target === "string" ? target : target.panel;
       state.epicBriefPanelOwner = typeof target === "string" ? undefined : target.rpcSessionId;
     },
-    userEpicBriefSelected(
-      state,
-      action: PayloadAction<{ cockpitSessionId: number; rpcSessionId: string; path: string }>,
-    ) {
-      const { cockpitSessionId, rpcSessionId, path } = action.payload;
-      state.epicBriefBySession[cockpitSessionId] = { rpcSessionId, path };
-    },
     recoveryTabsApplied(
       state,
       action: PayloadAction<{
@@ -541,11 +532,9 @@ export const uiPrefsSlice = createSlice({
     });
     builder.addCase(sessionRemoved, (state, action) => {
       delete state.smokeScreenshotBySession[action.payload];
-      delete state.epicBriefBySession[action.payload];
     });
     builder.addCase(piRpcSessionUnregistered, (state, action) => {
       delete state.smokeScreenshotBySession[action.payload];
-      delete state.epicBriefBySession[action.payload];
     });
     builder.addCase(piRpcSessionRegistered, (state, action) => {
       const payload = action.payload;
@@ -590,7 +579,6 @@ export const {
   sidebarWidthChanged,
   hideDoneToggled,
   cockpitRailPanelSet,
-  userEpicBriefSelected,
   sidebarHiddenSet,
   aiSessionDefaultChanged,
   cockpitShown: userCockpitShown,

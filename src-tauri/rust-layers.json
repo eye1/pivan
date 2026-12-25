@@ -185,8 +185,8 @@
     },
     {
       "path": "src/pi_live/recovery.rs",
-      "bytes": 26381,
-      "reason": "Keep the correlated recovery snapshot and event cut together; the reload inventory now has a separate owner."
+      "bytes": 25765,
+      "reason": "Keep the correlated snapshot and event cut in recovery; group context and brief projection live with grouping capture."
     },
     {
       "path": "src/pi_live/wire.rs",

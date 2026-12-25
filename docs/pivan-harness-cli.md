@@ -104,6 +104,7 @@ Use `pivan-harness <command> --help` for options.
 | `task-message`        | Message [one live task session or delegated creator](session-event-workflows.md#watch-a-task-and-message-its-session).              |
 | `notify`              | [Ask for attention](session-event-workflows.md#needs-you-notifications) with a macOS notification. |
 | `session-epic`        | [Attach an epic assistant](session-event-workflows.md#attach-an-epic-assistant-to-its-epic) started without an epic. |
+| `session-brief`       | [Link the brief](session-event-workflows.md#link-a-brief-to-an-epic-assistant) for the calling epic assistant. |
 | `task-session-close`  | [Close one helper tab](session-event-workflows.md#close-a-helper-tab) as coordinator. |
 | `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
 | `duty` | [Duty session](session-event-workflows.md#duty) work and close. |

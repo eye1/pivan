@@ -1,4 +1,4 @@
-use super::{check_root, DisplayType, Identity, LIMIT};
+use super::{check_root, epic_folder, DisplayType, Identity, LIMIT};
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::Deserialize;
 use std::{
@@ -34,6 +34,30 @@ pub(super) struct SavedEnvelope {
     pub(super) epic_id: Option<String>,
     #[serde(default)]
     pub(super) display_type: Option<DisplayType>,
+    #[serde(default)]
+    pub(super) brief_file: Option<String>,
+}
+
+impl SavedEnvelope {
+    pub(super) fn brief_path(&self, workspace: &Path) -> Option<PathBuf> {
+        let name = self
+            .brief_file
+            .as_deref()
+            .filter(|name| valid_brief_file(name))?;
+        if self.display_type != Some(DisplayType::Epic) {
+            return None;
+        }
+        Some(
+            epic_folder(workspace, self.epic_id.as_deref()?)?
+                .join("briefs")
+                .join(name),
+        )
+    }
+}
+
+pub(super) fn valid_brief_file(name: &str) -> bool {
+    let path = Path::new(name);
+    path.file_name() == Some(path.as_os_str()) && path.extension().is_some_and(|ext| ext == "md")
 }
 
 pub(super) fn read_saved(path: &Path) -> Result<Option<SavedEnvelope>, String> {

@@ -145,6 +145,10 @@ def epic_smoke(workspace, root, message, emit, session):
                 "--bullet", "Fixture: the epic was created from a shaped idea.")
         assistant(emit, session, "Epic trace appended.")
         return True
+    if command == "brief":
+        result = harness(workspace, "session-brief", value)
+        assistant(emit, session, "Brief result: " + result["output"])
+        return True
     record = {"session": str(session)}
     if command == "create":
         for section in ("goal", "why", "scope"):

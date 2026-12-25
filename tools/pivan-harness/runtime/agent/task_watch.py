@@ -18,6 +18,8 @@ CAPABILITIES = {
               "Task session closing needs a matching app/runtime upgrade."),
     "session-epic": ("session-epic.json", {"sessionEpic": 1},
                      "Attaching a session to its epic needs a matching app/runtime upgrade."),
+    "session-brief": ("session-brief.json", {"sessionBrief": 1},
+                      "Linking a session brief needs a matching app/runtime upgrade."),
     "duty-list": ("duty.json", {"dutySession": 1},
                   "Duty commands need a matching app/runtime upgrade."),
     "duty-close": ("duty.json", {"dutySession": 1},
@@ -76,6 +78,7 @@ def request(payload, wait=10, *, directory=None):
     closing = payload.get("action") in ("close", "duty-close")
     notifying = payload.get("action") == "notify"
     attaching = payload.get("action") == "session-epic"
+    linking = payload.get("action") == "session-brief"
     if payload.get("action") in CAPABILITIES:
         require_capability(directory, *CAPABILITIES[payload["action"]])
     if "creatorRequestId" in payload:
@@ -92,6 +95,8 @@ def request(payload, wait=10, *, directory=None):
             if outcome.exists():
                 result = read_record(outcome, limit=OUTCOME_LIMIT)
                 statuses = ("closed", "refused", "unknown", "rejected") if closing else ("ok", "rejected")
+                if linking:
+                    statuses = ("ok", "rejected", "unknown")
                 if notifying:
                     statuses = ("delivered", "suppressed", "not-permitted", "unknown", "rejected")
                 if not isinstance(result, dict) or result.get("status") not in statuses:
@@ -114,6 +119,8 @@ def request(payload, wait=10, *, directory=None):
     if attaching:
         return {"status": "unknown", "message": "The app did not confirm the attach. The epic is unaffected "
                 "and running the command again is safe."}
+    if linking:
+        return {"status": "unknown", "message": "The app did not confirm the brief link. Running the command again is safe."}
     if closing:
         return {"status": "unknown", "requestId": request_id,
                 "reason": "Close could not be confirmed. Inspect the tab and retained request before trying again."}

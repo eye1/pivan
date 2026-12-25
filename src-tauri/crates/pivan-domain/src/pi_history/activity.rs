@@ -1,4 +1,3 @@
-use super::briefs::brief_tool_path;
 use super::delivery;
 use super::diff::{diff_payload_from_pi_tool_diff, PiRpcDiffPayload};
 use super::protocol::{
@@ -107,9 +106,13 @@ impl ActivityProjector {
             if fields.get("type").and_then(JsonValue::as_str) != Some("tool-result") {
                 continue;
             }
-            let Some(name) = fields.get("toolName").and_then(JsonValue::as_str) else {
+            if !fields
+                .get("toolName")
+                .and_then(JsonValue::as_str)
+                .is_some_and(|name| name.eq_ignore_ascii_case("read"))
+            {
                 continue;
-            };
+            }
             let Some((_, input)) = fields
                 .get("toolUseId")
                 .and_then(JsonValue::as_str)
@@ -117,21 +120,8 @@ impl ActivityProjector {
             else {
                 continue;
             };
-            let brief = if fields.get("isError").and_then(JsonValue::as_bool) == Some(false) {
-                brief_tool_path(name, input, self.read_cwd.as_deref())
-            } else {
-                None
-            };
-            if name.eq_ignore_ascii_case("read") {
-                if let Some(path) = input_path_at(input, self.read_cwd.as_deref()) {
-                    fields.insert("filePath".into(), serde_json::json!(path.to_string_lossy()));
-                }
-            }
-            if let Some(path) = brief {
-                fields.insert(
-                    "briefPath".into(),
-                    serde_json::json!(path.to_string_lossy()),
-                );
+            if let Some(path) = input_path_at(input, self.read_cwd.as_deref()) {
+                fields.insert("filePath".into(), serde_json::json!(path.to_string_lossy()));
             }
         }
         if self.snapshot {

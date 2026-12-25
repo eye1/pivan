@@ -1,5 +1,6 @@
 import type { PiCompactionOutcome } from "../../../shared/pi";
 import type { PiSessionDelivery } from "../../../shared/piSessionDelivery";
+import type { PiSessionPathFact } from "../../../shared/piSessionIdentity";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 
 export interface SessionFacts {
@@ -98,10 +99,5 @@ export interface SessionFacts {
   cockpitSessionRemoved(payload: number): void;
   clearActivity(payload: string): void;
   sessionIdentityChanged(payload: string): void;
-  sessionPathUpdated(payload: {
-    sessionId: string;
-    sessionPath: string | null;
-    savedSessionId?: string | null;
-    forkedFromSessionFile?: string;
-  }): void;
+  sessionPathUpdated(payload: PiSessionPathFact & { sessionId: string }): void;
 }

@@ -4,20 +4,16 @@ import { MarkdownArtifactPreview, type MarkdownLinkHandler } from "./TaskCockpit
 
 export function EpicBriefTab({
   path,
-  options,
   content,
   missing,
   error,
-  select,
   onOpen,
   onOpenMarkdownLink,
 }: {
   path: string;
-  options: string[];
   content: string | null;
   missing: boolean;
   error: string | null;
-  select: (next: string) => void;
   onOpen: (path: string) => void;
   onOpenMarkdownLink: MarkdownLinkHandler;
 }) {
@@ -26,23 +22,7 @@ export function EpicBriefTab({
   return (
     <>
       <header className="epic-brief-document-header">
-        {options.length > 1 ? (
-          <label className="epic-brief-picker">
-            <select
-              aria-label="Feature brief"
-              value={path}
-              onChange={(event) => select(event.target.value)}
-            >
-              {options.map((choice) => (
-                <option key={choice} value={choice}>
-                  {choice.split("/").at(-1)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <span title={tab.name}>{tab.name}</span>
-        )}
+        <span title={tab.name}>{tab.name}</span>
         <button
           type="button"
           className="secondary-button compact-button"

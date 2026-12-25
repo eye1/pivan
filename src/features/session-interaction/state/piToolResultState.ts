@@ -12,23 +12,6 @@ import type { PiRpcSessionState } from "./piRpcSlice";
 import { completeToolExecution } from "./piToolExecutionState";
 import { observeTiming } from "./piSessionTimingState";
 
-function rememberBriefAccess(
-  session: PiRpcSessionState,
-  name: string | undefined,
-  path: string | undefined,
-) {
-  if (!path?.startsWith("/") || !/\/briefs\/[^/]+\.md$/.test(path)) return;
-  if (name !== "read" && name !== "write" && name !== "edit") return;
-  const written = name !== "read";
-  const accesses = (session.briefAccesses ??= []);
-  const prior = accesses.findIndex((access) => access.path === path);
-  if (prior !== -1) {
-    if (!written && accesses[prior].written) return;
-    accesses.splice(prior, 1);
-  }
-  accesses.push({ path, written });
-}
-
 export type CompletedToolResult = {
   sessionId: string;
   toolUseId: string;
@@ -85,7 +68,6 @@ export function receiveToolResult(
   if (matchingToolUse && origin) matchingToolUse.origin = origin;
   const resolvedToolName = toolName ?? matchingToolUse?.name;
   const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
-  if (!isError) rememberBriefAccess(session, resolvedToolName, resolvedFilePath);
   const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
   const readSize = omitReadContent ? measureReadResultSize(content) : null;
   const exactResultBytes =

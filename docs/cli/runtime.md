@@ -183,6 +183,7 @@ for read-only inspection; [the scheduler owns disposal](../task-scratch.md#autom
 | — | `runtime/agent/rh-task-subscriptions.py` | `task-message` |
 | — | `runtime/agent/rh-notify.py` | `notify` |
 | — | `runtime/agent/rh-session-epic.py` | `session-epic` |
+| — | `runtime/agent/rh-session-brief.py` | `session-brief` |
 | — | `runtime/agent/rh-task-session-close.py` | `task-session-close` |
 | — | `runtime/agent/rh-duty.py` | `duty` |
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`             | `task-create-name`             |
