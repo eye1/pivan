@@ -34,7 +34,7 @@ fn accepts_exactly_the_shared_frontend_recovery_wire_tokens() {
     .unwrap();
     fn check<T: serde::de::DeserializeOwned + Serialize>(fixture: &serde_json::Value, field: &str) {
         let mut variants: &[&str] = &[];
-        let _ = T::deserialize(EnumTokens(&mut variants));
+        assert!(T::deserialize(EnumTokens(&mut variants)).is_err());
         let mut variants = variants.to_vec();
         variants.sort_unstable();
         let mut expected = serde_json::from_value::<Vec<String>>(fixture[field].clone()).unwrap();
