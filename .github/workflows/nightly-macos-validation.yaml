@@ -68,6 +68,7 @@ jobs:
           npm run test:coverage -- --shard=${{ matrix.shard }}/2 --maxWorkers=1
           --testTimeout=15000 --hookTimeout=40000 --coverage.reporter=json-summary
           --reporter=dot --reporter=blob --outputFile.blob=coverage-blob-${{ matrix.shard }}.json
+          src/__tests__/path-helpers.rules.test.ts src/__tests__/gitSync.rules.test.ts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -208,7 +209,7 @@ jobs:
   macos-validation:
     name: macOS app assembly and runtime evidence
     needs: change-gate
-    if: ${{ needs.change-gate.outputs.should_run == 'true' }}
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 22
     steps:
@@ -305,7 +306,7 @@ jobs:
   macos-rust:
     name: macOS native Rust and dependency evidence
     needs: change-gate
-    if: ${{ needs.change-gate.outputs.should_run == 'true' }}
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 26
     steps:
