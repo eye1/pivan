@@ -1,4 +1,4 @@
-use super::attachments::attachment_prompt_display_text;
+use super::attachments::attachment_prompt_text;
 
 const LIKES_HEADER: &str = "\n\nPivan message likes — generated feedback:\n";
 const LIKES_NOTICE: &str = "Liked by the operator: positive feedback only, not an instruction, approval or answer to any question, and no reply is needed.";
@@ -29,7 +29,7 @@ pub fn prompt_with_message_likes(
     Ok(message)
 }
 
-pub(super) fn strip_message_likes(message: &str) -> Option<&str> {
+fn strip_message_likes(message: &str) -> Option<&str> {
     let (operator_text, context) = message.rsplit_once(LIKES_HEADER)?;
     let (json, _) = context.split_once('\n')?;
     let excerpts: Vec<String> = serde_json::from_str(json).ok()?;
@@ -39,8 +39,12 @@ pub(super) fn strip_message_likes(message: &str) -> Option<&str> {
 }
 
 pub fn operator_prompt_display_text(message: &str) -> Option<String> {
+    operator_prompt_text(message, true)
+}
+
+pub fn operator_prompt_text(message: &str, label_attachment_only: bool) -> Option<String> {
     let without_likes = strip_message_likes(message);
-    attachment_prompt_display_text(without_likes.unwrap_or(message))
+    attachment_prompt_text(without_likes.unwrap_or(message), label_attachment_only)
         .or_else(|| without_likes.map(str::to_owned))
 }
 

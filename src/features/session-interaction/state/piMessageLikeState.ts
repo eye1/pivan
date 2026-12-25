@@ -35,13 +35,14 @@ export function messageLikeExcerpts(session: PiRpcSessionState | undefined, requ
 
 export function settleMessageLikes(
   session: PiRpcSessionState,
-  status: "pending" | "sent",
+  status: "pending" | "sent" | "discarded",
   matches: (requestId: string) => boolean,
 ) {
   const likes = session.messageLikes;
   if (!likes) return;
   for (const [id, like] of Object.entries(likes)) {
-    if (like.status === "queued" && matches(like.requestId))
-      likes[id] = { excerpt: like.excerpt, status };
+    if (like.status !== "queued" || !matches(like.requestId)) continue;
+    if (status === "discarded") delete likes[id];
+    else likes[id] = { excerpt: like.excerpt, status };
   }
 }

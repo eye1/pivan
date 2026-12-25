@@ -263,7 +263,8 @@ fn append_user_activity(
     operator_key: fn(&str) -> String,
 ) {
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-    let text = super::prompt_context::strip_message_likes(&text).unwrap_or(&text);
+    let display = super::prompt_context::operator_prompt_display_text(&text);
+    let text = display.as_deref().unwrap_or(&text);
     if delivery::delivery_body(text).is_some() {
         let mut entry = serde_json::json!({"type":"status", "status":text, "ts":context.ts});
         if let (Some(delivery), Some(fields)) = (delivery::parse(text), entry.as_object_mut()) {
@@ -272,8 +273,6 @@ fn append_user_activity(
         entries.push(entry);
         return;
     }
-    let display = super::attachments::attachment_prompt_display_text(text);
-    let text = display.as_deref().unwrap_or(text);
     if !text.is_empty() {
         entries.push(serde_json::json!({
             "type": "user-input",

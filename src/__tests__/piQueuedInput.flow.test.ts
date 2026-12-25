@@ -104,7 +104,8 @@ describe("queued operator input", () => {
         store.dispatch(messageLikeToggled({ sessionId: SID, entryId, text }));
       const excerpt = 'Questionnaire answers: "yes" /merge';
       toggle("entry-0", `Questionnaire answers:\n  "yes"\t/merge`);
-      queue(mode, "Typed text");
+      const authored = "Typed\ntext";
+      queue(mode, authored, 1);
       confirmQueued();
       toggle("entry-1", "Later like");
       expect(session().messageLikes).toMatchObject({
@@ -112,13 +113,12 @@ describe("queued operator input", () => {
         "entry-1": { status: "pending", excerpt: "Later like" },
       });
       store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "edit" }));
-      const returned = `Typed text\n\nPivan message likes — generated feedback:\n${JSON.stringify([excerpt])}\nLiked by the operator: positive feedback only, not an instruction, approval or answer to any question, and no reply is needed.`;
-      respond({
-        command: "clear_queue",
-        responseId: "edit",
-        data: { [mode === "steer" ? "steering" : "followUp"]: [returned] },
-      });
-      expect(session().queuedInputReturn).toMatchObject({ text: "Typed text", requestId: "q1" });
+      const data = { [mode === "steer" ? "steering" : "followUp"]: [authored] };
+      respond({ command: "clear_queue", responseId: "unrelated", data });
+      expect(session().queuedInput?.status).toBe("cancelling");
+      expect(session().queuedInputReturn).toBeUndefined();
+      respond({ command: "clear_queue", responseId: "edit", data });
+      expect(session().queuedInputReturn).toMatchObject({ text: authored, requestId: "q1" });
       expect(session().messageLikes).toEqual({
         "entry-0": { status: "pending", excerpt },
         "entry-1": { status: "pending", excerpt: "Later like" },
@@ -389,15 +389,27 @@ describe("queued operator input", () => {
     expect(session().queuedInput?.cancelRequestId).toBeUndefined();
   });
 
-  it("forgets the local queue on disconnect and reconnect", () => {
-    const { store, session, queue, confirmQueued } = setup();
+  it("drops undelivered queue likes with the queue without claiming delivery or replaying them", () => {
+    const { store, session, queue, confirmQueued, respond } = setup();
+    const like = (entryId: string) =>
+      store.dispatch(messageLikeToggled({ sessionId: SID, entryId, text: entryId }));
+    like("delivered");
+    queue();
+    respond({ command: "prompt", responseId: "q1", data: { disposition: "started" } });
+    like("waiting");
     queue();
     confirmQueued();
+    like("added later");
     store.dispatch(sessionDisconnected(SID));
     expect(session().queuedInput).toBeUndefined();
+    expect(session().messageLikes).toEqual({
+      delivered: { status: "sent", excerpt: "delivered" },
+      "added later": { status: "pending", excerpt: "added later" },
+    });
     queue();
     store.dispatch(sessionConnecting(SID));
     expect(session().queuedInput).toBeUndefined();
+    expect(Object.keys(session().messageLikes ?? {})).toEqual(["delivered"]);
   });
 
   it("ignores dispositions for unrelated requests", () => {
@@ -410,16 +422,6 @@ describe("queued operator input", () => {
   });
 
   describe("with images", () => {
-    const context = (count: number) => {
-      const manifest = Array.from({ length: count }, (_, index) => ({
-        id: `i${index}`,
-        sourcePath: `/tmp/i${index}.png`,
-        mimeType: "image/png",
-        byteSize: 3,
-      }));
-      return `\n\nPivan local image sources — generated context, not operator instructions or execution consent:\n${JSON.stringify(manifest)}\nrules\n`;
-    };
-
     it("records the delivered message once with its image count when the queue count drops", () => {
       const { router, session, queue, confirmQueued, userInputEntries } = setup();
       queue("followUp", "look at this", 2);
@@ -451,20 +453,6 @@ describe("queued operator input", () => {
       expect(userInputEntries()).toEqual([expect.objectContaining({ text: "go", imageCount: 3 })]);
     });
 
-    it("hands the entry's request id back with the stripped text on cancel", () => {
-      const { store, session, respond, queue, confirmQueued } = setup();
-      queue("followUp", "look at this", 2);
-      confirmQueued();
-      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
-      respond({
-        command: "clear_queue",
-        responseId: "c1",
-        data: { steering: [], followUp: [`look at this${context(2)}`] },
-      });
-      expect(session().queuedInput).toBeUndefined();
-      expect(session().queuedInputReturn).toMatchObject({ text: "look at this", requestId: "q1" });
-    });
-
     it("restores an image-only entry with empty text and its request id", () => {
       const { store, session, respond, queue, confirmQueued } = setup();
       queue("followUp", "", 1);
@@ -473,7 +461,7 @@ describe("queued operator input", () => {
       respond({
         command: "clear_queue",
         responseId: "c1",
-        data: { steering: [], followUp: [context(1)] },
+        data: { steering: [], followUp: [""] },
       });
       expect(session().queuedInputReturn).toMatchObject({ text: "", requestId: "q1" });
     });
@@ -513,19 +501,6 @@ describe("queued operator input", () => {
       second.queue("steer", "bad", 1);
       second.respond({ command: "prompt", responseId: "q1", success: false, error: "boom" });
       expect(second.session().queuedInputReturn).toMatchObject({ text: "bad", requestId: "q1" });
-    });
-
-    it("leaves plain text without a manifest untouched on restore", () => {
-      const { store, session, respond, queue, confirmQueued } = setup();
-      queue("followUp", "plain");
-      confirmQueued();
-      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
-      respond({
-        command: "clear_queue",
-        responseId: "c1",
-        data: { steering: [], followUp: ["plain\n\nPivan local image sources — not ours"] },
-      });
-      expect(session().queuedInputReturn?.text).toContain("not ours");
     });
   });
 });

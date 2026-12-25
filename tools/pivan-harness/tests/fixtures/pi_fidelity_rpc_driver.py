@@ -84,6 +84,7 @@ def main():
     identity = str(uuid.uuid4())
     name = "Pi fidelity fixture"
     active = False
+    queue = None
     parent_id = None
 
     def emit(event):
@@ -131,6 +132,7 @@ def main():
             parent_id = original[-1].get("id") if original else None
             name = saved_name(original)
             active = False
+            queue = None
         elif kind == "get_entries":
             data = {"entries": [json.loads(line) for line in session.read_text().splitlines()[1:]]}
         elif kind == "get_messages":
@@ -138,7 +140,8 @@ def main():
                                  if (entry := json.loads(line)).get("type") == "message"]}
         elif kind == "get_state":
             data = {"sessionId": identity, "sessionFile": str(session), "sessionName": name,
-                    "isStreaming": active, "isCompacting": False, "pendingMessageCount": 0,
+                    "isStreaming": active, "isCompacting": False,
+                    "pendingMessageCount": sum(map(len, queue.values())) if queue else 0,
                     "model": model, "thinkingLevel": "off",
                     "messageCount": sum(json.loads(line).get("type") == "message" for line in session.read_text().splitlines()[1:])}
         elif kind == "get_session_stats":
@@ -151,12 +154,28 @@ def main():
             data = {"levels": ["off"]}
         elif kind == "get_commands":
             data = {"commands": [{"name": "handled", "description": "Handled without a run", "source": "extension"}]}
+        elif kind == "clear_queue" and queue is not None:
+            data = {mode: texts[:] for mode, texts in queue.items()}
+            for texts in queue.values():
+                texts.clear()
         elif kind == "prompt":
             text = request.get("message", "")
+            route = request.get("streamingBehavior")
+            if queue is not None and route in ("steer", "followUp"):
+                queue["steering" if route == "steer" else "followUp"].append(text)
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": True,
+                      "data": {"disposition": "queued"}})
+                emit({"type": "queue_update", **queue})
+                if text.startswith("Disconnect with queue\n"):
+                    return
+                continue
             persist({"role": "user", "content": text, "timestamp": int(time.time() * 1000)})
             data = {"disposition": "handled" if text == "/handled" else "started"}
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
+        if kind == "clear_queue" and queue is not None:
+            emit({"type": "queue_update", **queue})
         if kind == "abort":
+            queue = None
             active = False
             emit({"type": "agent_settled", "aborted": True})
         if kind != "prompt" or data["disposition"] == "handled":
@@ -164,6 +183,9 @@ def main():
         active = True
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if text == "queue-edit":
+            queue = {"steering": [], "followUp": []}
+            continue
         emit({"type": "queue_update", "steering": ["fixture"], "followUp": ["fixture"]})
         emit({"type": "queue_update", "steering": [], "followUp": []})
         if text in ("timing-short", "timing-long", "timing-only"):

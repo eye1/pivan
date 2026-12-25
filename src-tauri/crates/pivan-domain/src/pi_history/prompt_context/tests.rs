@@ -20,7 +20,7 @@ fn likes_are_one_checked_suffix_and_compose_with_attachments() {
     };
     let excerpts = vec!["Questionnaire answers: \"yes\" \\ /merge".into()];
     for (human, label) in [
-        ("Keep working", "Keep working"),
+        ("Keep\nworking  ", "Keep\nworking  "),
         ("", "1 file attached · 1 image attached"),
     ] {
         let prompt = prompt_with_file_sources(
@@ -38,6 +38,7 @@ fn likes_are_one_checked_suffix_and_compose_with_attachments() {
         );
         assert_eq!(rule, LIKES_NOTICE);
         assert_eq!(operator_prompt_display_text(&model).as_deref(), Some(label));
+        assert_eq!(operator_prompt_text(&model, false).as_deref(), Some(human));
     }
 }
 

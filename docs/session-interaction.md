@@ -98,10 +98,11 @@ quick replies, questionnaire or confirmation answers, and queued or attachment-o
 messages. Slash commands and answers to native dialogs leave the likes pending.
 
 A queued like is locked until the message is delivered, rejected or returned to the
-composer. Rejection or cancellation makes it pending again. Sent likes stay marked
-until the conversation is closed or replaced. Pi receives short excerpts as positive
-feedback, not as instructions, approval or answers. The feedback asks for no reply
-and is not part of the text shown as your message in the app.
+composer. Rejection or cancellation makes it pending again. When a disconnect drops
+the queue, it also drops its unconfirmed likes without replaying them. Confirmed sent
+likes stay marked until the conversation is closed or replaced. Pi receives short
+excerpts as positive feedback, not as instructions, approval or answers. The feedback
+asks for no reply and is not part of the text shown as your message in the app.
 
 ## Questionnaire answers, comments and multi-select
 
@@ -185,7 +186,7 @@ their comment action, are disabled while a turn runs.
   its attachment counts. A cancelled message never appears.
 - **Cancel and Edit.** The first Esc (or the row's Edit button) sends `clear_queue` and does
   not abort. The returned text goes back to the composer first, above any existing draft,
-  with the generated source context removed, and the entry's attachments return
+  with generated attachment and like context removed, and the entry's attachments return
   to the composer beside any already there. Rejection and `handled` restore the same way.
   An empty reply means Pi delivered the message first: the entry is recorded as sent and a
   quiet "Queued message was already sent" status is shown, with nothing restored. Esc and
