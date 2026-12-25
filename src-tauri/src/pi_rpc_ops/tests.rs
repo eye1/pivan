@@ -172,6 +172,12 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
         assert_drop_expires_on_confirmed_reset(handle, owner, &ids, &retained_path)
     })
     .unwrap();
+    assert_dropped_wire_lifecycle(&output, &notes, &retained_path);
+    assert_eq!(fs::read(&notes).unwrap(), b"replacement original");
+    assert!(image.is_file());
+}
+
+fn assert_dropped_wire_lifecycle(output: &str, notes: &Path, retained_path: &Path) {
     let lines: Vec<JsonValue> = output
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -186,10 +192,8 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
         .iter()
         .zip(["mixed", "1 file attached", "1 file attached"])
     {
-        assert_drop_prompt(line, human, &notes, &retained_path);
+        assert_drop_prompt(line, human, notes, retained_path);
     }
-    assert_eq!(fs::read(&notes).unwrap(), b"replacement original");
-    assert!(image.is_file());
 }
 
 fn stage_text_and_png(

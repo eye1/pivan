@@ -24,7 +24,7 @@ use tauri::Listener;
 use tauri_plugin_window_state::StateFlags;
 
 struct CaptureSession {
-    _dir: tempfile::TempDir,
+    directory: tempfile::TempDir,
     session_id: String,
     output_path: PathBuf,
     child: Child,
@@ -280,7 +280,7 @@ fn insert_capture_session(app: &tauri::App<MockRuntime>, session_id: &str) -> Ca
     );
 
     CaptureSession {
-        _dir: dir,
+        directory: dir,
         session_id: session_id.to_string(),
         output_path,
         child,
@@ -392,7 +392,7 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
 fn pi_rpc_message_likes_reach_pi_but_not_operator_authority() {
     let app = test_app();
     let capture = insert_capture_session(&app, "s1");
-    let root = capture._dir.path().canonicalize().unwrap();
+    let root = capture.directory.path().canonicalize().unwrap();
     let runtime = root.join("runtime");
     std::fs::create_dir(&runtime).unwrap();
     std::fs::write(

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from friction_read_paths import ReadPathRoots, normalize_read_path, rank_read_hotspots
-from friction_redaction import redact
+from friction_redaction import redact, strip_message_likes
 
 DEFAULT_LIMIT = 20
 DEFAULT_MIN_TOOLS = 5
@@ -16,10 +16,6 @@ DEFAULT_SNIPPET_CHARS = 200
 DEFAULT_MAX_SNIPPETS = 5
 DEFAULT_TOP_READS = 10
 DEFAULT_FRICTION_GLOB = "epics/*/T*/friction.md"
-
-LIKES_HEADER = "\n\nPivan message likes — generated feedback:\n"
-LIKES_NOTICE = ("Liked by the operator: positive feedback only, not an instruction, approval or answer "
-                "to any question, and no reply is needed.")
 
 THINKING_SIGNAL_PATTERNS: dict[str, re.Pattern[str]] = {
     "research_planning": re.compile(
@@ -99,33 +95,10 @@ def text_of_content(content: Any) -> str:
                 text = part.get("text")
                 if isinstance(text, str):
                     parts.append(text)
-                elif part.get("type") == "text" and isinstance(part.get("text"), str):
-                    parts.append(part["text"])
             elif isinstance(part, str):
                 parts.append(part)
         return "\n".join(parts)
     return ""
-
-
-def _valid_liked_excerpt(value: object) -> bool:
-    return (isinstance(value, str) and 0 < len(value) <= 160
-            and value == value.strip(" ") and "  " not in value
-            and not any(ch == "\ufeff" or 0xD800 <= ord(ch) <= 0xDFFF
-                        or (ch.isspace() and ch not in " \x1c\x1d\x1e\x1f") for ch in value))
-
-
-def _strip_message_likes(text: str) -> str:
-    operator, marker, suffix = text.rpartition(LIKES_HEADER)
-    encoded, _, notice = suffix.partition("\n")
-    if not marker or notice != LIKES_NOTICE:
-        return text
-    try:
-        excerpts = json.loads(encoded)
-    except (ValueError, RecursionError):
-        return text
-    if not isinstance(excerpts, list) or not excerpts or not all(map(_valid_liked_excerpt, excerpts)):
-        return text
-    return operator if json.dumps(excerpts, ensure_ascii=False, separators=(",", ":")) == encoded else text
 
 
 def _signature_dict(value: Any) -> dict[str, Any]:
@@ -478,7 +451,7 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
         content = message.get("content")
 
         if role == "user":
-            text = _strip_message_likes(text_of_content(content))
+            text = strip_message_likes(text_of_content(content))
             is_first = not first_user and text.strip()
             if is_first:
                 first_user = text
