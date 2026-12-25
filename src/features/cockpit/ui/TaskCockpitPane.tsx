@@ -44,6 +44,7 @@ import { CockpitAiTracePane } from "./CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../../session-interaction/domain/piMarkdown";
 import { CockpitGeneralWidgets } from "./CockpitGeneralWidgets";
 import { useContextComposition } from "../../session-interaction/hooks/useContextComposition";
+import { CardSignalBadges } from "../../kanban/ui/KanbanCardSignals";
 import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
@@ -599,6 +600,17 @@ export function TaskCockpitPane() {
         }
         kanbanLaneTitle={cockpitKanbanCard ? getKanbanLaneTitle(cockpitKanbanCard.laneId) : null}
         kanbanMetadata={cockpitKanbanCard?.metadata ?? null}
+        signals={
+          cockpitKanbanCard ? (
+            <CardSignalBadges
+              card={cockpitKanbanCard}
+              liveCockpitSessionIds={liveCockpitSessionIds}
+              ciMonitorRecord={ciMonitorRecordsByTaskPath[cockpitKanbanCard.task.path]}
+              showProgress={false}
+              showFriction={false}
+            />
+          ) : null
+        }
       />
 
       <TaskCockpitTabs

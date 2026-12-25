@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import type { KanbanMetadata } from "../../../shared/kanban";
-import type { CiMonitorRecord } from "../../../shared/monitoring";
 import { isProposedTask } from "../../../shared/taskCreation";
 import type { TaskSummary } from "../../../types";
 import type { KanbanCard } from "../model/kanbanBoard";
 import type { KanbanSessionTraceability } from "../model/kanbanScheduler";
 import type { projectTaskDetails } from "../model/taskDetailPresentation";
-import { CardSignalBadges } from "./KanbanCardView";
 import { AiSessionResume } from "./KanbanAiSessionField";
 import { DetailBoxGroup } from "./DetailBoxGroup";
 import { TaskSessionSection } from "./TaskSessionSection";
@@ -32,15 +30,9 @@ function DetailField({
 export function TaskBriefSection({
   card,
   brief,
-  liveCockpitSessionIds,
-  localResumeSessionPath,
-  ciMonitorRecord,
 }: {
   card: KanbanCard;
   brief: ReturnType<typeof projectTaskDetails>["brief"];
-  liveCockpitSessionIds?: number[];
-  localResumeSessionPath: string | null;
-  ciMonitorRecord?: CiMonitorRecord;
 }) {
   return (
     <section className="kanban-detail-section kanban-task-brief">
@@ -51,14 +43,6 @@ export function TaskBriefSection({
           Historical proposed ticket: it cannot be started. New work uses ordinary task creation.
         </p>
       ) : null}
-      <div className="kanban-card-overlays">
-        <CardSignalBadges
-          card={card}
-          liveCockpitSessionIds={liveCockpitSessionIds}
-          localResumeSessionPath={localResumeSessionPath}
-          ciMonitorRecord={ciMonitorRecord}
-        />
-      </div>
       <DetailBoxGroup
         label="Task summary fields"
         className={
@@ -68,13 +52,7 @@ export function TaskBriefSection({
         }
       >
         {brief.fields.map(({ label, value }) => (
-          <DetailField
-            key={label}
-            label={label}
-            className={
-              label === brief.secondRowStart ? "kanban-detail-summary-second-row-start" : undefined
-            }
-          >
+          <DetailField key={label} label={label}>
             {value}
           </DetailField>
         ))}

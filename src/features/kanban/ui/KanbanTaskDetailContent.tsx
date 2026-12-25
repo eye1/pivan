@@ -116,13 +116,7 @@ export function KanbanTaskDetailContent({
       className={scrollClassName}
       aria-label={mode === "cockpit" ? "Cockpit task detail content" : "Kanban task detail content"}
     >
-      <TaskBriefSection
-        card={card}
-        brief={details.brief}
-        liveCockpitSessionIds={liveCockpitSessionIds}
-        localResumeSessionPath={localResumeSessionPath}
-        ciMonitorRecord={ciMonitorRecord}
-      />
+      <TaskBriefSection card={card} brief={details.brief} />
       <TaskDetailPullRequestCiSection
         taskId={task.id}
         repositoryRecords={branchPr.repositoryRecords}

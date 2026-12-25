@@ -30,6 +30,8 @@ pub struct SessionRow {
     pub model: Option<String>,
     pub known_cost_usd: Option<f64>,
     pub incomplete: bool,
+    pub working_ms: Option<u64>,
+    pub time_incomplete: bool,
     #[serde(skip)]
     started: Option<i64>,
 }
@@ -99,6 +101,16 @@ fn has_usage(value: &Value) -> bool {
     value.get("usage").is_some_and(|usage| !usage.is_null())
 }
 
+fn record_working_time(row: &mut SessionRow, start: Option<i64>, end: Option<i64>) {
+    let elapsed = start
+        .zip(end)
+        .and_then(|(start, end)| u64::try_from(end.checked_sub(start)?).ok());
+    match elapsed {
+        Some(ms) => row.working_ms = Some(row.working_ms.unwrap_or(0).saturating_add(ms)),
+        None => row.time_incomplete = true,
+    }
+}
+
 pub struct SessionDetailsBuilder {
     rows: Vec<SessionRow>,
     reopened: Option<i64>,
@@ -120,6 +132,8 @@ impl SessionDetailsBuilder {
                 model: planning_model,
                 known_cost_usd: planning_cost,
                 incomplete: planning_cost.is_none(),
+                working_ms: None,
+                time_incomplete: true,
                 started: None,
             });
         let reopen = metadata.transitions.iter().find(|transition| {
@@ -164,6 +178,8 @@ impl SessionDetailsBuilder {
             model: saved.and_then(|worker| worker.execution_model.clone()),
             known_cost_usd: known_cost,
             incomplete: known_cost.is_none(),
+            working_ms: None,
+            time_incomplete: true,
             started,
         });
     }
@@ -207,17 +223,39 @@ impl SessionDetailsBuilder {
         let mut model_reply = false;
         let mut last_time = None;
         let mut session_start = None;
+        let mut previous_entry_time = None;
+        let mut last_reply = None;
+        let mut turn_open = false;
         for entry in entries {
             let entry = entry?;
             let message = entry.get("message").unwrap_or(&Value::Null);
             let entry_type = entry.get("type").and_then(Value::as_str);
             let role = message.get("role").and_then(Value::as_str);
             let assistant = entry_type == Some("message") && role == Some("assistant");
+            let tool_result = entry_type == Some("message") && role == Some("toolResult");
+            let entry_time = entry
+                .get("timestamp")
+                .and_then(Value::as_str)
+                .and_then(timestamp);
+            let previous = std::mem::replace(&mut previous_entry_time, entry_time);
             let time = (entry_type == Some("message"))
                 .then(|| message.get("timestamp")?.as_i64())
                 .flatten()
-                .or_else(|| timestamp(entry.get("timestamp")?.as_str()?))
+                .or(entry_time)
                 .or(last_time);
+            if tool_result
+                || (turn_open && matches!(entry_type, Some("compaction" | "branch_summary")))
+            {
+                if let Some(row) = last_reply.as_ref().and_then(|key| rows.get_mut(key)) {
+                    record_working_time(row, previous, entry_time);
+                }
+            }
+            if tool_result {
+                turn_open = last_reply.is_some();
+            } else if entry_type == Some("message") && matches!(role, Some("user" | "system")) {
+                last_reply = None;
+                turn_open = false;
+            }
             last_time = time;
             session_start = session_start.or(time);
             if entry_type == Some("model_change") {
@@ -245,13 +283,21 @@ impl SessionDetailsBuilder {
             } else {
                 session_start
             };
-            let row = rows.entry((kind, model.clone())).or_insert(SessionRow {
+            let key = (kind, model.clone());
+            let row = rows.entry(key.clone()).or_insert(SessionRow {
                 kind,
                 model,
                 known_cost_usd: None,
                 incomplete: false,
+                working_ms: None,
+                time_incomplete: false,
                 started,
             });
+            if assistant {
+                record_working_time(row, previous, entry_time);
+                last_reply = Some(key);
+                turn_open = message.get("stopReason").and_then(Value::as_str) == Some("toolUse");
+            }
             match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
                 Some(amount) => {
                     row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount)
@@ -259,7 +305,14 @@ impl SessionDetailsBuilder {
                 None => row.incomplete = true,
             }
         }
-        Ok(model_reply.then(|| rows.into_values().collect()))
+        Ok(model_reply.then(|| {
+            rows.into_values()
+                .map(|mut row| {
+                    row.time_incomplete |= row.working_ms.is_none();
+                    row
+                })
+                .collect()
+        }))
     }
 
     pub fn finish(mut self, trace: &str) -> TaskSessionDetails {

@@ -118,15 +118,18 @@ it("orders sections and renders each field group once, with separate full-width 
     "Raw transitions and warnings",
   ]);
   expect(section("Task brief").querySelector(".kanban-detail-lede")).toHaveTextContent(goal);
-  expect(
-    section("Task brief").querySelector(".kanban-card-overlays .kanban-progress-badge"),
-  ).toHaveTextContent("75%");
   const summary = section("Task brief").querySelector("dl.kanban-detail-summary-classified")!;
   expect(summary.parentElement).toHaveClass("kanban-detail-box-scroller");
-  expect(field("Execution")).toHaveClass("kanban-detail-summary-second-row-start");
-  expect(field("Type").nextElementSibling).toBe(field("Area"));
-  expect(field("Execution").parentElement).toBe(summary);
-  expect(summary.querySelectorAll("dt, dd")).toHaveLength(12);
+  expect(summary.parentElement?.previousElementSibling).toBe(
+    section("Task brief").querySelector(".kanban-detail-lede"),
+  );
+  expect(Array.from(summary.querySelectorAll("dt"), (title) => title.textContent)).toEqual([
+    "Status",
+    "Progress",
+    "Lane",
+    "Type",
+    "Area",
+  ]);
   expect(screen.getByRole("region", { name: "Task sessions" }).parentElement).toBe(
     section("Task brief"),
   );
@@ -209,9 +212,8 @@ it("makes only the overflowing summary group focusable, and drops focusability a
   let width = 300;
   try {
     renderDetails({ card: cardFor({ kanban: null }) });
-    expect(field("Lane")).toHaveClass("kanban-detail-summary-second-row-start");
     expect(section("Task brief").querySelectorAll(".kanban-detail-summary-group dt")).toHaveLength(
-      4,
+      3,
     );
     expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
     width = 580;
@@ -498,12 +500,6 @@ it.each([
     kanban: null,
     wording: "No explicit evidence recorded yet.",
     group: "Evidence items",
-  },
-  {
-    name: "friction badge",
-    unprocessedFrictionCount: 4,
-    wording: "friction · 4",
-    group: "4 unprocessed friction entries",
   },
 ])("Details wording: $name", ({ wording, group, ...task }) => {
   renderDetails({ card: cardFor(task) });

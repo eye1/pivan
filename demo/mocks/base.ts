@@ -1,7 +1,8 @@
 import type { DemoMock, DemoCommandMock } from "../../src/demo/mockFormat";
 import { liveSessionScript } from "./support/liveSessionScript.ts";
+import { demoTaskSessions } from "./support/taskSessions.ts";
 import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../../src/types";
-import type { KanbanMetadata, TaskSessionDetails } from "../../src/shared/kanban";
+import type { KanbanMetadata } from "../../src/shared/kanban";
 import type { PiRpcActivityEntry } from "../../src/shared/piActivity";
 import type { PiResponseMeasurement } from "../../src/shared/piResponseMeasurement";
 import type {
@@ -1060,27 +1061,6 @@ const PI_CHANNELS = [
   "publication-available",
 ].map((name) => `pi-rpc:${name}`);
 
-function taskSessions(task: Fictional): TaskSessionDetails {
-  const rows: TaskSessionDetails["rows"] = [];
-  if (task.planningCostUsd !== undefined) {
-    rows.push({
-      kind: "planning",
-      model: PLANNER,
-      knownCostUsd: task.planningCostUsd,
-      incomplete: false,
-    });
-  }
-  if (task.session || task.costUsd !== undefined) {
-    rows.push({
-      kind: "implementation",
-      model: PLANNER,
-      knownCostUsd: task.costUsd ?? null,
-      incomplete: task.costUsd === undefined,
-    });
-  }
-  return { rows, reviewed: "no", extraFixes: false };
-}
-
 export default function baseMock(now: number): DemoMock {
   const list = sessions(now);
   const inventory: RecoverySession[] = list.map((session) => ({
@@ -1111,7 +1091,7 @@ export default function baseMock(now: number): DemoMock {
         cases: EPICS.flatMap((epic) =>
           epic.tasks.map((task) => ({
             match: { taskPath: taskPath(epic, task) },
-            value: taskSessions(task),
+            value: demoTaskSessions(task, PLANNER),
           })),
         ),
       },

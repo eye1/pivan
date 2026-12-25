@@ -265,6 +265,8 @@ export type TaskSessionDetails = {
     model: string | null;
     knownCostUsd: number | null;
     incomplete: boolean;
+    workingMs: number | null;
+    timeIncomplete: boolean;
   }[];
   reviewed: "yes" | "notNeeded" | "unknown" | "no";
   extraFixes: boolean;

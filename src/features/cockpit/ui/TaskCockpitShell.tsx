@@ -21,6 +21,7 @@ export function TaskCockpitHeader({
   kanbanLaneTitle,
   kanbanMetadata = null,
   createRequest,
+  signals,
   sessionControl,
 }: {
   epic: EpicSummary | null;
@@ -29,9 +30,10 @@ export function TaskCockpitHeader({
   kanbanLaneTitle?: string | null;
   kanbanMetadata?: KanbanMetadata | null;
   createRequest?: { sessionId: number; intake: CreateSessionIntake } | null;
+  signals?: ReactNode;
   sessionControl?: ReactNode;
 }) {
-  const brief = task ? deriveTaskBriefSelection(task, kanbanMetadata) : null;
+  const brief = task && deriveTaskBriefSelection(task, kanbanMetadata);
   const planningChip = isPlanning ? (
     <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
       Planning
@@ -39,28 +41,25 @@ export function TaskCockpitHeader({
   ) : null;
   return (
     <section className="task-cockpit-header">
-      <div className="task-cockpit-title-block">
-        <div className="task-cockpit-title-row">
-          {brief && brief.source !== "task slug" ? (
-            <TaskCockpitBrief>{brief.text}</TaskCockpitBrief>
-          ) : null}
-          {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
-          <div className="task-cockpit-title">
-            {task ? `${task.id} — ${task.slug}` : "No live task"}
-          </div>
-          {!task && createRequest ? (
-            <TaskCockpitCreateRequest key={createRequest.sessionId} intake={createRequest.intake} />
-          ) : null}
-          {task ? (
-            <TaskStatusCockpitMeta
-              task={task}
-              kanbanLaneTitle={kanbanLaneTitle}
-              contextChip={planningChip}
-            />
-          ) : (
-            planningChip
-          )}
+      <div className="task-cockpit-title-block task-cockpit-title-row">
+        {brief && brief.source !== "task slug" && <TaskCockpitBrief>{brief.text}</TaskCockpitBrief>}
+        {epic && <span className="task-cockpit-epic-chip">{epic.id}</span>}
+        <div className="task-cockpit-title">
+          {task ? `${task.id} — ${task.slug}` : "No live task"}
         </div>
+        {signals}
+        {!task && createRequest && (
+          <TaskCockpitCreateRequest key={createRequest.sessionId} intake={createRequest.intake} />
+        )}
+        {task ? (
+          <TaskStatusCockpitMeta
+            task={task}
+            kanbanLaneTitle={kanbanLaneTitle}
+            contextChip={planningChip}
+          />
+        ) : (
+          planningChip
+        )}
       </div>
       {sessionControl}
     </section>
