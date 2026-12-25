@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import globals from "globals";
 import { frontendBoundaries, pureSharedFiles } from "./frontend-tooling/frontend-boundaries.mjs";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -93,10 +94,19 @@ const a12Restrictions = [
   },
 ];
 
+const repositoryScripts = "scripts/**/*.mjs";
+
 export default tseslint.config(
   js.configs.recommended,
-  ...tseslint.configs.recommended,
   {
+    name: "repository-scripts",
+    files: [repositoryScripts],
+    languageOptions: { globals: globals.nodeBuiltin },
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+  },
+  {
+    ignores: [repositoryScripts],
+    extends: tseslint.configs.recommended,
     linterOptions: { reportUnusedDisableDirectives: "error" },
     plugins: {
       "react-hooks": reactHooks,

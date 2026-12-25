@@ -268,15 +268,17 @@ function verifyAndDescribe(loaded, captures) {
         `capture ${capture.name} measures ${size.width}x${size.height}, expected ${wanted.width}x${wanted.height}`,
       );
     return {
-      name: capture.name,
-      file: `${loaded.name}-${capture.name}.png`,
-      sha256: sha256(bytes),
-      bytes: bytes.length,
-      width: size.width,
-      height: size.height,
-      fullPage: capture.fullPage,
-      captureMethod: capture.captureMethod,
       path: capture.path,
+      metadata: {
+        name: capture.name,
+        file: `${loaded.name}-${capture.name}.png`,
+        sha256: sha256(bytes),
+        bytes: bytes.length,
+        width: size.width,
+        height: size.height,
+        fullPage: capture.fullPage,
+        captureMethod: capture.captureMethod,
+      },
     };
   });
 }
@@ -295,10 +297,10 @@ function publish(outDir, loaded, described, receipt) {
     sourceRevision: git("rev-parse", "HEAD"),
     sourceDirty: git("status", "--porcelain") !== "",
     window: loaded.scene.window,
-    captures: described.map(({ path: _path, ...item }) => item),
+    captures: described.map(({ metadata }) => metadata),
   });
-  for (const item of described)
-    copyFileSync(item.path, join(outDir, item.file), constants.COPYFILE_EXCL);
+  for (const { path, metadata } of described)
+    copyFileSync(path, join(outDir, metadata.file), constants.COPYFILE_EXCL);
   writeFileSync(
     join(outDir, `${loaded.name}-manifest.json`),
     JSON.stringify(manifest, null, 2) + "\n",
@@ -364,8 +366,10 @@ async function main() {
       });
       const described = verifyAndDescribe(loaded, captures);
       publish(outDir, loaded, described, receipt);
-      for (const item of described)
-        console.log(`[${loaded.name}] ${join(outDir, item.file)}  ${item.width}x${item.height}`);
+      for (const {
+        metadata: { file, width, height },
+      } of described)
+        console.log(`[${loaded.name}] ${join(outDir, file)}  ${width}x${height}`);
     } finally {
       stopOwned();
     }

@@ -91,15 +91,16 @@ The order is the author's judgment: value first, then how little work each takes
 
 ## Formatting, types and standard lint
 
-Runs in CI for the languages a change touches, and in the local profiles. The
-pre-push hook covers rustfmt, Clippy and Ruff, but not Prettier, ESLint or
-TypeScript.
+Language checks run in CI when selected and in the matching local profiles.
+The pre-push hook covers rustfmt, Clippy and Ruff.
 
-- **Prettier** (Copy). Prevents style differences in `src/`. Where: [`.prettierrc`](../.prettierrc), `npm run format:js`.
+- **Prettier** (Copy). Prevents style differences in `src/` and `scripts/**/*.mjs`. Where: [`.prettierrc`](../.prettierrc), `npm run format:js`.
+- **Repository JavaScript lint** (Copy). Catches mistakes in Node scripts without imposing frontend rules. Where: `npm run lint`; see [lint coverage](frontend-lint-enforcement.md).
 - **rustfmt** (Copy). Prevents style differences in Rust. Where: `npm run format:rust`.
 - **TypeScript `strict`** (Copy). Prevents type errors, unused locals and parameters, `switch` fallthrough. Tests are type-checked too. Where: [`tsconfig.json`](../tsconfig.json), `npm run build`.
 - **Rust warnings as errors** (Copy). Prevents any compiler warning in builds and tests. Where: Rust jobs in [`ci.yaml`](../.github/workflows/ci.yaml).
-- **Bash syntax check** (Copy). Prevents shell scripts in the harness runtime that do not parse. Other shell scripts are not covered. Where: `Shell syntax` step in [`ci.yaml`](../.github/workflows/ci.yaml).
+- **Bash syntax check** (Copy). Prevents shell scripts in the harness runtime that do not parse. Where: `Shell syntax` step in [`ci.yaml`](../.github/workflows/ci.yaml).
+- **[ShellCheck](ci-infrastructure.md#shellcheck)** (Copy). Catches shell mistakes such as unchecked `cd` on every branch push, including in the pre-push hook and sourced helpers.
 - **Pinned Rust, Ruff, Vulture** (Copy). Prevents different results from different tool versions. Where: [`rust-toolchain.toml`](../rust-toolchain.toml), [Ruff pin](../scripts/python-lint-requirements.txt), [Vulture pin](../scripts/python-dead-code-requirements.txt).
 
 The standard lint rules live in [ESLint](../eslint.config.mjs),
@@ -184,6 +185,7 @@ indirect calls. Owners: [Backend enforcement](backend-architecture.md#enforcemen
 - **[Python harness layers](../scripts/check_harness_layers.py)** (Adapt). Prevents imports in the wrong direction, side effects in domain code, command parsing outside entry points, and modules not assigned to a layer. [Assignments](../tools/pivan-harness/harness-layers.json) include a baseline.
 - **[Tests separate from production](../scripts/python_test_separation.py)** (Copy). Prevents Python tests, fixtures or test frameworks inside production modules, and production code that loads test files.
 - **Rust test placement** (Adapt). Prevents test code in production files, except through the recognized test-module pattern. Part of the backend check.
+- **Forbidden Rust production calls** (Copy). The backend check scans for calls like `unwrap` and `panic!` even in code that required Linux Clippy does not compile, including macOS-only and release-only code. Keep the source pattern alongside Clippy for that coverage.
 - **One owner for shared constants** (Copy). Prevents the app-data path or task-file wording copied into other modules.
 
 ## Risky operations
@@ -276,7 +278,7 @@ Owner for CI: [CI infrastructure](ci-infrastructure.md#required-ci).
 - **[Compatible Git for isolated fixtures](../scripts/prepare-ci-git.sh)** (Adapt). Prevents Python and Rust test jobs running with a Git older than the runtime minimum. Hosted jobs use the runner's Git if compatible or build from checksummed source, then verify the selected version. The harness's portable fixtures also fail on managed Git selection errors. _When: Hosted test setup and pytest fixture setup, respectively._
 - **[Trusted Linux packages](ci-infrastructure.md#routine-linux-dependency-deadlines)** (Idea). Prevents CI hanging on, or silently trusting, a bad package mirror. Only known official sources are used; signature or hash errors never fall back. _When: CI, Rust jobs._
 
-GitHub Actions are pinned to major version tags, not to commit hashes.
+GitHub-owned actions use major version tags. The third-party Rust toolchain action uses a [full commit pin](ci-infrastructure.md#routine-push-topology-and-caches).
 
 ## Build, release and install
 
@@ -325,6 +327,9 @@ These exist and work only when someone runs them. No hook or CI job does.
 ## What we do not check, and why
 
 Checks that were removed or deliberately left out:
+
+- **Python formatting.** Introducing a formatter now would rewrite nearly every Python file and raise recorded sizes for layout only. Ruff already lints for mistakes. Start new repositories with a formatter.
+- **Prettier, ESLint and TypeScript in pre-push.** These run in CI. Adding them to the hook would slow pushes; recent CI failures did not come from Prettier or ESLint.
 
 - **Exact wording of prompts, skills and docs.** Tests that pinned sentences broke on every rewrite without showing that anything was wrong. Links, commands and rendered prompts are checked instead ([#1704](https://github.com/eye1/pivan/pull/1704)).
 - **Whether AI follows a changed instruction.** There is no always-on model evaluation for wording changes: answers vary, and each run costs money and review time. Consider one only for a serious failure that keeps coming back ([guidance](development-testing.md#tests-for-prompts-and-guidance)).

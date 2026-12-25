@@ -48,7 +48,7 @@ tar -xzf "$ARCHIVE" -C "$STAGE" "node-v${NODE_VERSION}-darwin-arm64/bin/node" "n
 SRC="$STAGE/node-v${NODE_VERSION}-darwin-arm64"
 [ "$("$SRC/bin/node" --version)" = "v${NODE_VERSION}" ] || { echo "Extracted Node reports an unexpected version" >&2; exit 1; }
 
-rm -rf "$DEST/bin" "$DEST/LICENSE" "$STAMP"
+rm -rf "${DEST:?}/bin" "$DEST/LICENSE" "$STAMP"
 mkdir -p "$DEST/bin"
 cp "$SRC/bin/node" "$DEST/bin/node"
 cp "$SRC/LICENSE" "$DEST/LICENSE"
