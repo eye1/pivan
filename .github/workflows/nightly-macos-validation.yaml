@@ -57,11 +57,14 @@ jobs:
       - name: Install npm dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Run frontend tests with coverage
-        run: npm run test:coverage -- --maxWorkers=2 --coverage.reporter=json-summary
+      - name: Run frontend tests and enforce coverage floors
+        run: >-
+          npm run test:coverage -- --maxWorkers=2 --coverage.reporter=json-summary
+          --coverage.thresholds.statements=90 --coverage.thresholds.branches=85
+          --coverage.thresholds.functions=90 --coverage.thresholds.lines=90
 
       - name: Report coverage totals
-        run: jq '.total' coverage/coverage-summary.json
+        run: jq '.total | {statements, branches, functions, lines}' coverage/coverage-summary.json
 
   dependency-audit:
     name: Shipped dependency audits
