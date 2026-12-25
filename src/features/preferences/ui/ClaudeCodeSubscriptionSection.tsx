@@ -44,8 +44,8 @@ export function ClaudeCodeSubscriptionSection() {
         <span className="app-setting-copy">
           <span className="app-setting-label">Enable web search</span>
           <span id="claude-code-web-search-scope" className="app-setting-description">
-            Adds a web search tool to newly started AI sessions of any model. Each search uses a
-            little of your Claude plan.
+            Adds a web search tool to newly started AI sessions of any model. Each search runs
+            Claude Sonnet and counts against your Claude plan limits.
           </span>
         </span>
         <input

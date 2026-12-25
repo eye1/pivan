@@ -31,18 +31,27 @@ same settings file and revision. Turning either off always works. A session gets
 the tool only when the switch is on and the CLI is found as it starts. Pivan loads
 `src-tauri/bundled-pi-cli/pivan-web-search.ts` for that.
 
-Each search is a separate `claude -p` run of Claude Haiku with `WebSearch` and
+Each search is a separate `claude -p` run of Claude Sonnet 5.6, which chooses the
+searches and pages and writes the report the session relies on, with `WebSearch` and
 `WebFetch` only: no file, shell, MCP or Pi tools, no user or project settings, no
 `CLAUDE.md`, file mentions or saved session, and an empty temporary working
 directory. The question travels on stdin. The run ends on cancel, session close
-or after 120 seconds. If Pi is force-killed, the run can continue until its next
+or after 240 seconds. If Pi is force-killed, the run can continue until its next
 output or its own request timeout.
 
 Only a Claude plan login is used. `ANTHROPIC_API_KEY` is removed, other auth or
 backend overrides are refused and usage credits stay rejected as described under
 [privacy, quota and limitations](#privacy-quota-and-limitations). Searches count
 against your plan limits. The answer carries links and dates, is marked as web
-content and is cut at 16 KB. A run that searched or opened nothing is an error.
+content and is cut at 16 KB. It ends with up to 20 pages the run really opened,
+taken from the run's tool events rather than from the model's account: a failed
+fetch, an error status or an unfollowed redirect is not listed. A run that
+searched or opened nothing is an error.
+
+**Known limit:** [Claude Code's docs](https://code.claude.com/docs/en/headless)
+say `--bare` will become the default for `-p`, and bare mode does not use the
+subscription login. The CLI has no flag to ask for non-bare mode, so web search
+and the subscription integration may need a change when that happens.
 
 **Page fetch runs on this Mac.** The run denies every IPv4 address literal and
 `localhost`, `.local`, `.internal`, `.lan` and `.home.arpa` names; Claude Code

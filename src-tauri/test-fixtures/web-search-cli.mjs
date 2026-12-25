@@ -32,18 +32,20 @@ writeFileSync(
 );
 leftover.unref();
 
-const lookup = (name, failed = false) => {
+let lookups = 0;
+const lookup = (name, { failed = false, url, code } = {}) => {
+  const id = `use-${++lookups}`;
   emit({
     type: "assistant",
-    message: { content: [{ type: "tool_use", id: `use-${name}`, name, input: {} }] },
+    message: { content: [{ type: "tool_use", id, name, input: { url } }] },
   });
   emit({
     type: "user",
-    message: {
-      content: [{ type: "tool_result", tool_use_id: `use-${name}`, is_error: failed, content: "" }],
-    },
+    message: { content: [{ type: "tool_result", tool_use_id: id, is_error: failed, content: "" }] },
+    tool_use_result: { code, url },
   });
 };
+const fetch = (url, code, failed) => lookup("WebFetch", { url, code, failed });
 const result = (text, extra = {}) =>
   emit({ type: "result", subtype: "success", is_error: false, result: text, ...extra });
 const failed = (text) => result(text, { is_error: true });
@@ -58,11 +60,30 @@ const behaviors = {
   },
   "no-lookup": () => result("From memory"),
   "failed-lookup"() {
-    lookup("WebSearch", true);
+    lookup("WebSearch", { failed: true });
+    result("From memory");
+  },
+  opened() {
+    lookup("WebSearch");
+    fetch("https://example.com/one", 200);
+    fetch("https://example.com/missing", 404);
+    fetch("https://example.com/moved", 302);
+    fetch("https://unreachable.example/", undefined, true);
+    fetch("https://example.com/one", 200);
+    fetch("https://example.com/two words", 200);
+    result("Answer");
+  },
+  "many-pages"() {
+    for (let page = 1; page <= 23; page++) fetch(`https://example.com/${page}`, 200);
+    result("é".repeat(20_000));
+  },
+  "nothing-opened"() {
+    fetch("https://example.com/missing", 404);
+    fetch("https://example.com/moved", 302);
     result("From memory");
   },
   empty() {
-    lookup("WebFetch");
+    lookup("WebSearch");
     result("  ");
   },
   long() {

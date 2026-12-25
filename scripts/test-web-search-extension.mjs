@@ -127,6 +127,11 @@ test("returns a marked answer from a confined run and leaves nothing running", a
   assert.equal(run.question, question);
   assert(!run.args.includes(question));
   const value = (flag) => run.args[run.args.indexOf(flag) + 1];
+  assert.equal(value("--model"), "claude-sonnet-5-6");
+  assert.match(
+    text,
+    /\n\nPages this search opened: none\. The answer rests on search results only\.$/u,
+  );
   assert.equal(value("--tools"), "WebSearch,WebFetch");
   assert.equal(value("--allowedTools"), "WebSearch,WebFetch");
   assert.equal(value("--setting-sources"), "");
@@ -175,6 +180,7 @@ for (const name of ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_U
 for (const [mode, message] of [
   ["no-lookup", /nothing was searched/u],
   ["failed-lookup", /nothing was searched/u],
+  ["nothing-opened", /nothing was searched or opened/u],
   ["empty", /empty answer/u],
   ["garbage", /without an answer/u],
   ["crash", /fixture crashed/u],
@@ -197,6 +203,22 @@ for (const [mode, message] of [
 test("usage credits pass only with the explicit opt-in", async () => {
   process.env.PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS = "1";
   assert.match(await search("overage"), /Paid answer/u);
+});
+
+test("lists only the pages that were really opened, once each", async () => {
+  const text = await search("opened");
+  const list =
+    "Pages this search opened:\n- https://example.com/one\n- https://example.com/two%20words";
+  assert(text.endsWith(`Answer\n\n${list}`), text);
+});
+
+test("keeps a short page list after a cut answer", async () => {
+  const text = await search("many-pages");
+  assert.match(
+    text,
+    /\[Answer cut at 16 KB[^\n]*\]\n\nPages this search opened:\n- https:\/\/example\.com\/1\n/u,
+  );
+  assert(text.endsWith("- https://example.com/20\n- and 3 more"), text);
 });
 
 test("cuts a long answer and says so", async () => {
