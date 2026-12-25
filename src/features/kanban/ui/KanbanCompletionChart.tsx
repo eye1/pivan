@@ -22,62 +22,41 @@ export function KanbanCompletionChart({ title, headingId, model, emptyMessage, c
         {children}
       </div>
       {model.total ? (
-        <>
-          <div className="kanban-completion-chart">
-            <CompletionPlot title={title} model={model} />
-            <ul className="kanban-completion-legend" aria-label={`${title} legend`} role="list">
-              {model.legend.map(({ id, label, count, color, members }) => {
-                const values = (
-                  <>
-                    <span className="kanban-velocity-swatch" style={{ background: color }} />
-                    <span className="kanban-completion-label" title={label}>
-                      {label}
-                    </span>
-                    <strong>{count}</strong>
-                    <span>{formatCompletionShare(count, model.total)}</span>
-                  </>
-                );
-                return members ? (
-                  <li key={id}>
-                    <details>
-                      <summary className="kanban-completion-row">{values}</summary>
-                      <ul>
-                        {members.map((member, index) => (
-                          <li key={index}>
-                            {member.label}: {member.count}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </li>
-                ) : (
-                  <li key={id} className="kanban-completion-row">
-                    {values}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <details className="kanban-completion-details">
-            <summary>Bucket details</summary>
-            <ul>
-              {model.buckets.map(({ key, detailLabel, total, segments }) => (
-                <li key={key}>
-                  {detailLabel}: {total} completed
-                  {segments.length > 0 &&
-                    ` — ${segments
-                      .map(({ label, count, members }) => {
-                        const breakdown = members
-                          ?.map((member) => `${member.label}: ${member.count}`)
-                          .join(", ");
-                        return `${label}: ${count}${breakdown ? ` (${breakdown})` : ""}`;
-                      })
-                      .join("; ")}`}
+        <div className="kanban-completion-chart">
+          <CompletionPlot title={title} model={model} />
+          <ul className="kanban-completion-legend" aria-label={`${title} legend`} role="list">
+            {model.legend.map(({ id, label, count, color, members }) => {
+              const values = (
+                <>
+                  <span className="kanban-velocity-swatch" style={{ background: color }} />
+                  <span className="kanban-completion-label" title={label}>
+                    {label}
+                  </span>
+                  <strong>{count}</strong>
+                  <span>{formatCompletionShare(count, model.total)}</span>
+                </>
+              );
+              return members ? (
+                <li key={id}>
+                  <details>
+                    <summary className="kanban-completion-row">{values}</summary>
+                    <ul>
+                      {members.map((member, index) => (
+                        <li key={index}>
+                          {member.label}: {member.count}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 </li>
-              ))}
-            </ul>
-          </details>
-        </>
+              ) : (
+                <li key={id} className="kanban-completion-row">
+                  {values}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : (
         <p className="kanban-velocity-empty kanban-completion-empty" aria-live="polite">
           {emptyMessage}

@@ -185,9 +185,7 @@ describe("KanbanVelocityDialog", () => {
     expect(areaLegend.getByText("100%")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
     expect(picker).toHaveValue("E0003");
-    expect(
-      byArea.getByText(/May 1, 2026 through May 31, 2026: 1 completed.*cli: 1/),
-    ).toBeInTheDocument();
+    expect(byArea.getByText("2")).toBeVisible();
 
     fireEvent.change(picker, { target: { value: "E0001" } });
     expect(byArea.queryByRole("img")).not.toBeInTheDocument();

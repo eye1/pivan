@@ -75,7 +75,7 @@ Five columns, in order:
 
 **Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period: Velocity shows completions by epic and median execution time, **Completed by type** covers the workspace, and **Completed by area** shows one epic at a time.
 
-**Completed by type** and **Completed by area** use pie charts to show each category’s share of the selected period. Each legend lists counts and percentages for the eight most frequent categories and groups the rest under **Other**. Hover over a slice for its counts and share, expand **Other** to see its members, or open **Bucket details** for counts by date. Tasks without a classification count as **Unclassified**.
+**Completed by type** and **Completed by area** use pie charts to show each category’s share of the selected period. Each legend lists counts and percentages for the eight most frequent categories and groups the rest under **Other**. Hover over a slice for its counts and share, or expand **Other** to see its members. Tasks without a classification count as **Unclassified**.
 
 ![Completed tasks per day by project and the 7-day rolling median execution time](images/kanban-analytics.webp)
 

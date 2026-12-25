@@ -52,21 +52,16 @@ const colors = buildCompletionColors(workspace.epics);
 
 describe("Kanban completion breakdown", () => {
   it.each(["daily", "weekly", "monthly"] as const)(
-    "matches every %s Velocity bucket in current and previous periods",
+    "matches %s Velocity totals in current and previous periods",
     (mode) => {
       for (const offset of [0, 1, Number.MAX_VALUE]) {
         const velocity = deriveKanbanVelocity(workspace, mode, now, offset);
         const byType = deriveTypeBreakdown(workspace.epics, velocity, now, colors);
-        expect(byType.buckets.map(({ key, total }) => [key, total])).toEqual(
-          velocity.buckets.map(({ key, total }) => [key, total]),
-        );
+        expect(byType.total).toBe(velocity.grandTotal);
         for (const epic of workspace.epics) {
           const byArea = deriveAreaBreakdown(epic, velocity, now, colors);
-          expect(byArea.buckets.map(({ key, total }) => [key, total])).toEqual(
-            velocity.buckets.map(({ key, segments }) => [
-              key,
-              segments.find((segment) => segment.epicId === epic.id)?.count ?? 0,
-            ]),
+          expect(byArea.total).toBe(
+            velocity.legend.find((entry) => entry.epicId === epic.id)?.total ?? 0,
           );
         }
       }
@@ -121,7 +116,7 @@ describe("Kanban completion breakdown", () => {
     expect(legend).toHaveLength(3);
   });
 
-  it("ranks the eight largest categories in the period and groups the rest per bucket", () => {
+  it("ranks the eight largest categories in the period and groups the rest", () => {
     const epics = [
       makeEpicSummary({
         tasks: [
@@ -156,13 +151,6 @@ describe("Kanban completion breakdown", () => {
         ["tail <2>", 1],
       ]),
     );
-    expect(model.buckets.at(-1)?.segments).toEqual([
-      expect.objectContaining({
-        label: "Other",
-        count: 1,
-        members: [{ label: "tail <2>", count: 1 }],
-      }),
-    ]);
     const { tooltip } = buildCompletionBreakdownChart(model);
     const { formatter } = tooltip as { formatter: (item: { dataIndex: number }) => string };
     expect(formatter({ dataIndex: 0 })).toBe("top 0: 2 (11%)");

@@ -17,15 +17,7 @@ type BreakdownSegment = CategoryCount & {
   members?: CategoryCount[];
 };
 
-type BreakdownBucket = {
-  key: string;
-  detailLabel: string;
-  total: number;
-  segments: BreakdownSegment[];
-};
-
 export type KanbanCompletionBreakdown = {
-  buckets: BreakdownBucket[];
   legend: BreakdownSegment[];
   total: number;
 };
@@ -110,18 +102,14 @@ function deriveCompletionBreakdown(
   now: Date,
   colors: ReadonlyMap<string, string>,
 ): KanbanCompletionBreakdown {
-  const countsByBucket = new Map(
-    velocity.buckets.map(({ key }) => [key, new Map<Category, number>()]),
-  );
+  const bucketKeys = new Set(velocity.buckets.map(({ key }) => key));
   const counts = new Map<Category, number>();
   for (const epic of epics) {
     for (const task of epic.tasks) {
       const completedAt = readKanbanCompletion(task, now);
       if (!(completedAt instanceof Date)) continue;
-      const bucket = countsByBucket.get(kanbanCompletionBucketKey(completedAt, velocity.mode));
-      if (!bucket) continue;
+      if (!bucketKeys.has(kanbanCompletionBucketKey(completedAt, velocity.mode))) continue;
       const value = task.kanban?.classification?.[field]?.trim() || null;
-      increment(bucket, value);
       increment(counts, value);
     }
   }
@@ -164,10 +152,6 @@ function deriveCompletionBreakdown(
   return {
     legend,
     total: sumCounts(legend),
-    buckets: velocity.buckets.map(({ key, detailLabel }) => {
-      const breakdown = segments(countsByBucket.get(key) ?? new Map());
-      return { key, detailLabel, total: sumCounts(breakdown), segments: breakdown };
-    }),
   };
 }
 

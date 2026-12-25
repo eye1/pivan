@@ -1355,8 +1355,7 @@
   text-align: left;
 }
 
-summary.kanban-completion-row,
-.kanban-completion-details summary {
+summary.kanban-completion-row {
   cursor: pointer;
 }
 
@@ -1372,21 +1371,18 @@ summary.kanban-completion-row .kanban-completion-label::before {
   content: "▾ ";
 }
 
-.kanban-completion-details,
 .kanban-completion-legend details ul {
   color: var(--text-soft);
   font-size: 0.82rem;
 }
 
-.kanban-completion-details ul,
 .kanban-completion-legend details ul {
   margin: 6px 0 0;
   padding-left: 22px;
   overflow-wrap: anywhere;
 }
 
-summary.kanban-completion-row:focus-visible,
-.kanban-completion-details summary:focus-visible {
+summary.kanban-completion-row:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: -2px;
 }
