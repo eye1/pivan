@@ -60,7 +60,8 @@ class Provider:
         self.calls = []
 
     def __call__(self, args, stdin):
-        flags = args[1:-1]
+        assert args[:3] == ["api", "--hostname", "github.com"]
+        flags = args[3:-1]
         parts = urlsplit(args[-1])
         path = parts.path
         query = parse_qs(parts.query)

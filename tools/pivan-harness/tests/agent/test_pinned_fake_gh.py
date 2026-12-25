@@ -57,6 +57,8 @@ case "$*" in
     printf '%s\\n' '{"total_count":0,"workflows":[]}' ;;
   'pr view 12 --repo example-org/repohub-gui --json state,mergeCommit')
     printf '%s\\n' '{"state":"OPEN","mergeCommit":null}' ;;
+  'api --hostname github.com repos/example-org/repohub-gui/pulls/12')
+    printf '%s\\n' '{"number":12,"merged":false,"merge_commit_sha":null}' ;;
   *) exit 99 ;;
 esac
 ''', log)
@@ -73,6 +75,7 @@ esac
         [*api[:-1], api[-1] + "/branches?protected=true&per_page=100&page=1"],
         [*api[:-1], api[-1] + "/actions/workflows?per_page=100&page=1"],
         ["pr", "view", "12", "--repo", repo, "--json", "state,mergeCommit"],
+        [*api[:-1], api[-1] + "/pulls/12"],
     ]
 
 

@@ -20,7 +20,7 @@ BUDGET_SECONDS = 60.0
 
 def api(gh, endpoint, *, paginate=False):
     flags = ["--paginate", "--slurp"] if paginate else []
-    return json.loads(gh(["api", *flags, endpoint], None))
+    return json.loads(gh(["api", "--hostname", "github.com", *flags, endpoint], None))
 
 
 def measure(gh, repository, pr):
