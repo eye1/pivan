@@ -85,13 +85,23 @@ def test_real_partial_failure_preserves_report_and_sibling_hourly_progress(works
         assert result["counts"]["failed"] == result["counts"]["deleted"] == 1, result
         assert not first.exists() and protected.exists() and not other.exists()
         failed = [row for row in retention.read_ledger(root)["reports"] if row.get("state") == "failed"]
-        assert failed and "Operation not permitted" in failed[-1]["reason"]
+        assert failed and failed[-1]["failureCause"] == "permission"
     finally:
         os.chflags(protected, 0)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
     assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
     assert failed[-1] in retention.read_ledger(root)["reports"]
     assert result["nextSweepSeconds"] == 3600
+
+
+def test_sweep_report_keeps_early_failed_item_within_cap(tmp_path):
+    failed = {"state": "failed", "task": "epics/E0001-example/T0001-sample", "failureCause": "permission"}
+    rows = [failed] + [{"state": "retained", "index": index} for index in range(250)]
+    result = retention.report(tmp_path, rows, NOW, True)
+    assert result["items"] == [failed] + rows[-199:]
+    assert result["counts"]["failed"] == 1
+    assert result["counts"]["retained"] == 250
+    assert result["omitted"] == 51
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="real macOS ACL/flags")
@@ -106,6 +116,7 @@ def test_scheduled_does_not_relax_protected_directory(workspace, readonly_bundle
     try:
         result = retention.sweep(root, apply=True, now=NOW)
         assert result["counts"]["failed"] == 1, result
+        assert result["items"][0]["failureCause"] == "permission"
         assert license.exists()
         assert stat.S_IMODE(package.stat().st_mode) == 0o555
     finally:

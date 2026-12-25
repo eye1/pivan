@@ -11,6 +11,7 @@ const noop = guardJobObserver();
 export const readFrontendSchedulerObservations = () => [
   ...registry.snapshot(),
   ...(import.meta.env.DEV && storageFixture ? [storageFixture] : []),
+  ...(import.meta.env.DEV && cleanupFixture ? [cleanupFixture] : []),
 ];
 const STORAGE_SMOKE_SCENARIOS = [
   "reuse",
@@ -99,20 +100,52 @@ function seedStorageFixture(root: string | null, scenario: StorageSmokeScenario)
     },
   };
 }
+export type CleanupSmokeScenario = "failure" | "clear";
+let cleanupFixture: JobObservation | null = null;
+function seedCleanupFixture(root: string | null, scenario: CleanupSmokeScenario) {
+  const now = Date.now();
+  cleanupFixture =
+    scenario === "clear"
+      ? null
+      : {
+          jobId: "retention",
+          workspaceRoot: root,
+          instance: "[fixture] cleanup failure — presentation only",
+          generation: 1,
+          active: true,
+          schedule: "Synthetic presentation fixture; no job executed",
+          current: null,
+          latest: {
+            id: Number.MAX_SAFE_INTEGER,
+            startedAt: now - 850,
+            finishedAt: now,
+            outcome: "failure",
+            retentionFailure: {
+              failedCount: 1,
+              items: [{ taskId: "T0091", resource: "scratch", cause: "permission" }],
+              systemTempErrors: 0,
+            },
+          },
+        };
+}
 export const retireSchedulerWorkspace = (root: string) => {
   registry.retireWorkspace(root);
   if (storageFixture?.workspaceRoot === root) storageFixture = null;
+  if (cleanupFixture?.workspaceRoot === root) cleanupFixture = null;
 };
 export function seedSchedulerSmoke(
   workspaceRoot: string | null,
   storageScenario?: StorageSmokeScenario,
+  cleanupScenario?: CleanupSmokeScenario,
 ): boolean {
   if (
     !import.meta.env.DEV ||
-    (storageScenario !== undefined && !STORAGE_SMOKE_SCENARIOS.includes(storageScenario))
+    (storageScenario !== undefined && !STORAGE_SMOKE_SCENARIOS.includes(storageScenario)) ||
+    (cleanupScenario !== undefined && cleanupScenario !== "failure" && cleanupScenario !== "clear")
   )
     return false;
   if (storageScenario) seedStorageFixture(workspaceRoot, storageScenario);
+  if (cleanupScenario) seedCleanupFixture(workspaceRoot, cleanupScenario);
   const success = observeJob("process-cleanup", workspaceRoot, "[fixture] success");
   success.finish(success.start(), "success");
   const failure = observeJob("process-cleanup", workspaceRoot, "[fixture] failure / inactive");

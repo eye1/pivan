@@ -1,4 +1,5 @@
 use super::*;
+use std::process::Command;
 #[test]
 fn retention_smoke_contract_is_narrow_and_portable() {
     let manifest = "/ws/scratch.noindex/E0005/T0001/retention-smoke/allowlist.json";
@@ -281,8 +282,8 @@ fn process_timeout_cancellation_and_inherited_pipe_are_bounded() {
         Some(Duration::from_millis(100)),
     );
     let error = result.unwrap_err();
-    assert!(error.contains("timed out"));
-    assert!(error.contains("effects may be unknown"));
+    assert!(error.timed_out);
+    assert!(error.message.contains("effects may be unknown"));
     assert!(started.elapsed() < Duration::from_secs(2));
     let cancelled = AtomicBool::new(true);
     assert!(
@@ -338,7 +339,7 @@ fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
             Some(Duration::from_secs(10)),
         )
         .unwrap_err();
-        assert!(error.contains("timed out"), "{error}");
+        assert!(error.timed_out, "{error:?}");
         #[cfg(unix)]
         {
             let pid: libc::pid_t = std::fs::read_to_string(timeout_marker(root.path()))
@@ -459,7 +460,8 @@ print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['opera
     )
     .unwrap_or_else(|error| {
         panic!(
-            "{error}; owner {}",
+            "{}; owner {}",
+            error.message,
             std::fs::read_to_string(root.path().join("started")).unwrap_or_default()
         )
     });

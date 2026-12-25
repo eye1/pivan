@@ -321,10 +321,11 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
         elif current != proven["head"]:
             row.update(state="skipped", reason="origin ref advanced/replaced or independently absent; no deletion claimed")
         else:
-            row.update(state="failed", reason="conditional origin deletion refused by server; observed head remains")
+            row.update(state="failed", failureCause="server-refused",
+                       reason="conditional origin deletion refused by server; observed head remains")
         pending.pop(key)
     except ERRORS as exc:
-        row.update(state="failed" if started else "skipped", reason=("uncertain branch effect; reconcile before retry: " if started else "") + str(exc)[:400])
+        retention.record_effect_error(row, started, exc, uncertain_branch=True)
         if started:
             pending[key]["state"] = "uncertain"
     finally:

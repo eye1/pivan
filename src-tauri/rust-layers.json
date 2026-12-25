@@ -135,8 +135,8 @@
     },
     {
       "path": "src/app_operations.rs",
-      "bytes": 27316,
-      "reason": "Bounds the harness process adapter; the process-group kill is skipped when the child ID does not fit a signed pid. Repair inspection reply checks live in their own submodule."
+      "bytes": 26789,
+      "reason": "Bounds the harness adapter after moving child spawn to its process submodule."
     },
     {
       "path": "src/ci_monitor_ops/github.rs",

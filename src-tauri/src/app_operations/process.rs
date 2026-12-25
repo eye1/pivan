@@ -1,7 +1,35 @@
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 
-pub(super) fn configure_app_command(
+pub(super) fn spawn_child_process(
+    workspace: &Path,
+    path: PathBuf,
+    name: &str,
+    id: &str,
+    graceful_cancellation: bool,
+) -> Result<(Child, ChildStdin, ChildStdout, ChildStderr), String> {
+    let mut command = Command::new(path);
+    command.arg("app");
+    configure_app_command(&mut command, workspace, name, id, graceful_cancellation);
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("Failed to start app operation {name}: {err}"))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or("App operation stdin unavailable")?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("App operation stdout unavailable")?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or("App operation stderr unavailable")?;
+    Ok((child, stdin, stdout, stderr))
+}
+
+fn configure_app_command(
     command: &mut Command,
     workspace: &Path,
     name: &str,

@@ -1,5 +1,5 @@
 import { invoke, listen, type UnlistenFn } from "./nativeTransport";
-import type { StorageSmokeScenario } from "../lib/schedulerObservations";
+import type { CleanupSmokeScenario, StorageSmokeScenario } from "../lib/schedulerObservations";
 import type { RenderingRequest } from "../lib/renderingStatus";
 
 export type ScreenshotMethod = "native" | "self-dom";
@@ -84,7 +84,11 @@ export type DevBridgeCommand = RequestFields &
         row?: string;
         sources?: string[];
       }
-    | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
+    | {
+        type: "scheduler-smoke";
+        storageScenario?: StorageSmokeScenario;
+        cleanupScenario?: CleanupSmokeScenario;
+      }
     | { type: "protected-report-smoke"; expectedInstance: string }
     | {
         type: "edit-shortcuts-smoke";

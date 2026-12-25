@@ -242,7 +242,7 @@ with a prior failure, and quiet-check success,
 inactive failure and never-run instances. This command changes
 only bounded diagnostic memory, never dispatches Redux actions, changes preferences,
 starts a job or creates a worker/request. Production rejects it; capture-only transport
-also denies it. Native rows still read actual native memory. Use these labeled fixtures
+also denies it. Native rows read actual native memory unless a presentation fixture is selected below. Use these labeled fixtures
 for representative rendering, not as proof those operations ran. Repeated seeding replaces
 the same labeled cells; exit the owned smoke app afterward. The mixed session outcomes test
 that quiet-turn content remains absent from Scheduler on refresh and reopen, even with running
@@ -261,6 +261,11 @@ untouched. Production rejects seeding/hides the cell; workspace retirement remov
 No scanner/cache/job/worker executes. Files provenance variants can use the existing
 fixture-only Redux dispatch seam. These UI examples must be paired with isolated native
 cache/resource fixtures, not claimed as native incident reproduction or installed behavior.
+
+For cleanup presentation, use `raw '{"type":"scheduler-smoke","cleanupScenario":"failure"}'`.
+The row shows a `[fixture]` failure for one invented task's locked scratch; compare with the
+unseeded row using `cleanupScenario: "clear"`. This overrides only the displayed latest result;
+no cleanup runs. Pair the capture with native and helper checks for real failure reporting.
 
 ## Native Git background smoke
 
