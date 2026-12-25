@@ -123,8 +123,8 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
-      "bytes": 18393,
-      "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
+      "bytes": 18609,
+      "reason": "Add the savedSessions row to the field table; its format lives in docs/kanban-workflows.md."
     }
   ]
 }

@@ -1,6 +1,6 @@
 use super::{
     launch_origin::LaunchOrigin, live_process::NativeLiveStream, session_launch::NativeStartup,
-    EventLoopEmitter, PiRpcSessionHandle,
+    task_sessions::save::Busy, EventLoopEmitter, PiRpcSessionHandle,
 };
 use pivan_domain::pi_history::{delivery::SessionDelivery, PiSessionDisplayType};
 use pivan_domain::pi_live::task_watch::{
@@ -216,6 +216,33 @@ impl Drop for WatchSession {
 }
 
 impl PiRpcSessionHandle {
+    pub(crate) fn note_busy(&self, busy: &mut Busy) -> Result<(), String> {
+        let working = self.notification.busy
+            || self.task_watch.input_hold != InputHold::None
+            || self
+                .recovery
+                .lock()
+                .map_err(|error| error.to_string())?
+                .selection_obstruction()
+                .is_some();
+        if !working {
+            return Ok(());
+        }
+        let binding = self.task_watch.binding();
+        busy.tasks.extend(self.task_path.as_ref().map(|task| {
+            binding.map_or_else(
+                || PathBuf::from(task),
+                |binding| Path::new(&binding.workspace).join(task),
+            )
+        }));
+        busy.files.extend(
+            binding
+                .and_then(|binding| Path::new(&binding.transcript).file_name()?.to_str())
+                .map(str::to_owned),
+        );
+        Ok(())
+    }
+
     pub(crate) fn watch_role(&self) -> Role {
         if self
             .task_watch
@@ -233,6 +260,14 @@ impl PiRpcSessionHandle {
             Role::Implementation
         }
     }
+}
+
+pub(crate) fn busy_work(sessions: &Sessions) -> Result<Busy, String> {
+    let mut busy = Busy::default();
+    for handle in sessions.lock().map_err(|error| error.to_string())?.values() {
+        handle.note_busy(&mut busy)?;
+    }
+    Ok(busy)
 }
 
 fn task_reference(workspace: &Path, task: &str, existing: bool) -> Result<String, String> {

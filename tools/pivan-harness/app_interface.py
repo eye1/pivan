@@ -30,6 +30,7 @@ OPERATIONS = {
     "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record", "pr-ci-time-record"],
     "remote-ci.run-facts": [],
     "remote-ci.run-decline": ["repair-decision-record"],
+    "task.session-copies-save": ["task-session-copies"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
@@ -54,6 +55,7 @@ PAYLOAD_KEYS = {
     "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
     "remote-ci.run-facts": {"query"},
     "remote-ci.run-decline": {"decision"},
+    "task.session-copies-save": {"batch"},
     "summaries.regenerate": {"epic", "task"},
 }
 
@@ -114,7 +116,8 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
                        and set(payload) == expected | {"intent"} and payload["intent"] == "idle-handoff")
     if not isinstance(payload, dict) or (set(payload) != expected and not scoped and not refresh and not idle_inspection):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
-    if any(not isinstance(value, str) or not value or len(value) > (16000 if key in ("selection", "query") else 4096)
+    limits = {"selection": 16000, "query": 16000, "batch": 512 * 1024}
+    if any(not isinstance(value, str) or not value or len(value) > limits.get(key, 4096)
            for key, value in payload.items() if not (refresh and key == "refreshMetadata")):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
     if operation == "source-worktree.remove-destructive" and payload["confirmation"] != "discard-worktree":
@@ -215,6 +218,8 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             if operation == "remote-ci.run-facts":
                 return decisions.run_facts(workspace, payload["query"])
             return decisions.decline(workspace, payload["decision"])
+    if operation == "task.session-copies-save":
+        return load_domain("agent/session_copies.py").save(workspace, payload["batch"])
     if operation == "remote-ci.observe":
         import remote_ci_registration as remote
         return remote.observe_workspace_result(workspace, refresh_metadata=payload.get("refreshMetadata", False))

@@ -92,7 +92,7 @@
   "set_speak_notifications": ["enabled"],
   "get_keep_awake_status": ["app"],
   "set_keep_awake_enabled": ["app", "enabled"],
-  "start_task_retention_scheduler": ["state", "workspace_root", "run_id"],
+  "start_task_retention_scheduler": ["state", "sessions", "workspace_root", "run_id"],
   "stop_task_retention_scheduler": ["state", "workspace_root", "run_id"],
   "pi_rpc_start_session": [
     "session_id",

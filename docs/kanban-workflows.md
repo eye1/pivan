@@ -58,7 +58,22 @@ The **Sessions** block in the task brief lists planning, implementation, review 
 
 **Reviewed** is **Yes** when a reviewer replied, **Not needed** when the current trace has a `Review decided` heading after any last reopening and no reviewer reply is recorded, **Unknown** when neither is recorded and a saved worker transcript is missing, and **No** otherwise. **Extra fixes** means the task was reopened after Done, regardless of why.
 
-Details reads local Pi transcripts on opening and again when any AI session settles or the task's Kanban record or trace changes. Going idle does not save costs. A missing or unreadable [planner transcript](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance) falls back to saved planning facts. For a missing worker file, Details can show the saved model and cost for that file; old records may contain a cost inherited from another run. Saved fallback rows have unknown working time. Reviews without local files cannot be recovered from saved worker metadata. No records are backfilled.
+Details reads local Pi transcripts on opening and again when any AI session settles or the task's Kanban record or trace changes. Going idle does not save costs. A missing or unreadable [planner transcript](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance) falls back to saved planning facts.
+
+Each session is one file name, wherever it ran. The card uses the file on this Mac while it can be read, otherwise the task's [saved copy](#saved-session-copies), otherwise the older saved fields. A copied review counts for **Reviewed** and a copied worker is not missing. Without either file or copy, a missing worker can show the saved model and cost for that file; old records may contain a cost inherited from another run. Those rows have unknown working time, and reviews cannot be recovered from saved worker metadata.
+
+### Saved session copies
+
+After each [hourly cleanup](preferences-diagnostics.md#scheduler-execution-visibility), whatever its outcome, the app copies the card's rows into `kanban.json` so that deleting a session file later changes nothing on the card. Existing tasks are covered the same way.
+
+Each `savedSessions` entry is `{file, bytes, rows}`: the session's file name (its identity across Macs), the file size the copy was taken at, and the card's rows. A row is `{kind, model, knownCostUsd, incomplete, workingMs, timeIncomplete, started}`; `started` is in epoch milliseconds, an unknown value is null and a partial sum keeps its `incomplete` mark. Empty `rows` means the session had no model reply. Entries are ordered by file name, and the card ignores a malformed one.
+
+- **Eligible:** checklist and lane are both Done or both Cancelled, the saved run state is not active with a heartbeat in the last six hours, and no session on the task or its files is mid-turn. An open idle session does not block.
+- **What is read:** a session with no copy, or whose file grew. A file smaller than its copy, unreadable, or changed while being read leaves the copy as it is. The older saved fields are never copied.
+- **Limit:** about 30 seconds per run and always at least one session, newest closed first; sessions that failed last time go last.
+- **Writing:** only the `savedSessions` list changes. There is no trace entry, summary sync, commit or `lastUpdated` change; ordinary workspace sync picks the files up. A busy or changed task is skipped until a later run. Failures and counts go to the app log.
+
+A copy is never dropped because its file is missing. A task renumbered after its sessions ran is not matched to them by file name, so it may have no copy; check for the copy before deleting any session file.
 
 ## New-task configuration validation
 

@@ -220,6 +220,8 @@ submission rely on this, and holding both would deadlock against the child.
   The caller selects the policy, not the environment. Directories must be
   canonical, opened with `O_DIRECTORY | O_NOFOLLOW` and still match the held
   device and inode after waiting. File snapshots and pre-write checks still apply.
+  A writer may remove the empty Kanban folder it created, while still holding
+  its lock (the session-copy save does); a waiter on it refuses on that check.
 - **Git waits:** native interactive work waits 3 seconds and native background
   work refuses immediately. Foreground task creation, task base sync and workspace
   publish share a 10-second wait for the Git mutation lock. Worktree removal and

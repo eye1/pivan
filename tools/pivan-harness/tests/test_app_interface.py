@@ -74,6 +74,8 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"runLocator": "exact-protected-run"}
     if operation == "remote-ci.repair-create":
         payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run", "action": "create-only"}
+    if operation == "task.session-copies-save":
+        payload = {"batch": "{}"}
     if operation in ("remote-ci.run-facts", "remote-ci.run-decline"):
         payload = {"query" if operation.endswith("facts") else "decision": "{}"}
     if operation == "retention.sweep":

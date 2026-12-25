@@ -5,7 +5,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+mod saved;
+mod sources;
+pub use saved::{closed_for_saving, copy_state, saved_sessions, CopyState, SavedSession};
+pub use sources::{
+    planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,
+};
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SessionKind {
     Planning,
@@ -23,7 +30,7 @@ pub enum Reviewed {
     No,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRow {
     pub kind: SessionKind,
@@ -32,8 +39,14 @@ pub struct SessionRow {
     pub incomplete: bool,
     pub working_ms: Option<u64>,
     pub time_incomplete: bool,
-    #[serde(skip)]
-    started: Option<i64>,
+    pub started: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionRole {
+    Planner,
+    Worker,
+    Review,
 }
 
 #[derive(Serialize)]
@@ -184,40 +197,32 @@ impl SessionDetailsBuilder {
         });
     }
 
-    pub fn add_planner_transcript<E>(
-        &mut self,
+    pub fn session_rows<E>(
+        &self,
+        role: SessionRole,
         entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) {
-        if let Ok(Some(planning)) = self.transcript_rows(|_| SessionKind::Planning, entries) {
-            self.rows.retain(|row| row.kind != SessionKind::Planning);
-            self.rows.extend(planning);
-        }
+    ) -> Result<Vec<SessionRow>, E> {
+        let kind_for = |time| match role {
+            SessionRole::Planner => SessionKind::Planning,
+            SessionRole::Review => SessionKind::Review,
+            SessionRole::Worker => worker_kind(time, self.reopened),
+        };
+        self.transcript_rows(kind_for, entries)
     }
 
-    pub fn add_transcript<E>(
-        &mut self,
-        review: bool,
-        entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<(), E> {
-        let kind_for = |time| {
-            if review {
-                SessionKind::Review
-            } else {
-                worker_kind(time, self.reopened)
-            }
-        };
-        if let Some(rows) = self.transcript_rows(kind_for, entries)? {
-            self.review_found |= review;
-            self.rows.extend(rows);
+    pub fn add_rows(&mut self, rows: Vec<SessionRow>) {
+        if rows.iter().any(|row| row.kind == SessionKind::Planning) {
+            self.rows.retain(|row| row.kind != SessionKind::Planning);
         }
-        Ok(())
+        self.review_found |= rows.iter().any(|row| row.kind == SessionKind::Review);
+        self.rows.extend(rows);
     }
 
     fn transcript_rows<E>(
         &self,
         kind_for: impl Fn(Option<i64>) -> SessionKind,
         entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<Option<Vec<SessionRow>>, E> {
+    ) -> Result<Vec<SessionRow>, E> {
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
         let mut model_reply = false;
@@ -305,14 +310,16 @@ impl SessionDetailsBuilder {
                 None => row.incomplete = true,
             }
         }
-        Ok(model_reply.then(|| {
-            rows.into_values()
-                .map(|mut row| {
-                    row.time_incomplete |= row.working_ms.is_none();
-                    row
-                })
-                .collect()
-        }))
+        if !model_reply {
+            return Ok(Vec::new());
+        }
+        Ok(rows
+            .into_values()
+            .map(|mut row| {
+                row.time_incomplete |= row.working_ms.is_none();
+                row
+            })
+            .collect())
     }
 
     pub fn finish(mut self, trace: &str) -> TaskSessionDetails {

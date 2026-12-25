@@ -303,10 +303,15 @@ pub(crate) async fn save_task_cleanup_preferences(
 #[tauri::command]
 pub(crate) fn start_task_retention_scheduler(
     state: State<task_retention_ops::SchedulerState>,
+    sessions: State<RpcGlobalState>,
     workspace_root: String,
     run_id: String,
 ) -> Result<(), String> {
-    task_retention_ops::start(&state, workspace_root, run_id)
+    let sessions = sessions.0.clone();
+    let after_sweep = pi_rpc_ops::task_sessions::save::after_cleanup(move || {
+        pi_rpc_ops::task_watch::busy_work(&sessions)
+    });
+    task_retention_ops::start(&state, workspace_root, run_id, after_sweep)
 }
 
 #[tauri::command]
