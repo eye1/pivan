@@ -216,7 +216,7 @@ fn read_from(
         .as_deref()
         .and_then(|path| planner_transcript(directory, sessions_root, Path::new(path)))
     {
-        let _ = details.add_planner_transcript(transcript_entries(file));
+        details.add_planner_transcript(transcript_entries(file));
     }
     let mut paths = match physical_child_dir(directory, sessions_root) {
         Ok(()) => list_candidates(directory, epic, task)?,

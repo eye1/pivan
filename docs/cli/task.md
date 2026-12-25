@@ -191,11 +191,9 @@ free-text values. The stub writes them verbatim into its original schema-v1
 `kanban.json` with Dispatcher-managed/A3 Intake/Ready defaults, null scheduler/owner,
 and optional `createdWithPivanVersion`. Guided Create can also capture
 [planner provenance](../../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance).
-Retries and reconciliation preserve the original values; reconciliation does not
-accept replacements.
-No implementation version is inferred at creation. See
+Retries and reconciliation retain the original values. See
 [Pivan version provenance](../../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance)
-for deterministic version sources, Unknown and first confirmed implementation capture.
+for capture rules; task creation does not infer an implementation version.
 
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
 creating-to-finalized expansion, existing JSON result keys, receipts, retry budgets,

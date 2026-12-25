@@ -171,12 +171,11 @@ impl SessionDetailsBuilder {
     pub fn add_planner_transcript<E>(
         &mut self,
         entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<(), E> {
-        if let Some(planning) = self.transcript_rows(|_| SessionKind::Planning, entries)? {
+    ) {
+        if let Ok(Some(planning)) = self.transcript_rows(|_| SessionKind::Planning, entries) {
             self.rows.retain(|row| row.kind != SessionKind::Planning);
             self.rows.extend(planning);
         }
-        Ok(())
     }
 
     pub fn add_transcript<E>(
