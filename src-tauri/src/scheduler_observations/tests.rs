@@ -5,7 +5,7 @@ fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
     let old = state.observe("storage-usage", Some("A"), true, "cadence".into());
     let first = state.begin(old.generation, 10);
     let detail = || {
-        Some(AttemptDetails::StorageUsage(StorageAttempt {
+        Some(AttemptDetails::StorageUsage(Box::new(StorageAttempt {
             sampling: Some("best-effort-v1"),
             churn_observed: Some(true),
             stage: "collecting",
@@ -15,7 +15,7 @@ fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
             shared_inodes: 2,
             unresolved_shared: 2,
             refresh: None,
-        }))
+        })))
     };
     state.finish(old.generation, first, "incomplete", 20, detail());
     let next = state.observe("storage-usage", Some("A"), true, "cadence".into());
@@ -31,7 +31,7 @@ fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
         second,
         "failure",
         50,
-        Some(AttemptDetails::StorageUsage(StorageAttempt {
+        Some(AttemptDetails::StorageUsage(Box::new(StorageAttempt {
             sampling: None,
             churn_observed: None,
             stage: "verifying",
@@ -41,7 +41,7 @@ fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
             shared_inodes: 0,
             unresolved_shared: 0,
             refresh: None,
-        })),
+        }))),
     );
     let latest = serde_json::to_value(state.cells[0].latest.as_ref().unwrap()).unwrap();
     assert_eq!(latest["storageUsage"]["cause"], "unsafe-or-unreadable");

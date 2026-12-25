@@ -66,7 +66,7 @@ pub(crate) struct StorageAttempt {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum AttemptDetails {
-    StorageUsage(StorageAttempt),
+    StorageUsage(Box<StorageAttempt>),
     RetentionFailure(RetentionFailure),
 }
 #[derive(Clone, Debug, Serialize)]
@@ -245,7 +245,11 @@ impl Observer {
         outcome: &'static str,
         detail: StorageAttempt,
     ) {
-        self.finish_with_details(id, outcome, Some(AttemptDetails::StorageUsage(detail)));
+        self.finish_with_details(
+            id,
+            outcome,
+            Some(AttemptDetails::StorageUsage(Box::new(detail))),
+        );
     }
     pub(crate) fn finish_retention(
         &self,
