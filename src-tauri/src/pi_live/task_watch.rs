@@ -202,7 +202,7 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
-        if self.assistant().is_some() {
+        if self.display_type == Some(PiSessionDisplayType::Epic) {
             crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }
         self.retain_undelivered();
