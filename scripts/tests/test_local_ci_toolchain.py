@@ -94,9 +94,7 @@ elif name == "cargo":
             sys.exit("error: no such command: `udeps`")
         if scenario == "broken-udeps":
             sys.exit("udeps dynamic loader fixture failure")
-        pins = (pathlib.Path.cwd() / "scripts/cargo-udeps-pins.sh").read_text().splitlines()
-        version = next(pin.split("=", 1)[1] for pin in pins if pin.startswith("PINNED_UDEPS_VERSION="))
-        print(f"cargo-udeps {version}")
+        print("cargo-udeps " + os.environ["PINNED_UDEPS_VERSION"])
     elif args and args[0] in ("rustc", "udeps"):
         assert os.environ.get("RUSTUP_AUTO_INSTALL") == "0"
         assert os.environ["RUSTC"] == str(root / "selected toolchain" / "rustc")

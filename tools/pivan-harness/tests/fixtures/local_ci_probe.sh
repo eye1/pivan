@@ -88,7 +88,6 @@ case "$name" in
         broken-udeps) echo 'udeps dynamic loader fixture failure' >&2; exit 1 ;;
         wrong-udeps-version) echo 'cargo-udeps 0.0.0'; exit 0 ;;
       esac
-      . scripts/cargo-udeps-pins.sh
       printf 'cargo-udeps %s\n' "$PINNED_UDEPS_VERSION"
     elif [[ $1 == rustc || $1 == udeps ]]; then
       [[ $RUSTUP_AUTO_INSTALL == 0 && $RUSTC == "$PROBE_ROOT/selected toolchain/rustc" && $RUSTDOC == "$PROBE_ROOT/selected toolchain/rustdoc" ]] || exit 95

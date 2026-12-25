@@ -59,7 +59,7 @@ jobs:
 
       - name: Run frontend tests and enforce coverage floors
         run: >-
-          npm run test:coverage -- --maxWorkers=2 --coverage.reporter=json-summary
+          npm run test:coverage -- --maxWorkers=1 --coverage.reporter=json-summary
           --coverage.thresholds.statements=90 --coverage.thresholds.branches=85
           --coverage.thresholds.functions=90 --coverage.thresholds.lines=90
 
