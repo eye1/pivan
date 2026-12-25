@@ -121,6 +121,18 @@ fn physical_child_dir(path: &Path, root: &Path) -> Result<(), io::Error> {
     Ok(())
 }
 
+fn open_transcript(root: &Path, path: &Path) -> io::Result<File> {
+    physical_child_dir(path.parent().unwrap_or(root), root)?;
+    open_regular(path)
+}
+
+fn transcript_entries(file: File) -> impl Iterator<Item = io::Result<serde_json::Value>> {
+    BufReader::new(file).lines().filter_map(|line| match line {
+        Ok(line) if line.trim().is_empty() => None,
+        other => Some(other.and_then(|line| serde_json::from_str(&line).map_err(io::Error::other))),
+    })
+}
+
 fn observe_transcript(
     details: &mut SessionDetailsBuilder,
     root: &Path,
@@ -128,17 +140,12 @@ fn observe_transcript(
     review: bool,
     saved: Option<&SavedWorker>,
 ) {
-    let opened =
-        physical_child_dir(path.parent().unwrap_or(root), root).and_then(|()| open_regular(path));
-    match opened {
+    match open_transcript(root, path) {
         Ok(file) => {
-            let entries = BufReader::new(file).lines().filter_map(|line| match line {
-                Ok(line) if line.trim().is_empty() => None,
-                other => Some(
-                    other.and_then(|line| serde_json::from_str(&line).map_err(io::Error::other)),
-                ),
-            });
-            if details.add_transcript(review, entries).is_err() {
+            if details
+                .add_transcript(review, transcript_entries(file))
+                .is_err()
+            {
                 details.add_unreadable(review, saved);
             }
         }
@@ -151,6 +158,17 @@ fn observe_transcript(
         }
         Err(_) => details.add_unreadable(review, saved),
     }
+}
+
+fn planner_transcript(directory: &Path, root: &Path, path: &Path) -> Option<File> {
+    let name = path.strip_prefix(directory).ok()?.to_str()?;
+    let origin = name
+        .strip_prefix("guided-create-origin-")?
+        .strip_suffix(".jsonl")?;
+    if origin.is_empty() || origin.contains('/') {
+        return None;
+    }
+    open_transcript(root, path).ok()
 }
 
 pub(crate) fn read(workspace: &Path, task_path: &Path) -> Result<TaskSessionDetails, String> {
@@ -193,6 +211,13 @@ fn read_from(
     }
     let trace = task_text(&physical, "trace.md")?.unwrap_or_default();
     let mut details = SessionDetailsBuilder::new(&metadata);
+    if let Some(file) = metadata
+        .planner_session_path
+        .as_deref()
+        .and_then(|path| planner_transcript(directory, sessions_root, Path::new(path)))
+    {
+        details.add_planner_transcript(transcript_entries(file));
+    }
     let mut paths = match physical_child_dir(directory, sessions_root) {
         Ok(()) => list_candidates(directory, epic, task)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeMap::new(),

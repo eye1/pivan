@@ -28,7 +28,7 @@
     },
     {
       "path": "src-tauri/crates/pivan-domain/src/task/metadata.rs",
-      "bytes": 52736,
+      "bytes": 52358,
       "reason": "Existing task metadata owner parses task packets and assembles catalog records."
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "path": "tools/pivan-harness/runtime/agent/task_stub_publication.py",
-      "bytes": 41407,
+      "bytes": 40173,
       "reason": "Existing task stub publisher coordinates admission, persistence and recovery."
     }
   ]

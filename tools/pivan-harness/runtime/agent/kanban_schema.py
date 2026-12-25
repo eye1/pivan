@@ -78,7 +78,7 @@ def validate(
 
 
 def _validate_task_metadata(data: dict[str, Any]) -> None:
-    for key in ("createdWithPivanVersion", "firstImplementationPivanVersion"):
+    for key in ("createdWithPivanVersion", "firstImplementationPivanVersion", "plannerSessionPath"):
         if key in data:
             _nullable_string(data[key], key)
     if "plannerModel" in data:

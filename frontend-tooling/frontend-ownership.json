@@ -295,7 +295,6 @@
       "src/features/kanban/events/useTaskSuccessors.ts",
       "src/features/kanban/hooks/useClosedTaskPullRequests.ts",
       "src/features/kanban/model/kanbanBoard.ts",
-      "src/features/kanban/state/kanbanCostThunks.ts",
       "src/features/kanban/state/kanbanStartDialogSlice.ts",
       "src/features/kanban/state/backgroundTaskJobsSlice.ts",
       "src/features/kanban/ui/BackgroundTaskStartsIndicator.tsx",

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { loadKanbanFilterPrefs } from "../features/kanban/ui/kanbanBoardUi";
 import * as piRpc from "../services/piRpc";
+import * as piRpcEvents from "../services/piRpcEvents";
 import { capturedBindings } from "./callbackCapture";
 import {
   Board,
@@ -441,6 +442,35 @@ describe("Kanban board presentation", () => {
       }
     },
   );
+
+  it("refreshes the open Sessions card after any Pi session goes idle", async () => {
+    const task = makeTaskSummary({ kanban: makeKanbanMetadata() });
+    const readSessions = vi.spyOn(piRpc, "readTaskSessions");
+    const listenDone = vi.spyOn(piRpcEvents, "onPiRpcDone").mockResolvedValue(() => undefined);
+    const sessionDetails = (knownCostUsd: number) => ({
+      rows: [
+        { kind: "planning" as const, model: "fixture/planner", knownCostUsd, incomplete: false },
+      ],
+      reviewed: "no" as const,
+      extraFixes: false,
+    });
+    readSessions.mockResolvedValue(sessionDetails(1.25));
+    try {
+      renderWorkspace(makePivanWorkspaceWithTasks([task]));
+      const detail = openDetails(taskCard(task));
+      const sessions = within(
+        await detail.findByRole("list", { name: "Sessions by model and cost" }),
+      );
+      expect(sessions.getByText("$1.25")).toBeVisible();
+      readSessions.mockResolvedValue(sessionDetails(2.5));
+      act(() => listenDone.mock.calls[0][0]({ sessionId: "unrelated-session" }));
+      expect(await sessions.findByText("$2.50")).toBeVisible();
+      expect(readSessions).toHaveBeenLastCalledWith(task.path);
+    } finally {
+      readSessions.mockRestore();
+      listenDone.mockRestore();
+    }
+  });
 
   it("shows elapsed execution once alongside the repository evidence", () => {
     localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));

@@ -2,6 +2,9 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod timestamp;
+use timestamp::is_kanban_timestamp;
+
 type KanbanExtensions = BTreeMap<String, serde_json::Value>;
 
 fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -458,6 +461,8 @@ pub struct KanbanMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planner_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planner_session_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_implementation_pivan_version: Option<String>,
     pub warnings: Vec<String>,
     #[serde(skip)]
@@ -543,6 +548,7 @@ impl KanbanMetadata {
             implementation_started_at: None,
             created_with_pivan_version: None,
             planner_model: None,
+            planner_session_path: None,
             first_implementation_pivan_version: None,
             warnings: Vec::new(),
             read_warnings: Vec::new(),
@@ -1044,19 +1050,6 @@ fn validate_remote_ci_observation(
         ));
     }
     validate_remote_ci_checks(&observation.checks, &format!("{path}.checks"))
-}
-
-fn is_kanban_timestamp(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    let structural = matches!(bytes.len(), 20 | 25)
-        && matches!(bytes.get(4), Some(b'-'))
-        && matches!(bytes.get(7), Some(b'-'))
-        && matches!(bytes.get(10), Some(b'T'))
-        && matches!(bytes.get(13), Some(b':'))
-        && matches!(bytes.get(16), Some(b':'))
-        && (matches!(bytes.get(19), Some(b'Z'))
-            || (matches!(bytes.get(19), Some(b'+' | b'-')) && matches!(bytes.get(22), Some(b':'))));
-    structural && DateTime::parse_from_rfc3339(value).is_ok()
 }
 
 pub fn parse_task_created_by(content: &str) -> Option<String> {

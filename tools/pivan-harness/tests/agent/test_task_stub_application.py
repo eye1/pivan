@@ -105,7 +105,7 @@ def test_recover_published_revalidates_around_legacy_alignment_only(publisher, m
     monkeypatch.setattr(publisher, "verify_local_preparation", effects.local)
     monkeypatch.setattr(publisher, "verify_recovery_inputs", effects.align)
     monkeypatch.setattr(publisher, "rel", lambda path: path.relative_to(WORKSPACE).as_posix())
-    monkeypatch.setattr(publication, "harness_python", lambda: "fixture-python")
+    monkeypatch.setattr(reconcile, "harness_python", lambda: "fixture-python")
     recovered = publisher.recover_published(FAILURE, REMOTE, EPIC, observation_only=observation_only)
     assert recovered["commit"] == COMMIT and recovered["push_status"] == "pushed"
     if observation_only:

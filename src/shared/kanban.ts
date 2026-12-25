@@ -299,6 +299,7 @@ export type KanbanMetadata = {
   implementationStartedAt?: string | null;
   createdWithPivanVersion?: string | null;
   plannerModel?: string | null;
+  plannerSessionPath?: string | null;
   firstImplementationPivanVersion?: string | null;
   planningSessionCostUsd?: number | null;
   warnings: string[];

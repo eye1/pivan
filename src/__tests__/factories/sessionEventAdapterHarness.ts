@@ -174,8 +174,6 @@ export function sessionWorkflowFixture(
     refreshSettings: vi.fn(),
     probeState: vi.fn(() => ({ requestId: `probe-${++probeSequence}`, sent: Promise.resolve() })),
     processGuidedTaskCreationEvidence: vi.fn(),
-    persistKanbanSchedulerSessionCost: vi.fn(),
-    persistGuidedCreatePlanningSessionCost: vi.fn(),
     reconcileReceipts: vi.fn(async () => ({ capable: false, outstanding: false })),
     reconcileReady: vi.fn(async () => {}),
     receiptUnavailable: vi.fn(),

@@ -11,8 +11,6 @@ import {
   processGuidedTaskCreationEvidence,
   reconcileTaskCreatedReceipts,
 } from "../../../store/thunks/harnessThunks";
-import { persistGuidedCreatePlanningSessionCost } from "../../kanban/state/kanbanCostThunks";
-import { persistKanbanSchedulerSessionCost } from "../../kanban/state/kanbanThunks";
 import { reconcileTaskReady } from "../../kanban/events/taskReadyThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/gitSlice";
@@ -54,12 +52,6 @@ export function createSessionEffects(
     probeState: probePiRpcState,
     processGuidedTaskCreationEvidence: (payload) => {
       void dispatch(processGuidedTaskCreationEvidence(payload));
-    },
-    persistKanbanSchedulerSessionCost: (payload) => {
-      void dispatch(persistKanbanSchedulerSessionCost(payload));
-    },
-    persistGuidedCreatePlanningSessionCost: (payload) => {
-      void dispatch(persistGuidedCreatePlanningSessionCost(payload));
     },
     reconcileReceipts: (cockpitSessionId, sessionId, excluded) =>
       dispatch(

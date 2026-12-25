@@ -64,8 +64,6 @@ async function open(cockpitSessionId: number | null = 7) {
     refreshSettings: vi.fn(),
     probeState: vi.fn(() => ({ requestId: `probe-${++probe}`, sent: Promise.resolve() })),
     processGuidedTaskCreationEvidence: vi.fn(),
-    persistKanbanSchedulerSessionCost: vi.fn(),
-    persistGuidedCreatePlanningSessionCost: vi.fn(),
     reconcileReceipts: vi.fn(async () => ({ capable: false, outstanding: false })),
     reconcileReady: vi.fn(async () => {}),
     receiptUnavailable: vi.fn(),

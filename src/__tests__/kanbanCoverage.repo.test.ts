@@ -5,7 +5,6 @@ import {
   parseKanbanJsonContent,
   stringifyKanbanMetadata,
 } from "../features/kanban/model/kanbanJson";
-import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
 
 function fixture(coverage: unknown, present = true) {
   const metadata = { ...structuredClone(wire.metadata), warnings: [] as string[] };
@@ -21,16 +20,6 @@ describe("canonical remote-CI coverage wire parity", () => {
     const parsed = parseKanbanJsonContent(JSON.stringify(metadata));
     expect(parsed).toEqual(metadata);
     expect(JSON.parse(stringifyKanbanMetadata(parsed!))).toEqual(metadata);
-    const updated = updateKanbanPlanningSessionCostContent({
-      existingKanbanContent: JSON.stringify(metadata),
-      cost: 1.25,
-      timestamp: "2026-10-08T13:00:00Z",
-    });
-    expect(JSON.parse(updated!)).toEqual({
-      ...metadata,
-      planningSessionCostUsd: 1.25,
-      lastUpdated: "2026-10-08T13:00:00Z",
-    });
   });
 
   it.each(wire.invalid.map((coverage) => ({ coverage })))(
@@ -55,22 +44,14 @@ describe("canonical remote-CI coverage wire parity", () => {
     expect(parsed?.remoteCi?.runHistory[0].conclusion).toBe("failure");
   });
 
-  it("preserves adjacent merge delegation/error and scheduler controls during an ordinary cost update", () => {
+  it("round-trips adjacent merge delegation, merge errors and scheduler controls", () => {
     const metadata = fixture(wire.valid[1]);
     Object.assign(metadata.remoteCi.runHistory[0], {
       mergeDelegation: control,
       mergeError: "retained failed merge observation",
     });
-    const updated = updateKanbanPlanningSessionCostContent({
-      existingKanbanContent: JSON.stringify(metadata),
-      cost: 3,
-      timestamp: "2026-10-08T13:00:00Z",
-    });
-    expect(JSON.parse(updated!)).toEqual({
-      ...metadata,
-      planningSessionCostUsd: 3,
-      lastUpdated: "2026-10-08T13:00:00Z",
-    });
+    const parsed = parseKanbanJsonContent(JSON.stringify(metadata));
+    expect(JSON.parse(stringifyKanbanMetadata(parsed!))).toEqual(metadata);
   });
 
   it.each(["top", "history"])("retains opaque unknown %s fields", (level) => {

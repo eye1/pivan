@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { subscribeWorkspaceFileChanges } from "../../../services/fileWatcher";
 import { readTaskSessions } from "../../../services/piRpc";
+import { onPiRpcDone } from "../../../services/piRpcEvents";
 import type { TaskSessionDetails } from "../../../shared/kanban";
 
 type TaskSessionsState =
@@ -47,17 +48,22 @@ export function useTaskSessions(taskPath: string): TaskSessionsState {
         void refresh();
       }, 200);
     }
-    const subscription = subscribeWorkspaceFileChanges(({ path }) => {
-      if (path === `${taskPath}/kanban.json` || path === `${taskPath}/trace.md`) schedule();
-    });
-    void subscription.then(refresh, refresh);
+    const subscriptions = [
+      subscribeWorkspaceFileChanges(({ path }) => {
+        if (path === `${taskPath}/kanban.json` || path === `${taskPath}/trace.md`) schedule();
+      }),
+      onPiRpcDone(schedule),
+    ];
+    void Promise.allSettled(subscriptions).then(refresh);
     return () => {
       disposed = true;
       clearTimeout(timer);
-      void subscription.then(
-        (unlisten) => unlisten(),
-        () => undefined,
-      );
+      for (const subscription of subscriptions) {
+        void subscription.then(
+          (unlisten) => unlisten(),
+          () => undefined,
+        );
+      }
     };
   }, [taskPath]);
   return result?.path === taskPath ? result.state : { status: "loading" };

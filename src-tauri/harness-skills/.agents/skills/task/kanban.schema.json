@@ -81,6 +81,7 @@
       "pattern": "^[\\u0021-\\u002e\\u0030-\\u007e]+/[\\u0021-\\u007e]+$(?![\\s\\S])"
     },
     "firstImplementationPivanVersion": { "type": ["string", "null"] },
+    "plannerSessionPath": { "type": ["string", "null"] },
     "planningSessionCostUsd": { "type": ["number", "null"], "minimum": 0 },
     "warnings": { "$ref": "#/$defs/stringArray" },
     "historicalExecutionEvidence": {

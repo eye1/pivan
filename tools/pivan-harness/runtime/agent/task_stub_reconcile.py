@@ -8,7 +8,7 @@ from typing import Any
 import task_stub_rules as rules
 from task_stub_rules import StubError
 from task_stub_files import (
-    canonical_path, directory_identity, publication_channel, read_publication_json, record_exists,
+    canonical_path, directory_identity, harness_python, publication_channel, read_publication_json, record_exists,
     redirected, retain_publication_json,
 )
 from task_stub_git import CommandResult, CreationMutationBusy
@@ -46,6 +46,59 @@ class PublicationReconciliation:
         if original != replayed:
             raise StubError("remote task files differ from the recorded publication")
         return commits[0]
+
+    def verify_recovery_inputs(self, exc: PushFailed, epic_dir: Path, expected_head: str | None = None) -> None:
+        if self.run(["git", "rev-parse", "HEAD"]).stdout.strip() != (expected_head or exc.commit_sha):
+            raise StubError("local HEAD changed after publication attempt")
+        self.ensure_on_main()
+        dirty = self.run(["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored",
+                     "--", *self.publication_paths(epic_dir, exc.reservation)]).stdout
+        if dirty:
+            raise StubError("local task/summary state changed after publication attempt")
+
+    def fresh_remote_publication(self, exc: PushFailed) -> tuple[str, bool]:
+        self.run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
+        remote = self.run(["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]).stdout.strip()
+        ancestry = self.run(["git", "merge-base", "--is-ancestor", exc.commit_sha, remote], check=False)
+        if ancestry.returncode not in (0, 1):
+            raise StubError("cannot verify attempted publication ancestry")
+        return remote, ancestry.returncode == 0
+
+    def verify_retained_identity(self, exc: PushFailed, remote: str, epic_dir: Path) -> None:
+        task = self.rel(Path(exc.reservation["task_dir"]))
+        checklist = task + "/checklist.md"
+        listing = self.run(["git", "ls-tree", "-d", "--name-only", f"{remote}:{self.rel(epic_dir)}"]).stdout.splitlines()
+        if not rules.unique_task_listing(listing, exc.reservation["task_id"], Path(task).name):
+            raise StubError("remote task ID is missing or collides with a different identity")
+        original = self.run(["git", "show", f"{exc.commit_sha}:{checklist}"]).stdout
+        current = self.run(["git", "show", f"{remote}:{checklist}"]).stdout
+        rules.require_retained_checklist(original, current, exc.reservation["task_id"])
+        for name in ("checklist.md", "plan.md", "trace.md"):
+            entry = self.run(["git", "ls-tree", remote, "--", f"{task}/{name}"]).stdout
+            if not entry.startswith("100644 blob "):
+                raise StubError(f"remote task artifact missing or not a regular file: {name}")
+        deleted = self.run(["git", "log", "--format=%H", "--full-history", "-m", "--no-renames", "--diff-filter=D",
+                       f"{exc.commit_sha}..{remote}", "--", task]).stdout
+        if deleted:
+            raise StubError("remote task files were removed/replaced after publication")
+        index = self.run(["git", "show", f"{remote}:{self.rel(epic_dir / 'INDEX.md')}"]).stdout
+        if not rules.has_unique_index_row(index, Path(task).name):
+            raise StubError("remote task generated row is missing or ambiguous")
+
+    def recover_published(self, exc: PushFailed, remote: str, epic_dir: Path, *, observation_only: bool = False) -> dict[str, Any]:
+        self.verify_retained_identity(exc, remote, epic_dir)
+        if observation_only:
+            self.verify_local_preparation(exc)
+            return {**exc.reservation, "commit": exc.commit_sha, "push_status": "pushed", "base_sha": exc.base_sha,
+                    "publication": {"state": "published", "requestId": exc.commit_sha, "owner": "none",
+                                    "remoteCommit": remote, "localAlignment": "preserved",
+                                    "failure": (exc.push.stderr or exc.push.stdout).strip()}}
+        self.verify_recovery_inputs(exc, epic_dir)
+        self.run(["git", "merge", "--ff-only", remote])
+        self.run([harness_python(), str(self.checklist_script), "verify",
+             self.rel(Path(exc.reservation["task_dir"]) / "checklist.md")])
+        self.verify_recovery_inputs(exc, epic_dir, remote)
+        return {**exc.reservation, "commit": exc.commit_sha, "push_status": "pushed", "base_sha": exc.base_sha}
 
     def reconcile_creation_attempt(self, path: Path) -> dict[str, Any]:
         with self.managed_creation_mutation():

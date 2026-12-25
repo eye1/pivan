@@ -97,6 +97,70 @@ fn reads_matching_and_saved_files_once_without_following_symlinks() {
 }
 
 #[test]
+fn planner_uses_local_create_replies_and_falls_back_without_touching_review_facts() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let task = TaskWorld::new(&root).task("E0001-fixture", "T0001-short", "✅ Done");
+    let sessions = root.join("sessions");
+    let directory = sessions.join("--workspace--");
+    fs::create_dir_all(&directory).unwrap();
+    let name = "guided-create-origin-test.jsonl";
+    let planner = directory.join(name);
+    let outside = root.join(name);
+    let reply = |name, cost: f64| {
+        json!({"type":"message", "message":{
+            "role":"assistant", "timestamp":0, "provider":"p", "model":name,
+            "usage":{"cost":{"total":cost}}
+        }})
+    };
+    let history = format!(
+        "{}\n{}\n{}\n",
+        reply("a", 1.0),
+        reply("a", 2.0),
+        reply("b", 4.0)
+    );
+    let mut metadata = kanban("Done", "Done");
+    metadata.planner_model = Some("p/saved".into());
+    metadata.planning_session_cost_usd = Some(8.0);
+    metadata.planner_session_path = Some(planner.to_str().unwrap().into());
+    write_kanban(&task, &metadata);
+    let rows = || {
+        let details = read_from(&root, &task, &sessions, &directory).unwrap();
+        assert_eq!(details.reviewed, Reviewed::No);
+        assert!(!details.extra_fixes);
+        details
+            .rows
+            .into_iter()
+            .map(|row| {
+                assert_eq!(row.kind, SessionKind::Planning);
+                (row.model.unwrap(), row.known_cost_usd.unwrap())
+            })
+            .collect::<Vec<_>>()
+    };
+    let saved = vec![("p/saved".into(), 8.0)];
+    assert_eq!(rows(), saved);
+    fs::write(&planner, &history).unwrap();
+    assert_eq!(rows(), [("p/a".into(), 3.0), ("p/b".into(), 4.0)]);
+    for no_reply in [
+        format!("{history}not json"),
+        json!({"type":"model_change","provider":"p","modelId":"requested"}).to_string(),
+    ] {
+        fs::write(&planner, no_reply).unwrap();
+        assert_eq!(rows(), saved);
+    }
+    fs::remove_file(&planner).unwrap();
+    fs::write(&outside, &history).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, &planner).unwrap();
+        assert_eq!(rows(), saved);
+    }
+    metadata.planner_session_path = Some(outside.to_str().unwrap().into());
+    write_kanban(&task, &metadata);
+    assert_eq!(rows(), saved);
+}
+
+#[test]
 fn only_a_worker_transcript_the_board_no_longer_records_is_earlier() {
     let root = tempfile::tempdir().unwrap();
     let task = TaskWorld::new(root.path()).task("E0001-demo", "T0001-one", "🟡 In progress");
