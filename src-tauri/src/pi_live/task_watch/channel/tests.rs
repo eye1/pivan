@@ -890,7 +890,8 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
                 ..binding.clone()
             });
             handle.task_path = (id != "caller").then(|| task_path.to_owned());
-            handle.task_watch.reviewer = id == "reviewer";
+            handle.task_watch.display_type = (id == "reviewer")
+                .then_some(pivan_domain::pi_history::PiSessionDisplayType::Reviewer);
         }
         let caller = handles.get_mut("caller").unwrap();
         caller.task_watch.binding = Some(binding.clone());

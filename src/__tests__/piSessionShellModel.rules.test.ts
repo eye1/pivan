@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPiSessionTabViews,
-  epicAssistantLaunchIdentity,
   findLiveRegisteredPiTab,
   mergePiSessionTabs,
   reconcilePiSessionPlacement,
@@ -137,20 +136,6 @@ describe("piSessionShellModel", () => {
       ).toMatchObject({ epicId: null, role: displayType });
     },
   );
-  it.each([
-    ["Epic assistant · E0007 · garmin", "E0007"],
-    ["Epic assistant E0005 pivan", "E0005"],
-    ["Investigation E0007 garmin", null],
-    ["Epic assistant · E007 · garmin", null],
-    ["Epic assistant · E0007 garmin", null],
-    ["Epic assistant E0007 · garmin", null],
-    ["Epic assistant · E0007 · ", null],
-  ])("recognizes only bounded saved epic identity: %s", (label, epicId) => {
-    expect(epicAssistantLaunchIdentity(label)).toEqual(
-      epicId ? { role: "epic", epicId } : undefined,
-    );
-  });
-
   it("carries selected identity across late catalog facts, holds, cosmetic names and disposal", () => {
     const facts: PiSessionIdentityFacts = {
       tasks: new Map([["/task", { epicId: "E0005", taskId: "T0001" }]]),
@@ -162,7 +147,7 @@ describe("piSessionShellModel", () => {
       sessionId: `resumed-${i}`,
       cockpitSessionId: i,
       label: "Pi pending",
-      launchIdentity: epicAssistantLaunchIdentity(`Epic assistant · ${epicId} · saved`),
+      launchIdentity: { role: "epic", epicId },
     }));
     const initial: PiSessionPlacementState = {
       rows: [],
@@ -240,7 +225,7 @@ describe("piSessionShellModel", () => {
         launchIdentity: { role: "epic", epicId: "E0010" },
       },
       { sessionId: "unknown", cockpitSessionId: 1, label: "Epic assistant" },
-      { sessionId: "legacy", cockpitSessionId: 2, label: "Epic assistant E0002 two" },
+      { sessionId: "named", cockpitSessionId: 2, label: "Epic assistant E0002 two" },
     ];
     const initial: PiSessionPlacementState = {
       rows: [],
@@ -249,9 +234,9 @@ describe("piSessionShellModel", () => {
     const pending = reconcilePiSessionPlacement(initial, tabs, facts, false);
     expect(pending.rows.map((row) => [row.sessionId, row.identity.epicId])).toEqual([
       ["two", "E0002"],
-      ["legacy", "E0002"],
       ["ten", "E0010"],
       ["unknown", null],
+      ["named", null],
     ]);
     const registered = mergePiSessionTabs(
       [{ sessionId: "two", cockpitSessionId: 3, label: "Epic assistant" }],
@@ -270,7 +255,12 @@ describe("piSessionShellModel", () => {
       { sessionId: "large", cockpitSessionId: 2, label: "A" },
       { sessionId: "small", cockpitSessionId: 3, label: "Z" },
       { sessionId: "tie", cockpitSessionId: 4, label: "B" },
-      { sessionId: "epic", cockpitSessionId: null, label: "Epic assistant · E0002 · two" },
+      {
+        sessionId: "epic",
+        cockpitSessionId: null,
+        label: "two",
+        launchIdentity: { role: "epic", epicId: "E0002" },
+      },
       {
         sessionId: "guided-create-task-1",
         cockpitSessionId: null,

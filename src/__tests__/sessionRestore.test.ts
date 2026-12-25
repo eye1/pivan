@@ -121,8 +121,8 @@ describe("remembered session derivation", () => {
     expect(reconcile(many).entries).toHaveLength(64);
   });
 
-  it("classifies roles from launch identity, saved type, label and session id", () => {
-    const base = { sessionId: "s", label: "Pi 1" };
+  it("classifies roles from launch identity, saved type and session id", () => {
+    const base = { sessionId: "s" };
     expect(sessionRestoreRole({ ...base, launchIdentity: { role: "task" } })).toBe("task");
     expect(
       sessionRestoreRole({
@@ -130,8 +130,7 @@ describe("remembered session derivation", () => {
         savedGrouping: { workspaceRoot: "/w", path: "/p", epicId: null, displayType: "creator" },
       }),
     ).toBe("creator");
-    expect(sessionRestoreRole({ sessionId: "s", label: "Epic assistant E0005 plan" })).toBe("epic");
-    expect(sessionRestoreRole({ sessionId: "guided-create-task-1", label: "x" })).toBe("creator");
+    expect(sessionRestoreRole({ sessionId: "guided-create-task-1" })).toBe("creator");
     expect(sessionRestoreRole(base)).toBe("other");
   });
 });

@@ -183,26 +183,25 @@ beforeEach(() => {
 });
 
 describe("task-associated selected Resume through the real shell", () => {
-  it.each(["launch identity", "saved display type"] as const)(
-    "does not attach a task or its shell context to an epic assistant identified by %s",
-    async (identity) => {
+  it.each(["a pin claim", "no claim"] as const)(
+    "does not attach a task or its shell context to a saved epic assistant resumed with %s",
+    async (claim) => {
       const store = createTestStore();
       store.dispatch(workspaceLoaded(workspace));
       const label = "Code analytics";
       const resumeSession = { ...saved, label };
-      const history: PiSessionHistory = { sessionPath: saved.path, entries };
-      if (identity === "saved display type") {
-        history.savedEpicGrouping = { workspaceRoot: "/ws", epicId: "E0005", displayType: "epic" };
-      }
+      const history: PiSessionHistory = {
+        sessionPath: saved.path,
+        entries,
+        savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0005", displayType: "epic" },
+      };
       io.history.mockResolvedValue(history);
       io.raw.mockResolvedValue(undefined);
       renderWithProviders(
         <PiSessionShellProvider>
           <Launcher
             resumeSession={resumeSession}
-            launchIdentity={
-              identity === "launch identity" ? { role: "epic", epicId: "E0005" } : undefined
-            }
+            launchIdentity={claim === "a pin claim" ? { role: "epic", epicId: "E0005" } : undefined}
           />
         </PiSessionShellProvider>,
         { store },

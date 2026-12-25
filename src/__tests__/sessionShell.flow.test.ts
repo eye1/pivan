@@ -483,17 +483,17 @@ describe("ordinary session assembly", () => {
   );
 
   it.each([
-    { savedName: "Epic assistant · E0007 · garmin", kind: undefined, wireRole: "epic" },
-    { savedName: "Epic assistant E0007 garmin", kind: undefined, wireRole: "epic" },
-    { savedName: "Renamed epic", kind: "epic", wireRole: undefined },
-    { savedName: "Renamed creator", kind: "creator", wireRole: undefined },
-    { savedName: "Renamed task", kind: "task", wireRole: undefined },
-    { savedName: "Renamed ordinary", kind: "other", wireRole: undefined },
-    { savedName: "Epic assistant · E0007 · misleading label", kind: "other", wireRole: undefined },
-    { savedName: "V1 grouped only", kind: null, wireRole: undefined },
+    { savedName: "Epic assistant · E0007 · garmin", kind: undefined },
+    { savedName: "Epic assistant E0007 garmin", kind: undefined },
+    { savedName: "Renamed epic", kind: "epic" },
+    { savedName: "Renamed creator", kind: "creator" },
+    { savedName: "Renamed task", kind: "task" },
+    { savedName: "Renamed ordinary", kind: "other" },
+    { savedName: "Epic assistant · E0007 · misleading label", kind: "other" },
+    { savedName: "V1 grouped only", kind: null },
   ] as const)(
-    "keeps $savedName's display identity separate from launch authority",
-    async ({ savedName, kind, wireRole }) => {
+    "takes $savedName's type from its saved record, not its name",
+    async ({ savedName, kind }) => {
       const { actions, state, lifetimes, tabs } = setup();
       const savedEpicGrouping =
         kind === undefined
@@ -514,16 +514,38 @@ describe("ordinary session assembly", () => {
       expect(start).toHaveBeenCalledExactlyOnceWith(id, undefined, {
         sessionContext: null,
         sessionPath: path,
-        ...(wireRole ? { displayType: wireRole } : {}),
       });
       if (savedEpicGrouping)
         expect(tabs()[0].savedGrouping).toEqual({ ...savedEpicGrouping, path });
-      expect(tabs()[0].launchIdentity).toEqual(
-        wireRole ? { role: wireRole, epicId: "E0007" } : undefined,
-      );
+      expect(tabs()[0].launchIdentity).toBeUndefined();
       expect(state().sessions.byId[7]?.taskPath ?? null).toBeNull();
       expect(send).not.toHaveBeenCalled();
       expect(commands(id)).not.toContain("set_session_name");
+    },
+  );
+
+  it.each([
+    { pin: "epic", saved: undefined, shown: "other" },
+    { pin: "epic", saved: "task", shown: "task" },
+    { pin: "other", saved: "epic", shown: "epic" },
+    { pin: "epic", saved: "epic", shown: "epic" },
+  ] as const)(
+    "shows an $pin pin of a conversation saved as $saved as $shown",
+    async ({ pin, saved, shown }) => {
+      const { actions, lifetimes, tabs } = setup();
+      history.mockResolvedValue({
+        sessionPath: path,
+        entries: [],
+        savedSettings,
+        savedEpicGrouping: { workspaceRoot: home, epicId: "E0007", displayType: saved },
+      });
+      const id = actions.open({
+        launchIdentity: { role: pin, epicId: "E0007" },
+        resumeSession,
+      })!;
+      lifetimes.get(id)?.ready();
+      await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+      expect(tabs()[0].launchIdentity).toEqual({ role: shown, epicId: "E0007" });
     },
   );
 

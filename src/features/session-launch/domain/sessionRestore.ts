@@ -1,8 +1,4 @@
-import {
-  epicAssistantLaunchIdentity,
-  type PiSessionTabInfo,
-  type PiSessionLaunchIdentity,
-} from "./shellModel";
+import { type PiSessionTabInfo, type PiSessionLaunchIdentity } from "./shellModel";
 import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
 
 export const REMEMBERED_SESSIONS_VERSION = 1;
@@ -45,13 +41,11 @@ export interface SessionRestoreTabFact {
 }
 
 export function sessionRestoreRole(
-  tab: Pick<PiSessionTabInfo, "sessionId" | "label" | "launchIdentity" | "savedGrouping">,
+  tab: Pick<PiSessionTabInfo, "sessionId" | "launchIdentity" | "savedGrouping">,
 ): PiSessionLaunchIdentity["role"] {
   const saved = tab.savedGrouping?.displayType;
   if (tab.launchIdentity) return tab.launchIdentity.role;
   if (isPiSessionDisplayType(saved)) return saved;
-  const epic = epicAssistantLaunchIdentity(tab.label);
-  if (epic) return epic.role;
   return tab.sessionId.startsWith("guided-create-task-") ? "creator" : "other";
 }
 
