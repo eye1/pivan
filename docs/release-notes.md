@@ -73,7 +73,9 @@ by this runbook.
 | Current certificate expiry | 2027-09-10; renew/replace only with an explicit identity decision                                 |
 | PKG / notarization         | **Unsigned installer; not notarized**                                                             |
 
-Stop if the pinned identity is absent, expired, untrusted, inaccessible or does not match the certificate. Never silently create a replacement, export the private key, choose another identity, fall back to ad-hoc/unsigned app signing, or broaden trust. A Keychain access prompt is an operator interaction, not permission to expose a password in commands. Signing also sends a best-effort notification about it, which never blocks or fails signing.
+Stop if the pinned identity is missing, expired, untrusted, inaccessible or the certificate differs. Never switch identities, export the key, sign the app ad hoc or leave it unsigned, broaden trust or put passwords in commands.
+
+Signing sends best-effort notices at start and when either step times out after five minutes. Answer the Keychain prompt (prefer **Always Allow**) and rerun the command. No prompt? Rerun at the Mac and answer it there.
 
 This self-signed app has no Apple Team ID or Apple-verified publisher identity. Gatekeeper warnings/blocking remain. Apple-trusted distribution requires appropriate Developer ID Application/Installer certificates and notarization/stapling; that is a different, explicitly approved profile.
 
