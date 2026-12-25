@@ -11,6 +11,7 @@ Repository docs own technical intent; source/tests are evidence, not permission 
 ## Guardrails before action
 
 - **State and events:** [Quick rules](state-architecture.md#quick-rules-for-state-touching-agents), then the relevant route below. [Native sync](watcher-native-sync.md#native-git-sync) owns Git effects; [unsupported runtime paths](integration-event-sources.md#unsupported-runtime-paths) owns retired paths.
+- **Quality checks:** [Quality guardrails](quality-guardrails.md) lists every automatic check.
 - **Validation, recovery, delivery:** [Validation](development-testing.md#validation), [focused recovery](development-testing.md#isolated-focused-checks-and-failure-recovery) and [proposing a change](development-testing.md#propose-a-change).
 - **Smoke and images:** [Evidence rules](dev-bridge/screenshots.md#smoke-evidence-contract) and [curated images](dev-bridge/screenshots.md#curated-product-images).
 - **Release or operator-app effects:** use the release route below and active authority policy. [Launch modes](dev-bridge.md#launch-modes) owns dev/production opt-ins.

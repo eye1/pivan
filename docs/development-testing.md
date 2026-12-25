@@ -148,6 +148,10 @@ Git version. Use managed Git for delivery, index-lock diagnosis and any
 operation where provenance matters. Report which route was timed; compare the
 same workload and Git executable when measuring adapter overhead.
 
+## Guardrail catalogue
+
+[Quality guardrails](quality-guardrails.md) lists every automatic check, when it runs and what it prevents. A change that adds, removes or materially changes a guardrail updates that page in the same PR.
+
 ## Reviewing guardrail exceptions
 
 <a id="guardrail-exception-report"></a>
