@@ -74,11 +74,12 @@ TRACE_BODY
 Append only:
 
 - an **operator decision** that no task or brief records. Every operator decision is recorded somewhere: its task, its feature's brief or here;
-- **real work done outside a task:** a change in an external system, epic configuration, workspace administration or an artifact someone will use.
+- **real work done outside a task:** a change in an external system, epic configuration, workspace administration or an artifact someone will use;
+- working notes the next session needs, excluding task records.
 
 Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
-A feature's current state and next steps go in its `briefs/<feature>.md`, rewritten rather than appended to. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
+A brief is the operator's page: what is in progress and what they will notice, questions for them and decisions made for them, in plain words, without request IDs, code details or notes to yourself. Rewrite it rather than append, and drop what no longer matters to them. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
 
 ## Reviews on request
 
