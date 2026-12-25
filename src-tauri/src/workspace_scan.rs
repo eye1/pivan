@@ -102,7 +102,10 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
         path.is_symlink()
     }
     fn file_stamp(&self, path: &Path) -> FileStamp {
-        let metadata = if path.file_name().is_some_and(|name| name == "friction.md") {
+        let metadata = if matches!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("friction.md" | "review.md")
+        ) {
             fs::symlink_metadata(path)
         } else {
             fs::metadata(path)
@@ -119,7 +122,7 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
             Err(_) => FileStamp::Unavailable,
         }
     }
-    fn read_friction_text(&self, path: &Path) -> Result<Option<String>, String> {
+    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String> {
         match fs::symlink_metadata(path) {
             Ok(metadata) if metadata.is_file() => {}
             Ok(_) => return Ok(None),

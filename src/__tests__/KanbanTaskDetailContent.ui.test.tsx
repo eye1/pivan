@@ -44,7 +44,7 @@ function renderDetails(props: Partial<React.ComponentProps<typeof KanbanTaskDeta
 it.each(["kanban", "cockpit"] as const)(
   "labels the %s surface and sends Task files to its host",
   (mode) => {
-    const card = cardFor({ hasTechSpec: true });
+    const card = cardFor({ hasTechSpec: true, hasReview: true, statusText: "✅ Done" });
     const onOpenArtifact = vi.fn();
     renderDetails({ card, mode, onOpenArtifact });
     expect(screen.getByLabelText(new RegExp(`^${mode} task detail content$`, "i"))).toBeVisible();
@@ -53,15 +53,25 @@ it.each(["kanban", "cockpit"] as const)(
       Plan: "plan.md",
       Trace: "trace.md",
       "Tech Spec": "tech-spec.md",
+      Review: "review.md",
       "kanban.json": "kanban.json",
     })) {
       fireEvent.click(within(section("Task files")).getByRole("button", { name: button }));
       expect(onOpenArtifact).toHaveBeenLastCalledWith(card.task, file);
       expect(onOpenArtifact.mock.calls.at(-1)?.[0]).toBe(card.task);
     }
-    expect(onOpenArtifact).toHaveBeenCalledTimes(5);
+    expect(onOpenArtifact).toHaveBeenCalledTimes(6);
+    const files = within(section("Task files"));
+    const review = files.getByRole("button", { name: "Review" });
+    expect(review.previousElementSibling).toBe(files.getByRole("button", { name: "Tech Spec" }));
+    expect(review.nextElementSibling).toBe(files.getByRole("button", { name: "kanban.json" }));
   },
 );
+
+it("does not offer Review when the task has no readable review", () => {
+  renderDetails({ card: cardFor({ hasReview: false }) });
+  expect(within(section("Task files")).queryByRole("button", { name: "Review" })).toBeNull();
+});
 
 it.each([
   [null, "No recorded assignment."],

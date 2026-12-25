@@ -203,6 +203,7 @@ describe("computeFileWatchRoutes", () => {
           ".pivan/task-successors/ledger.json",
           "epics/E0001-sample/T0001-task/.lock",
           "epics/E0001-sample/T0001-task/tech-spec.md",
+          "epics/E0001-sample/T0001-task/review.md",
           "epics/E0001-sample/T0001-task/friction.md",
         ]) {
           const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/${path}`, kind), state());

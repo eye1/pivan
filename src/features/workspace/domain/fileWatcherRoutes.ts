@@ -68,6 +68,7 @@ const SUMMARY_RELEVANT_TASK_FILES = new Set([
   "trace.md",
   "friction.md",
   "tech-spec.md",
+  "review.md",
   ".lock",
 ]);
 const LOCAL_HARNESS_CHECK_TASK_FILES = new Set(["checklist.md"]);

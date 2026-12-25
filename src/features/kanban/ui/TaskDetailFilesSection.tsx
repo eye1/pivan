@@ -48,6 +48,15 @@ export function TaskDetailFilesSection({
             Tech Spec
           </button>
         ) : null}
+        {task.hasReview ? (
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onOpenArtifact(task, "review.md")}
+          >
+            Review
+          </button>
+        ) : null}
         {hasMetadata ? (
           <button
             type="button"
