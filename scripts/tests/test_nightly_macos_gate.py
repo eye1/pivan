@@ -28,6 +28,9 @@ class GateDecisionTests(unittest.TestCase):
         docs = ["docs/a.md", "release-notes/unreleased/x.md", "README.md"]
         self.assertFalse(decide(paths=lambda b, h: docs)[0])
         for path in ("src/App.tsx", "src-tauri/harness-skills/a/SKILL.md", "package-lock.json",
+                     "src-tauri/bundled-pi-cli/package-lock.json", "src-tauri/Cargo.lock",
+                     "installer/pivan-python-requirements.txt", "vitest.config.ts",
+                     "src-tauri/tests/lifecycle_observers.m", "docs/components-overview.md",
                      ".github/workflows/nightly-macos-validation.yaml", "scripts/nightly_macos_gate.py",
                      "tools/pivan-harness/x.py", "unknown/new.bin", "docs/image.png"):
             self.assertTrue(decide(paths=lambda b, h, p=path: docs + [p])[0], path)

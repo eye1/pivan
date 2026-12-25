@@ -94,7 +94,7 @@ elif name == "cargo":
             sys.exit("error: no such command: `udeps`")
         if scenario == "broken-udeps":
             sys.exit("udeps dynamic loader fixture failure")
-        print("cargo-udeps 0.1.61")
+        print("cargo-udeps " + os.environ["PINNED_UDEPS_VERSION"])
     elif args and args[0] in ("rustc", "udeps"):
         assert os.environ.get("RUSTUP_AUTO_INSTALL") == "0"
         assert os.environ["RUSTC"] == str(root / "selected toolchain" / "rustc")
@@ -127,7 +127,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
         for name in ("local-full-ci.sh", "local_full_ci_applicability.py", "ci_path_classifier.py", "cargo_worktree.py",
-                     "cargo_worktree.sh", "doc_test_inputs.py", "doc-test-inputs.json"):
+                     "cargo_worktree.sh", "cargo-udeps-pins.sh", "doc_test_inputs.py", "doc-test-inputs.json"):
             shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
@@ -282,6 +282,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             "stable-compiler": "Incompatible compiler",
             "missing-udeps": "Missing cargo-udeps",
             "broken-udeps": "cargo-udeps invocation failed",
+            "wrong-udeps-version": "Incorrect cargo-udeps version",
         }
         for profile in ("rust", "full"):
             for scenario, message in cases.items():

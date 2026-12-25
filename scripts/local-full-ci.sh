@@ -26,7 +26,6 @@ clear_pivan_session_context
 
 export PYTHONDONTWRITEBYTECODE=1
 
-UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
 focused=false
 tier_selected=false
@@ -253,6 +252,8 @@ resolve_udeps_executable() {
 
 run_rust_final_preflight() {
   step "Rust final prerequisites"
+  . scripts/cargo-udeps-pins.sh
+  UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-$PINNED_UDEPS_TOOLCHAIN}"
   require_command cargo
   require_command rustup
   udeps_probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-udeps-preflight.XXXXXX")"
@@ -281,15 +282,19 @@ run_rust_final_preflight() {
   case "$compiler_version" in
     *-nightly*) ;;
     *) udeps_preflight_error "Incompatible compiler: selected rustc is not nightly." \
-         "Select an installed nightly with UDEPS_TOOLCHAIN (default: nightly-2026-06-06)." ;;
+         "Select an installed nightly with UDEPS_TOOLCHAIN (default: $PINNED_UDEPS_TOOLCHAIN)." ;;
   esac
   if ! run_udeps_toolchain udeps --version >"$udeps_probe_dir/diagnostic.log" 2>&1; then
     if grep -q 'no such command:.*udeps' "$udeps_probe_dir/diagnostic.log"; then
       udeps_preflight_error "Missing cargo-udeps for $UDEPS_TOOLCHAIN." \
-        "Install with: rustup run $UDEPS_TOOLCHAIN cargo install cargo-udeps --locked --version 0.1.61"
+        "Install with: rustup run $UDEPS_TOOLCHAIN cargo install cargo-udeps --locked --version $PINNED_UDEPS_VERSION"
     fi
     udeps_preflight_error "cargo-udeps invocation failed ($UDEPS_TOOLCHAIN)." \
       "Inspect the diagnostic above; verify: rustup run $UDEPS_TOOLCHAIN cargo udeps --version"
+  fi
+  if ! grep -Fxq "cargo-udeps $PINNED_UDEPS_VERSION" "$udeps_probe_dir/diagnostic.log"; then
+    udeps_preflight_error "Incorrect cargo-udeps version; expected $PINNED_UDEPS_VERSION." \
+      "Install with: rustup run $UDEPS_TOOLCHAIN cargo install cargo-udeps --locked --version $PINNED_UDEPS_VERSION"
   fi
 
   printf '[package]\nname = "pivan-udeps-preflight"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n[lib]\npath = "lib.rs"\n' >"$udeps_probe_dir/Cargo.toml"

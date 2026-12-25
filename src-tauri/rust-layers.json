@@ -195,7 +195,7 @@
     },
     {
       "path": "src/pi_rpc_ops/shell_context.rs",
-      "bytes": 16190,
+      "bytes": 16178,
       "reason": "Bounds native shell context assembly and Bash export rendering."
     },
     {
