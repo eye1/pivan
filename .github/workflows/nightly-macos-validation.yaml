@@ -62,6 +62,7 @@ jobs:
           npm run test:coverage -- --maxWorkers=1 --coverage.reporter=json-summary
           --coverage.thresholds.statements=90 --coverage.thresholds.branches=85
           --coverage.thresholds.functions=90 --coverage.thresholds.lines=90
+          src/__tests__/path-helpers.rules.test.ts
 
       - name: Report coverage totals
         run: jq '.total | {statements, branches, functions, lines}' coverage/coverage-summary.json
