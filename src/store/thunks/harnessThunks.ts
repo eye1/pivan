@@ -32,13 +32,9 @@ import {
   readWorkspaceFile,
   workspaceDirectoryMissing,
 } from "../../services/workspace";
-import {
-  piRpcSendRawAndWaitForResponsePayload,
-  piRpcUpdateSessionShellContext,
-} from "../../services/piRpc";
+import { piRpcUpdateSessionShellContext } from "../../services/piRpc";
 import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../../features/editor/state/tabsSlice";
-import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/state/kanbanCostThunks";
 import { refreshWorkspaceSummary } from "../../features/workspace";
 import {
   isGuidedCreateTaskSessionReference,
@@ -116,7 +112,7 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
 
 const assignCreatedTask = createAsyncThunk<
   void,
-  { sessionId: number; rpcSessionId: string; taskPath: string; recordPlanningCost?: boolean }
+  { sessionId: number; rpcSessionId: string; taskPath: string }
 >("harness/assignCreatedTask", async (payload, { dispatch, getState }) => {
   const workspace = (getState() as RootState).workspace.summary;
   if (!workspace) return;
@@ -137,26 +133,6 @@ const assignCreatedTask = createAsyncThunk<
     payload.rpcSessionId,
     taskMatch ? buildTaskPiRpcShellContext(taskMatch) : { taskPath: payload.taskPath },
   ).catch(() => reportEffectFailure("shell context"));
-  if (payload.recordPlanningCost !== false)
-    void piRpcSendRawAndWaitForResponsePayload(
-      payload.rpcSessionId,
-      JSON.stringify({ type: "get_session_stats" }),
-      ["get_session_stats"],
-      3_000,
-    )
-      .then((response) => {
-        const stats = response.data as { cost?: number } | null;
-        if (typeof stats?.cost !== "number") return;
-        void dispatch(
-          persistGuidedCreatePlanningSessionCost({
-            cockpitSessionId: payload.sessionId,
-            rpcSessionId: payload.rpcSessionId,
-            taskPath: taskMatch?.path ?? payload.taskPath,
-            cost: stats.cost,
-          }),
-        );
-      })
-      .catch(() => reportEffectFailure("planning cost"));
   await dispatch(loadCockpitContent({ sessionId: payload.sessionId }))
     .unwrap()
     .catch(() => reportEffectFailure("task artifacts"));
@@ -168,11 +144,10 @@ const processTaskCreatedReceipt = createAsyncThunk<
     sessionId: number;
     rpcSessionId: string;
     receipt: TaskCreatedReceipt;
-    acknowledgedSequence: number;
   }
 >(
   "harness/processTaskCreatedReceipt",
-  async ({ sessionId, rpcSessionId, receipt, acknowledgedSequence }, { dispatch, getState }) => {
+  async ({ sessionId, rpcSessionId, receipt }, { dispatch, getState }) => {
     const state = getState() as RootState;
     const previous = state.sessions.taskCreationByRpcId?.[rpcSessionId];
     if (
@@ -249,14 +224,7 @@ const processTaskCreatedReceipt = createAsyncThunk<
       }),
     );
     if (!switched) {
-      await dispatch(
-        assignCreatedTask({
-          sessionId,
-          rpcSessionId,
-          taskPath,
-          recordPlanningCost: receipt.sequence > acknowledgedSequence,
-        }),
-      ).unwrap();
+      await dispatch(assignCreatedTask({ sessionId, rpcSessionId, taskPath })).unwrap();
       const match = findTaskForPath(workspace!, taskPath);
       if (!match) return;
       await renameCreatedTaskSession(
@@ -346,7 +314,6 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
           sessionId,
           rpcSessionId,
           receipt,
-          acknowledgedSequence: snapshot.acknowledgedSequence,
         }),
       ).unwrap();
     }

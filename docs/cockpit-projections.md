@@ -19,7 +19,7 @@ session is unregistered or its RPC mapping changes.
 | Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                          |
 | Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx` and `StructuredTracePane.tsx`; see [editor documents](editor-documents.md)                                              |
 | Shared activity identity            | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                 |
-| Cross-feature composition           | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost  |
+| Cross-feature composition           | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery and naming  |
 
 The checked feature owner declarations, explicit outside-feature assignments and
 named public entrypoint/dependency lists live in `frontend-tooling/frontend-ownership.json`.

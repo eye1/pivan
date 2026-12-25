@@ -8,7 +8,7 @@ import {
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
 import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
-import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories/index";
+import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 const {
@@ -152,7 +152,7 @@ describe("explicit task-created delivery", () => {
     return store;
   }
   const payload = { sessionId: 2, rpcSessionId: "guided-create-task-current", receipt: RECEIPT };
-  it("keeps typed pending publication separate from assignment, cost, naming and Start", async () => {
+  it("keeps typed pending publication separate from assignment, naming and Start", async () => {
     const store = setup();
     const before = store.getState();
     vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
@@ -370,12 +370,11 @@ describe("explicit task-created delivery", () => {
     expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
     expect(store.getState().sessions.byId[1]).toBeUndefined();
     expect(store.getState().uiPrefs).toEqual(ui);
-    const calls = mockStatsResponse.mock.calls.length;
-    expect(calls).toBeGreaterThan(0);
+    expect(mockUpdateShellContext).toHaveBeenCalledTimes(1);
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
-    expect(mockStatsResponse.mock.calls.length).toBe(calls);
+    expect(mockUpdateShellContext).toHaveBeenCalledTimes(1);
   });
-  it("recovers the explicit acknowledgment tail without replaying assignment or costs", async () => {
+  it("recovers the explicit acknowledgment tail without replaying assignment", async () => {
     const store = setup();
     vi.mocked(acknowledgeTaskCreated).mockRejectedValueOnce(new Error("ack write failed"));
     await expect(store.dispatch(processTaskCreatedReceipt(payload)).unwrap()).rejects.toThrow(
@@ -383,9 +382,9 @@ describe("explicit task-created delivery", () => {
     );
     const accepted = store.getState().sessions.taskCreationByRpcId?.[payload.rpcSessionId];
     expect(accepted?.status).toBe("accepted");
-    const calls = mockStatsResponse.mock.calls.length;
+    expect(mockUpdateShellContext).toHaveBeenCalledTimes(1);
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
-    expect(mockStatsResponse.mock.calls).toHaveLength(calls);
+    expect(mockUpdateShellContext).toHaveBeenCalledTimes(1);
     expect(acknowledgeTaskCreated).toHaveBeenLastCalledWith(
       payload.rpcSessionId,
       RECEIPT.origin,
@@ -407,15 +406,13 @@ describe("explicit task-created delivery", () => {
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
     expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
   });
-  it("rehydrates acknowledged native receipts without recording planning cost again", async () => {
+  it("rehydrates task and artifacts from an acknowledged native receipt", async () => {
     const store = setup();
-    const calls = mockStatsResponse.mock.calls.length;
     await store
       .dispatch(processTaskCreatedReceipt({ ...payload, acknowledgedSequence: 1 }))
       .unwrap();
     expect(store.getState().sessions.byId[2].taskPath).toBe(OTHER_TASK_PATH);
     expect(store.getState().sessions.byId[2].cockpitChecklistContent).toBe("final artifact");
-    expect(mockStatsResponse.mock.calls.length).toBe(calls);
   });
   it("allows explicit same-session activation and prevents replay from undoing it", async () => {
     const store = setup();
@@ -547,7 +544,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     mockWriteFile.mockResolvedValue(undefined);
     mockCreateFile.mockResolvedValue("/ws/kanban.json");
     mockUpdateShellContext.mockResolvedValue(undefined);
-    mockStatsResponse.mockResolvedValue({ command: "get_session_stats", data: { cost: 0.019876 } });
     mockReadAssetDataUrl.mockResolvedValue("data:image/png;base64,refreshed");
   });
 
@@ -736,66 +732,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
-  });
-
-  it("persists guided Create planning cost after validated stub evidence resolves the exact created task", async () => {
-    const store = createHarnessStore();
-    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
-    store.dispatch({
-      type: "harness/piRpcSessionRegistered",
-      payload: {
-        cockpitSessionId: 2,
-        rpcSessionId: "guided-create-task-20260813-150000Z",
-        label: "Create task · feature · E0001",
-      },
-    });
-    mockReadFile.mockImplementation((path: string) => {
-      if (path.endsWith("/kanban.json")) {
-        return Promise.resolve(JSON.stringify(makeKanbanMetadata({ currentLane: "Intake" })));
-      }
-      return Promise.resolve(`# created ${path.split("/").pop()}`);
-    });
-    mockStatsResponse.mockResolvedValue({
-      command: "get_session_stats",
-      data: { cost: 0.0198764 },
-    });
-
-    await store.dispatch(
-      processGuidedTaskCreationEvidence({
-        sessionId: 2,
-        rpcSessionId: "guided-create-task-20260813-150000Z",
-        toolName: "functions.bash",
-        toolInput: JSON.stringify({
-          command:
-            'cd "/ws" && pivan-harness create-task-stub "epics/E0001-test-epic" other-task --title "Other task" --json',
-        }),
-        resultContent: JSON.stringify({
-          task_id: "T0002",
-          task_dir: OTHER_TASK_PATH,
-          version: null,
-          version_dir: OTHER_TASK_PATH,
-          commit: "b".repeat(40),
-          push_status: "pushed",
-        }),
-        isError: false,
-      }),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(mockStatsResponse).toHaveBeenCalledWith(
-      "guided-create-task-20260813-150000Z",
-      JSON.stringify({ type: "get_session_stats" }),
-      ["get_session_stats"],
-      3_000,
-    );
-    expect(mockWriteFile).toHaveBeenCalledWith(
-      `${OTHER_TASK_PATH}/kanban.json`,
-      expect.stringContaining('"planningSessionCostUsd": 0.019876'),
-    );
-    expect(mockWriteFile).not.toHaveBeenCalledWith(
-      expect.stringContaining("trace.md"),
-      expect.any(String),
-    );
   });
 
   it("loads the T0615 created task artifacts from deterministic safe-prelude stub evidence", async () => {

@@ -245,6 +245,7 @@ def render_stub_files(
     brief: str | None = None,
     created_with_pivan_version: str | None = None,
     planner_model: str | None = None,
+    planner_session_path: str | None = None,
 ) -> dict[str, str]:
     safe_title = escape_md(title)
     safe_creator = escape_md(creator)
@@ -335,6 +336,8 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
         "historicalExecutionEvidence": [], "createdWithPivanVersion": created_with_pivan_version,
         "plannerModel": planner_model,
     }
+    if planner_session_path is not None:
+        metadata["plannerSessionPath"] = planner_session_path
     return {"plan.md": plan, "checklist.md": checklist, "trace.md": trace,
             "kanban.json": json.dumps(metadata, indent=2) + "\n"}
 

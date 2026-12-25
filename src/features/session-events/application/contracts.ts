@@ -45,16 +45,6 @@ export interface SessionEffects {
     resultContent: string;
     isError: boolean;
   }): void;
-  persistKanbanSchedulerSessionCost(payload: {
-    cockpitSessionId: number;
-    rpcSessionId: string;
-    cost: number;
-  }): void;
-  persistGuidedCreatePlanningSessionCost(payload: {
-    cockpitSessionId: number;
-    rpcSessionId: string;
-    cost: number;
-  }): void;
   reconcileReceipts(
     cockpitSessionId: number,
     sessionId: string,
@@ -91,7 +81,6 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     ...memory,
     turnActive: false,
     turnIdleSettled: false,
-    pendingKanbanCostRefresh: false,
     compactionActive: false,
     compactionReason: null as string | null,
     lastCompactionSequence: -1,

@@ -19,54 +19,6 @@ import {
   toKanbanTimestamp,
 } from "./kanbanJson";
 
-function formatKanbanCostFieldValue(cost: number): number | null {
-  if (!Number.isFinite(cost) || cost < 0) return null;
-  return Number(cost.toFixed(6));
-}
-
-export function updateKanbanSchedulerSessionCostContent({
-  existingKanbanContent,
-  cost,
-  runId,
-  rpcSessionId,
-}: {
-  existingKanbanContent: string;
-  cost: number;
-  runId: string;
-  rpcSessionId: string;
-}): string {
-  const costValue = formatKanbanCostFieldValue(cost);
-  if (costValue === null) return existingKanbanContent;
-  const metadata = parseKanbanJsonContent(existingKanbanContent);
-  if (!metadata) throw new Error("Cannot update cost: kanban.json is not schemaVersion 1.");
-  if (!metadata.scheduler || metadata.scheduler.runId !== runId) return existingKanbanContent;
-  if (!normalizeSingleLine(metadata.scheduler.piSession).split(/\s+/).includes(rpcSessionId)) {
-    return existingKanbanContent;
-  }
-  if (metadata.scheduler.sessionCostUsd === costValue) return existingKanbanContent;
-  metadata.scheduler.sessionCostUsd = costValue;
-  return stringifyKanbanMetadata(metadata);
-}
-
-export function updateKanbanPlanningSessionCostContent({
-  existingKanbanContent,
-  cost,
-  timestamp,
-}: {
-  existingKanbanContent: string | null;
-  cost: number;
-  timestamp: string;
-}): string | null {
-  const costValue = formatKanbanCostFieldValue(cost);
-  if (costValue === null) return existingKanbanContent;
-  if (existingKanbanContent === null) return null;
-  const metadata = requireExistingKanbanMetadata(existingKanbanContent);
-  if (metadata.planningSessionCostUsd === costValue) return existingKanbanContent;
-  metadata.planningSessionCostUsd = costValue;
-  metadata.lastUpdated = toKanbanTimestamp(timestamp);
-  return stringifyKanbanMetadata(metadata);
-}
-
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
   if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");

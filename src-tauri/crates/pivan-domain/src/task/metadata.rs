@@ -458,6 +458,8 @@ pub struct KanbanMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planner_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planner_session_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_implementation_pivan_version: Option<String>,
     pub warnings: Vec<String>,
     #[serde(skip)]
@@ -543,6 +545,7 @@ impl KanbanMetadata {
             implementation_started_at: None,
             created_with_pivan_version: None,
             planner_model: None,
+            planner_session_path: None,
             first_implementation_pivan_version: None,
             warnings: Vec::new(),
             read_warnings: Vec::new(),

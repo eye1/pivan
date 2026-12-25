@@ -12,10 +12,6 @@ import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-ex
 import invalidWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json";
 import profileWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-profiles.json";
 import schema from "../../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json";
-import {
-  updateKanbanPlanningSessionCostContent,
-  updateKanbanSchedulerSessionCostContent,
-} from "../features/kanban/model/kanbanMetadataWriter";
 
 function validate(value: unknown) {
   return stringifyKanbanMetadata(value as Parameters<typeof stringifyKanbanMetadata>[0]);
@@ -117,32 +113,24 @@ describe("published Kanban v1 structural schema (Draft 2020-12)", () => {
 });
 
 describe("kanban JSON schema v1", () => {
-  it.each([undefined, null, "fixture/model.v2+(preview)/variant:latest"])(
-    "preserves optional planner identity %s through ordinary cost enrichment",
-    (plannerModel) => {
-      const metadata = makeKanbanMetadata({ plannerModel });
-      const updated = updateKanbanPlanningSessionCostContent({
-        existingKanbanContent: validate(metadata),
-        cost: 0.25,
-        timestamp: "2026-11-02T10:00:00Z",
-      });
-      expect(parseKanbanJsonContent(updated)?.plannerModel).toBe(plannerModel);
+  it.each([undefined, null, "/sessions/guided-create-origin-test.jsonl"])(
+    "round-trips optional planner session path %s with its model",
+    (plannerSessionPath) => {
+      const plannerModel = "fixture/model.v2+(preview)/variant:latest";
+      const metadata = makeKanbanMetadata({ plannerModel, plannerSessionPath });
+      const parsed = parseKanbanJsonContent(validate(metadata));
+      expect(parsed?.plannerModel).toBe(plannerModel);
+      expect(parsed?.plannerSessionPath).toBe(plannerSessionPath);
     },
   );
   it.each([undefined, null, "2.7.0-preview+build"])(
-    "preserves optional version strings %s through cost enrichment",
+    "round-trips optional version strings %s",
     (version) => {
       const metadata = makeKanbanMetadata({
         createdWithPivanVersion: version,
         firstImplementationPivanVersion: version,
       });
-      const content = validate(metadata);
-      const updated = updateKanbanPlanningSessionCostContent({
-        existingKanbanContent: content,
-        cost: 0.25,
-        timestamp: "2026-11-02T10:00:00Z",
-      });
-      const parsed = parseKanbanJsonContent(updated);
+      const parsed = parseKanbanJsonContent(validate(metadata));
       expect(parsed?.createdWithPivanVersion).toBe(version);
       expect(parsed?.firstImplementationPivanVersion).toBe(version);
     },
@@ -157,27 +145,17 @@ describe("kanban JSON schema v1", () => {
   it.each([
     null,
     { kind: "accepted-unmerged" as const, reason: "Keep open for separate review", future: 3 },
-  ])(
-    "round-trips supported delivery disposition %j through ordinary cost writes",
-    (deliveryDisposition) => {
-      const metadata = makeKanbanMetadata({
-        repositories: [
-          {
-            ...repositories[0],
-            pullRequests: [{ ...repositories[0].pullRequests[0], deliveryDisposition }],
-          },
-        ],
-      });
-      const content = validate(metadata);
-      expect(parseKanbanJsonContent(content)?.repositories).toEqual(metadata.repositories);
-      const updated = updateKanbanPlanningSessionCostContent({
-        existingKanbanContent: content,
-        cost: 0.5,
-        timestamp: "2026-10-09T09:00:00Z",
-      });
-      expect(parseKanbanJsonContent(updated!)?.repositories).toEqual(metadata.repositories);
-    },
-  );
+  ])("round-trips supported delivery disposition %j", (deliveryDisposition) => {
+    const metadata = makeKanbanMetadata({
+      repositories: [
+        {
+          ...repositories[0],
+          pullRequests: [{ ...repositories[0].pullRequests[0], deliveryDisposition }],
+        },
+      ],
+    });
+    expect(parseKanbanJsonContent(validate(metadata))?.repositories).toEqual(metadata.repositories);
+  });
   it("round-trips a recorded change-size breakdown and ignores a malformed one", () => {
     const changeSize = {
       schemaVersion: 1,
@@ -435,42 +413,6 @@ describe("kanban JSON schema v1", () => {
       expect(measured).toMatchObject({ numberLabel: "#2", stateLabel: "merged", changeSize: null });
     },
   );
-
-  it("retains extensions and adverse facts through matching cost writes and refusals", () => {
-    const content = JSON.stringify(extensionWire);
-    const scheduled = updateKanbanSchedulerSessionCostContent({
-      existingKanbanContent: content,
-      cost: 2,
-      runId: "extension-run",
-      rpcSessionId: "rpc-extension",
-    });
-    const expected = JSON.parse(validate(extensionWire));
-    expected.scheduler.sessionCostUsd = 2;
-    expect(JSON.parse(scheduled)).toEqual(expected);
-    const planned = updateKanbanPlanningSessionCostContent({
-      existingKanbanContent: scheduled,
-      cost: 3,
-      timestamp: "2026-10-09T00:00:00Z",
-    });
-    expected.planningSessionCostUsd = 3;
-    expect(JSON.parse(planned!)).toEqual(expected);
-    expect(
-      updateKanbanSchedulerSessionCostContent({
-        existingKanbanContent: content,
-        cost: 2,
-        runId: "foreign",
-        rpcSessionId: "rpc-extension",
-      }),
-    ).toBe(content);
-    expect(
-      updateKanbanSchedulerSessionCostContent({
-        existingKanbanContent: content,
-        cost: 2,
-        runId: "extension-run",
-        rpcSessionId: "foreign",
-      }),
-    ).toBe(content);
-  });
 
   it("never accepts inherited required keys or controls", () => {
     const own = { ...makeKanbanMetadata() };

@@ -21,11 +21,6 @@ import migratedFixtures from "../../test-fixtures/migrated-execution-timing.json
 import completionFixture from "../../test-fixtures/completion-evidence.json";
 
 import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
-import {
-  parseKanbanJsonContent,
-  stringifyKanbanMetadata,
-} from "../features/kanban/model/kanbanJson";
-import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -328,18 +323,6 @@ describe("decoded coverage preserves Velocity eligibility and accounting", () =>
         expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(HOUR_MS);
         expect(deriveTaskExecutionTimeDurationMs(tasks[1], now)).toBe(HOUR_MS);
         expect(JSON.stringify(workspace)).toBe(before);
-        for (const task of tasks.slice(0, 5)) {
-          const original = task.kanban!;
-          const updated = updateKanbanPlanningSessionCostContent({
-            existingKanbanContent: stringifyKanbanMetadata(original),
-            cost: 2,
-            timestamp: "2026-10-08T15:00:00Z",
-          });
-          task.kanban = parseKanbanJsonContent(updated!);
-          expect(task.kanban?.remoteCi).toEqual(original.remoteCi);
-          expect(task.kanban?.implementationStartedAt).toEqual(original.implementationStartedAt);
-        }
-        expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(model);
         return model;
       });
       expect(projections[1]).toEqual(projections[0]);

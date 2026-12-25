@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -351,7 +352,8 @@ class TaskStubPublication(PublicationReconciliation):
                      recovery: IndexLockRecovery, *, classification: dict[str, str],
                      brief: str | None = None, allow_pending: bool = False,
                      created_with_pivan_version: str | None = None,
-                     planner_model: str | None = None, repair_packet=None) -> dict[str, Any]:
+                     planner_model: str | None = None, planner_session_path: str | None = None,
+                     repair_packet=None) -> dict[str, Any]:
         base_sha = self.fetch_and_fast_forward_main(recovery)
         self.ensure_worktree_safe_for_stub(epic_dir, slug)
         admitted_head = self.run(["git", "rev-parse", "HEAD"]).stdout.strip()
@@ -367,7 +369,8 @@ class TaskStubPublication(PublicationReconciliation):
                 if repair_packet is not None:
                     repair_packet.bind(value, attempt_path)
             reservation = reserve(
-                epic_dir, slug, workspace=self.workspace, before_create=bind_allocation if allow_pending else None,
+                epic_dir, slug, workspace=self.workspace,
+                before_create=bind_allocation if allow_pending or planner_session_path else None,
             )
             if attempt_path:
                 retain_publication_json(attempt_path.with_name(attempt_path.stem + "-bound.json"),
@@ -378,7 +381,7 @@ class TaskStubPublication(PublicationReconciliation):
                 reservation["task_id"], title, slug, creator, created_at, epic_dir.name,
                 relative_index_link(epic_dir, state), checklist, self.rel(state), checklist,
                 classification=classification, brief=brief, created_with_pivan_version=created_with_pivan_version,
-                planner_model=planner_model,
+                planner_model=planner_model, planner_session_path=planner_session_path,
             ))
             if repair_packet is not None:
                 repair_packet.expand(Path(reservation["task_dir"]), creator, created_at)
@@ -439,14 +442,14 @@ class TaskStubPublication(PublicationReconciliation):
             return self.publish_with_retries(epic_dir, slug, title, max_retries, classification=classification,
                                              brief=brief, allow_pending=allow_pending, repair_packet=repair_packet)
 
-    def publication_planner_model(self) -> str | None:
+    def publication_planner(self) -> tuple[str | None, str | None]:
         channel = environment_value("PIVAN_TASK_CREATED_CHANNEL")
         if not channel:
-            return None
+            return None, None
         try:
             directory = Path(channel)
             if not record_exists(directory / "planner-history.json"):
-                return None
+                return None, None
             if not directory.is_absolute() or canonical_path(directory) != directory:
                 raise ValueError("noncanonical origin")
             context = read_publication_json(directory / "context.json")
@@ -460,10 +463,48 @@ class TaskStubPublication(PublicationReconciliation):
                     or session.name != f"guided-create-{origin}.jsonl"):
                 raise ValueError("foreign session")
             with require_active_origin(directory, context):
-                return rules.planner_model_from_history(read_active_planner_history(session), str(self.workspace))
+                model = rules.planner_model_from_history(read_active_planner_history(session), str(self.workspace))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StubError):
             self.report("planner-model: original guided publication evidence unavailable; retaining Unknown")
-            return None
+            return None, None
+        if model is not None:
+            try:
+                if not self.has_prior_publication(directory, origin):
+                    return model, str(session)
+            except (OSError, ValueError, KeyError, TypeError, RecursionError, StubError):
+                self.report("planner-session: prior publication evidence unavailable; retaining model only")
+        return model, None
+
+    def has_prior_publication(self, directory: Path, origin: str) -> bool:
+        counter = directory / "sequence"
+        if redirected(counter) or record_exists(counter) or any(matching_records(directory, "receipt-*.json")):
+            return True
+        for path in matching_records(directory, "pending-*.json"):
+            if not re.fullmatch(r"pending-(?:[0-9a-f]{40}|[0-9a-f]{64})\.json", path.name):
+                continue
+            request = read_publication_json(path)
+            if request.get("origin") == origin and not rules.pending_request_issue(request, path.name, str(self.workspace)):
+                return True
+        attempts = directory / "creation-attempts"
+        if redirected(attempts):
+            raise StubError("creation attempt storage cannot be a symlink")
+        for path in matching_records(attempts, "attempt-*.json"):
+            proof = path.with_name(path.stem + "-prepared.json")
+            if not re.fullmatch(r"attempt-[0-9a-f]{32}\.json", path.name) or not record_exists(proof):
+                continue
+            request = read_publication_json(path)
+            if not rules.attempt_record_matches(request, path.name, origin, str(self.workspace)):
+                continue
+            artifacts = read_publication_json(proof)
+            if not rules.artifact_proof_ok(artifacts) or not rules.is_object_id(request["base"]):
+                raise StubError("creation attempt proof malformed")
+            task = self.rel(Path(request["reservation"]["task_dir"]))
+            for tip in ("HEAD", "origin/main"):
+                for commit in self.added_checklist_commits(request["base"], tip, task):
+                    content = self.run(["git", "show", f"{commit}:{task}/kanban.json"], check=False)
+                    if content.returncode == 0 and hashlib.sha256(content.stdout.encode()).hexdigest() == artifacts["artifacts"]["kanban.json"]:
+                        return True
+        return False
 
     def publish_with_retries(self, epic_dir: Path, slug: str, title: str, max_retries: int,
                              *, classification: dict[str, str], brief: str | None = None,
@@ -473,7 +514,7 @@ class TaskStubPublication(PublicationReconciliation):
         creator = self.creator_name_from_git_config()
         created_at = created_at_timestamp()
         created_with_pivan_version = rules.version_provenance(environment_value("PIVAN_HARNESS_VERSION"))
-        planner_model = self.publication_planner_model()
+        planner_model, planner_session_path = self.publication_planner()
         attempts: list[dict[str, Any]] = []
         recovery = IndexLockRecovery(self.run, self.report)
 
@@ -482,7 +523,8 @@ class TaskStubPublication(PublicationReconciliation):
                 result = self.publish_once(epic_dir, slug, title, creator, created_at, recovery,
                                       classification=classification, brief=brief, allow_pending=allow_pending,
                                       created_with_pivan_version=created_with_pivan_version,
-                                      planner_model=planner_model, repair_packet=repair_packet)
+                                      planner_model=planner_model, planner_session_path=planner_session_path,
+                                      repair_packet=repair_packet)
                 if result.get("publication", {}).get("state") == "uncertain":
                     result["attempts"] = attempts
                     return result

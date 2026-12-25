@@ -12,7 +12,6 @@ import {
   readWorkspaceFile,
   writeWorkspaceFile,
 } from "../../../services/workspace";
-import { updateKanbanSchedulerSessionCostContent } from "../model/kanbanMetadataWriter";
 import { formatError } from "../../../lib/format";
 import {
   applyDefaultPiModelPreference,
@@ -303,39 +302,3 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
     throw error;
   }
 });
-async function readOptionalWorkspaceFile(path: string) {
-  try {
-    return await readWorkspaceFile(path);
-  } catch {
-    return null;
-  }
-}
-
-export const persistKanbanSchedulerSessionCost = createAsyncThunk<
-  void,
-  { cockpitSessionId: number; rpcSessionId: string; cost: number }
->(
-  "kanban/persistSchedulerSessionCost",
-  async ({ cockpitSessionId, rpcSessionId, cost }, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const context = state.harness.piRpcSessionContextByCockpitId?.[cockpitSessionId];
-    if (!context?.taskPath || !context.runId) return;
-    if (context.rpcSessionId !== rpcSessionId) return;
-
-    const kanbanPath = `${context.taskPath}/kanban.json`;
-    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-    if (existingKanbanContent === null) return;
-
-    const nextKanbanContent = updateKanbanSchedulerSessionCostContent({
-      existingKanbanContent,
-      cost,
-      runId: context.runId,
-      rpcSessionId,
-    });
-    if (nextKanbanContent === existingKanbanContent) return;
-
-    await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
-    await dispatch(refreshWorkspaceSummary()).unwrap();
-    dispatch(workspaceErrorSet(null));
-  },
-);

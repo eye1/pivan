@@ -482,7 +482,6 @@ export function createPiRpcEventRouter(
 
     handleDone(payload: PiRpcDonePayload) {
       if (!shouldHandle(payload.sessionId) || (state.turnIdleSettled && !state.turnActive)) return;
-      state.pendingKanbanCostRefresh = true;
       const wasActive = state.turnActive || !state.turnIdleSettled;
       settleTurnDone(payload.sessionId, payload.aborted);
       effects.refreshStats(payload.sessionId);
@@ -563,24 +562,7 @@ export function createPiRpcEventRouter(
         resetCompactionUi();
         markCockpitIdle();
         runGitSync("turn-done");
-        return;
       }
-      if (payload.command !== "get_session_stats" || !state.pendingKanbanCostRefresh) {
-        return;
-      }
-      state.pendingKanbanCostRefresh = false;
-      const stats = payload.data as { cost?: number } | null;
-      if (cockpitSessionId === null || typeof stats?.cost !== "number") return;
-      void effects.persistKanbanSchedulerSessionCost({
-        cockpitSessionId,
-        rpcSessionId: payload.sessionId,
-        cost: stats.cost,
-      });
-      void effects.persistGuidedCreatePlanningSessionCost({
-        cockpitSessionId,
-        rpcSessionId: payload.sessionId,
-        cost: stats.cost,
-      });
     },
 
     handleError(payload: PiRpcErrorPayload) {

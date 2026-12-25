@@ -615,7 +615,7 @@
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
     "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
-    "src/__tests__/kanbanScheduler.test.ts": 46936,
+    "src/__tests__/kanbanScheduler.test.ts": 42376,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6272,
     "src/__tests__/mermaidRenderer.integration.test.ts": 2494,
@@ -695,7 +695,7 @@
       "reason": "Shares the exact protected-run locator across the repair rule, flow and connected suites."
     },
     "src/__tests__/factories/scenario.ts": 6450,
-    "src/__tests__/factories/sessionEventAdapterHarness.ts": 8062,
+    "src/__tests__/factories/sessionEventAdapterHarness.ts": 7961,
     "src/__tests__/factories/settingsNative.ts": {
       "bytes": 1751,
       "reason": "Adds the Duty setting read the Settings modal now issues on open."

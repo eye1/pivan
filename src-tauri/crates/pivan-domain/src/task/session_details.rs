@@ -168,11 +168,41 @@ impl SessionDetailsBuilder {
         });
     }
 
+    pub fn add_planner_transcript<E>(
+        &mut self,
+        entries: impl IntoIterator<Item = Result<Value, E>>,
+    ) -> Result<(), E> {
+        if let Some(planning) = self.transcript_rows(|_| SessionKind::Planning, entries)? {
+            self.rows.retain(|row| row.kind != SessionKind::Planning);
+            self.rows.extend(planning);
+        }
+        Ok(())
+    }
+
     pub fn add_transcript<E>(
         &mut self,
         review: bool,
         entries: impl IntoIterator<Item = Result<Value, E>>,
     ) -> Result<(), E> {
+        let kind_for = |time| {
+            if review {
+                SessionKind::Review
+            } else {
+                worker_kind(time, self.reopened)
+            }
+        };
+        if let Some(rows) = self.transcript_rows(kind_for, entries)? {
+            self.review_found |= review;
+            self.rows.extend(rows);
+        }
+        Ok(())
+    }
+
+    fn transcript_rows<E>(
+        &self,
+        kind_for: impl Fn(Option<i64>) -> SessionKind,
+        entries: impl IntoIterator<Item = Result<Value, E>>,
+    ) -> Result<Option<Vec<SessionRow>>, E> {
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
         let mut model_reply = false;
@@ -207,11 +237,7 @@ impl SessionDetailsBuilder {
                 _ => continue,
             };
             let usage = owner.get("usage");
-            let kind = if review {
-                SessionKind::Review
-            } else {
-                worker_kind(time, self.reopened)
-            };
+            let kind = kind_for(time);
             let model = model(owner, "model")
                 .or_else(|| model(usage?, "model"))
                 .or_else(|| current_model.clone());
@@ -234,11 +260,7 @@ impl SessionDetailsBuilder {
                 None => row.incomplete = true,
             }
         }
-        if model_reply {
-            self.review_found |= review;
-            self.rows.extend(rows.into_values());
-        }
-        Ok(())
+        Ok(model_reply.then(|| rows.into_values().collect()))
     }
 
     pub fn finish(mut self, trace: &str) -> TaskSessionDetails {

@@ -189,9 +189,10 @@ Creation refuses missing or blank classification values before reserving an ID.
 Use [task classification suggestions](kanban.md#task-classification-suggestions) or choose
 free-text values. The stub writes them verbatim into its original schema-v1
 `kanban.json` with Dispatcher-managed/A3 Intake/Ready defaults, null scheduler/owner,
-and optional `createdWithPivanVersion`. Planning-cost enrichment only updates an
-existing record. Retries and reconciliation preserve the original classification;
-reconciliation does not accept replacement values.
+and optional `createdWithPivanVersion`. Guided Create can also capture
+[planner provenance](../../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance).
+Retries and reconciliation preserve the original values; reconciliation does not
+accept replacements.
 No implementation version is inferred at creation. See
 [Pivan version provenance](../../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance)
 for deterministic version sources, Unknown and first confirmed implementation capture.
@@ -356,15 +357,16 @@ retain safe planning and report the exact owner/request and next action.
 ## Original precommit attempt recovery
 
 The packaged descriptor's additive `creationAttempt: 1` identifies producer support.
-With `--allow-pending`, an immutable `attempt-<uuid>.json` binds the allocation,
-origin/workspace, creator/time and admitted/base objects **before directory exposure**.
+For `--allow-pending` or a first planner session link, an immutable
+`attempt-<uuid>.json` binds the allocation, origin/workspace, creator/time and
+admitted/base objects **before directory exposure**.
 Separate bound/prepared records retain device/inode and initial regular artifact
 SHA-256 proof before summary generation. Records use a bounded `creation-attempts/`
 child of private origin/Git-local storage (not the native pending/receipt scan root),
 16 KiB limits and 64 attempts per origin; immutable fsynced writes never replace an
 existing identity. A crash before binding/content proof remains uncertain.
 
-Precommit interference returns exit 3 with `attemptId`/`requestPath`, null commit and
+With `--allow-pending`, precommit interference returns exit 3 with `attemptId`/`requestPath`, null commit and
 original failure, preserving helper and foreign bytes rather than cleaning exposed
 preparation. Run the same `--reconcile <requestPath> --json` in the originating session;
 no extra operator message is needed solely for routine recovery. This route observes,

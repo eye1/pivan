@@ -50,8 +50,7 @@ def verify(root):
         task = workspace / receipt["taskPath"]
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["scheduler"] is None and metadata["ownerSession"] is None
-        assert metadata["planningSessionCostUsd"] == 0
-    print("PASS: native publication without certification, null scheduler/cost write, artifact updates and Resume replay")
+    print("PASS: native publication without certification, artifact updates and Resume replay")
 
 
 def verify_pending(root, stage):

@@ -8,12 +8,14 @@ type Provenance = Pick<
   | "createdWithPivanVersion"
   | "firstImplementationPivanVersion"
   | "plannerModel"
+  | "plannerSessionPath"
 >;
 
 export function parseKanbanProvenance(item: Record<string, unknown>): Provenance {
   const result: Provenance = {};
   for (const key of [
     "plannerModel",
+    "plannerSessionPath",
     "createdWithPivanVersion",
     "firstImplementationPivanVersion",
     "implementationStartedAt",
