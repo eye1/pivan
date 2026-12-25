@@ -142,7 +142,7 @@ forcing a rewrite. Details: [frontend](frontend-lint-enforcement.md),
 Pivan uses the same ratchet for file sizes, dead code, layers and documentation.
 What makes it work:
 
-- **The count is exact.** Fixing something without lowering the record also fails, so the slack cannot be used up by the next change.
+- **The count is usually exact.** Fixing something without lowering the record also fails, except for the documentation budget's 512-byte shrink allowance.
 - **Every record has its own reason.** Most checks reject an empty one; the frontend decision check also rejects generic and very short reasons.
 - **Growth is visible.** Raising a record is a reviewed edit in the PR, not a silent default.
 
@@ -249,7 +249,7 @@ before a push when relevant files changed. The rest run inside the test suites.
 The first three run on every push, in the pre-push hook and in CI.
 
 - **[Links and paths](ci-infrastructure.md#markdown-links)** (Copy). Prevents broken relative links and heading anchors, and file paths in `code` style that no longer exist. It does not check external sites. [Checker](../scripts/check_markdown_links.py).
-- **[Size budgets](ci-infrastructure.md#documentation-byte-budgets)** (Adapt). Prevents guides, prompts and agent skills that grow until nobody, human or AI, reads them properly. Limits apply per file and per section. [Checker](../scripts/check_doc_budgets.py), [exceptions](doc-budgets.json).
+- **[Size budgets](ci-infrastructure.md#documentation-byte-budgets)** (Adapt). Prevents guides, prompts and agent skills that grow until nobody, human or AI, reads them properly. Limits apply per file and per section; exception records allow shrinks of up to 512 bytes. [Checker](../scripts/check_doc_budgets.py), [exceptions](doc-budgets.json).
 - **[Decision records match the code](adr/README.md)** (Copy). Prevents a decision record that points to a file or symbol that no longer exists, or is missing from the index. [Checker](../scripts/check_adr_code_locations.py).
 - **[Release notes](release-notes.md#close-time-checklist-for-agents)** (Copy). Prevents malformed release-note fragments. Each change adds its own small file, which avoids merge conflicts. The check runs only when fragments change, and cannot tell that one is missing. [Checker](../scripts/collect_release_note_fragments.py).
 - **[Documented commands exist](../tools/pivan-harness/tests/test_reference_docs.py)** (Adapt). Prevents guidance that names a `pivan-harness` command or option that does not exist. The test compares it with the real `--help` output. Runs with the Python tests.

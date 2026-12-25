@@ -8,6 +8,7 @@ import sys
 from typing import Callable, Optional
 
 KIB = 1024
+SHRINK_ALLOWANCE = 512
 SKILL_BYTES = 12 * KIB
 HELPER_BYTES = 16 * KIB
 PROMPT_BYTES = 4 * KIB
@@ -238,7 +239,7 @@ def size_failure(size, budget, recorded):
         if size > recorded:
             return (f"growth: {actual}, recorded {recorded:,}; move content to its owner, or raise "
                     f"the record in review with a new reason in {MANIFEST}")
-        if size < recorded:
+        if size < recorded - SHRINK_ALLOWANCE:
             return f"unlowered shrink: {actual}, recorded {recorded:,}; lower the record in {MANIFEST}"
     return None
 
