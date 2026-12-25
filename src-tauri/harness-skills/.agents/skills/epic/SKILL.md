@@ -39,7 +39,7 @@ A new epic, or a feature larger than one task, is shaped with the operator befor
 1. Question the idea and look for evidence: what happens today, who needs the change and what would show it works.
 2. Ask the planner's challenge questions about the whole feature: will it stay easy to maintain and extend over time? Also ask about code or AI, smallest version, cause or symptom, whole request and cheapest proof ([Guided Create → Challenge the approach](https://github.com/eye1/pivan/blob/main/src-tauri/harness-prompts/guided-create-task.md#challenge-the-approach-before-writing-the-plan)).
 3. Agree what is left out.
-4. Once the epic is settled, write a one-page brief at `briefs/<feature>.md` in the epic: goal, decisions, left out, stages and open questions.
+4. Once the epic is settled, write a [brief](#briefs) at `briefs/<feature>.md` in the epic.
 5. Turn only the first stage into tasks.
 6. Keep the brief current, so the session can be compacted or replaced at any time; read and edit it with the file tools so it appears in Cockpit.
 
@@ -79,7 +79,17 @@ Append only:
 
 Nothing about a task being requested, published, started, planned, reviewed, merged or done, and no checkpoints, receipts, analysis or status checks. Keep an entry to 1–5 bullets with no command lists. A logged decision never makes a task necessary. `notes.md` holds ideas only.
 
-A brief is the operator's page: what is in progress and what they will notice, questions for them and decisions made for them, in plain words, without request IDs, code details or notes to yourself. Rewrite it rather than append, and drop what no longer matters to them. A coordinator's run has a brief; other work gets a short brief only when there is state worth keeping, and routine work its tasks record needs none.
+## Briefs
+
+A brief is the operator's page. Use plain words, without request IDs, code details or notes to yourself. Rewrite it rather than append, and drop what no longer matters to the operator, keeping decisions as described below. A coordinator's run has a brief; other work gets a brief only when there is state worth keeping, and routine work its tasks record needs none.
+
+Start with a link back to the epic, a plain-words title, and one line with the last update date and any context the operator needs first. Always include these three headings in this order; write `None` or `Nothing yet` under an empty heading:
+
+1. **In progress:** A table with `Task`, `What you will notice` and `State`. Link each task; if there is no task yet, name the work.
+2. **Questions for you:** A numbered list of questions for the operator, with a recommendation when you have one. Say when nothing needs an answer.
+3. **Decided for you:** A table with `Task`, `Decision` and `Why`. Name the work if there is no task yet. Say when the operator made the decision. Write each decision so the operator can judge it without opening the task: what was chosen, what it means for them or what was given up, and why. Keep it even after the task is Done, until the operator settles it or installs a release with the change; for unreleased work, keep it until they have had a fair chance to correct it.
+
+For a feature you are shaping, put **Goal** and **Left out** before **In progress**. Put stages under **In progress**, open questions under **Questions for you**, and decisions under **Decided for you**. Put any other sections the operator needs after these three, for example what has not yet been tested on the installed app.
 
 ## Reviews on request
 
