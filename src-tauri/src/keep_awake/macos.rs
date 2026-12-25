@@ -42,7 +42,7 @@ pub(super) fn watch(parent: u32, event: extern "C" fn(i32)) {
     }
 }
 
-pub(super) fn elapsed_including_sleep(_awake: Duration) -> Duration {
+pub(super) fn sleep_inclusive_time() -> Duration {
     Duration::from_nanos(unsafe { clock_gettime_nsec_np(libc::CLOCK_MONOTONIC_RAW) })
 }
 
