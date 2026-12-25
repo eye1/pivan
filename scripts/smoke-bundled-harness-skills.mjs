@@ -177,7 +177,7 @@ assert.equal(
   12,
   "exactly twelve app-owned identities, with no old-name aliases",
 );
-for (const relative of ["task/task-state.md", "epic/repo-catalog-schema.md"]) {
+for (const relative of ["task/task-state.md", "epic/repo-catalog-schema.md", "epic/assistant.md"]) {
   assert.deepEqual(
     readFileSync(join(packageRoot, ".agents/skills", relative)),
     readFileSync(join(repo, "src-tauri/harness-skills/.agents/skills", relative)),

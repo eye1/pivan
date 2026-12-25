@@ -1,5 +1,5 @@
 use super::super::{context, generation, materialize, preview_path, validate};
-use super::ownership::{COORDINATOR_HELPER, REVIEW_HELPER};
+use super::ownership::{ASSISTANT_HELPER, COORDINATOR_HELPER, REVIEW_HELPER};
 use super::*;
 use sha2::{Digest, Sha256};
 
@@ -143,7 +143,10 @@ fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String)
 #[test]
 fn canonical_generation_before_coordinator_helper_is_preserved() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[COORDINATOR_HELPER, REVIEW_HELPER]);
+    let (old, name) = seed_canonical_without(
+        support.path(),
+        &[COORDINATOR_HELPER, REVIEW_HELPER, ASSISTANT_HELPER],
+    );
     let skill = old.join(".agents/skills/task/SKILL.md");
     let before = fs::read(&skill).unwrap();
     owned(&old, &name).unwrap();
@@ -156,7 +159,7 @@ fn canonical_generation_before_coordinator_helper_is_preserved() {
 #[test]
 fn canonical_generation_before_review_helper_is_preserved() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER]);
+    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER, ASSISTANT_HELPER]);
     owned(&old, &name).unwrap();
     assert!(materialize(support.path())
         .unwrap()
@@ -165,9 +168,32 @@ fn canonical_generation_before_review_helper_is_preserved() {
 }
 
 #[test]
+fn canonical_generation_before_assistant_helper_is_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[ASSISTANT_HELPER]);
+    let skill = old.join(".agents/skills/epic/SKILL.md");
+    let before = fs::read(&skill).unwrap();
+    owned(&old, &name).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert!(current.join(ASSISTANT_HELPER).is_file());
+    assert!(!old.join(ASSISTANT_HELPER).exists());
+    assert_eq!(fs::read(&skill).unwrap(), before);
+}
+
+#[test]
+fn assistant_helper_without_review_helper_is_refused() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER]);
+    assert!(owned(&old, &name)
+        .unwrap_err()
+        .contains("unknown additive canonical assistant helper inventory"));
+}
+
+#[test]
 fn review_helper_without_coordinator_helper_is_refused() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[COORDINATOR_HELPER]);
+    let (old, name) =
+        seed_canonical_without(support.path(), &[COORDINATOR_HELPER, ASSISTANT_HELPER]);
     assert!(owned(&old, &name)
         .unwrap_err()
         .contains("unknown additive canonical review helper inventory"));

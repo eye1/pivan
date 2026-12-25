@@ -171,6 +171,7 @@ fn additive_asset_damage_is_rejected_without_repairing_bytes() {
         "task/task-create.md",
         "task/coordinator.md",
         "task/review.md",
+        "epic/assistant.md",
     ] {
         for damage in ["changed", "missing", "symlink"] {
             let support = tempfile::tempdir().unwrap();
