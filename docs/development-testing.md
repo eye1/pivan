@@ -93,7 +93,7 @@ python3 scripts/collect_release_note_fragments.py --check
 - New refs compare from their merge-base with local `origin/main`. Unknown scope selects all checks; ref deletions alone skip the hook.
 - The hook checks the current checkout with PATH Python and reports all failures before refusing. Missing Rust/rustfmt refuses a Rust push with a setup hint; unavailable optional tools or missing main history for enrollment are reported as skipped. See [pinned setup](contributor-setup.md#prepare-a-checkout).
 
-**New Apple framework calls in Objective-C:** Before assembly or smoke, set `file` to the changed `.m` file and run `xcrun --sdk macosx clang -fsyntax-only -fobjc-arc -Wall -Wextra -Werror -Wunguarded-availability -mmacos-version-min="$target" "$file"` for each `target`: the production bundle's Tauri minimum (default `10.13`) and the native dev target (`MACOSX_DEPLOYMENT_TARGET` if set, otherwise `xcrun --show-sdk-version --sdk macosx`). The [nightly macOS job](ci-infrastructure.md#nightly-macos) runs this check on all tracked `.m` files; the hook does not run it.
+**New Apple framework calls in Objective-C:** Before assembly or smoke, set `file` to the changed `.m` file and run `xcrun --sdk macosx clang -fsyntax-only -fobjc-arc -Wall -Wextra -Werror -Wunguarded-availability -mmacos-version-min="$target" "$file"` for each `target`: the production bundle's Tauri minimum (default `10.13`) and the native dev target (`MACOSX_DEPLOYMENT_TARGET` if set, otherwise `xcrun --show-sdk-version --sdk macosx`). The [nightly macOS app job](ci-infrastructure.md#nightly-macos) runs this check on all tracked `.m` files; the hook does not run it.
 
 ## Production file sizes
 
