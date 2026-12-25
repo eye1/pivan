@@ -106,11 +106,11 @@ const ciTime: KanbanCiTime = {
   runs: [ciTimeRun],
 };
 
-it.each([
+it.each<[string, KanbanCiTime | undefined]>([
   ["old record", undefined],
   ["no runs", { ...ciTime, runs: [] }],
   ["record with a run", ciTime],
-] as const)("keeps timing metadata for %s without changing the PR", (_, value) => {
+])("keeps timing metadata for %s without changing the PR", (_, value) => {
   const pr = { ...repositories[0].pullRequests[1], ...(value ? { ciTime: value } : {}) };
   const original = makeKanbanMetadata({
     repositories: [{ ...repositories[0], pullRequests: [pr] }],
