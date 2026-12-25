@@ -82,7 +82,7 @@ Sessions without an active task (epic assistant, operational or analysis session
 
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: use the Cockpit friction wrench for one entry, or ask an epic assistant to [review recent friction](../epic/SKILL.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
+Turning findings into work is a separate, operator-requested step: use the Cockpit friction wrench for one entry, or ask an epic assistant to [review recent friction](../epic/assistant.md#reviews-on-request) for a batch. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
 
 ### Mark a friction entry processed
 

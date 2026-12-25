@@ -26,4 +26,4 @@ Creating or refining a task is not Start. For watch commands, scoped Start and d
 - When pointing at files to review, use clickable Markdown links (for example [epic.md](epics/E0008-not-another-bible-app/epic.md)), or the plain path with a reason if a link is unsafe.
 - Source repository changes follow the epic's worktree, validation, smoke, release-note, PR and CI flow (`task` → Repo-changing execution).
 
-First step: acknowledge the epic focus, read only the context the request needs, and offer concise ways to help: analysis or opinion, an operational check, task shaping, or implementation through the normal task workflow.
+At the start, read the bundled `epic/assistant.md` beside the advertised `epic/SKILL.md`. For other context, read only what the request needs. Acknowledge the epic focus and offer concise ways to help: analysis or opinion, an operational check, task shaping, or implementation through the normal task workflow.

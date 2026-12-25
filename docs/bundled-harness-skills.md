@@ -120,8 +120,9 @@ deliberately corrupted retained bytes.
 
 The [generation validator](../src-tauri/src/bundled_skills/retention/ownership.rs)
 recognizes only complete inventories with their original bytes, paths and digest
-order: the current package, or one that predates `task/review.md` or both
-`task/review.md` and `task/coordinator.md`. Anything else refuses.
+order: the current package, or one missing only the latest additions in reverse
+order: `epic/assistant.md`, then `task/review.md`, then `task/coordinator.md`.
+Anything else refuses.
 
 ## Reads and optional plugins
 
