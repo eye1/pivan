@@ -68,4 +68,4 @@ Keep technical evidence in task/PR state, not in the visible handoff. Non-blocki
 
 Close only under `task` → Delivery before agent completion: every PR required for the agreed delivery is merged and the rest is done, unless the operator explicitly accepted this unfinished delivery. Then follow `task/task-lifecycle.md` → Close ceremony (`pivan-harness task-finalize {{taskPath}} --close-authorized`), using `--next-action` to say what genuinely remains on the Done card. Never delete worktrees or scratch (`task` → Scheduler-owned worktree disposal).
 
-If the operator asks for more work here after you finalize, reopen the task (`task/task-lifecycle.md` → Reopen a Done task) and continue it in this session; never ask them to Start or Resume it or call your run a previous worker.
+If the operator asks for more work here after you finalize, reopen the task (`task/task-lifecycle.md` → Reopen a Done task) and continue it in this session; never ask them to Start or Resume it or call your run a previous worker. If `kanban.json` records a newer worker session, answer questions, change nothing and name that session.
