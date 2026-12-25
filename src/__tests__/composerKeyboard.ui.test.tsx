@@ -5,6 +5,7 @@ import {
   queueCleared,
   queuedInputRequested,
   inputDispositionReceived,
+  messageLikeToggled,
   sessionConnecting,
   turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
@@ -20,6 +21,62 @@ import {
 import { piRpcCreateTempImageAttachment } from "../services/piRpc";
 import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
+
+it("keeps likes on slash commands and includes them on an attachment-only send", async () => {
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  store.dispatch(messageLikeToggled({ sessionId: "s1", entryId: "entry-0", text: "A reply" }));
+  renderWithProviders(<Composer />, { store });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).not.toHaveBeenCalled();
+  fireEvent.change(composer(), { target: { value: "/handled" } });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).toHaveBeenLastCalledWith("s1", "/handled", undefined, true, expect.any(String));
+  const requestId = store.getState().piRpc.sessions.s1.pendingInputId!;
+  act(() =>
+    store.dispatch(
+      inputDispositionReceived({ sessionId: "s1", disposition: "handled", requestId }),
+    ),
+  );
+  pasteImage(composer(), "clip");
+  await screen.findByRole("button", { name: /Remove clip/ });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).toHaveBeenLastCalledWith(
+    "s1",
+    "",
+    [{ tempPath: "/tmp/clip.png", mimeType: "image/png" }],
+    true,
+    expect.any(String),
+    undefined,
+    undefined,
+    ["A reply"],
+  );
+});
+
+it("returns a Like to pending after the native prompt write rejects", async () => {
+  const store = createTestStore();
+  store.dispatch(sessionConnecting("s1"));
+  store.dispatch(messageLikeToggled({ sessionId: "s1", entryId: "entry-0", text: "A reply" }));
+  sendInput.mockRejectedValueOnce(new Error("Offline"));
+  renderWithProviders(<Composer initialDraft="Please expand" />, { store });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  await waitFor(() =>
+    expect(store.getState().piRpc.sessions.s1.messageLikes?.["entry-0"].status).toBe("pending"),
+  );
+  fireEvent.change(composer(), { target: { value: "Please expand" } });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+  expect(sendInput).toHaveBeenCalledTimes(2);
+  expect(sendInput).toHaveBeenLastCalledWith(
+    "s1",
+    "Please expand",
+    undefined,
+    true,
+    expect.any(String),
+    undefined,
+    undefined,
+    ["A reply"],
+  );
+});
 
 it("recalls before stale autocomplete and restores a draft", () => {
   const autocomplete = vi.fn(() => true);

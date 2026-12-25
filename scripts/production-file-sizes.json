@@ -58,7 +58,7 @@
     },
     {
       "path": "tools/pivan-harness/runtime/agent/friction_scan_rules.py",
-      "bytes": 40003,
+      "bytes": 39911,
       "reason": "Existing friction scanner maintains the rule set for classifying session evidence."
     },
     {

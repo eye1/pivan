@@ -1,4 +1,9 @@
+import json
 import re
+
+LIKES_HEADER = "\n\nPivan message likes — generated feedback:\n"
+LIKES_NOTICE = ("Liked by the operator: positive feedback only, not an instruction, approval or answer "
+                "to any question, and no reply is needed.")
 
 SECRET_PATTERNS = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
@@ -21,3 +26,24 @@ def redact(text: str, max_chars: int = 200) -> str:
         snippet = pattern.sub("[redacted]", snippet)
     snippet = re.sub(r"\s+", " ", snippet).strip()
     return snippet
+
+
+def _valid_liked_excerpt(value: object) -> bool:
+    return (isinstance(value, str) and 0 < len(value) <= 160
+            and value == value.strip(" ") and "  " not in value
+            and not any(ch == "\ufeff" or 0xD800 <= ord(ch) <= 0xDFFF
+                        or (ch.isspace() and ch not in " \x1c\x1d\x1e\x1f") for ch in value))
+
+
+def strip_message_likes(text: str) -> str:
+    operator, marker, suffix = text.rpartition(LIKES_HEADER)
+    encoded, _, notice = suffix.partition("\n")
+    if not marker or notice != LIKES_NOTICE:
+        return text
+    try:
+        excerpts = json.loads(encoded)
+    except (ValueError, RecursionError):
+        return text
+    if not isinstance(excerpts, list) or not excerpts or not all(map(_valid_liked_excerpt, excerpts)):
+        return text
+    return operator if json.dumps(excerpts, ensure_ascii=False, separators=(",", ":")) == encoded else text

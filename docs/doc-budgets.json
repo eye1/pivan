@@ -44,12 +44,6 @@
       "reason": "Split preview admission and opening from byte rendering, lifetime and evidence."
     },
     {
-      "path": "docs/features.md",
-      "section": "## Cockpit",
-      "bytes": 6213,
-      "reason": "Split Cockpit features by surface: Overview, Session, Integration and Debug."
-    },
-    {
       "path": "docs/frontend-lint-enforcement.md",
       "section": "## Resolved feature ownership",
       "bytes": 6904,

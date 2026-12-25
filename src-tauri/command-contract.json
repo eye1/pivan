@@ -165,6 +165,7 @@
     "operator_input",
     "request_id",
     "streaming_behavior",
+    "liked_excerpts",
     "state"
   ],
   "pi_rpc_send_attached_input": ["input", "state"],

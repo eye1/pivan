@@ -90,7 +90,7 @@ export interface SessionFacts {
     followUp: string[];
   }): void;
   queueClearFailed(payload: { sessionId: string; requestId: string }): void;
-  queuedInputRejected(payload: { sessionId: string; requestId: string }): void;
+  promptRejected(payload: { sessionId: string; requestId: string }): void;
   turnIdle(payload: string, aborted?: boolean): void;
   turnRunning(payload: string): void;
   agentBusy(payload: { sessionId: number }): void;

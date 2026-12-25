@@ -333,14 +333,14 @@ function textList(value: unknown): string[] {
     : [];
 }
 
-function releaseQueueClaim(
+function rejectInputRequest(
   payload: PiRpcResponsePayload,
   sessionId: string,
   facts: SessionEventContext["facts"],
 ) {
   const requestId = payload.responseId;
   if (typeof requestId !== "string" || requestId.length === 0) return;
-  if (payload.command === "prompt") facts.queuedInputRejected({ sessionId, requestId });
+  if (payload.command === "prompt") facts.promptRejected({ sessionId, requestId });
   if (payload.command === "clear_queue") facts.queueClearFailed({ sessionId, requestId });
 }
 
@@ -404,7 +404,7 @@ export function handlePiRpcResponse({
 
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
-    releaseQueueClaim(payload, sessionId, facts);
+    rejectInputRequest(payload, sessionId, facts);
     if (isTerminalPiRpcResponseFailure(payload, runActive)) {
       facts.sessionError({ sessionId, message });
     } else {

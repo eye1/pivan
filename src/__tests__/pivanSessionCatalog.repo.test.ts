@@ -188,6 +188,18 @@ describe("durable Pi session catalog", () => {
     expect(userFallback(suffix)).toBe("1 image attached");
     expect(userFallback(`Human${suffix}authored trailing prose`)).not.toBe("Human");
   });
+  it("omits message likes from a name fallback before applying the length limit", () => {
+    const source = readFileSync(
+      join(process.cwd(), "src-tauri/crates/pivan-domain/src/pi_history/prompt_context.rs"),
+      "utf8",
+    );
+    const header = JSON.parse(/const LIKES_HEADER: &str = (".*");/.exec(source)![1]) as string;
+    const notice = JSON.parse(/const LIKES_NOTICE: &str = (".*");/.exec(source)![1]) as string;
+    const generated = `${header}${JSON.stringify(["Questionnaire answers: yes"])}\n${notice}`;
+    expect(userFallback(`Human${generated}`)).toBe("Human");
+    expect(userFallback(generated)).toBeUndefined();
+    expect(userFallback(`Human${header}[ "Quoted" ]\n${notice}`)).toContain("Pivan message likes");
+  });
   it("keeps complete bytes after injected temporary-write and rename failures", () => {
     const f = fixture();
     publishSession(f.sm, "fallback", "last complete");

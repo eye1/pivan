@@ -1,6 +1,12 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { attachmentOnlyLabel, type QueuedInputMode } from "../application/inputCommands";
+import {
+  attachmentOnlyLabel,
+  isComposerSlashCommand,
+  type QueuedInputMode,
+} from "../application/inputCommands";
+import { splitMessageLikes } from "../domain/messageLikes";
+import { claimMessageLikes, messageLikeExcerpts, settleMessageLikes } from "./piMessageLikeState";
 import { stripAttachmentSourceContext } from "../domain/piImageSourceContext";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
@@ -52,6 +58,11 @@ function settleQueuedDisposition(
     return {};
   }
   session.queuedInput = undefined;
+  settleMessageLikes(
+    session,
+    disposition === "handled" ? "pending" : "sent",
+    (id) => id === requestId,
+  );
   if (disposition === "handled") {
     giveBack(session, entry.text, entry.requestId);
     return {};
@@ -79,6 +90,7 @@ function observeQueueCounts(
   }
   if (entry.status === "cancelling" || !entry.seen) return null;
   session.queuedInput = undefined;
+  settleMessageLikes(session, "sent", (id) => id === entry.requestId);
   return entry;
 }
 
@@ -88,19 +100,36 @@ function settleQueueClear(
   texts: readonly string[],
 ): { delivered?: QueuedInput } {
   const entry = session.queuedInput;
-  const ours = entry?.cancelRequestId === requestId;
-  if (ours) session.queuedInput = undefined;
-  if (texts.length > 0) {
-    const restored = texts.map(stripAttachmentSourceContext);
-    const ownReturned = ours && entry !== undefined && restored.includes(entry.text);
+  const restored = texts.map((message) => {
+    const { text, excerpts } = splitMessageLikes(message);
+    return { text: stripAttachmentSourceContext(text), excerpts };
+  });
+  const expectedLikes = entry ? messageLikeExcerpts(session, entry.requestId) : [];
+  const matched =
+    entry &&
+    restored.some(
+      ({ text, excerpts }) =>
+        text === entry.text &&
+        excerpts.length === expectedLikes.length &&
+        excerpts.every((excerpt, index) => excerpt === expectedLikes[index]),
+    );
+  const cancelled =
+    entry && (entry.cancelRequestId === requestId || (matched && expectedLikes.length > 0));
+  if (cancelled) {
+    session.queuedInput = undefined;
+    settleMessageLikes(session, matched ? "pending" : "sent", (id) => id === entry.requestId);
+  }
+  if (restored.length > 0) {
     giveBack(
       session,
-      restored.filter((text) => text.length > 0).join("\n\n"),
-      ownReturned ? entry.requestId : undefined,
+      restored
+        .map(({ text }) => text)
+        .filter(Boolean)
+        .join("\n\n"),
+      cancelled && matched ? entry.requestId : undefined,
     );
-    return {};
   }
-  return { delivered: ours ? entry : undefined };
+  return { delivered: cancelled && !matched && texts.length === 0 ? entry : undefined };
 }
 
 function failQueueClear(session: PiRpcSessionState, requestId: string) {
@@ -116,6 +145,7 @@ function consumeQueuedInputReturn(session: PiRpcSessionState, id: number) {
 
 export function resetQueuedInput(session: PiRpcSessionState) {
   session.queuedInput = undefined;
+  settleMessageLikes(session, "sent", () => true);
 }
 
 type AddActivity = (session: PiRpcSessionState, entry: PiRpcActivityEntry) => void;
@@ -138,10 +168,15 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
     addActivity(session, { type: "status", status: text, ts: Date.now() });
 
   return {
-    promptSubmitted(state: PiRpcState, action: SessionAction<{ requestId: string }>) {
-      const session = state.sessions[action.payload.sessionId];
+    promptSubmitted(
+      state: PiRpcState,
+      action: SessionAction<{ requestId: string; likes?: boolean }>,
+    ) {
+      const { sessionId, requestId, likes } = action.payload;
+      const session = state.sessions[sessionId];
       if (!session || session.isRunning) return;
-      session.pendingInputId = action.payload.requestId;
+      if (likes) claimMessageLikes(session, requestId);
+      session.pendingInputId = requestId;
       session.isRunning = true;
       session.status = "running";
     },
@@ -160,6 +195,13 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       if (queued) {
         if (queued.started) userInput(session, queued.started);
         return;
+      }
+      if (disposition !== "queued") {
+        settleMessageLikes(
+          session,
+          disposition === "handled" ? "pending" : "sent",
+          (id) => id === requestId,
+        );
       }
       if (session.pendingInputId !== requestId) return;
       session.pendingInputId = undefined;
@@ -184,6 +226,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       const { sessionId, imageCount, ...entry } = action.payload;
       const session = state.sessions[sessionId];
       if (session && !session.queuedInput) {
+        if (!isComposerSlashCommand(entry.text)) claimMessageLikes(session, entry.requestId);
         session.queuedInput = {
           ...entry,
           ...(imageCount ? { imageCount } : {}),
@@ -200,9 +243,12 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       if (session) beginQueueCancel(session, action.payload.cancelRequestId);
     },
 
-    queuedInputRejected(state: PiRpcState, action: SessionAction<{ requestId: string }>) {
-      const session = state.sessions[action.payload.sessionId];
-      if (session) rejectQueuedInput(session, action.payload.requestId);
+    promptRejected(state: PiRpcState, action: SessionAction<{ requestId: string }>) {
+      const { sessionId, requestId } = action.payload;
+      const session = state.sessions[sessionId];
+      if (!session) return;
+      rejectQueuedInput(session, requestId);
+      settleMessageLikes(session, "pending", (id) => id === requestId);
     },
 
     queueUpdated(

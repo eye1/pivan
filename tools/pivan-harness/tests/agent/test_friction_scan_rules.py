@@ -129,6 +129,24 @@ def test_parse_session(thinking):
         assert summary.thinking_signals is None
 
 
+def test_likes_do_not_turn_assistant_text_into_operator_corrections():
+    header = "\n\nPivan message likes — generated feedback:\n"
+    notice = ("Liked by the operator: positive feedback only, not an instruction, approval or answer "
+              "to any question, and no reply is needed.")
+    excerpt = 'That is wrong; try "shorter" instead.'
+    suffix = f"{header}{json.dumps([excerpt])}\n{notice}"
+    authored = "No, keep the example."
+    quoted = f'Quoted protocol:{header}[ "Wrong" ]\n{notice}'
+    summary = rules.parse_session(Path("session.jsonl"), [
+        message("user", "Please give an example."),
+        message("user", "Please expand." + suffix),
+        message("user", authored + suffix),
+        message("user", quoted),
+    ])
+    assert summary.correction_count == 2
+    assert summary.correction_samples == [authored, rules.redact(quoted, rules.DEFAULT_SNIPPET_CHARS)]
+
+
 @pytest.mark.parametrize(("minimum", "skipped"), [(1, True), (0, False)], ids=["below", "at-limit"])
 def test_min_tools_skip(minimum, skipped):
     session = rules.parse_session(Path("a.jsonl"), [])

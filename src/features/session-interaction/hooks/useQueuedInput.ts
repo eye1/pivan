@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { piRpcSendInput, piRpcSendRaw } from "../../../services/piRpc";
+import { piRpcSendRaw, type piRpcSendInput } from "../../../services/piRpc";
+import { useAppStore } from "../../../store/hooks";
 import type { ComposerAttachment } from "./useComposerAttachments";
 import { formatError } from "../../../lib/format";
 import type { AppDispatch } from "../../../store/store";
@@ -17,7 +18,7 @@ import type { QueuedInput, QueuedInputReturn } from "../state/piOperatorInputSta
 import {
   queueClearFailed,
   queuedInputCancelRequested,
-  queuedInputRejected,
+  promptRejected,
   queuedInputRequested,
   queuedInputReturnConsumed,
   sessionDiagnostic,
@@ -34,6 +35,7 @@ export function useQueuedInput({
   setInputText,
   inputRef,
   attachmentOwner,
+  sendInput,
 }: {
   sessionId: string;
   identity: string;
@@ -43,7 +45,9 @@ export function useQueuedInput({
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
   attachmentOwner: QueuedAttachmentOwner<ComposerAttachment>;
+  sendInput: typeof piRpcSendInput;
 }) {
+  const store = useAppStore();
   const { queuedInput, queuedInputReturn } = session ?? {};
   const [notice, setNotice] = useState<string | null>(null);
   const appliedReturnRef = useRef(0);
@@ -88,7 +92,12 @@ export function useQueuedInput({
       }: { preserveDraft?: boolean; questionnaireAnswerKey?: string; quickReplyKey?: string } = {},
     ) =>
       requestQueuedInput(
-        { occupied: Boolean(queuedInput), text, mode, attachments },
+        {
+          occupied: Boolean(store.getState().piRpc.sessions[sessionId]?.queuedInput),
+          text,
+          mode,
+          attachments,
+        },
         {
           newRequestId: () => crypto.randomUUID(),
           notice: setNotice,
@@ -102,15 +111,15 @@ export function useQueuedInput({
           },
           send: (text, images, id, mode, attachmentIds) =>
             attachmentIds
-              ? piRpcSendInput(sessionId, text, images, true, id, mode, attachmentIds)
-              : piRpcSendInput(sessionId, text, images, true, id, mode),
+              ? sendInput(sessionId, text, images, true, id, mode, attachmentIds)
+              : sendInput(sessionId, text, images, true, id, mode),
           rejected: (requestId, error) => {
-            dispatch(queuedInputRejected({ sessionId, requestId }));
+            dispatch(promptRejected({ sessionId, requestId }));
             diagnose(error, "queue Pi input");
           },
         },
       ),
-    [diagnose, dispatch, held, queuedInput, sessionId, setInputText],
+    [diagnose, dispatch, held, sendInput, sessionId, setInputText, store],
   );
 
   const cancelQueued = useCallback(

@@ -629,12 +629,24 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 messages
                     .iter()
                     .map(|message| {
+                        let role = message.get("role").and_then(serde_json::Value::as_str);
+                        let text = message
+                            .get("text")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default();
+                        let user_text = if role == Some("assistant") {
+                            None
+                        } else {
+                            pivan_domain::pi_history::prompt_context::operator_prompt_display_text(
+                                text,
+                            )
+                        };
                         serde_json::json!({
                             "id": message.get("entryId").and_then(|v| v.as_str()).unwrap_or(""),
                             "parentId": null,
                             "type": "message",
-                            "role": message.get("role").and_then(|v| v.as_str()).unwrap_or("unknown"),
-                            "text": message.get("text").and_then(|v| v.as_str()).unwrap_or(""),
+                            "role": role.unwrap_or("unknown"),
+                            "text": user_text.as_deref().unwrap_or(text),
                             "isCurrent": false,
                             "isLeaf": true,
                             "childCount": 0,

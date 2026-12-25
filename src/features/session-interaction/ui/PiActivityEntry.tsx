@@ -32,6 +32,7 @@ export interface EntryProps {
   sessionOutputPreview?: boolean;
   eventTurnTask?: string | null;
   copyAssistantReply?: boolean;
+  assistantLikeId?: string;
   onInspectTool?: (toolId: string) => void;
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
   autoFollowToolContent?: boolean;
@@ -53,6 +54,7 @@ const ActivityEntryView = function ActivityEntry({
   sessionOutputPreview = false,
   eventTurnTask,
   copyAssistantReply,
+  assistantLikeId,
   onInspectTool,
   onInspectMessage,
   autoFollowToolContent = true,
@@ -77,6 +79,7 @@ const ActivityEntryView = function ActivityEntry({
           resolveFileReference={resolveFileReference}
           sessionOutputPreview={sessionOutputPreview}
           copyAssistantReply={copyAssistantReply}
+          assistantLikeId={assistantLikeId}
           renderMarkdown={renderMarkdown}
         />
       );
@@ -283,6 +286,7 @@ function CompactActivityEntry({
               defaultExpandedToolContent={defaultExpandedToolContent}
               sessionOutputPreview={sessionOutputPreview}
               copyAssistantReply={copyAssistantReply && entry.originalType === "text"}
+              assistantLikeId={entry.traceId}
               onInspectTool={onInspectTool}
               autoFollowToolContent={autoFollowToolContent}
               isPendingTool={false}

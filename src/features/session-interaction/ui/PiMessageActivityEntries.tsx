@@ -4,6 +4,7 @@ import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody } from "./PiMarkdown";
 import { ReplyCopyButton } from "./ReplyCopyButton";
+import { MessageLikeButton } from "./MessageLikeButton";
 import { SessionDeliveryCards } from "./SessionDeliveryCards";
 import type { EntryProps } from "./PiActivityEntry";
 
@@ -11,9 +12,11 @@ export function AssistantReplySummary({
   entry,
   onInspectMessage,
   canCopy,
+  assistantLikeId = entry.traceId,
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
   canCopy?: boolean;
+  assistantLikeId?: string;
 } & Pick<EntryProps, "onInspectMessage">) {
   const trace = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
   return (
@@ -21,6 +24,7 @@ export function AssistantReplySummary({
       💬 Assistant
       {canCopy ? (
         <span className="pi-assistant-summary-actions">
+          <MessageLikeButton entryId={assistantLikeId} text={entry.delta} />
           <ReplyCopyButton label="Copy message" text={entry.delta} />
           {trace}
         </span>
@@ -40,6 +44,7 @@ export function AssistantMessageEntry({
   resolveFileReference,
   sessionOutputPreview,
   copyAssistantReply,
+  assistantLikeId,
   renderMarkdown,
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "text" }>;
@@ -53,6 +58,7 @@ export function AssistantMessageEntry({
   | "resolveFileReference"
   | "sessionOutputPreview"
   | "copyAssistantReply"
+  | "assistantLikeId"
 >) {
   const canCopy =
     !isStreaming &&
@@ -60,7 +66,12 @@ export function AssistantMessageEntry({
     entry.assistantMessage?.finalized !== false &&
     Boolean(entry.delta.trim());
   const assistantSummary = (
-    <AssistantReplySummary entry={entry} onInspectMessage={onInspectMessage} canCopy={canCopy} />
+    <AssistantReplySummary
+      entry={entry}
+      onInspectMessage={onInspectMessage}
+      canCopy={canCopy}
+      assistantLikeId={assistantLikeId}
+    />
   );
   if (isStreaming) {
     return (

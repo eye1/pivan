@@ -163,6 +163,7 @@ export function replaceSessionPath(
     if (!preserveActivityRange) resetActivityIdentity(session);
     session.activityRuntimeSessionId = undefined;
     session.pendingInputId = undefined;
+    session.messageLikes = undefined;
     resetQueuedInput(session);
     session.contextPct = 0;
     session.liveResponse = undefined;

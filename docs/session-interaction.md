@@ -89,6 +89,20 @@ quick-reply block does not change the questionnaire's answer matching or draft
 protection. Reopening derives the reminder from the loaded transcript (up to 400
 entries); dismissal and queue state are not saved.
 
+## Like assistant messages
+
+Use the thumbs-up beside **Copy message** to like a finished assistant reply. A
+click starts no turn and does not interrupt one. Click again to remove a pending
+like. Pending likes go with your next ordinary message in that session, including
+quick replies, questionnaire or confirmation answers, and queued or attachment-only
+messages. Slash commands and answers to native dialogs leave the likes pending.
+
+A queued like is locked until the message is delivered, rejected or returned to the
+composer. Rejection or cancellation makes it pending again. Sent likes stay marked
+until the conversation is closed or replaced. Pi receives short excerpts as positive
+feedback, not as instructions, approval or answers. The feedback asks for no reply
+and is not part of the text shown as your message in the app.
+
 ## Questionnaire answers, comments and multi-select
 
 Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.

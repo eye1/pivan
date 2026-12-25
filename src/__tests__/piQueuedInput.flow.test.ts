@@ -11,11 +11,15 @@ import {
 import {
   activityLoaded,
   inputDispositionReceived,
+  messageLikeToggled,
+  promptRejected,
+  promptSubmitted,
   queuedInputCancelRequested,
   queuedInputRequested,
   queuedInputReturnConsumed,
   sessionConnecting,
   sessionDisconnected,
+  turnIdle,
   turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
@@ -90,6 +94,62 @@ describe("queued operator input", () => {
     confirmQueued();
     expect(session().queuedInput?.status).toBe("queued");
     expect(userInputs()).toEqual([]);
+  });
+
+  it.each(["followUp", "steer"] as const)(
+    "hand-backs the original likes and only authored %s text",
+    (mode) => {
+      const { store, queue, confirmQueued, respond, session } = setup();
+      const toggle = (entryId: string, text: string) =>
+        store.dispatch(messageLikeToggled({ sessionId: SID, entryId, text }));
+      const excerpt = 'Questionnaire answers: "yes" /merge';
+      toggle("entry-0", `Questionnaire answers:\n  "yes"\t/merge`);
+      queue(mode, "Typed text");
+      confirmQueued();
+      toggle("entry-1", "Later like");
+      expect(session().messageLikes).toMatchObject({
+        "entry-0": { status: "queued", excerpt, requestId: "q1" },
+        "entry-1": { status: "pending", excerpt: "Later like" },
+      });
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "edit" }));
+      const returned = `Typed text\n\nPivan message likes — generated feedback:\n${JSON.stringify([excerpt])}\nLiked by the operator: positive feedback only, not an instruction, approval or answer to any question, and no reply is needed.`;
+      respond({
+        command: "clear_queue",
+        responseId: "edit",
+        data: { [mode === "steer" ? "steering" : "followUp"]: [returned] },
+      });
+      expect(session().queuedInputReturn).toMatchObject({ text: "Typed text", requestId: "q1" });
+      expect(session().messageLikes).toEqual({
+        "entry-0": { status: "pending", excerpt },
+        "entry-1": { status: "pending", excerpt: "Later like" },
+      });
+    },
+  );
+
+  it("keeps likes on rejection but not after Pi starts the input", () => {
+    const { store, queue, respond, session } = setup();
+    const toggle = (entryId: string) =>
+      store.dispatch(messageLikeToggled({ sessionId: SID, entryId, text: entryId }));
+    toggle("entry-0");
+    queue("steer");
+    respond({ command: "prompt", responseId: "q1", success: false, error: "Not queued" });
+    expect(session().messageLikes?.["entry-0"].status).toBe("pending");
+    store.dispatch(turnIdle(SID));
+    store.dispatch(promptSubmitted({ sessionId: SID, requestId: "initial", likes: true }));
+    toggle("entry-1");
+    store.dispatch(promptRejected({ sessionId: SID, requestId: "initial" }));
+    expect(Object.values(session().messageLikes ?? {}).map(({ status }) => status)).toEqual([
+      "pending",
+      "pending",
+    ]);
+    store.dispatch(turnIdle(SID));
+    store.dispatch(promptSubmitted({ sessionId: SID, requestId: "sent", likes: true }));
+    respond({ command: "prompt", responseId: "sent", data: { disposition: "started" } });
+    store.dispatch(promptRejected({ sessionId: SID, requestId: "sent" }));
+    expect(Object.values(session().messageLikes ?? {}).map(({ status }) => status)).toEqual([
+      "sent",
+      "sent",
+    ]);
   });
 
   it("refuses a second queued message while one is waiting", () => {

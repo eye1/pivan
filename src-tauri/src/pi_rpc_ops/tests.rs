@@ -113,6 +113,11 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
             )?,
             &prepared.files,
         )?;
+        let liked_excerpts = vec!["A synthetic reply with \"quoted\" text.".into()];
+        let mixed_message = pivan_domain::pi_history::prompt_context::prompt_with_message_likes(
+            mixed_message,
+            &liked_excerpts,
+        )?;
         drop(prepared);
         assert!(retained_path.is_file());
         assert!(handle
@@ -121,12 +126,20 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
                 &[],
                 &[notes.to_string_lossy().into()],
                 Some("foreign"),
-                None
+                None,
+                &[]
             )
             .is_err());
-        handle.send_prompt_with_attachments("mixed", &[], &ids, Some("queue"), Some("steer"))?;
+        handle.send_prompt_with_attachments(
+            "mixed",
+            &[],
+            &ids,
+            Some("queue"),
+            Some("steer"),
+            &liked_excerpts,
+        )?;
         assert!(handle
-            .send_prompt_with_attachments("mixed", &[], &ids, Some("duplicate"), Some("steer"))
+            .send_prompt_with_attachments("mixed", &[], &ids, Some("duplicate"), Some("steer"), &[])
             .is_err());
         assert_eq!(
             fs::read_dir(retained_path.parent().unwrap())
@@ -141,10 +154,17 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
             &serde_json::json!({"steering":[mixed_message],"followUp":[]}),
         );
         assert!(retained_path.is_file());
-        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("rejected"), None)?;
+        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("rejected"), None, &[])?;
         owner.observe_reply("prompt", Some("rejected"), false, &JsonValue::Null);
         assert!(retained_path.is_file());
-        handle.send_prompt_with_attachments("", &[], &ids[..1], Some("file-only"), None)?;
+        handle.send_prompt_with_attachments(
+            "",
+            &[],
+            &ids[..1],
+            Some("file-only"),
+            None,
+            &liked_excerpts,
+        )?;
         handle.chat_files.release(&ids)?;
         assert!(owner.prepare(&ids).is_err());
         assert!(retained_path.is_file());
@@ -152,6 +172,12 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
         assert_drop_expires_on_confirmed_reset(handle, owner, &ids, &retained_path)
     })
     .unwrap();
+    assert_dropped_wire_lifecycle(&output, &notes, &retained_path);
+    assert_eq!(fs::read(&notes).unwrap(), b"replacement original");
+    assert!(image.is_file());
+}
+
+fn assert_dropped_wire_lifecycle(output: &str, notes: &Path, retained_path: &Path) {
     let lines: Vec<JsonValue> = output
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -166,10 +192,8 @@ fn dropped_attachment_prompt_keeps_wire_and_live_identity_boundaries() {
         .iter()
         .zip(["mixed", "1 file attached", "1 file attached"])
     {
-        assert_drop_prompt(line, human, &notes, &retained_path);
+        assert_drop_prompt(line, human, notes, retained_path);
     }
-    assert_eq!(fs::read(&notes).unwrap(), b"replacement original");
-    assert!(image.is_file());
 }
 
 fn stage_text_and_png(
@@ -217,7 +241,7 @@ fn assert_drop_expires_on_confirmed_reset(
 fn assert_drop_prompt(line: &JsonValue, human: &str, original: &Path, snapshot: &Path) {
     let message = line["message"].as_str().unwrap();
     assert_eq!(
-        pivan_domain::pi_history::attachments::attachment_prompt_display_text(message).as_deref(),
+        pivan_domain::pi_history::prompt_context::operator_prompt_display_text(message).as_deref(),
         Some(human)
     );
     assert!(!message.contains(original.to_str().unwrap()));
