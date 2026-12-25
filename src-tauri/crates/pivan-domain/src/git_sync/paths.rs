@@ -35,6 +35,7 @@ pub fn path_class(rel: &str) -> PathClass {
                         | "kanban.json"
                         | "friction.md"
                         | "tech-spec.md"
+                        | "review.md"
                         | ".lock"
                 ) =>
         {

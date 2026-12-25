@@ -73,7 +73,7 @@ Thunks may dispatch multiple actions only for multi-fact IO transactions, such a
 Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
 - `harnessSlice.sessionStatuses`, Pi RPC session registration/context;
-- `sessionsSlice` cockpit task path, checklist/trace/friction/plan content;
+- `sessionsSlice` cockpit task path and loaded task artifact content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
 - `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health plus finite task checked-result facts; historical requests are read-only, not active alarms.
@@ -279,7 +279,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | Slice             | Owns                                                                                                                                                                                 | Primary source                                                                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `harness`         | Cockpit session statuses/activity, live session id, Pi RPC cockpit-id mappings, dispatcher/Kanban context                                                                            | `src/store/slices/harnessSlice.ts`, `src/store/selectors/harnessSelectors.ts`                                                            |
-| `sessions`        | Per-cockpit task path, cockpit diff selected path, task artifact content paths/text, including optional `tech-spec.md`                                                               | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
+| `sessions`        | Per-cockpit task path, cockpit diff selected path, task artifact content paths/text                                                               | `src/store/slices/sessionsSlice.ts`, `src/features/cockpit/state/cockpitSelectors.ts` |
 | `selection`       | Selected epic/task and browsed task path                                                                                                                                             | `src/features/workspace/state/selectionSlice.ts`, `src/features/workspace/state/selectionSelectors.ts`                                   |
 | `tabs`            | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                                | `src/features/editor/state/tabsSlice.ts`, `src/features/editor/state/tabsSelectors.ts`                                                   |
 | `git`             | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                     | `src/features/git/state/gitSlice.ts`, `src/features/git/state/gitSelectors.ts`, public `src/features/git/commands.ts`                    |
@@ -407,7 +407,7 @@ Current frontend routes include:
 | Workspace file change eligible for native Pi git sync                                                                 | mark Pi pending git sync path; native watcher independently hints automatic Git cleanup     |
 | `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                 |
 | Open clean tab's file changed                                                                                         | refresh tab content from disk                                                               |
-| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched registered cockpit artifact content |
+| Task artifact changed                                                                                                 | refresh path-matched Cockpit content and any affected workspace summary facts              |
 | Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                               |
 | External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                               |
 | Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
@@ -432,7 +432,7 @@ late Git completion and new receipt follow-up effects without cancelling native 
 
 `usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session status, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
 
-Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, including optional `tech-spec.md`, while watcher-only writes use bounded loaded-path matching for all registered sessions and the live-session fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
+Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, while watcher-only writes use bounded loaded-path matching for all registered sessions and the live-session fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
 
 Cockpit task assignment is also session fact, not UI intent. `sessionsSlice.byId[sessionId].taskPath` is the current rendered assignment for that cockpit session; explicit Kanban session context is a launch-time fallback and scheduler metadata source, not a permanent override after the same session emits explicit task-switch evidence. Initial artifact loads and later artifact refreshes must both reject stale reads when a newer assignment has replaced the task.
 

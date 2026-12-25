@@ -148,6 +148,7 @@ const PIVAN_TASK_CONTEXT_FILES = new Set([
   "friction.md",
   "plan.md",
   "tech-spec.md",
+  "review.md",
   "kanban.json",
 ]);
 const PIVAN_EPIC_CONTEXT_FILES = new Set(["epic.md", "index.md"]);

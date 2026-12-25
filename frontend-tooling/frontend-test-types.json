@@ -425,7 +425,10 @@
     },
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2107,
     "src/__tests__/TaskCockpitGitEligibility.test.tsx": 8226,
-    "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": 6783,
+    "src/__tests__/TaskCockpitGitHiddenDetach.test.tsx": {
+      "bytes": 6864,
+      "reason": "Keep the typed persisted-session fixture complete with empty Review fields."
+    },
     "src/__tests__/TaskCockpitHeader.test.tsx": 9488,
     "src/__tests__/TaskCockpitLane.component.test.tsx": 6188,
     "src/__tests__/TaskCockpitTabs.test.tsx": {
@@ -598,7 +601,10 @@
       "bytes": 6015,
       "reason": "Keep populated correlation cases independent of eligibility cutoffs while snapshotting stable identity and input fields."
     },
-    "src/__tests__/cockpitWorkflows.test.ts": 15216,
+    "src/__tests__/cockpitWorkflows.test.ts": {
+      "bytes": 15381,
+      "reason": "Exercise the canonical Review path and null fallback in the existing all-artifacts reader case."
+    },
     "src/__tests__/defaultPiModel.test.ts": 3742,
     "src/__tests__/defaultPiThinking.test.ts": 4355,
     "src/__tests__/demoInstall.test.ts": 1700,

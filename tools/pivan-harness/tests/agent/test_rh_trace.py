@@ -352,6 +352,47 @@ def test_first_append_creates_epic_trace_with_header_then_appends(tmp_path: Path
     )
 
 
+def test_review_appends_dated_verdicts_without_replacing_the_first(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    folder = epic_dir(ws) / "T0001-task"
+    folder.mkdir()
+    (folder / "checklist.md").write_text("# Checklist\n", encoding="utf-8")
+    target = folder / "review.md"
+
+    result = run_trace(ws, "append", str(target), "--note", "Review", "--stdin", input="- Verdict: Keep\n")
+    assert result.returncode == 0, result.stderr
+    first = target.read_bytes()
+    prefix = "← [checklist](checklist.md)\n\n# Review — T0001-task\n\n### "
+    assert first.startswith(prefix.encode())
+    assert first.endswith(" — Review\n\n- Verdict: Keep\n".encode())
+
+    append_trace(target, workspace=ws, note="Review", bullets=["Verdict: Reopen"],
+                 now=datetime(2026, 12, 25, 10, 30))
+    assert target.read_bytes() == first + "\n### 2026-12-25 10:30 — Review\n\n- Verdict: Reopen\n".encode()
+    assert not (folder / "trace.md").exists()
+
+
+def test_review_requires_a_task_checklist_and_refuses_a_linked_target(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    epic = epic_dir(ws)
+    (epic / "checklist.md").touch()
+    folder = epic / "T0001-task"
+    folder.mkdir()
+    target = folder / "review.md"
+    for invalid in (epic / "review.md", target):
+        with pytest.raises(TraceError):
+            append_trace(invalid, workspace=ws, bullets=["blocked"])
+        assert not invalid.exists()
+
+    (folder / "checklist.md").touch()
+    other = folder / "trace.md"
+    other.write_bytes(b"Do not append here\n")
+    target.symlink_to(other)
+    with pytest.raises(TraceError):
+        append_trace(target, workspace=ws, bullets=["blocked"])
+    assert other.read_bytes() == b"Do not append here\n"
+
+
 def test_cli_creates_epic_trace_from_relative_path_and_stays_silent_on_checklist(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     epic = epic_dir(ws)

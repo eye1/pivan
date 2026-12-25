@@ -15,7 +15,7 @@ from task_index_rules import generated_task_row_pattern
 
 TASK_STATE = re.compile(
     r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/T(?!0000)[0-9]{4}-[a-z0-9-]+/"
-    r"(?:checklist\.md|plan\.md|trace\.md|tech-spec\.md|friction\.md|kanban\.json|\.lock)"
+    r"(?:checklist\.md|plan\.md|trace\.md|tech-spec\.md|friction\.md|review\.md|kanban\.json|\.lock)"
 )
 EPIC_TRACE = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/trace\.md")
 EPIC_BRIEF = re.compile(r"epics/E(?!0000)[0-9]{4}-[a-z0-9-]+/briefs/[^/]+\.md")

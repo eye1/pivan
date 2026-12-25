@@ -31,7 +31,7 @@ Resolve merge/rebase conflicts that are limited to Pivan-generated summary files
 
 **Unsafe/source of truth**, never auto-resolved:
 
-- Task files: `epics/*/T*/checklist.md`, `plan.md`, `trace.md`, `tech-spec.md`, `kanban.json`, `friction.md`.
+- Task files: `epics/*/T*/checklist.md`, `plan.md`, `trace.md`, `tech-spec.md`, `kanban.json`, `friction.md`, `review.md`.
 - Source code, scripts, docs, skills, `AGENTS.md` and other protocol files, unless the active task owns that exact path and the caller asked for manual work.
 - Binary files, or any file where generated and human-written hunks are interleaved.
 

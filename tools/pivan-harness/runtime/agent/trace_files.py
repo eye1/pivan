@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 
+from task_ids import exact_task_directory
 from trace_entry_rules import TraceError
 
 EPIC_DIRECTORY = re.compile(r"E\d{4}-.+")
@@ -43,13 +44,31 @@ def _creatable_epic_directory(requested: Path, workspace: Path) -> Path | None:
 
 
 
+def _review_target(requested: Path, workspace: Path) -> tuple[Path, str | None]:
+    try:
+        folder, _ = exact_task_directory(requested.parent.resolve(strict=True), workspace)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise TraceError(f"review target is not in a workspace task folder: {requested}") from exc
+    checklist = folder / "checklist.md"
+    if checklist.is_symlink() or not checklist.is_file():
+        raise TraceError(f"review target has no regular task checklist: {requested}")
+    target = folder / "review.md"
+    exists = target.exists()
+    if target.is_symlink() or (exists and not target.is_file()):
+        raise TraceError(f"review target is not a regular file: {requested}")
+    header = None if exists else f"← [checklist](checklist.md)\n\n# Review — {folder.name}\n\n"
+    return target, header
+
+
 def trace_path(raw_path: Path, workspace: Path) -> tuple[Path, str | None]:
     requested = raw_path.expanduser()
-    if requested.name != "trace.md":
-        raise TraceError("target must be a file named trace.md")
+    if requested.name not in {"trace.md", "review.md"}:
+        raise TraceError("target must be a file named trace.md or review.md")
     if not requested.is_absolute():
         requested = Path.cwd() / requested
     root = workspace.resolve(strict=True)
+    if requested.name == "review.md":
+        return _review_target(requested, root)
     if not requested.exists() and not requested.is_symlink():
         lexical = Path(os.path.normpath(requested))
         epic_directory = _creatable_epic_directory(lexical, root)
@@ -73,14 +92,14 @@ def trace_path(raw_path: Path, workspace: Path) -> tuple[Path, str | None]:
 
 
 
-def create_epic_trace(target: Path, header: str) -> None:
+def create_entry_file(target: Path, payload: bytes) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
         descriptor = os.open(target, flags, 0o644)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
     except OSError as exc:
-        raise TraceError(f"cannot create epic trace: {target}") from exc
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(header.encode("utf-8"))
+        raise TraceError(f"cannot create {target.name}: {target}") from exc
 
 
 

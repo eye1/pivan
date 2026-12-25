@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Append canonical entries to a Pivan task trace or an epic trace."""
+"""Append dated entries to task reviews and task or epic traces."""
 
 from __future__ import annotations
 
@@ -17,15 +17,15 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="pivan-harness trace", description=__doc__)
     subcommands = root.add_subparsers(dest="operation", required=True)
     append = subcommands.add_parser(
-        "append", help="append one canonical timestamped trace entry",
-        description="Append one timestamped entry; the helper writes the heading. "
-                    "Task traces must already exist; epics/<epic>/trace.md is created on first append.",
+        "append", help="append one canonical timestamped entry",
+        description="Task traces must already exist. An epic trace or task review.md is created on first append.",
         epilog="For text with backticks, $VARS or quotes, use --stdin with a quoted heredoc:\n"
                "  pivan-harness trace append <trace.md> --stdin <<'EOF'\n"
                "  - First bullet with `code`, $VARS and quotes kept literally.\n"
                "  EOF",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    append.add_argument("trace_path", type=lambda value: resolve_arg(value, for_creation=True), help="workspace-contained trace.md; an epic-root trace.md beside epic.md is created on first append")
+    append.add_argument("trace_path", type=lambda value: resolve_arg(value, for_creation=True),
+                        help="workspace trace.md or a task's review.md beside checklist.md")
     append.add_argument("--note", help="optional nonempty single-line heading note")
     body = append.add_mutually_exclusive_group(required=True)
     body.add_argument("--bullet", action="append", help="single-line bullet text; repeat as needed")
@@ -68,9 +68,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     heading = entry.splitlines()[0].removeprefix("### ")
-    print(f"appended trace entry: {args.trace_path} ({heading})")
-    import checklist_reminder
-    checklist_reminder.emit(args.trace_path.expanduser().resolve().parent)
+    kind = args.trace_path.stem
+    print(f"appended {kind} entry: {args.trace_path} ({heading})")
+    if kind == "trace":
+        import checklist_reminder
+        checklist_reminder.emit(args.trace_path.expanduser().resolve().parent)
     return 0
 
 

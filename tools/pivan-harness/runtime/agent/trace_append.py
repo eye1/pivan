@@ -27,6 +27,8 @@ def append_trace(
     entry = rules.format_entry(now or datetime.now(), validated_note, lines)
     encoded_entry = entry.encode("utf-8")
     if new_header is not None:
-        files.create_epic_trace(target, new_header)
-    files.append_bytes(target, rules.append_payload(target.read_bytes(), encoded_entry))
+        header = new_header.encode("utf-8")
+        files.create_entry_file(target, header + rules.append_payload(header, encoded_entry))
+    else:
+        files.append_bytes(target, rules.append_payload(target.read_bytes(), encoded_entry))
     return entry

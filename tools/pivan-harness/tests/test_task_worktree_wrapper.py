@@ -518,7 +518,7 @@ def test_explicit_override_remains_explicit_and_committed_base_isolated(fixture)
     assert (feature / "README.md").read_text() == "fixture\n"
 
 
-@pytest.mark.parametrize("name", ["checklist.md", "plan.md", "trace.md", "tech-spec.md", "friction.md", "kanban.json", ".lock"])
+@pytest.mark.parametrize("name", ["checklist.md", "plan.md", "trace.md", "tech-spec.md", "friction.md", "review.md", "kanban.json", ".lock"])
 def test_exact_operational_state_additions_and_edits(fixture, name):
     repo, _, git, run, _ = fixture
     operational_workspace(repo, git)

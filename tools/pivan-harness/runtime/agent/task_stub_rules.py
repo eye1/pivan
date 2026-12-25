@@ -358,7 +358,7 @@ def publication_path_kind(path: str) -> str:
     if len(parts) == 4 and parts[2] == "briefs" and len(parts[1]) > 1 and len(parts[3]) > 3 and parts[3].endswith(".md"):
         return "operational"
     if len(parts) == 4 and parts[2].startswith("T") and parts[3] in {
-        "checklist.md", "plan.md", "trace.md", "kanban.json", "friction.md", "tech-spec.md", ".lock"
+        "checklist.md", "plan.md", "trace.md", "kanban.json", "friction.md", "tech-spec.md", "review.md", ".lock"
     }:
         return "operational"
     return "unsafe"

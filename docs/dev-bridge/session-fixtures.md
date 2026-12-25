@@ -284,6 +284,12 @@ the duty session open for a capture, then delete it. No provider is contacted.
 A successful self-close can stop the fixture before it logs the response, so
 confirm it by **Open** becoming empty while the app is still running.
 
+To inspect the Review tab, place `hold-review-verdict` and `hold-review-reply`
+next to the fixture workspace before closing the task. Select the launched reviewer
+and check that Review is absent. Remove `hold-review-verdict` to let the reviewer
+append through the source helper; Review should appear without a reload. Remove
+`hold-review-reply` when finished inspecting it so Duty can close the reviewer.
+
 For failed CI use `--rpc-fixture duty-failed-ci` on the
 [Repair fixture's](git-ci-fixtures.md#deterministic-owning-remote-ci-repair)
 prepared workspace (`task_created_rpc_driver.py --prepare`); `E9999` lists the
