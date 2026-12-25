@@ -135,14 +135,28 @@ pub(crate) fn startup_task_guidance(validated_root: &Path) -> Option<String> {
     Some(section)
 }
 
-fn generation() -> String {
+const CONTEXT_FILE: &str = "pivan-skill-context.txt";
+const DIGEST_ROOT: &str = "<generation-root>";
+
+fn generation_digest(normalized_context: &str) -> Sha256 {
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");
-    digest.update(context(Path::new("<generation-root>")).as_bytes());
-    for (path, bytes) in ASSETS {
-        digest.update(path.as_bytes());
-        digest.update([0]);
-        digest.update((bytes.len() as u64).to_be_bytes());
+    digest.update(normalized_context.as_bytes());
+    digest
+}
+
+fn digest_asset_header(digest: &mut Sha256, path: &str, len: u64) {
+    digest.update(path.as_bytes());
+    digest.update([0]);
+    digest.update(len.to_be_bytes());
+}
+
+fn generation() -> String {
+    let mut digest = generation_digest(&context(Path::new(DIGEST_ROOT)));
+    let mut assets = ASSETS.to_vec();
+    assets.sort_unstable_by_key(|(path, _)| *path);
+    for (path, bytes) in assets {
+        digest_asset_header(&mut digest, path, bytes.len() as u64);
         digest.update(bytes);
     }
     format!("{:x}", digest.finalize())
@@ -172,16 +186,6 @@ fn context(root: &Path) -> String {
 }
 
 fn asset_paths(root: &Path, current: &Path, files: &mut BTreeSet<String>) -> Result<(), String> {
-    let allowed: Vec<_> = ASSETS.iter().map(|(path, _)| *path).collect();
-    asset_paths_for(root, current, files, &allowed)
-}
-
-fn asset_paths_for(
-    root: &Path,
-    current: &Path,
-    files: &mut BTreeSet<String>,
-    allowed: &[&str],
-) -> Result<(), String> {
     real_directory(current)?;
     for entry in fs::read_dir(current).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -189,14 +193,13 @@ fn asset_paths_for(
         let relative = path
             .strip_prefix(root)
             .map_err(|e| e.to_string())?
-            .to_string_lossy()
-            .replace('\\', "/");
+            .to_str()
+            .ok_or_else(|| format!("invalid bundled asset path {}", path.display()))?;
         let known = if metadata.is_dir() {
-            allowed
-                .iter()
-                .any(|asset| asset.starts_with(&format!("{relative}/")))
+            let prefix = format!("{relative}/");
+            ASSETS.iter().any(|(asset, _)| asset.starts_with(&prefix))
         } else {
-            relative == "pivan-skill-context.txt" || allowed.contains(&relative.as_str())
+            relative == CONTEXT_FILE || ASSETS.iter().any(|(asset, _)| *asset == relative)
         };
         if !known {
             return Err(format!(
@@ -211,14 +214,9 @@ fn asset_paths_for(
             ));
         }
         if metadata.is_dir() {
-            asset_paths_for(root, &path, files, allowed)?;
+            asset_paths(root, &path, files)?;
         } else if metadata.is_file() {
-            files.insert(
-                path.strip_prefix(root)
-                    .map_err(|e| e.to_string())?
-                    .to_string_lossy()
-                    .replace('\\', "/"),
-            );
+            files.insert(relative.to_owned());
         } else {
             return Err(format!("not a regular bundled asset {}", path.display()));
         }
@@ -233,7 +231,7 @@ fn validate(root: &Path) -> Result<(), String> {
     let expected: BTreeSet<_> = ASSETS
         .iter()
         .map(|(path, _)| path.to_string())
-        .chain(std::iter::once("pivan-skill-context.txt".to_string()))
+        .chain(std::iter::once(CONTEXT_FILE.to_owned()))
         .collect();
     if actual != expected {
         return Err(format!(
@@ -268,7 +266,7 @@ fn validate(root: &Path) -> Result<(), String> {
             ));
         }
     }
-    let prompt = root.join("pivan-skill-context.txt");
+    let prompt = root.join(CONTEXT_FILE);
     let metadata = fs::symlink_metadata(&prompt).map_err(|e| e.to_string())?;
     if !metadata.is_file()
         || metadata.file_type().is_symlink()
@@ -283,20 +281,30 @@ fn validate(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+mod diagnostic;
 mod retention;
 
 pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
+    materialize_with(app_support, retention::prune).map_err(|e| format!("Pivan bundled skills unavailable: {e}. Preserve the affected entry for reviewed repair; earlier pruning cannot be rolled back automatically. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
+}
+
+fn materialize_with(
+    app_support: &Path,
+    prune: impl FnOnce(&Path, &fs::File, &Path, &mut Vec<String>) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    real_directory(app_support)?;
+    let cache = app_support.join("harness-skills");
+    fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    real_directory(&cache)?;
+    let coordination = retention::lock(&cache)?;
+    let mut issues = Vec::new();
+    let root = cache.join(generation());
     let result = (|| {
-        real_directory(app_support)?;
-        let cache = app_support.join("harness-skills");
-        fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-        real_directory(&cache)?;
-        let coordination = retention::lock(&cache)?;
-        let root = cache.join(generation());
         match fs::symlink_metadata(&root) {
             Ok(_) => {
                 validate(&root)?;
-                retention::prune(&cache, &coordination, &root, false)?;
+                prune(&cache, &coordination, &root, &mut issues)?;
+                validate(&root)?;
                 return Ok(root);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -317,7 +325,7 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
             context(&root),
         )
         .map_err(|e| e.to_string())?;
-        retention::prune(&cache, &coordination, &root, true)?;
+        prune(&cache, &coordination, &root, &mut issues)?;
         if fs::symlink_metadata(&root).is_ok() {
             return Err(format!(
                 "skill generation appeared during publication: {}",
@@ -328,7 +336,8 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
         validate(&root)?;
         Ok(root)
     })();
-    result.map_err(|e: String| format!("Pivan bundled skills unavailable: {e}. Preserve damaged or ambiguous entries for reviewed repair; earlier pruning may already have removed old generations and cannot be rolled back automatically. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
+    diagnostic::report(app_support, &mut issues);
+    result
 }
 
 pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathBuf> {

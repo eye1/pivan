@@ -106,6 +106,7 @@ can reap it, then only waits. It neither signals nor reaps by PID.
 
 - `src-tauri/src/app_operations.rs` — `kill`
 - `src-tauri/src/app_paths.rs` — `from`, `from_ptr`, `getpwuid`, `getuid`
+- `src-tauri/src/bundled_skills/diagnostic.rs` — `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/bundled_skills/retention.rs` — `from_raw_fd`, `openat`, `renameat2`, `renameatx_np`, `unlinkat`
 - `src-tauri/src/claude_code_subscription.rs` — `access`
 - `src-tauri/src/diagnostic_probe.rs` — `kill`
