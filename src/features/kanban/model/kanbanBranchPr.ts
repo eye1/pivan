@@ -2,12 +2,14 @@ import { parseRecordedChangeSize } from "../../../shared/changeSize";
 import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
 import type {
   KanbanChangeSize,
+  KanbanCiTime,
   KanbanMetadata,
   KanbanPullRequest,
   KanbanRepository,
 } from "../../../shared/kanban";
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
+import { parsePrCiTime } from "./prCiTime";
 import { recordedOpenPullRequest } from "./prDeliveryFeedback";
 
 type KanbanObservedState = {
@@ -34,6 +36,7 @@ type KanbanBranchPrRecord = {
     ciLabel: string;
     openRequestKey: string | null;
     changeSize: KanbanChangeSize | null;
+    ciTime?: KanbanCiTime;
   }>;
 };
 
@@ -102,6 +105,7 @@ function repositoryRecord(
       ciLabel: pr.ci ?? "Not recorded",
       openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
       changeSize: parseRecordedChangeSize(pr.changeSize) ?? null,
+      ...(pr.ciTime ? { ciTime: parsePrCiTime(pr.ciTime) } : {}),
     })),
   };
 }

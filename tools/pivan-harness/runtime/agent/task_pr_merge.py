@@ -185,5 +185,13 @@ def merge_pr(args: MergeRequest, *, error_output):
         except PullRequestRecordError as error:
             record_failed = True
             error_output(f"ERROR: {error}")
-    result["changeSize"] = record_change_size(args, repo, repository, result["pr"], result["merge"]["commit"], error_output=error_output)
+    result["changeSize"] = record_change_size(args, repo, repository, number, commit, error_output=error_output)
+    try:
+        import pr_ci_time_record
+        timing = pr_ci_time_record.record_merge(task, repository=repository, number=number, merge_commit=commit)
+    except (Exception, SystemExit) as exc:
+        timing = {"record": "failed", "warnings": [f"PR #{number} CI time not recorded: {str(exc)[:240]}"]}
+    for warning in timing["warnings"]:
+        error_output(f"WARNING: {warning}")
+    result["ciTime"] = timing
     return result, record_failed

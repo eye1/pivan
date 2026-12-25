@@ -1,9 +1,10 @@
 import type { ChangeSize } from "../../../shared/changeSize";
-import type { KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
+import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
+import { formatCiMinutes, presentPrCiTime } from "../model/prCiTime";
 import { formatRecordedChangeSizeSummary } from "../model/taskDetailPresentation";
 import {
   pullRequestProviderState,
@@ -80,9 +81,37 @@ function GitHubPullRequestState({
 
 function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }) {
   return (
-    <details className="change-size-details">
+    <details className="pr-measurement-details">
       <summary>{formatRecordedChangeSizeSummary(size)}</summary>
       <ChangeSizeView size={size} caption={`Change size for ${label}`} />
+    </details>
+  );
+}
+
+function RecordedCiTime({ timing }: { timing: KanbanCiTime }) {
+  const { summary, rows } = presentPrCiTime(timing);
+  return (
+    <details className="pr-measurement-details">
+      <summary>{summary}</summary>
+      <ul className="pr-ci-time-runs" aria-label="CI run attempts">
+        {rows.map((run) => (
+          <li key={`${run.runId}:${run.attempt}`}>
+            <a className="kanban-pr-link" href={run.href} target="_blank" rel="noopener noreferrer">
+              {run.workflow}
+            </a>
+            {` · ${run.headSha.slice(0, 7)}${run.attempt > 1 ? ` · attempt ${run.attempt}` : ""}`}
+            {` · ${run.conclusion.replace(/_/g, " ")}`}
+            {" · "}
+            {run.runners.length
+              ? run.runners
+                  .map(({ runner, seconds }) => `${formatCiMinutes(seconds)} (${runner})`)
+                  .join(" + ")
+              : "0.0 min used"}
+            {" · "}
+            {run.result ?? <span title="No result time">—</span>}
+          </li>
+        ))}
+      </ul>
     </details>
   );
 }
@@ -133,6 +162,7 @@ function PullRequestEvidenceList({
                 label={`${repo.allocationLabel} ${pr.correlationLabel}`}
               />
             ) : null}
+            {pr.ciTime?.runs.length ? <RecordedCiTime timing={pr.ciTime} /> : null}
           </li>
         )),
       )}

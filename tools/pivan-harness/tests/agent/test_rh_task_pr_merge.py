@@ -38,6 +38,13 @@ if [[ $1 == pr && $2 == merge ]]; then
     exit 0
 fi
 if [[ $1 == api ]]; then
+    if [[ ${CI_TIME_FIXTURE:-} == yes ]] && $merged; then
+        case ${*: -1} in
+            */pulls/42) exec /bin/cat "$FIXTURE/provider-ci-time-pull.json" ;;
+            */pulls\?state=*) echo '[[]]'; exit 0 ;;
+            */actions/runs\?*) echo '[{"total_count":0,"workflow_runs":[]}]'; exit 0 ;;
+        esac
+    fi
     case $2 in
         */branches/*) echo 'HTTP 403 configuration unavailable' >&2; exit 1 ;;
         */pulls/*) response=pull ;;
@@ -409,6 +416,24 @@ def real_git_path(fixture):
     return isolated_env(bin_dir=bin_dir)['PATH']
 
 
+def test_ci_time_records_without_a_change_size_or_second_merge(fixture):
+    path = fixture.kanban(existing=True)
+    write_raw(fixture.root / 'provider-ci-time-pull.json', json.dumps({
+        'number': 42, 'merged': True, 'merge_commit_sha': fixture.head,
+        'created_at': '2026-10-14T09:00:00Z', 'merged_at': '2026-10-14T10:00:00Z',
+        'head': {'ref': 'task', 'repo': {'id': 42, 'full_name': 'example/fixture'}},
+    }))
+    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync', CI_TIME_FIXTURE='yes')
+    assert code == 0 and result['merge']['status'] == 'merged'
+    assert result['changeSize']['record'] == 'failed' and result['ciTime']['record'] == 'recorded', fixture.stderr
+    ci_time = json.loads(path.read_text())['repositories'][0]['pullRequests'][0]['ciTime']
+    assert ci_time['mergeCommit'] == fixture.head and ci_time['runs'] == []
+    before = path.read_bytes()
+    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync')
+    assert code == 0 and result['ciTime']['record'] == 'already-recorded'
+    assert path.read_bytes() == before and len(fixture.merges()) == 1
+
+
 @pytest.mark.parametrize('mode', ['recorded-existing', 'recorded-new', 'failed'])
 def test_change_size_is_recorded_or_warned_without_changing_the_merge(fixture, mode):
     path = fixture.kanban(existing=mode != 'recorded-new')
@@ -416,6 +441,7 @@ def test_change_size_is_recorded_or_warned_without_changing_the_merge(fixture, m
     code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync', **env)
     assert code == 0 and result['merge']['status'] == 'merged', (result, fixture.stderr)
     entry = json.loads(path.read_text())['repositories'][0]['pullRequests'][0]
+    assert result['ciTime']['record'] == 'failed' and result['ciTime']['warnings'] and 'ciTime' not in entry
     if mode == 'failed':
         assert result['changeSize']['record'] == 'failed' and result['changeSize']['warnings']
         assert 'changeSize' not in entry

@@ -34,7 +34,7 @@
     {
       "path": "docs/app-operations.md",
       "section": "## Wire contract v1",
-      "bytes": 6481,
+      "bytes": 6371,
       "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."
     },
     {
@@ -123,7 +123,7 @@
     },
     {
       "path": "src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md",
-      "bytes": 18404,
+      "bytes": 18393,
       "reason": "Move the field-use and cardinality matrix into a focused schema helper, retaining field validation and compatibility routes here."
     }
   ]
