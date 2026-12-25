@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -u
 
-ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 APP_NAME="Pivan.app"
 DEFAULT_APP="$HOME/Applications/$APP_NAME"
 APP_PATH="${PIVAN_PROD_APP_PATH:-$DEFAULT_APP}"

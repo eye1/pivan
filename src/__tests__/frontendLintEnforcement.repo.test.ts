@@ -137,6 +137,8 @@ describe("source lint severity and inline directives", () => {
       expect.objectContaining({ ruleId: "react-hooks/exhaustive-deps", severity: 1 }),
     ]);
     expect(await lint(source.replace("[]", "[value]"), hookFile)).toEqual([]);
-    expect(scripts.lint).toMatch(/(?:^|&&\s*)eslint --max-warnings=0 src\/$/u);
+    expect(scripts.lint).toMatch(
+      /(?:^|&&\s*)eslint --max-warnings=0 src\/ "scripts\/\*\*\/\*\.mjs"$/u,
+    );
   });
 });
