@@ -9,7 +9,7 @@ import stat
 import subprocess
 
 from branch_health_store_rules import require, same_directory, validate
-from git_mutation_lock import hold
+from git_mutation_lock import hold, open_lock_file
 
 MAX_BYTES = 8 * 1024 * 1024
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -95,8 +95,7 @@ class Store:
     @contextmanager
     def observation(self):
         with self.directory() as directory:
-            fd = os.open("observe.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
-                         0o600, dir_fd=directory)
+            fd = open_lock_file(directory, "observe.lock", os.O_RDWR)
         try:
             require(stat.S_ISREG(os.fstat(fd).st_mode), "branch-health observation lock redirected")
             hold(fd, busy=lambda: StoreBusy("branch-health observation already running"))
