@@ -1,5 +1,5 @@
 use super::{
-    current_workspace_root, shell_context::write_pi_rpc_shell_context_file,
+    current_workspace_root, installed_harness_python, shell_context::write_context_file,
     task_sessions::is_earlier_worker, task_watch, PiRpcSessionHandle, PiRpcShellContextInput,
     APP_SUPPORT_HOME_ERROR,
 };
@@ -46,12 +46,13 @@ pub(crate) fn update_pi_rpc_shell_context(
     let workspace_root = current_workspace_root()?;
     let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
     let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
-    write_pi_rpc_shell_context_file(
+    write_context_file(
         &path,
         &workspace_root,
         &repositories_root,
         &worktree_root,
         &context,
+        installed_harness_python(),
     )?;
     let new_task = requested.filter(|_| !replaced).map(str::to_owned);
     let invalidate = {

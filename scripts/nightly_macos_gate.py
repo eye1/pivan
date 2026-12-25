@@ -6,7 +6,9 @@ import json
 import os
 import subprocess
 import sys
-from typing import Callable, Iterable
+from typing import Callable
+
+from scripts.doc_test_inputs import registered_input_domains
 
 WORKFLOW_FILE = "nightly-macos-validation.yaml"
 HISTORY_LIMIT = 50
@@ -30,8 +32,9 @@ def is_irrelevant(path: str) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in IRRELEVANT_PATTERNS)
 
 
-def relevant_paths(paths: Iterable[str]) -> list[str]:
-    return [path for path in paths if not is_irrelevant(path)]
+def relevant_paths(paths: list[str]) -> list[str]:
+    test_inputs = registered_input_domains(paths)
+    return [path for path in paths if path in test_inputs or not is_irrelevant(path)]
 
 
 def decide(

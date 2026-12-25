@@ -405,8 +405,6 @@ mod context_update;
 pub(crate) mod model_catalog;
 pub(crate) use context_update::update_pi_rpc_shell_context;
 mod shell_context;
-#[cfg(test)]
-use shell_context::write_pi_rpc_shell_context_file;
 
 #[cfg(test)]
 #[path = "pi_live/tests.rs"]
