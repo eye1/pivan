@@ -33,8 +33,27 @@ type KanbanDeliveryDisposition = {
 
 export type KanbanChangeSize = ChangeSize & { measuredAt: string };
 
+export type KanbanCiTimeRun = {
+  runId: number;
+  attempt: number;
+  workflow: string;
+  headSha: string;
+  conclusion: string;
+  requestedAt: string;
+  completedAt: string | null;
+  runners: Array<{ runner: string; seconds: number }>;
+};
+
+export type KanbanCiTime = {
+  mergeCommit: string;
+  headRepository: string;
+  measuredAt: string;
+  runs: KanbanCiTimeRun[];
+};
+
 export type KanbanPullRequest = {
   changeSize?: KanbanChangeSize;
+  ciTime?: KanbanCiTime;
   deliveryDisposition?: KanbanDeliveryDisposition | null;
   number: number | null;
   url: string | null;

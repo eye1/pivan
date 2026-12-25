@@ -135,8 +135,8 @@
     },
     {
       "path": "src/app_operations.rs",
-      "bytes": 26789,
-      "reason": "Bounds the harness adapter after moving child spawn to its process submodule."
+      "bytes": 26857,
+      "reason": "Validate the PR CI time record effect alongside the existing observation effects."
     },
     {
       "path": "src/ci_monitor_ops/github.rs",
