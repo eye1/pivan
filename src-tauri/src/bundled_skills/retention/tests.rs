@@ -1,73 +1,108 @@
-use super::super::{context, generation, materialize, preview_path, validate};
-use super::ownership::{ASSISTANT_HELPER, COORDINATOR_HELPER, REVIEW_HELPER};
+use super::super::{
+    context, generation, materialize, materialize_with, preview_path, validate, ASSETS,
+    CONTEXT_FILE,
+};
 use super::*;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
-fn publish_retained(root: &Path, assets: &[&str]) -> (PathBuf, String) {
+const SKILL: &str = ".agents/skills/task/SKILL.md";
+const EXTRA: &str = ".agents/skills/task/added/notes.md";
+const DIAGNOSTIC: &str = "diagnostics/skill-cache.txt";
+
+fn prefix(assets: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<[u8]>)>) -> String {
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");
     digest.update(context(Path::new("<generation-root>")).as_bytes());
-    for relative in assets {
-        let bytes = fs::read(root.join(relative)).unwrap();
-        digest.update(relative.as_bytes());
+    for (path, bytes) in assets {
+        let bytes = bytes.as_ref();
+        digest.update(path.as_ref().as_bytes());
         digest.update([0]);
         digest.update((bytes.len() as u64).to_be_bytes());
         digest.update(bytes);
     }
-    let name = format!("{:x}", digest.finalize())
-        .get(..12)
-        .unwrap()
-        .to_owned();
-    let retained = root.parent().unwrap().join(&name);
-    fs::rename(root, &retained).unwrap();
-    fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
-    (retained, name)
+    format!("{:x}", digest.finalize())
+        .chars()
+        .take(12)
+        .collect()
 }
 
 fn seed(cache: &Path, serial: usize) -> PathBuf {
+    seed_with(cache, serial, &[], false)
+}
+
+fn seed_with(cache: &Path, serial: usize, extra: &[(&str, &[u8])], legacy_order: bool) -> PathBuf {
+    let mut assets: Vec<_> = ASSETS.iter().map(|(p, b)| (*p, b.to_vec())).collect();
+    assets
+        .iter_mut()
+        .find(|(p, _)| *p == SKILL)
+        .unwrap()
+        .1
+        .extend_from_slice(format!("\nretained fixture revision {serial}\n").as_bytes());
+    assets.extend(extra.iter().map(|(p, b)| (*p, b.to_vec())));
+    if !legacy_order {
+        assets.sort_unstable_by_key(|(p, _)| *p);
+    }
+    let root = cache.join(prefix(assets.iter().map(|(p, b)| (*p, b.as_slice()))));
     fs::create_dir_all(cache).unwrap();
-    let root = cache.join(".preparing-seed");
-    let mut assets = Vec::new();
-    for (relative, bytes) in ASSETS {
+    fs::create_dir(&root).unwrap();
+    for (relative, bytes) in assets {
         let full = root.join(relative);
         fs::create_dir_all(full.parent().unwrap()).unwrap();
-        fs::write(&full, bytes).unwrap();
-        assets.push(*relative);
+        fs::write(full, bytes).unwrap();
     }
-    let skill = root.join(".agents/skills/task/SKILL.md");
-    let mut bytes = fs::read(&skill).unwrap();
-    bytes.extend_from_slice(format!("\nretained fixture revision {serial}\n").as_bytes());
-    fs::write(&skill, bytes).unwrap();
-    let (retained, name) = publish_retained(&root, &assets);
-    owned(&retained, &name).unwrap();
-    retained
+    fs::write(root.join(CONTEXT_FILE), context(&root)).unwrap();
+    root
+}
+
+fn proven(cache: &Path) -> Vec<Generation> {
+    let directory = lock(cache).unwrap();
+    inventory(cache, &directory, Path::new(""), &mut Vec::new()).unwrap()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Saved {
+    Directory(BTreeMap<std::ffi::OsString, Saved>),
+    Link(PathBuf),
+    File(Vec<u8>),
+}
+
+fn saved(path: &Path) -> Saved {
+    let kind = fs::symlink_metadata(path).unwrap().file_type();
+    if kind.is_symlink() {
+        Saved::Link(fs::read_link(path).unwrap())
+    } else if kind.is_dir() {
+        Saved::Directory(
+            fs::read_dir(path)
+                .unwrap()
+                .map(|entry| {
+                    let entry = entry.unwrap();
+                    (entry.file_name(), saved(&entry.path()))
+                })
+                .collect(),
+        )
+    } else {
+        Saved::File(fs::read(path).unwrap())
+    }
 }
 
 #[test]
-fn compact_identity_is_original_sha256_prefix_and_preview_stays_bounded() {
+fn compact_identity_uses_path_sorted_sha256_and_preview_stays_bounded() {
     let support = tempfile::tempdir().unwrap();
     let current = materialize(support.path()).unwrap();
-    assert_eq!(current.file_name().unwrap().len(), 12);
-    let mut original = Sha256::new();
-    original.update(b"pivan-skill-generation-v1\0");
-    original.update(context(Path::new("<generation-root>")).as_bytes());
-    for (path, bytes) in ASSETS {
-        original.update(path.as_bytes());
-        original.update([0]);
-        original.update((bytes.len() as u64).to_be_bytes());
-        original.update(bytes);
-    }
+    let mut assets = ASSETS.to_vec();
+    assets.sort_unstable_by_key(|(path, _)| *path);
     assert_eq!(
         current.file_name().unwrap().to_str().unwrap(),
-        format!("{:x}", original.finalize()).get(..12).unwrap()
+        prefix(assets)
     );
-    let retained = seed(&support.path().join("harness-skills"), 0);
+    let retained = seed(current.parent().unwrap(), 0);
     let asset = retained.join(".agents/skills/task/task-state.md");
     assert_eq!(
         preview_path(support.path(), &asset),
         Some(asset.canonicalize().unwrap())
     );
-    assert!(preview_path(support.path(), &retained.join("pivan-skill-context.txt")).is_none());
+    assert!(preview_path(support.path(), &retained.join(CONTEXT_FILE)).is_none());
     for name in [
         "a".repeat(11),
         "A".repeat(12),
@@ -78,205 +113,156 @@ fn compact_identity_is_original_sha256_prefix_and_preview_stays_bounded() {
     }
 }
 
+#[cfg(unix)]
 #[test]
-fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() {
+fn publication_and_reuse_preserve_unverified_siblings_and_report_each_reason() {
+    use std::os::unix::fs::symlink;
     let support = tempfile::tempdir().unwrap();
-    let root = materialize(support.path()).unwrap();
-    let skill = root.join(".agents/skills/task/SKILL.md");
-    let mut bytes = fs::read(&skill).unwrap();
-    bytes.extend_from_slice(b"\nRetained canonical revision\n");
-    fs::write(&skill, &bytes).unwrap();
-    let mut digest = Sha256::new();
-    digest.update(b"pivan-skill-generation-v1\0");
-    digest.update(context(Path::new("<generation-root>")).as_bytes());
-    for (relative, _) in ASSETS {
-        let bytes = fs::read(root.join(relative)).unwrap();
-        digest.update(relative.as_bytes());
-        digest.update([0]);
-        digest.update((bytes.len() as u64).to_be_bytes());
-        digest.update(bytes);
-    }
-    let hash = format!("{:x}", digest.finalize());
-    let short_hash = hash.get(..12).unwrap();
-    let retained = root.parent().unwrap().join(short_hash);
-    fs::rename(&root, &retained).unwrap();
-    fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
-    owned(&retained, short_hash).unwrap();
-    assert!(validate(&retained).is_err());
-    let current = materialize(support.path()).unwrap();
-    assert_ne!(current, retained);
-    assert_eq!(
-        fs::read(retained.join(".agents/skills/task/SKILL.md")).unwrap(),
-        bytes
+    let cache = support.path().join("harness-skills");
+    let outside = support.path().join("outside");
+    fs::write(&outside, b"outside sentinel").unwrap();
+    let unverifiable = seed_with(
+        &cache,
+        1,
+        &[(EXTRA, b"new file from a different build")],
+        true,
     );
-    let mismatched =
-        String::from_utf8(bytes)
-            .unwrap()
-            .replacen("name: task", "name: other-task", 1);
-    fs::write(retained.join(".agents/skills/task/SKILL.md"), &mismatched).unwrap();
-    assert!(owned(&retained, short_hash)
-        .unwrap_err()
-        .contains("canonical skill identity does not match its path"));
-    assert_eq!(
-        fs::read_to_string(retained.join(".agents/skills/task/SKILL.md")).unwrap(),
-        mismatched
-    );
-}
-
-fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String) {
-    let root = materialize(support).unwrap();
-    for relative in omitted {
-        fs::remove_file(root.join(relative)).unwrap();
-    }
-    let skill = root.join(".agents/skills/task/SKILL.md");
-    let mut retained_bytes = fs::read(&skill).unwrap();
-    retained_bytes.extend_from_slice(b"\nRetained pre-helper canonical revision\n");
-    fs::write(&skill, retained_bytes).unwrap();
-    let assets: Vec<_> = ASSETS
-        .iter()
-        .map(|(p, _)| *p)
-        .filter(|p| !omitted.contains(p))
-        .collect();
-    publish_retained(&root, &assets)
-}
-
-#[test]
-fn canonical_generation_before_coordinator_helper_is_preserved() {
-    let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(
-        support.path(),
-        &[COORDINATOR_HELPER, REVIEW_HELPER, ASSISTANT_HELPER],
-    );
-    let skill = old.join(".agents/skills/task/SKILL.md");
-    let before = fs::read(&skill).unwrap();
-    owned(&old, &name).unwrap();
-    assert!(validate(&old).is_err(), "history is not current inventory");
-    let current = materialize(support.path()).unwrap();
-    assert!(current.join(COORDINATOR_HELPER).is_file());
-    assert_eq!(fs::read(&skill).unwrap(), before);
-}
-
-#[test]
-fn canonical_generation_before_review_helper_is_preserved() {
-    let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER, ASSISTANT_HELPER]);
-    owned(&old, &name).unwrap();
-    assert!(materialize(support.path())
-        .unwrap()
-        .join(REVIEW_HELPER)
-        .is_file());
-}
-
-#[test]
-fn canonical_generation_before_assistant_helper_is_preserved() {
-    let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[ASSISTANT_HELPER]);
-    let skill = old.join(".agents/skills/epic/SKILL.md");
-    let before = fs::read(&skill).unwrap();
-    owned(&old, &name).unwrap();
-    let current = materialize(support.path()).unwrap();
-    assert!(current.join(ASSISTANT_HELPER).is_file());
-    assert!(!old.join(ASSISTANT_HELPER).exists());
-    assert_eq!(fs::read(&skill).unwrap(), before);
-}
-
-#[test]
-fn assistant_helper_without_review_helper_is_refused() {
-    let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[REVIEW_HELPER]);
-    assert!(owned(&old, &name)
-        .unwrap_err()
-        .contains("unknown additive canonical assistant helper inventory"));
-}
-
-#[test]
-fn review_helper_without_coordinator_helper_is_refused() {
-    let support = tempfile::tempdir().unwrap();
-    let (old, name) =
-        seed_canonical_without(support.path(), &[COORDINATOR_HELPER, ASSISTANT_HELPER]);
-    assert!(owned(&old, &name)
-        .unwrap_err()
-        .contains("unknown additive canonical review helper inventory"));
-}
-
-#[test]
-fn incomplete_or_mixed_generation_fails_closed_without_pruning() {
-    for damage in [
-        ".agents/skills/smoke-testing/SKILL.md",
-        "prompts/unexpected.md",
-    ] {
-        let support = tempfile::tempdir().unwrap();
+    let added = seed(&cache, 2);
+    fs::write(added.join("unexpected"), b"independent bytes").unwrap();
+    let missing = seed(&cache, 3);
+    fs::remove_file(missing.join(SKILL)).unwrap();
+    let damaged = seed(&cache, 4);
+    fs::write(damaged.join(SKILL), b"damaged bytes").unwrap();
+    let generation_link = cache.join("aaaaaaaaaaaa");
+    symlink(&outside, &generation_link).unwrap();
+    let internal_link = seed(&cache, 6);
+    symlink(&outside, internal_link.join("outside-link")).unwrap();
+    let empty = seed(&cache, 7);
+    fs::create_dir(empty.join("empty")).unwrap();
+    let moved_context = seed(&cache, 8);
+    fs::write(
+        moved_context.join(CONTEXT_FILE),
+        context(&cache.join("wrong-root")),
+    )
+    .unwrap();
+    let hard_link = seed(&cache, 9);
+    fs::hard_link(&outside, hard_link.join("linked-bytes")).unwrap();
+    let mut preserved: Vec<_> = [
+        (unverifiable, "generation digest"),
+        (added, "generation digest"),
+        (missing, "generation digest"),
+        (damaged, "generation digest"),
+        (generation_link, "symlink"),
+        (internal_link, "symlink"),
+        (empty, "empty skill cache directory"),
+        (moved_context, "does not identify"),
+        (hard_link, "hard-linked"),
+    ]
+    .into_iter()
+    .map(|(p, reason)| {
+        let before = saved(&p);
+        (p, reason, before)
+    })
+    .collect();
+    let report_path = support.path().join(DIAGNOSTIC);
+    let mut roots = Vec::new();
+    for _ in 0..2 {
         let root = materialize(support.path()).unwrap();
-        let target = root.join(damage);
-        if target.exists() {
-            fs::remove_file(&target).unwrap();
-        } else {
-            fs::create_dir_all(target.parent().unwrap()).unwrap();
-            fs::write(&target, "independent mixed bytes").unwrap();
+        validate(&root).unwrap();
+        roots.push(root.clone());
+        let report = fs::read_to_string(&report_path).unwrap();
+        assert_eq!(report.lines().count(), preserved.len() + 1);
+        for (path, reason, before) in &preserved {
+            assert_eq!(saved(path), *before, "{}", path.display());
+            assert!(
+                report
+                    .lines()
+                    .any(|line| line.starts_with(&path.display().to_string())
+                        && line.contains(reason)),
+                "{report}"
+            );
         }
-        assert!(materialize(support.path()).is_err(), "{damage}");
-        assert!(root.join(".agents/skills/task/SKILL.md").is_file());
+        assert_eq!(fs::read(&outside).unwrap(), b"outside sentinel");
+        assert_eq!(proven(&cache).len(), 1);
     }
+    assert_eq!(roots[0], roots[1]);
+    let backups = support.path().join("reviewed-backups");
+    fs::create_dir(&backups).unwrap();
+    for (path, _, _) in preserved.drain(..) {
+        fs::rename(&path, backups.join(path.file_name().unwrap())).unwrap();
+    }
+    assert_eq!(materialize(support.path()).unwrap(), roots[0]);
+    assert!(!report_path.exists());
 }
 
 #[test]
-fn prompt_free_generation_accepts_an_absent_prompts_field_but_not_null() {
+fn different_self_consistent_inventories_are_counted_and_pruned_without_a_rule() {
     let support = tempfile::tempdir().unwrap();
-    let old = seed(&support.path().join("harness-skills"), 1);
-    let name = old.file_name().unwrap().to_str().unwrap();
-    owned(&old, name).unwrap();
-    let manifest = old.join("package.json");
-    let mut value: serde_json::Value =
-        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
-    value["pi"]["prompts"] = serde_json::Value::Null;
-    fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
-    assert!(owned(&old, name)
-        .unwrap_err()
-        .contains("retained prompt manifest does not match known inventory"));
+    let cache = support.path().join("harness-skills");
+    let extras = [
+        (EXTRA, b"newer skill helper".as_slice()),
+        (
+            ".agents/skills/task/added.md",
+            b"sorts before added/".as_slice(),
+        ),
+    ];
+    let first = seed_with(&cache, 0, &extras, false);
+    let before = saved(&first);
+    let current = materialize(support.path()).unwrap();
+    assert_eq!(saved(&first), before);
+    assert!(!current.join(EXTRA).exists());
+    assert_eq!(proven(&cache).len(), 2);
+    for serial in 1..13 {
+        seed_with(&cache, serial, &extras, false);
+    }
+    let other_copies: Vec<_> = proven(&cache)
+        .into_iter()
+        .filter(|g| g.path != current)
+        .collect();
+    assert_eq!(other_copies.len(), 13);
+    assert_eq!(materialize(support.path()).unwrap(), current);
+    for (i, copy) in other_copies.iter().enumerate() {
+        if i < 4 {
+            assert!(!copy.path.exists(), "{}", copy.path.display());
+        } else {
+            assert_eq!(fs::read(copy.path.join(EXTRA)).unwrap(), extras[0].1);
+        }
+    }
+    assert!(!support.path().join(DIAGNOSTIC).exists());
 }
 
 #[test]
-fn mixed_cache_boundaries_prune_oldest_before_publication_and_on_reuse() {
-    for count in [0, 9, 10, 11, 14] {
+fn cache_boundaries_prune_oldest_proven_copies_excluding_unknowns_and_selected() {
+    for count in [0usize, 9, 10, 11, 14] {
         let support = tempfile::tempdir().unwrap();
         let cache = support.path().join("harness-skills");
-        fs::create_dir(&cache).unwrap();
+        let unknown = cache.join("aaaaaaaaaaaa");
+        fs::create_dir_all(&unknown).unwrap();
+        fs::write(unknown.join("sentinel"), b"unowned").unwrap();
         for i in 0..count {
             seed(&cache, i);
         }
-        let before = inventory(&cache).unwrap();
-        let expected_removed: Vec<_> = before
-            .iter()
-            .take(count.saturating_sub(9))
-            .map(|g| g.path.clone())
-            .collect();
+        let before = proven(&cache);
         let root = materialize(support.path()).unwrap();
-        assert_eq!(inventory(&cache).unwrap().len(), (count + 1).min(10));
-        for path in expected_removed {
-            assert!(!path.exists());
+        assert_eq!(proven(&cache).len(), (count + 1).min(10));
+        for victim in before.iter().take(count.saturating_sub(9)) {
+            assert!(!victim.path.exists());
         }
-        validate(&root).unwrap();
         let age = fs::metadata(&root).unwrap().modified().unwrap();
-        assert_eq!(root, materialize(support.path()).unwrap());
-        assert_eq!(age, fs::metadata(&root).unwrap().modified().unwrap());
         for i in 20..32 {
             seed(&cache, i);
         }
-        let candidates: Vec<_> = inventory(&cache)
-            .unwrap()
+        let candidates: Vec<_> = proven(&cache)
             .into_iter()
             .filter(|g| g.path != root)
             .collect();
-        let victims: Vec<_> = candidates
-            .iter()
-            .take(candidates.len() - 9)
-            .map(|g| g.path.clone())
-            .collect();
         assert_eq!(materialize(support.path()).unwrap(), root);
-        assert_eq!(inventory(&cache).unwrap().len(), 10);
-        for path in victims {
-            assert!(!path.exists());
+        assert_eq!(fs::metadata(&root).unwrap().modified().unwrap(), age);
+        assert_eq!(proven(&cache).len(), 10);
+        for victim in candidates.iter().take(candidates.len() - 9) {
+            assert!(!victim.path.exists());
         }
+        assert_eq!(fs::read(unknown.join("sentinel")).unwrap(), b"unowned");
         validate(&root).unwrap();
     }
 }
@@ -287,7 +273,7 @@ fn equal_publication_age_uses_lexical_order() {
     let cache = support.path();
     let mut entries = [seed(cache, 1), seed(cache, 2)];
     entries.sort();
-    let mut generations = inventory(cache).unwrap();
+    let mut generations = proven(cache);
     for g in &mut generations {
         g.published = SystemTime::UNIX_EPOCH;
     }
@@ -299,7 +285,7 @@ fn equal_publication_age_uses_lexical_order() {
 }
 
 #[test]
-fn collision_and_ambiguous_ownership_preserve_bytes_without_pruning() {
+fn a_damaged_current_generation_fails_without_overwrite_or_pruning() {
     let support = tempfile::tempdir().unwrap();
     let root = materialize(support.path()).unwrap();
     fs::write(root.join("package.json"), b"collision").unwrap();
@@ -307,54 +293,113 @@ fn collision_and_ambiguous_ownership_preserve_bytes_without_pruning() {
     for i in 0..11 {
         seed(cache, i);
     }
-    assert!(materialize(support.path()).is_err());
-    assert_eq!(fs::read(root.join("package.json")).unwrap(), b"collision");
-    assert_eq!(fs::read_dir(cache).unwrap().count(), 12);
-    let support = tempfile::tempdir().unwrap();
-    let unknown = support.path().join("harness-skills/aaaaaaaaaaaa");
-    fs::create_dir_all(&unknown).unwrap();
-    fs::write(unknown.join("sentinel"), b"unowned").unwrap();
-    assert!(materialize(support.path()).is_err());
-    assert_eq!(fs::read(unknown.join("sentinel")).unwrap(), b"unowned");
-    assert!(!support
-        .path()
-        .join("harness-skills")
-        .join(generation())
-        .exists());
+    let before = saved(cache);
+    assert!(materialize(support.path())
+        .unwrap_err()
+        .contains("changed bundled asset"));
+    assert_eq!(saved(cache), before);
 }
 
 #[test]
-fn partial_prune_failure_is_truthful_and_reserves_no_publication() {
+fn reuse_does_not_return_a_selected_copy_damaged_during_pruning() {
     let support = tempfile::tempdir().unwrap();
-    let cache = support.path();
-    for i in 0..12 {
-        seed(cache, i);
-    }
-    let directory = lock(cache).unwrap();
-    let mut calls = 0;
-    let error = prune_with(cache, &cache.join(generation()), true, |p, tree| {
-        calls += 1;
-        if calls == 2 {
-            return Err("injected permission failure".into());
-        }
-        remove(&directory, p, tree)
+    let root = materialize(support.path()).unwrap();
+    let asset = root.join(SKILL);
+    let error = materialize_with(support.path(), |cache, directory, selected, issues| {
+        prune(cache, directory, selected, issues)?;
+        fs::write(&asset, b"changed during pruning").unwrap();
+        Ok(())
     })
     .unwrap_err();
-    assert!(error.contains("after 1 complete removals"));
-    assert!(error.contains("injected permission failure"));
-    assert_eq!(inventory(cache).unwrap().len(), 11);
-    assert!(!cache.join(generation()).exists());
+    assert!(error.contains("changed bundled asset"));
+    assert_eq!(fs::read(asset).unwrap(), b"changed during pruning");
+}
+
+#[test]
+fn removal_failures_do_not_prevent_publication_and_reuse_can_prune_past_them() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    for i in 0..10 {
+        seed(&cache, i);
+    }
+    let oldest = proven(&cache).remove(0).path;
+    let before = saved(&cache);
+    let root = materialize_with(support.path(), |cache, directory, selected, issues| {
+        prune_with(cache, directory, selected, issues, |_, _| {
+            Err("injected permission failure".into())
+        })
+    })
+    .unwrap();
+    validate(&root).unwrap();
+    assert_eq!(
+        proven(&cache).len(),
+        11,
+        "a failed cap must not block publication"
+    );
+    let Saved::Directory(mut after) = saved(&cache) else {
+        panic!("expected a directory")
+    };
+    after.remove(root.file_name().unwrap());
+    assert_eq!(Saved::Directory(after), before);
+    let report = fs::read_to_string(support.path().join(DIAGNOSTIC)).unwrap();
+    assert_eq!(report.matches("injected permission failure").count(), 10);
+
+    let before = saved(&oldest);
+    let reused = materialize_with(support.path(), |cache, directory, selected, issues| {
+        prune_with(cache, directory, selected, issues, |p, tree| {
+            if p == oldest {
+                Err("still cannot remove oldest".into())
+            } else {
+                remove(directory, p, tree)
+            }
+        })
+    })
+    .unwrap();
+    assert_eq!(root, reused);
+    assert_eq!(saved(&oldest), before);
+    assert_eq!(proven(&cache).len(), 10);
+    let report = fs::read_to_string(support.path().join(DIAGNOSTIC)).unwrap();
+    assert_eq!(report.lines().count(), 2);
+    assert!(report.contains(&oldest.display().to_string()));
+    assert!(report.contains("still cannot remove oldest"));
+    assert!(!report.contains("injected permission failure"));
 }
 
 #[cfg(unix)]
 #[test]
-fn unsafe_unowned_and_replaced_targets_never_follow_outside_links() {
+fn diagnostic_never_follows_a_link_and_failure_does_not_block_preparation() {
+    use std::os::unix::fs::symlink;
+    let support = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let sentinel = outside.path().join("skill-cache.txt");
+    fs::write(&sentinel, b"outside diagnostic").unwrap();
+    let cache = support.path().join("harness-skills");
+    fs::write(seed(&cache, 1).join(SKILL), b"changed").unwrap();
+    let diagnostics = support.path().join("diagnostics");
+    symlink(outside.path(), &diagnostics).unwrap();
+    let root = materialize(support.path()).unwrap();
+    assert_eq!(fs::read_link(&diagnostics).unwrap(), outside.path());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"outside diagnostic");
+    fs::remove_file(&diagnostics).unwrap();
+    fs::create_dir(&diagnostics).unwrap();
+    let report = support.path().join(DIAGNOSTIC);
+    symlink(&sentinel, &report).unwrap();
+    assert_eq!(materialize(support.path()).unwrap(), root);
+    assert!(!report.is_symlink());
+    assert!(fs::read_to_string(&report)
+        .unwrap()
+        .contains("generation digest"));
+    assert_eq!(fs::read(&sentinel).unwrap(), b"outside diagnostic");
+}
+
+#[cfg(unix)]
+#[test]
+fn replaced_targets_never_follow_outside_links() {
     use std::os::unix::fs::symlink;
     let support = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("sentinel"), b"outside").unwrap();
     let cache = support.path().join("harness-skills");
-    fs::create_dir(&cache).unwrap();
     let victim = seed(&cache, 1);
     let tree = snapshot(&victim).unwrap();
     let directory = lock(&cache).unwrap();
@@ -365,18 +410,17 @@ fn unsafe_unowned_and_replaced_targets_never_follow_outside_links() {
     fs::rename(&victim, &moved).unwrap();
     symlink(outside.path(), &victim).unwrap();
     assert!(remove(&directory, &victim, &tree).is_err());
-    assert!(fs::symlink_metadata(&victim)
-        .unwrap()
-        .file_type()
-        .is_symlink());
-    assert!(inventory(&cache).is_err());
+    assert_eq!(fs::read_link(&victim).unwrap(), outside.path());
     fs::remove_file(&victim).unwrap();
     fs::rename(&moved, &victim).unwrap();
-    let skill = victim.join(".agents/skills/task/SKILL.md");
+    let skill = victim.join(SKILL);
     fs::remove_file(&skill).unwrap();
     symlink(outside.path().join("sentinel"), &skill).unwrap();
     assert!(remove(&directory, &victim, &tree).is_err());
-    assert!(skill.is_symlink());
+    assert_eq!(
+        fs::read_link(&skill).unwrap(),
+        outside.path().join("sentinel")
+    );
     assert_eq!(
         fs::read(outside.path().join("sentinel")).unwrap(),
         b"outside"
@@ -421,7 +465,6 @@ fn process_materialize_helper() {
 fn independent_processes_reconcile_one_cache_and_share_the_directory_lock() {
     let support = tempfile::tempdir().unwrap();
     let cache = support.path().join("harness-skills");
-    fs::create_dir(&cache).unwrap();
     for i in 0..14 {
         seed(&cache, i);
     }
@@ -435,7 +478,7 @@ fn independent_processes_reconcile_one_cache_and_share_the_directory_lock() {
         "another process must observe the same lock inode"
     );
     drop(lock);
-    let mut children: Vec<_> = (0..6)
+    let children: Vec<_> = (0..6)
         .map(|_| {
             std::process::Command::new(&executable)
                 .args([
@@ -450,7 +493,7 @@ fn independent_processes_reconcile_one_cache_and_share_the_directory_lock() {
                 .unwrap()
         })
         .collect();
-    for child in children.drain(..) {
+    for child in children {
         let output = child.wait_with_output().unwrap();
         assert!(
             output.status.success(),
@@ -458,7 +501,7 @@ fn independent_processes_reconcile_one_cache_and_share_the_directory_lock() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
-    assert_eq!(inventory(&cache).unwrap().len(), 10);
+    assert_eq!(proven(&cache).len(), 10);
     validate(&cache.join(generation())).unwrap();
 }
 
@@ -471,14 +514,12 @@ fn disposable_retention_smoke() {
     for i in 0..13 {
         seed(&cache, i);
     }
-    let before: Vec<_> = inventory(&cache)
-        .unwrap()
+    let before: Vec<_> = proven(&cache)
         .iter()
         .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     let root = materialize(&support).unwrap();
-    let after: Vec<_> = inventory(&cache)
-        .unwrap()
+    let after: Vec<_> = proven(&cache)
         .iter()
         .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();

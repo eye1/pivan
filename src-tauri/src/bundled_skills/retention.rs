@@ -1,7 +1,5 @@
-use super::{asset_paths_for, real_directory, ASSETS};
 mod ownership;
-use ownership::{allowed_paths, owned};
-use std::collections::BTreeSet;
+use ownership::owned;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -52,7 +50,17 @@ struct Tree {
 fn snapshot(path: &Path) -> Result<Tree, String> {
     let metadata = fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if metadata.file_type().is_symlink() || !(metadata.is_dir() || metadata.is_file()) {
-        return Err(format!("unsafe skill cache entry {}", path.display()));
+        return Err(format!(
+            "symlink or non-regular skill cache entry {}",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.is_file() && metadata.nlink() != 1 {
+            return Err(format!("hard-linked skill cache file {}", path.display()));
+        }
     }
     let mut children = Vec::new();
     if metadata.is_dir() {
@@ -60,43 +68,65 @@ fn snapshot(path: &Path) -> Result<Tree, String> {
             let entry = entry.map_err(|e| e.to_string())?;
             children.push((entry.file_name(), snapshot(&entry.path())?));
         }
+        if children.is_empty() {
+            return Err(format!("empty skill cache directory {}", path.display()));
+        }
         children.sort_by(|a, b| a.0.cmp(&b.0));
     }
     Ok(Tree { metadata, children })
 }
 
-fn inventory(cache: &Path) -> Result<Vec<Generation>, String> {
-    real_directory(cache)?;
+fn inspect(directory: &File, path: PathBuf, name: &str) -> Result<Generation, String> {
+    let tree = snapshot(&path)?;
+    if !tree.metadata.is_dir() {
+        return Err("not a generation directory".into());
+    }
+    owned(directory, &path, name, &tree)?;
+    let published = tree
+        .metadata
+        .created()
+        .or_else(|_| tree.metadata.modified())
+        .map_err(|e| format!("cannot determine publication age: {e}"))?;
+    Ok(Generation {
+        path,
+        published,
+        tree,
+    })
+}
+
+fn inventory(
+    cache: &Path,
+    directory: &File,
+    selected: &Path,
+    issues: &mut Vec<String>,
+) -> Result<Vec<Generation>, String> {
     let mut generations = Vec::new();
     let mut preserved = 0;
     for entry in
         fs::read_dir(cache).map_err(|e| format!("cannot enumerate {}: {e}", cache.display()))?
     {
-        let entry = entry.map_err(|e| e.to_string())?;
+        let entry = entry.map_err(|e| format!("cannot enumerate {}: {e}", cache.display()))?;
+        let path = entry.path();
+        if path == selected {
+            continue;
+        }
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if !generation_name(&name) {
             preserved += 1;
             continue;
         }
-        let path = entry.path();
-        asset_paths_for(&path, &path, &mut BTreeSet::new(), &allowed_paths())?;
-        let tree = snapshot(&path)?;
-        owned(&path, &name)
-            .map_err(|e| format!("preserved ambiguous generation {}: {e}", path.display()))?;
-        let published = tree
-            .metadata
-            .created()
-            .or_else(|_| tree.metadata.modified())
-            .map_err(|e| format!("cannot determine publication age {}: {e}", path.display()))?;
-        generations.push(Generation {
-            path,
-            published,
-            tree,
-        });
+        match inspect(directory, path.clone(), &name) {
+            Ok(generation) => generations.push(generation),
+            Err(error) => issues.push(format!(
+                "{}: preserved unverified generation: {error}",
+                path.display()
+            )),
+        }
     }
     if preserved > 0 {
-        eprintln!("Pivan skill cache {}: preserved {preserved} non-generation entries (including private staging); excluded from retention count", cache.display());
+        use std::io::Write;
+        drop(writeln!(std::io::stderr().lock(), "Pivan skill cache {}: preserved {preserved} non-generation entries (including private staging); excluded from retention count", cache.display()));
     }
     sort(&mut generations);
     Ok(generations)
@@ -114,42 +144,38 @@ pub(super) fn prune(
     cache: &Path,
     directory: &File,
     selected: &Path,
-    publishing: bool,
+    issues: &mut Vec<String>,
 ) -> Result<(), String> {
-    #[cfg(unix)]
-    same_entry(cache, &directory.metadata().map_err(|e| e.to_string())?)?;
-    prune_with(cache, selected, publishing, |path, tree| {
+    prune_with(cache, directory, selected, issues, |path, tree| {
         remove(directory, path, tree)
     })
 }
 
 fn prune_with(
     cache: &Path,
+    directory: &File,
     selected: &Path,
-    publishing: bool,
+    issues: &mut Vec<String>,
     mut remove: impl FnMut(&Path, &Tree) -> Result<(), String>,
 ) -> Result<(), String> {
-    let generations = inventory(cache)?;
-    let capacity = LIMIT - usize::from(publishing);
-    let needed = generations.len().saturating_sub(capacity);
-    let mut removed = 0;
-    for generation in generations
-        .iter()
-        .filter(|g| g.path != selected)
-        .take(needed)
-    {
-        if let Err(error) = remove(&generation.path, &generation.tree) {
-            return Err(format!("skill cache prune stopped at {} after {removed} complete removals; partial target removal is possible: {error}", generation.path.display()));
+    let metadata = directory.metadata().map_err(|e| e.to_string())?;
+    same_entry(cache, &metadata)?;
+    let generations = inventory(cache, directory, selected, issues)?;
+    same_entry(cache, &metadata)?;
+    let mut remaining = generations.len().saturating_sub(LIMIT - 1);
+    for generation in generations {
+        if remaining == 0 {
+            break;
         }
-        removed += 1;
+        match remove(&generation.path, &generation.tree) {
+            Ok(()) => remaining -= 1,
+            Err(error) => issues.push(format!(
+                "{}: cannot remove generation (partial removal possible): {error}",
+                generation.path.display()
+            )),
+        }
     }
-    if removed != needed {
-        return Err(format!(
-            "cannot reserve skill cache capacity in {}",
-            cache.display()
-        ));
-    }
-    Ok(())
+    same_entry(cache, &metadata)
 }
 
 #[cfg(unix)]
@@ -159,7 +185,8 @@ fn same_metadata(actual: &fs::Metadata, expected: &fs::Metadata) -> bool {
         && actual.ino() == expected.ino()
         && actual.file_type() == expected.file_type()
         && (actual.is_dir()
-            || (actual.len() == expected.len()
+            || (actual.nlink() == expected.nlink()
+                && actual.len() == expected.len()
                 && actual.mtime() == expected.mtime()
                 && actual.mtime_nsec() == expected.mtime_nsec()))
 }
@@ -186,7 +213,7 @@ fn remove(directory: &File, path: &Path, tree: &Tree) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn remove_at(parent: &File, name: &std::ffi::OsStr, tree: &Tree) -> Result<(), String> {
+fn open_verified(parent: &File, name: &std::ffi::OsStr, tree: &Tree) -> Result<File, String> {
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
     let name = std::ffi::CString::new(name.as_bytes()).map_err(|e| e.to_string())?;
@@ -199,22 +226,27 @@ fn remove_at(parent: &File, name: &std::ffi::OsStr, tree: &Tree) -> Result<(), S
         } else {
             0
         };
-    let open = || -> Result<File, String> {
-        let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
-        let file = unsafe { File::from_raw_fd(fd) };
-        if !same_metadata(&file.metadata().map_err(|e| e.to_string())?, &tree.metadata) {
-            return Err("skill cache target replaced or changed; preserved replacement".into());
-        }
-        Ok(file)
-    };
-    let target = open()?;
+    let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    let file = unsafe { File::from_raw_fd(fd) };
+    if !same_metadata(&file.metadata().map_err(|e| e.to_string())?, &tree.metadata) {
+        return Err("skill cache target replaced or changed; preserved replacement".into());
+    }
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn remove_at(parent: &File, name: &std::ffi::OsStr, tree: &Tree) -> Result<(), String> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+    let target = open_verified(parent, name, tree)?;
     for (child, subtree) in &tree.children {
         remove_at(&target, child, subtree)?;
     }
-    let _revalidated = open()?;
+    let _revalidated = open_verified(parent, name, tree)?;
+    let name = std::ffi::CString::new(name.as_bytes()).map_err(|e| e.to_string())?;
     let result = unsafe {
         libc::unlinkat(
             parent.as_raw_fd(),
