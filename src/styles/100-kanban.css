@@ -736,6 +736,7 @@
 }
 
 .kanban-task-session-layout {
+  container: task-session-layout / inline-size;
   display: flex;
   flex-flow: row-reverse wrap;
   justify-content: flex-end;
@@ -745,7 +746,8 @@
 }
 
 .kanban-task-session-layout > .kanban-task-sessions {
-  flex: 0 0 max-content;
+  flex: 2 1 min-content;
+  max-width: fit-content;
 }
 
 .kanban-task-indicators {
@@ -825,7 +827,7 @@
 
 .kanban-task-sessions ul {
   display: grid;
-  grid-template-columns: max-content fit-content(30ch) max-content;
+  grid-template-columns: max-content minmax(0, max-content) max-content;
   gap: 3px 8px;
   min-width: 0;
   margin: 0;
@@ -843,6 +845,7 @@
 }
 
 .kanban-task-sessions li > :nth-child(2) {
+  max-width: 30ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -850,6 +853,24 @@
 .kanban-task-sessions li > :last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+@container task-session-layout (max-width: 620px) {
+  .kanban-task-indicators {
+    flex-grow: 0;
+  }
+
+  .kanban-task-indicators > .secondary-button {
+    white-space: nowrap;
+  }
+
+  .kanban-task-session-provider {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .kanban-detail-list {
