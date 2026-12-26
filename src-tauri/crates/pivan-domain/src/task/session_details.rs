@@ -51,6 +51,16 @@ pub enum SessionRole {
     Review,
 }
 
+impl SessionRole {
+    fn kind_at(self, time: Option<i64>, reopened: Option<i64>) -> SessionKind {
+        match self {
+            Self::Planner => SessionKind::Planning,
+            Self::Review => SessionKind::Review,
+            Self::Worker => worker_kind(time, reopened),
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSessionDetails {
@@ -130,6 +140,13 @@ fn record_working_time(row: &mut SessionRow, start: Option<i64>, end: Option<i64
     match elapsed {
         Some(ms) => row.working_ms = Some(row.working_ms.unwrap_or(0).saturating_add(ms)),
         None => row.time_incomplete = true,
+    }
+}
+
+fn record_usage_cost(row: &mut SessionRow, usage: Option<&Value>) {
+    match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
+        Some(amount) => row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount),
+        None => row.incomplete = true,
     }
 }
 
@@ -231,11 +248,6 @@ impl SessionDetailsBuilder {
         role: SessionRole,
         entries: impl IntoIterator<Item = Result<Value, E>>,
     ) -> Result<SessionObservation, E> {
-        let kind_for = |time| match role {
-            SessionRole::Planner => SessionKind::Planning,
-            SessionRole::Review => SessionKind::Review,
-            SessionRole::Worker => worker_kind(time, self.reopened),
-        };
         let mut handoff = None;
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
@@ -283,11 +295,8 @@ impl SessionDetailsBuilder {
                 current_model = model(&entry, "modelId");
             } else if assistant {
                 if role == SessionRole::Worker {
-                    if let Some(candidate) =
-                        SessionHandoff::from_message(message, entry_time.or(time))
-                    {
-                        handoff = Some(candidate);
-                    }
+                    handoff =
+                        SessionHandoff::from_message(message, entry_time.or(time)).or(handoff);
                 }
                 if let Some(reply_model) = model(message, "model") {
                     current_model = Some(reply_model);
@@ -302,7 +311,7 @@ impl SessionDetailsBuilder {
                 _ => continue,
             };
             let usage = owner.get("usage");
-            let kind = kind_for(time);
+            let kind = role.kind_at(time, self.reopened);
             let model = model(owner, "model")
                 .or_else(|| model(usage?, "model"))
                 .or_else(|| current_model.clone());
@@ -326,12 +335,7 @@ impl SessionDetailsBuilder {
                 last_reply = Some(key);
                 turn_open = message.get("stopReason").and_then(Value::as_str) == Some("toolUse");
             }
-            match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
-                Some(amount) => {
-                    row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount)
-                }
-                None => row.incomplete = true,
-            }
+            record_usage_cost(row, usage);
         }
         let rows = if model_reply {
             rows.into_values()

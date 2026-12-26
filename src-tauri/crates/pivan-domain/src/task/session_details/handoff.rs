@@ -39,7 +39,7 @@ impl SessionHandoff {
         let mut handoff = None;
         for (raw, visible) in text.split_inclusive('\n').zip(visible_lines(text)) {
             if matches!(visible, DONE | CANCELLED) {
-                handoff = Some(&text[start..]);
+                handoff = text.get(start..);
             }
             start += raw.len();
         }

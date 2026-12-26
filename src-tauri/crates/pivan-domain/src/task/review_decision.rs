@@ -17,8 +17,9 @@ pub fn review_verdict(text: &str) -> ReviewVerdict {
         .iter()
         .rposition(|line| line.starts_with("### "))
         .and_then(|heading| {
-            lines[heading + 1..]
+            lines
                 .iter()
+                .skip(heading + 1)
                 .find(|line| !line.trim().is_empty())
         });
     match verdict {
