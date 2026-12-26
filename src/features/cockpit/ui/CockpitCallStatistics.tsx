@@ -36,6 +36,8 @@ export function CockpitCallStatistics({
   timing,
   timingPresentation,
   contextComposition,
+  currentModel,
+  currentThinkingLevel,
   nohupCalls,
   onInspectTool,
 }: {
@@ -50,6 +52,8 @@ export function CockpitCallStatistics({
   timing?: PiSessionTiming | null;
   timingPresentation?: Omit<TimingPresentationInput, "timing" | "elapsed">;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
+  currentModel?: string | null;
+  currentThinkingLevel?: string | null;
 }) {
   const { element, sample, onInteractionChange } = useTimingPresentation({
     ...timingPresentation,
@@ -170,6 +174,16 @@ export function CockpitCallStatistics({
           onInteractionChange={onInteractionChange}
         />
         <CockpitContextComposition sample={contextComposition} />
+        <dl className="cockpit-call-statistics-model">
+          <div>
+            <dt>Model</dt>
+            <dd title={currentModel || undefined}>{currentModel || "—"}</dd>
+          </div>
+          <div>
+            <dt>Thinking</dt>
+            <dd>{currentThinkingLevel || "—"}</dd>
+          </div>
+        </dl>
       </div>
     </section>
   );
