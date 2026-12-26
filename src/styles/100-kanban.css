@@ -864,6 +864,15 @@
     white-space: nowrap;
   }
 
+  .kanban-detail-content-kanban .kanban-task-indicators:has(> .secondary-button) {
+    flex-basis: 105px;
+  }
+
+  .kanban-detail-content-kanban .kanban-task-indicators > .secondary-button {
+    white-space: normal;
+    text-align: start;
+  }
+
   .kanban-task-session-provider {
     position: absolute;
     width: 1px;
