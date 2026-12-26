@@ -1,6 +1,3 @@
-import { parseChangeSize } from "../../../shared/changeSize";
-import type { HandoffChangeSize } from "./handoffChangeSizes";
-
 export type PiMarkdownFileReferenceResolver = (token: string) => string | null | undefined;
 
 export function createPiMarkdownFileReferenceResolver(
@@ -93,35 +90,16 @@ export function parsePiMarkdownTable(lines: readonly string[], start: number) {
   return { headers, alignments, rows, nextLine };
 }
 
-function parseHandoffChangeSizes(text: string): HandoffChangeSize[] | null {
-  try {
-    const rows: unknown = JSON.parse(text);
-    if (!Array.isArray(rows)) return null;
-    const result = [];
-    for (const row of rows) {
-      if (!Number.isSafeInteger(row?.number) || row.number < 1) return null;
-      const size = parseChangeSize(row.changeSize);
-      if (!size) return null;
-      result.push({ number: row.number, size });
-    }
-    return result;
-  } catch {
-    return null;
-  }
-}
-
 export function parsePiTaskHandoff(lines: readonly string[], start: number) {
   const heading = /^## Task handoff(?: <!-- pivan-task-handoff: ([a-z-]+) -->)?$/.exec(
     lines[start],
   );
   if (!heading) return null;
-  const done = heading[1] === "done";
-  const defaultOpen = done || heading[1] === "cancelled";
+  const status = heading[1];
+  const defaultOpen = status === "done" || status === "cancelled";
   let nextLine = start + 1;
   let codeFence = "";
   let needsYouStart = -1;
-  let changeSizeStart = -1;
-  let changeSizeEnd = -1;
   for (; nextLine < lines.length; nextLine += 1) {
     const line = lines[nextLine];
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
@@ -132,33 +110,19 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
         line.trim() === fence
       ) {
         codeFence = "";
-        if (changeSizeStart > changeSizeEnd) changeSizeEnd = nextLine;
       }
     } else if (fence) {
       codeFence = fence;
-      if (done && line === "```pivan-change-size") changeSizeStart = nextLine;
     } else if (/^#{1,2}\s/.test(line)) {
       break;
     } else if (defaultOpen && needsYouStart === -1 && line === "<!-- pivan-needs-you -->") {
       needsYouStart = nextLine;
     }
   }
-  const changeSizes =
-    needsYouStart < 0 &&
-    changeSizeEnd > changeSizeStart &&
-    lines.slice(changeSizeEnd + 1, nextLine).every((line) => !line.trim())
-      ? parseHandoffChangeSizes(lines.slice(changeSizeStart + 1, changeSizeEnd).join("\n"))
-      : null;
   return {
-    text: lines
-      .slice(
-        start + 1,
-        needsYouStart < 0 ? (changeSizes ? changeSizeStart : nextLine) : needsYouStart,
-      )
-      .join("\n"),
+    text: lines.slice(start + 1, needsYouStart < 0 ? nextLine : needsYouStart).join("\n"),
     needsYou: needsYouStart < 0 ? "" : lines.slice(needsYouStart + 1, nextLine).join("\n"),
-    embeddedChangeSizes: changeSizes,
-    done,
+    status,
     defaultOpen,
     nextLine,
   };

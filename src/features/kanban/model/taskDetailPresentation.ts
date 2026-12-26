@@ -12,6 +12,13 @@ import {
 } from "./kanbanBoard";
 import type { TaskSessionDetails, TaskSessionKind } from "../../../shared/kanban";
 import { formatTaskModel } from "./modelIdentity";
+import type { GitStatusInventory } from "../../git/domain/gitInventory";
+
+export function gitContextFailure(inventory: GitStatusInventory) {
+  return inventory.phase === "failed"
+    ? `Git status unavailable — scan failed. ${inventory.error ?? "Retry with Refresh Git context."} ${inventory.statuses ? "Last-known facts are unconfirmed." : "No observation available."}`
+    : null;
+}
 
 function metadataText(value: string | null | undefined, fallback = "—") {
   return value == null || value === "" ? fallback : String(value);

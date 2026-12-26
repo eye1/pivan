@@ -115,7 +115,7 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
   worker state or mtimes and never changes successful-only `completedAt` metrics.
   [Board filters](kanban-workflows.md#friction-on-the-board) combine terminal age and unprocessed friction.
-- `unprocessedFrictionCount` uses the same entry and processing rules as Cockpit, ignoring fenced examples. An unavailable file yields null; a readable file without unprocessed entries yields zero. `hasReview` requires nonblank review text. For both, the native catalog reads only physical regular UTF-8 files within the preview size limit.
+- Friction totals and `unprocessedFrictionCount` use the same entry and processing rules, ignoring fenced examples. An unavailable file yields no total and a null unprocessed count; a readable file without unprocessed entries yields zero. `hasReview` requires nonblank review text. The review indicator distinguishes an existing review from a recognized verdict in the latest entry. The native catalog only interprets physical regular UTF-8 files within the preview limit; it does not infer a verdict from an unavailable preview.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user lookup failure
   is a summary value; optional file failures use their field defaults.

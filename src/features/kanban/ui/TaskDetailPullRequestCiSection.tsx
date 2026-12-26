@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import type { ChangeSize } from "../../../shared/changeSize";
 import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
@@ -78,20 +79,58 @@ function GitHubPullRequestState({
   return <p>GitHub: {check?.status === "pending" ? "checking…" : "not checked yet"}</p>;
 }
 
-function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }) {
+function PrMeasurement({
+  initiallyOpen,
+  summary,
+  children,
+}: {
+  initiallyOpen: boolean;
+  summary: string;
+  children: ReactNode;
+}) {
+  const [manualOpen, setManualOpen] = useState<boolean>();
+  const open = manualOpen ?? initiallyOpen;
   return (
-    <details className="pr-measurement-details">
-      <summary>{formatRecordedChangeSizeSummary(size)}</summary>
-      <ChangeSizeView size={size} caption={`Change size for ${label}`} />
+    <details className="pr-measurement-details" open={open}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setManualOpen(!open);
+        }}
+      >
+        {summary}
+      </summary>
+      {(open || manualOpen !== undefined) && children}
     </details>
   );
 }
 
-function RecordedCiTime({ timing }: { timing: KanbanCiTime }) {
+function RecordedChangeSize({
+  size,
+  label,
+  initiallyOpen,
+}: {
+  size: ChangeSize;
+  label: string;
+  initiallyOpen: boolean;
+}) {
+  return (
+    <PrMeasurement initiallyOpen={initiallyOpen} summary={formatRecordedChangeSizeSummary(size)}>
+      <ChangeSizeView size={size} caption={`Change size for ${label}`} />
+    </PrMeasurement>
+  );
+}
+
+function RecordedCiTime({
+  timing,
+  initiallyOpen,
+}: {
+  timing: KanbanCiTime;
+  initiallyOpen: boolean;
+}) {
   const { summary, rows } = presentPrCiTime(timing);
   return (
-    <details className="pr-measurement-details">
-      <summary>{summary}</summary>
+    <PrMeasurement initiallyOpen={initiallyOpen} summary={summary}>
       <ul className="pr-ci-time-runs" aria-label="CI run attempts">
         {rows.map((run) => (
           <li key={`${run.runId}:${run.attempt}`}>
@@ -111,7 +150,7 @@ function RecordedCiTime({ timing }: { timing: KanbanCiTime }) {
           </li>
         ))}
       </ul>
-    </details>
+    </PrMeasurement>
   );
 }
 
@@ -122,6 +161,8 @@ function PullRequestEvidenceList({
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
   prChecks?: PullRequestStateChecks;
 }) {
+  const initiallyOpen =
+    repositoryRecords.reduce((count, repo) => count + repo.pullRequests.length, 0) < 3;
   return (
     <ul
       className="kanban-detail-list kanban-pr-ci-evidence-list"
@@ -129,7 +170,12 @@ function PullRequestEvidenceList({
     >
       {repositoryRecords.flatMap((repo) =>
         repo.pullRequests.map((pr, index) => (
-          <li key={JSON.stringify([repo.key, index])}>
+          <li
+            key={JSON.stringify([
+              repo.key,
+              pr.numberLabel === "—" ? (pr.href ?? index) : pr.numberLabel,
+            ])}
+          >
             <strong>
               {repo.allocationLabel} · {pr.correlationLabel}
             </strong>
@@ -155,13 +201,20 @@ function PullRequestEvidenceList({
                 hasReference={Boolean(pr.href?.trim()) || pr.numberLabel !== "—"}
               />
             ) : null}
-            {pr.changeSize ? (
-              <RecordedChangeSize
-                size={pr.changeSize}
-                label={`${repo.allocationLabel} ${pr.correlationLabel}`}
-              />
-            ) : null}
-            {pr.ciTime?.runs.length ? <RecordedCiTime timing={pr.ciTime} /> : null}
+            {(pr.changeSize || Boolean(pr.ciTime?.runs.length)) && (
+              <div className="pr-measurements">
+                {pr.changeSize && (
+                  <RecordedChangeSize
+                    size={pr.changeSize}
+                    label={`${repo.allocationLabel} ${pr.correlationLabel}`}
+                    initiallyOpen={initiallyOpen}
+                  />
+                )}
+                {pr.ciTime && pr.ciTime.runs.length > 0 && (
+                  <RecordedCiTime timing={pr.ciTime} initiallyOpen={initiallyOpen} />
+                )}
+              </div>
+            )}
           </li>
         )),
       )}

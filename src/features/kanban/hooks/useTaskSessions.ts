@@ -4,7 +4,7 @@ import { readTaskSessions } from "../../../services/piRpc";
 import { onPiRpcDone } from "../../../services/piRpcEvents";
 import type { TaskSessionDetails } from "../../../shared/kanban";
 
-type TaskSessionsState =
+export type TaskSessionsState =
   | { status: "loading" }
   | { status: "unavailable"; reason: string }
   | { status: "ready"; facts: TaskSessionDetails };

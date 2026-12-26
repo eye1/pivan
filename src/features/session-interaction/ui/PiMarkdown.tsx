@@ -1,7 +1,4 @@
 import React from "react";
-import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
-import type { HandoffChangeSize } from "../domain/handoffChangeSizes";
-import { HandoffChangeSizesContext } from "../hooks/useHandoffChangeSizes";
 import {
   hasUnsafePiMarkdownProtocol,
   parsePiMarkdownTable,
@@ -13,8 +10,7 @@ import { ReplyCopyButton } from "./ReplyCopyButton";
 
 export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 
-const DoneHandoffContext = React.createContext(false);
-const FRICTION_NOTICE_LABEL = /^Friction recorded: \d+ entr(?:y|ies)$/;
+const LinkAvailability = React.createContext<((href: string) => boolean) | null>(null);
 
 function PiMarkdownLink({
   href,
@@ -25,25 +21,21 @@ function PiMarkdownLink({
   children: React.ReactNode;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }) {
-  const inDoneHandoff = React.useContext(DoneHandoffContext);
+  const canOpen = React.useContext(LinkAvailability);
   const trimmedHref = href.trim();
-  if (!trimmedHref || trimmedHref.startsWith("#") || hasUnsafePiMarkdownProtocol(trimmedHref)) {
+  if (
+    !trimmedHref ||
+    trimmedHref.startsWith("#") ||
+    hasUnsafePiMarkdownProtocol(trimmedHref) ||
+    (canOpen && !canOpen(trimmedHref))
+  ) {
     return <span className="pi-safelink">{children}</span>;
   }
-  const isFrictionNotice =
-    inDoneHandoff &&
-    typeof children === "string" &&
-    FRICTION_NOTICE_LABEL.test(children) &&
-    /friction\.md$/.test(trimmedHref);
 
   return (
     <button
       type="button"
-      className={
-        isFrictionNotice
-          ? "markdown-link-button pi-markdown-link-button pi-markdown-link-button--friction"
-          : "markdown-link-button pi-markdown-link-button"
-      }
+      className="markdown-link-button pi-markdown-link-button"
       onClick={() => onOpenMarkdownLink?.(trimmedHref)}
     >
       {children}
@@ -137,25 +129,44 @@ function TaskHandoff({
   );
 }
 
-function HandoffChangeSizes({
-  embedded,
-  done,
+function HandoffBody({
+  handoff,
+  ...markdown
 }: {
-  embedded: readonly HandoffChangeSize[] | null;
-  done: boolean;
-}) {
-  const recorded = React.useContext(HandoffChangeSizesContext);
-  const records = embedded ?? (done ? recorded : []);
-  if (records.length === 0) return null;
+  handoff: NonNullable<ReturnType<typeof parsePiTaskHandoff>>;
+} & Omit<React.ComponentProps<typeof SimplePiMarkdown>, "text">) {
   return (
-    <section className="pi-handoff-change-size">
-      <h4>Change size</h4>
-      {records.map(({ number, size }, index) => (
-        <React.Fragment key={index}>
-          <h5>PR #{number}</h5>
-          <ChangeSizeView size={size} caption={`Change size for PR #${number}`} />
-        </React.Fragment>
-      ))}
+    <>
+      {[handoff.text, handoff.needsYou].map(
+        (body, index) => body.trim() && <SimplePiMarkdown key={index} text={body} {...markdown} />,
+      )}
+    </>
+  );
+}
+
+export function PiTaskResult({
+  className,
+  text,
+  status,
+  canOpenLink,
+  onOpenMarkdownLink,
+}: {
+  className: string;
+  text: string;
+  status: "done" | "cancelled";
+  canOpenLink: (href: string) => boolean;
+  onOpenMarkdownLink: PiMarkdownLinkHandler;
+}) {
+  const handoff = parsePiTaskHandoff(text.split(/\r?\n/), 0);
+  if (handoff?.status !== status || (!handoff.text.trim() && !handoff.needsYou.trim())) return null;
+  return (
+    <section className={className} aria-label="Result">
+      <h3>Result</h3>
+      <div className="pi-entry-body pi-entry-markdown">
+        <LinkAvailability.Provider value={canOpenLink}>
+          <HandoffBody handoff={handoff} onOpenMarkdownLink={onOpenMarkdownLink} nestedLists />
+        </LinkAvailability.Provider>
+      </div>
     </section>
   );
 }
@@ -282,34 +293,17 @@ function SimplePiMarkdown({
     const handoff = taskHandoff ? parsePiTaskHandoff(lines, index) : null;
     if (handoff) {
       flushList();
-      const changeSize = (
-        <HandoffChangeSizes
-          key={`change-size:${index}`}
-          embedded={handoff.embeddedChangeSizes}
-          done={handoff.done}
-        />
-      );
       if (handoff.text.trim() || handoff.needsYou.trim()) {
-        const markdown = (body: string) =>
-          body.trim() && (
-            <SimplePiMarkdown
-              text={body}
+        blocks.push(
+          <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
+            <HandoffBody
+              handoff={handoff}
               copyCode={copyCode}
               onOpenMarkdownLink={onOpenMarkdownLink}
               resolveFileReference={resolveFileReference}
             />
-          );
-        blocks.push(
-          <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
-            <DoneHandoffContext.Provider value={handoff.done}>
-              {markdown(handoff.text)}
-              {changeSize}
-              {markdown(handoff.needsYou)}
-            </DoneHandoffContext.Provider>
           </TaskHandoff>,
         );
-      } else {
-        blocks.push(changeSize);
       }
       index = handoff.nextLine - 1;
       continue;

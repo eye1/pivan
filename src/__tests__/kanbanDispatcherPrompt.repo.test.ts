@@ -104,9 +104,9 @@ describe("dispatcher prompt structure and routing", () => {
     const lines = [heading, ...summary, marker, "fixture action", "## Outside"];
     expect(
       parsePiTaskHandoff(lines, 0),
-      "The session must expand the completed handoff and put the operator action below the chart",
+      "The completed handoff starts open and the marker separates the operator action",
     ).toMatchObject({
-      done: true,
+      status: "done",
       defaultOpen: true,
       text: summary.join("\n"),
       needsYou: "fixture action",

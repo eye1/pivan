@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod handoff;
 mod saved;
 mod sources;
+pub use handoff::SessionHandoff;
 pub use saved::{closed_for_saving, copy_state, saved_sessions, CopyState, SavedSession};
 pub use sources::{
     planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,
@@ -49,12 +51,29 @@ pub enum SessionRole {
     Review,
 }
 
+impl SessionRole {
+    fn kind_at(self, time: Option<i64>, reopened: Option<i64>) -> SessionKind {
+        match self {
+            Self::Planner => SessionKind::Planning,
+            Self::Review => SessionKind::Review,
+            Self::Worker => worker_kind(time, reopened),
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSessionDetails {
     pub rows: Vec<SessionRow>,
     pub reviewed: Reviewed,
     pub extra_fixes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<String>,
+}
+
+pub struct SessionObservation {
+    pub rows: Vec<SessionRow>,
+    pub handoff: Option<SessionHandoff>,
 }
 
 #[derive(Default, Deserialize)]
@@ -124,12 +143,20 @@ fn record_working_time(row: &mut SessionRow, start: Option<i64>, end: Option<i64
     }
 }
 
+fn record_usage_cost(row: &mut SessionRow, usage: Option<&Value>) {
+    match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
+        Some(amount) => row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount),
+        None => row.incomplete = true,
+    }
+}
+
 pub struct SessionDetailsBuilder {
     rows: Vec<SessionRow>,
     reopened: Option<i64>,
     extra_fixes: bool,
     review_found: bool,
     worker_missing: bool,
+    handoff: Option<SessionHandoff>,
 }
 
 impl SessionDetailsBuilder {
@@ -159,6 +186,7 @@ impl SessionDetailsBuilder {
             extra_fixes: reopen.is_some(),
             review_found: false,
             worker_missing: false,
+            handoff: None,
         }
     }
 
@@ -197,32 +225,30 @@ impl SessionDetailsBuilder {
         });
     }
 
-    pub fn session_rows<E>(
-        &self,
-        role: SessionRole,
-        entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<Vec<SessionRow>, E> {
-        let kind_for = |time| match role {
-            SessionRole::Planner => SessionKind::Planning,
-            SessionRole::Review => SessionKind::Review,
-            SessionRole::Worker => worker_kind(time, self.reopened),
-        };
-        self.transcript_rows(kind_for, entries)
-    }
-
-    pub fn add_rows(&mut self, rows: Vec<SessionRow>) {
+    pub fn add_session(&mut self, role: SessionRole, observation: SessionObservation) {
+        let SessionObservation { rows, handoff } = observation;
         if rows.iter().any(|row| row.kind == SessionKind::Planning) {
             self.rows.retain(|row| row.kind != SessionKind::Planning);
         }
         self.review_found |= rows.iter().any(|row| row.kind == SessionKind::Review);
         self.rows.extend(rows);
+        if role == SessionRole::Worker {
+            if let Some(handoff) = handoff.filter(|candidate| {
+                self.handoff
+                    .as_ref()
+                    .is_none_or(|current| candidate.at >= current.at)
+            }) {
+                self.handoff = Some(handoff);
+            }
+        }
     }
 
-    fn transcript_rows<E>(
+    pub fn observe_transcript<E>(
         &self,
-        kind_for: impl Fn(Option<i64>) -> SessionKind,
+        role: SessionRole,
         entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<Vec<SessionRow>, E> {
+    ) -> Result<SessionObservation, E> {
+        let mut handoff = None;
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
         let mut model_reply = false;
@@ -235,9 +261,9 @@ impl SessionDetailsBuilder {
             let entry = entry?;
             let message = entry.get("message").unwrap_or(&Value::Null);
             let entry_type = entry.get("type").and_then(Value::as_str);
-            let role = message.get("role").and_then(Value::as_str);
-            let assistant = entry_type == Some("message") && role == Some("assistant");
-            let tool_result = entry_type == Some("message") && role == Some("toolResult");
+            let message_role = message.get("role").and_then(Value::as_str);
+            let assistant = entry_type == Some("message") && message_role == Some("assistant");
+            let tool_result = entry_type == Some("message") && message_role == Some("toolResult");
             let entry_time = entry
                 .get("timestamp")
                 .and_then(Value::as_str)
@@ -257,7 +283,9 @@ impl SessionDetailsBuilder {
             }
             if tool_result {
                 turn_open = last_reply.is_some();
-            } else if entry_type == Some("message") && matches!(role, Some("user" | "system")) {
+            } else if entry_type == Some("message")
+                && matches!(message_role, Some("user" | "system"))
+            {
                 last_reply = None;
                 turn_open = false;
             }
@@ -266,12 +294,16 @@ impl SessionDetailsBuilder {
             if entry_type == Some("model_change") {
                 current_model = model(&entry, "modelId");
             } else if assistant {
+                if role == SessionRole::Worker {
+                    handoff =
+                        SessionHandoff::from_message(message, entry_time.or(time)).or(handoff);
+                }
                 if let Some(reply_model) = model(message, "model") {
                     current_model = Some(reply_model);
                     model_reply = true;
                 }
             }
-            let owner = match (entry_type, role) {
+            let owner = match (entry_type, message_role) {
                 (Some("message"), Some("assistant")) => message,
                 (Some("message"), Some("toolResult")) if has_usage(message) => message,
                 (Some("usage"), _) => &entry,
@@ -279,7 +311,7 @@ impl SessionDetailsBuilder {
                 _ => continue,
             };
             let usage = owner.get("usage");
-            let kind = kind_for(time);
+            let kind = role.kind_at(time, self.reopened);
             let model = model(owner, "model")
                 .or_else(|| model(usage?, "model"))
                 .or_else(|| current_model.clone());
@@ -303,23 +335,19 @@ impl SessionDetailsBuilder {
                 last_reply = Some(key);
                 turn_open = message.get("stopReason").and_then(Value::as_str) == Some("toolUse");
             }
-            match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
-                Some(amount) => {
-                    row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount)
-                }
-                None => row.incomplete = true,
-            }
+            record_usage_cost(row, usage);
         }
-        if !model_reply {
-            return Ok(Vec::new());
-        }
-        Ok(rows
-            .into_values()
-            .map(|mut row| {
-                row.time_incomplete |= row.working_ms.is_none();
-                row
-            })
-            .collect())
+        let rows = if model_reply {
+            rows.into_values()
+                .map(|mut row| {
+                    row.time_incomplete |= row.working_ms.is_none();
+                    row
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(SessionObservation { rows, handoff })
     }
 
     pub fn finish(mut self, trace: &str) -> TaskSessionDetails {
@@ -342,6 +370,7 @@ impl SessionDetailsBuilder {
                 Reviewed::No
             },
             extra_fixes: self.extra_fixes,
+            handoff: self.handoff.and_then(|handoff| handoff.text),
         }
     }
 }

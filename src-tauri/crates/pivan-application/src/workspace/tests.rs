@@ -59,10 +59,11 @@ impl WorkspaceCatalog for Catalog {
                 is_file: true,
             })
     }
-    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String> {
+    fn read_task_preview(&self, path: &Path) -> Result<TaskPreview, String> {
         Ok((!self.path_is_symlink(path))
             .then(|| self.read_text(path))
-            .flatten())
+            .flatten()
+            .map_or(TaskPreview::Missing, TaskPreview::Text))
     }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         if self.failures.contains(path) {
@@ -123,7 +124,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     let json = serde_json::to_value(summary).unwrap();
     let expected: serde_json::Value = serde_json::from_str(r#"{
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
-        "hasChecklist":true,"hasTechSpec":false,"hasReview":false,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
+        "hasChecklist":true,"hasTechSpec":false,"hasReview":false,"frictionCount":2,"unprocessedFrictionCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
         "goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();

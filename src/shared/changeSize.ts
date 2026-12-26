@@ -56,7 +56,7 @@ function counts(raw: unknown): ChangeSizeCounts {
   };
 }
 
-export function parseChangeSize(value: unknown): ChangeSize | null {
+function parseChangeSize(value: unknown): ChangeSize | null {
   try {
     const item = object(value);
     if (item.schemaVersion !== 1 || !Array.isArray(item.categories)) return null;

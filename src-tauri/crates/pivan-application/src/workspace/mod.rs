@@ -16,7 +16,11 @@ use metadata::{
     read_task_created_by, read_task_created_date, read_task_creation_state, read_task_lock,
     read_task_status, TaskRead,
 };
-use pivan_domain::task::{friction, identity, metadata::split_prefixed_name};
+use pivan_domain::task::{
+    friction, identity,
+    metadata::split_prefixed_name,
+    review_decision::{review_verdict, ReviewVerdict},
+};
 use pivan_domain::workspace::{
     EpicSummary, RepoSummary, TaskSummary, WorkspaceCurrentUser, WorkspaceSummary,
 };
@@ -27,13 +31,19 @@ pub struct Directory {
     pub path: PathBuf,
 }
 
+pub enum TaskPreview {
+    Missing,
+    TooLarge,
+    Text(String),
+}
+
 pub trait WorkspaceCatalog: TaskRead {
     fn path_exists(&self, path: &Path) -> bool;
     fn path_is_directory(&self, path: &Path) -> bool;
     fn path_is_file(&self, path: &Path) -> bool;
     fn path_is_symlink(&self, path: &Path) -> bool;
     fn file_stamp(&self, path: &Path) -> FileStamp;
-    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String>;
+    fn read_task_preview(&self, path: &Path) -> Result<TaskPreview, String>;
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String>;
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser;
 }
@@ -160,22 +170,38 @@ fn scan_task(
         derive_task_dates(reader, task_path, status_text.as_deref(), kanban.as_ref());
 
     let friction = catalog.read_task_preview(&task_path.join("friction.md"));
-    let review = catalog.read_task_preview(&task_path.join("review.md"));
+    let review_path = task_path.join("review.md");
+    let review = catalog.read_task_preview(&review_path);
     let preview_read_failed = friction.is_err() || review.is_err();
+    let friction = match friction {
+        Ok(TaskPreview::Text(content)) => Some(friction::count_entries(&content)),
+        _ => None,
+    };
+    let has_review =
+        matches!(&review, Ok(TaskPreview::Text(content)) if !content.trim().is_empty());
+    let review_verdict = match review {
+        Ok(TaskPreview::Text(content)) => Some(review_verdict(&content)),
+        Ok(TaskPreview::TooLarge) => Some(ReviewVerdict::Recorded),
+        Err(_)
+            if matches!(
+                catalog.file_stamp(&review_path),
+                FileStamp::Present { is_file: true, .. }
+            ) =>
+        {
+            Some(ReviewVerdict::Recorded)
+        }
+        _ => None,
+    };
     let summary = TaskSummary {
         id,
         slug,
         path: task_path.display().to_string(),
         has_checklist,
         has_tech_spec,
-        has_review: review
-            .ok()
-            .flatten()
-            .is_some_and(|content| !content.trim().is_empty()),
-        unprocessed_friction_count: friction
-            .ok()
-            .flatten()
-            .map(|content| friction::count_unprocessed_entries(&content)),
+        has_review,
+        review_verdict,
+        friction_count: friction.as_ref().map(|counts| counts.total),
+        unprocessed_friction_count: friction.map(|counts| counts.unprocessed),
         status_text,
         progress_text,
         progress_percent,

@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
-import type { KanbanMetadata } from "../../../shared/kanban";
 import { isProposedTask } from "../../../shared/taskCreation";
 import type { TaskSummary } from "../../../types";
 import type { KanbanCard } from "../model/kanbanBoard";
 import type { KanbanSessionTraceability } from "../model/kanbanScheduler";
 import type { projectTaskDetails } from "../model/taskDetailPresentation";
-import { AiSessionResume } from "./KanbanAiSessionField";
 import { DetailBoxGroup } from "./DetailBoxGroup";
-import { TaskSessionSection } from "./TaskSessionSection";
+import { StoredTaskNotes } from "./TaskDetailRawTransitions";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 function DetailField({
@@ -30,9 +28,11 @@ function DetailField({
 export function TaskBriefSection({
   card,
   brief,
+  children,
 }: {
   card: KanbanCard;
   brief: ReturnType<typeof projectTaskDetails>["brief"];
+  children?: ReactNode;
 }) {
   return (
     <section className="kanban-detail-section kanban-task-brief" aria-label="Task brief">
@@ -58,36 +58,22 @@ export function TaskBriefSection({
           </DetailField>
         ))}
       </DetailBoxGroup>
-      <TaskSessionSection key={card.task.path} taskPath={card.task.path} />
+      {children}
     </section>
   );
 }
 
-export function TaskGeneralInfoSection({
-  task,
+type GeneralFields = ReturnType<typeof projectTaskDetails>["general"];
+
+export function TaskExecutionFields({
   general,
-  scheduler,
-  traceability,
-  blockerItems,
-  canResumeTask,
-  onResumeDispatcher,
-  dispatcherError,
+  resumeSession,
 }: {
-  task: TaskSummary;
-  general: ReturnType<typeof projectTaskDetails>["general"];
-  scheduler: KanbanMetadata["scheduler"];
-  traceability: KanbanSessionTraceability;
-  blockerItems: string[];
-  canResumeTask: boolean;
-  onResumeDispatcher?: ResumeDispatcherHandler;
-  dispatcherError: string | null;
+  general: GeneralFields;
+  resumeSession?: ReactNode;
 }) {
   return (
-    <section className="kanban-detail-section kanban-detail-general-info">
-      <h3>General info</h3>
-      <DetailField label="Next action" className="kanban-detail-next-action kanban-detail-value">
-        {general.nextAction}
-      </DetailField>
+    <>
       <dl className="kanban-detail-grid kanban-detail-metadata-grid">
         <DetailField label="Last outcome" className="kanban-detail-field-wide">
           {general.lastOutcome}
@@ -95,11 +81,7 @@ export function TaskGeneralInfoSection({
         <DetailField label="AI session" className="kanban-detail-field-wide">
           <span className="kanban-ai-session-value">
             <span>{general.aiSession}</span>
-            <AiSessionResume
-              sessionPath={scheduler?.piSessionPath}
-              sessionName={scheduler?.piSessionName}
-              reasonId={`kanban-ai-session-resume-reason-${task.id}`}
-            />
+            {resumeSession}
           </span>
         </DetailField>
       </dl>
@@ -114,15 +96,51 @@ export function TaskGeneralInfoSection({
           </DetailField>
         ))}
       </DetailBoxGroup>
+    </>
+  );
+}
+
+export function TaskGeneralInfoSection({
+  task,
+  general,
+  technicalFields,
+  resumeSession,
+  warnings,
+  storedNotes,
+  traceability,
+  blockerItems,
+  canResumeTask,
+  onResumeDispatcher,
+  dispatcherError,
+}: {
+  task: TaskSummary;
+  general: GeneralFields;
+  technicalFields?: ReactNode;
+  resumeSession?: ReactNode;
+  warnings?: string[];
+  storedNotes?: string[];
+  traceability: KanbanSessionTraceability;
+  blockerItems: string[];
+  canResumeTask: boolean;
+  onResumeDispatcher?: ResumeDispatcherHandler;
+  dispatcherError: string | null;
+}) {
+  return (
+    <section className="kanban-detail-section kanban-detail-general-info">
+      <h3>General info</h3>
+      <DetailField label="Next action" className="kanban-detail-next-action kanban-detail-value">
+        {general.nextAction}
+      </DetailField>
+      {technicalFields}
       {blockerItems.length > 0 ? (
         <ul className="kanban-detail-list compact warning" aria-label="Current blockers and gates">
           {blockerItems.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
-      ) : (
+      ) : technicalFields ? (
         <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
-      )}
+      ) : null}
       {general.observations.length > 0 ? (
         <div>
           <p>
@@ -148,7 +166,16 @@ export function TaskGeneralInfoSection({
           </button>
         </div>
       ) : null}
+      {resumeSession}
       {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
+      {warnings && warnings.length > 0 && (
+        <ul className="kanban-detail-list compact warning" aria-label="Task detail warnings">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+      <StoredTaskNotes notes={storedNotes} />
     </section>
   );
 }

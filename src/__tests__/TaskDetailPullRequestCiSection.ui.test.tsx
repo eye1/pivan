@@ -5,7 +5,7 @@ import { makeCiMonitorRecord } from "./factories/ci";
 import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
 import type { KanbanCiTime, KanbanPullRequest } from "../shared/kanban";
 
-it("discloses a GitHub attempt for the timed PR and omits the line for the other PRs", () => {
+it.each([1, 2, 3])("discloses a timed PR with the default for %i recorded PRs", (count) => {
   const recordedAt = "2026-12-25T10:00:00Z";
   const record: KanbanCiTime = {
     mergeCommit: "c".repeat(40),
@@ -24,16 +24,16 @@ it("discloses a GitHub attempt for the timed PR and omits the line for the other
       },
     ],
   };
-  const pullRequests: KanbanPullRequest[] = [record, { ...record, runs: [] }, undefined].map(
-    (ciTime, index) => ({
+  const pullRequests: KanbanPullRequest[] = [record, { ...record, runs: [] }, undefined]
+    .slice(0, count)
+    .map((ciTime, index) => ({
       number: index + 1,
       url: `https://github.com/example/app/pull/${index + 1}`,
       state: "MERGED",
       ci: "success",
       taskLink: null,
       ciTime,
-    }),
-  );
+    }));
   const snapshot = buildKanbanBranchPrSnapshot(
     {
       repositories: [
@@ -42,7 +42,14 @@ it("discloses a GitHub attempt for the timed PR and omits the line for the other
           baseBranch: "main",
           featureBranch: "task",
           deployTarget: null,
-          pullRequests,
+          pullRequests: pullRequests.slice(0, 1),
+        },
+        {
+          name: "another-app",
+          baseBranch: "main",
+          featureBranch: "task",
+          deployTarget: null,
+          pullRequests: pullRequests.slice(1),
         },
       ],
     },
@@ -57,8 +64,8 @@ it("discloses a GitHub attempt for the timed PR and omits the line for the other
   );
   const summary = screen.getByText(/^CI time ·/);
   const disclosure = summary.closest("details");
-  expect(disclosure).not.toHaveAttribute("open");
-  fireEvent.click(summary);
+  expect(disclosure?.open).toBe(count < 3);
+  if (count === 3) fireEvent.click(summary);
   expect(disclosure).toHaveAttribute("open");
   const rows = screen.getByRole("list", { name: "CI run attempts" });
   const attempt = within(rows).getByRole("link", { name: "Test workflow" });

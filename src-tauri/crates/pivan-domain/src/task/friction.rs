@@ -3,12 +3,12 @@ pub fn count_unprocessed_entries(content: &str) -> u32 {
 }
 
 #[derive(Default)]
-pub(super) struct Counts {
-    pub(super) total: u32,
-    pub(super) unprocessed: u32,
+pub struct Counts {
+    pub total: u32,
+    pub unprocessed: u32,
 }
 
-pub(super) fn count_entries(content: &str) -> Counts {
+pub fn count_entries(content: &str) -> Counts {
     let mut fence = None;
     let mut counts = Counts::default();
     let mut unprocessed = false;

@@ -1,4 +1,4 @@
-use super::{cost, timestamp, SessionRow};
+use super::{cost, handoff, timestamp, SessionHandoff, SessionObservation, SessionRow};
 use crate::task::metadata::{
     checklist_lifecycle, parse_task_status, ChecklistLifecycle, KanbanMetadata,
 };
@@ -12,6 +12,21 @@ pub struct SavedSession {
     pub file: String,
     pub bytes: u64,
     pub rows: Vec<SessionRow>,
+    #[serde(
+        default,
+        deserialize_with = "handoff::deserialize_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub handoff: Option<SessionHandoff>,
+}
+
+impl SavedSession {
+    pub fn observation(&self) -> SessionObservation {
+        SessionObservation {
+            rows: self.rows.clone(),
+            handoff: self.handoff.clone(),
+        }
+    }
 }
 
 pub fn saved_sessions(metadata: &KanbanMetadata) -> BTreeMap<String, SavedSession> {
