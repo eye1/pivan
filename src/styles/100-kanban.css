@@ -698,19 +698,6 @@
   line-height: 1.35;
 }
 
-.kanban-detail-lede {
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: rgba(25, 27, 32, 0.44);
-  padding: 8px;
-}
-
-.kanban-detail-lede {
-  color: var(--text-heading);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
 .kanban-task-brief {
   container-type: inline-size;
 }
