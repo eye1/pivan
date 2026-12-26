@@ -165,7 +165,7 @@ def setup_incremental_monitor(root, task, *, population):
     def finite(value):
         for name in ('T0280-incident', 'T0300-report', 'T0301-report', 'T0302-report', 'T0303-report', 'T0283-monitoring'):
             branch_health.enroll(value, REPOSITORY, {'taskPath': str(task.parent / name), 'base': 'main',
-                                'revision': REVISION, 'kind': 'requested-revision'})
+                                'kind': 'requested-revision'})
     Store(root).update(finite)
     commit_fixture(root, 'Synthetic semantic monitor' if population is None else f'Synthetic {population}-reference monitor workload')
 

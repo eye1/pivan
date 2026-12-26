@@ -27,7 +27,7 @@ def validate(value, workspace):
             "invalid branch-health generation")
     for name in ("repositories", "tasks"):
         require(isinstance(value.get(name), dict), "invalid branch-health " + name)
-    require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "taskCursor", "seedCursor")),
+    require(all(type(value.get(key, 0)) is int and value.get(key, 0) >= 0 for key in ("cursor", "seedCursor")),
             "invalid branch-health continuation cursor")
     require(type(value.get("referenceCursor", 0)) is int and value.get("referenceCursor", 0) >= 0
             and isinstance(value.get("taskReferences", {}), dict), "invalid task reference continuation")
@@ -145,18 +145,9 @@ def validate(value, workspace):
         require(isinstance(task, dict) and isinstance(task.get("taskPath"), str)
                 and isinstance(task.get("repository"), str) and task["repository"] in value["repositories"]
                 and (task.get("pr") is None or (type(task["pr"]) is int and task["pr"] > 0))
-                and all(task.get(key) is None or isinstance(task[key], str) for key in ("prUrl", "base", "revision", "diagnostic"))
+                and all(task.get(key) is None or isinstance(task[key], str) for key in ("prUrl", "base"))
                 and ("kind" not in task or (isinstance(task["kind"], str)
                      and task["kind"] in {"delivery", "requested-revision"})), "invalid branch-health task association")
-        result = task.get("result")
-        require(result is None or (isinstance(result, dict) and isinstance(result.get("state"), str) and result["state"] in {"passed", "failed"}
-                and isinstance(result.get("checkedAt"), str)
-                and bool(re.fullmatch(r"[a-f0-9]{40}", str(result.get("revision", ""))))
-                and bool(re.fullmatch(r"[a-f0-9]{40}", str(result.get("deliveredRevision", ""))))
-                and isinstance(result.get("relation"), str) and result["relation"] in {"exact", "later-included-recovery"}
-                and bool(result.get("outcomes"))
-                and outcomes(result["outcomes"], "passed" if result["state"] == "passed" else None,
-                             result["revision"])), "invalid branch-health task result")
     return value
 
 def same_directory(recorded, current):

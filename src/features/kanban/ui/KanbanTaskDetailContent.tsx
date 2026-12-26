@@ -1,5 +1,4 @@
 import { useAppSelector } from "../../../store/hooks";
-import { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanCard } from "../model/kanbanBoard";
@@ -51,7 +50,6 @@ export function KanbanTaskDetailContent({
   className,
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
-  const checkedResults = useAppSelector((state) => selectTaskBranchCiResults(state, task.path));
   const metadata = card.metadata;
   const repositoryDisplay = metadata;
   const { inventory, refresh, refreshing, resourceInventory, refreshResources } =
@@ -122,7 +120,6 @@ export function KanbanTaskDetailContent({
         repositoryRecords={branchPr.repositoryRecords}
         hasRecordedPullRequests={hasRecordedPullRequests}
         ciMonitorRecord={ciMonitorRecord}
-        checkedResults={checkedResults}
         prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
         remoteCi={metadata?.remoteCi}
       />

@@ -189,34 +189,6 @@ function validRepository(repo: unknown, seen: Set<string>): boolean {
   );
 }
 
-function validTask(task: unknown): boolean {
-  return !(
-    !record(task) ||
-    typeof task.taskPath !== "string" ||
-    typeof task.repository !== "string" ||
-    !optionalText(task.diagnostic) ||
-    !nullableText(task.prUrl) ||
-    !nullableText(task.base) ||
-    !nullableText(task.revision) ||
-    !(task.pr === null || (Number.isSafeInteger(task.pr) && Number(task.pr) > 0)) ||
-    (task.kind !== undefined &&
-      (typeof task.kind !== "string" || !["delivery", "requested-revision"].includes(task.kind))) ||
-    !(
-      task.result === null ||
-      (record(task.result) &&
-        typeof task.result.state === "string" &&
-        ["passed", "failed"].includes(task.result.state) &&
-        typeof task.result.checkedAt === "string" &&
-        revision(task.result.revision) &&
-        revision(task.result.deliveredRevision) &&
-        outcomes(task.result.outcomes, false, task.result.revision) &&
-        record(task.result.outcomes) &&
-        Object.keys(task.result.outcomes).length > 0 &&
-        ["exact", "later-included-recovery"].includes(String(task.result.relation)))
-    )
-  );
-}
-
 export function branchHealth(
   snapshot: RemoteCiMonitorSnapshot | null,
 ): BranchHealthSnapshot | null {
@@ -229,7 +201,6 @@ export function branchHealth(
     !nullableText(value.error) ||
     typeof value.selectionIncomplete !== "boolean" ||
     !Array.isArray(value.repositories) ||
-    !Array.isArray(value.tasks) ||
     !record(value.summary) ||
     (value.diagnostics !== undefined &&
       (!Array.isArray(value.diagnostics) ||
@@ -254,11 +225,7 @@ export function branchHealth(
   )
     return null;
   const seen = new Set<string>();
-  if (
-    !value.repositories.every((repo) => validRepository(repo, seen)) ||
-    !value.tasks.every(validTask)
-  )
-    return null;
+  if (!value.repositories.every((repo) => validRepository(repo, seen))) return null;
   const health = value as unknown as BranchHealthSnapshot;
   const eligible = health.repositories.filter((repo) => repo.eligibility.state === "active");
   const active = eligible.filter(monitoredRepository);

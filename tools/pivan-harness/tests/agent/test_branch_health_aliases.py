@@ -24,7 +24,7 @@ def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_cont
     assert len(result['repositories']) == 1 and result['summary']['branches'] == 1
     assert result['repositories'][0]['repository'] == REPO and result['repositories'][0]['aliases'] == [alias]
     assert sum('/branches?' in endpoint for endpoint in github.calls) == 1
-    assert result['tasks'][0]['result'] is None
+    assert Store(workspace).load()['tasks'][receipt['associationId']] == {**association, 'repository': REPO}
     canonical = health.register(workspace, REPO, {**association, 'prUrl': f'https://github.com/{REPO}/pull/1'})
     assert canonical['associationId'] == receipt['associationId'] and not canonical['changed']
     assert health.register(workspace, alias, association)['repository'] == REPO

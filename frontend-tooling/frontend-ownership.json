@@ -445,7 +445,7 @@
       "monitoring"
     ],
     "preferences": ["session-interaction", "git", "onboarding"],
-    "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git", "monitoring"],
+    "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
     "session-interaction": ["editor"],
     "editor": [],
     "session-launch": ["session-interaction", "editor", "monitoring"],

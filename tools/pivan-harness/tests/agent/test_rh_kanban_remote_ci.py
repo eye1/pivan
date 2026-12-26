@@ -23,7 +23,12 @@ def test_register_is_idempotent_and_needs_no_guessed_workflow(tmp_path, with_wor
         for flag in ('--workflow-name', '--workflow-path', '--required-check'):
             index = args.index(flag)
             del args[index:index + 2]
-    results = [run_cli(*args) for _ in range(2)]
+    args[args.index('--target-branch') + 1] = 'main'
+    args[args.index('--target-ref') + 1] = 'refs/heads/main'
+    first_result = run_cli(*args)
+    args[args.index('--kind') + 1] = 'base'
+    args[args.index('--required-sha') + 1] = ' '
+    results = [first_result, run_cli(*args)]
     assert [result.returncode for result in results] == [0, 0]
     first, again = [json.loads(result.stdout) for result in results]
     assert first['changed'] and not again['changed']
@@ -31,7 +36,7 @@ def test_register_is_idempotent_and_needs_no_guessed_workflow(tmp_path, with_wor
     assert path.read_bytes() == before and 'remoteCi' not in json.loads(before)
     value = Store(tmp_path).load()
     assert list(value['repositories']) == ['example-org/repohub-gui']
-    assert len(value['tasks']) == 1 and next(iter(value['tasks'].values()))['result'] is None
+    assert list(value['tasks']) == [first['associationId']]
 
 
 def test_register_pr_json_uses_list_shape_for_multiple_items(tmp_path):
@@ -45,8 +50,10 @@ def test_register_pr_json_uses_list_shape_for_multiple_items(tmp_path):
     receipts = json.loads(result.stdout)
     assert len(receipts) == 2 and all(r['changed'] and r['kanban'] == str(task / 'kanban.json') for r in receipts)
     state = Store(tmp_path).load()
-    assert [state['tasks'][r['associationId']]['pr'] for r in receipts] == [42, 43]
-    assert all(association['revision'] == 'b'*40 for association in state['tasks'].values())
+    assert [state['tasks'][r['associationId']] for r in receipts] == [
+        dict(taskPath=str(task), repository='example-org/repohub-gui', pr=item['number'],
+             prUrl=item['url'], base=item['baseRefName'], kind='delivery') for item in prs
+    ]
 
 
 def test_observe_emits_the_versioned_workspace_report(tmp_path):
@@ -78,7 +85,7 @@ def test_held_operation_or_control_lock_refuses_in_the_registrar_process(tmp_pat
 
 @pytest.mark.parametrize('which,expected', [
     ('repository', '--repository must be owner/name'),
-    ('sha', 'required SHA is missing; refusing to invent revision attribution'),
+    ('sha', 'required SHA is missing; refusing to invent remote-CI coverage identity'),
     ('workflow', 'at least one workflow identity field is required'),
     ('pr-contract', 'Repository monitoring enrolled; explicit hosted-CI gate still requires a provider-bound workflow contract'),
 ])

@@ -595,7 +595,7 @@ fn unreadable_run_facts_are_reported_and_retried_at_the_next_check() {
     );
     let context = json!([42, "push", "main", null]).to_string();
     let raw = json!({"schemaVersion": 2, "workspace": world.name, "checkedAt": failed.failed_at,
-        "error": null, "tasks": [], "selectionIncomplete": false,
+        "error": null, "selectionIncomplete": false,
         "summary": {"enrolledRepositories": 1, "activeRepositories": 1, "retained": 0, "notConfigured": 0,
             "branches": 1, "attention": 1, "pending": 0, "unavailable": 0},
         "repositories": [{"repository": failed.repository, "providerId": 9, "error": null,

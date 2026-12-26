@@ -39,7 +39,7 @@ def test_register_validates_then_associates_before_writing_hosted_enrollment(tmp
     def associate(root, repository, association):
         assert root == tmp_path and repository == 'acme/demo'
         assert association == dict(taskPath=str(path.parent), pr=None, prUrl=None, base='main',
-                                   revision=request['requiredSha'], kind='requested-revision')
+                                   kind='requested-revision')
         calls.append('associate')
         return {'changed': False}
 
