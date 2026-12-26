@@ -71,7 +71,15 @@ function row(
   knownCostUsd: number | null,
   incomplete = knownCostUsd === null,
 ) {
-  return { kind, model, knownCostUsd, incomplete, workingMs: null, timeIncomplete: true };
+  return {
+    kind,
+    model,
+    knownCostUsd,
+    incomplete,
+    turns: null,
+    workingMs: null,
+    timeIncomplete: true,
+  };
 }
 
 describe("Task sessions", () => {
@@ -109,6 +117,24 @@ describe("Task sessions", () => {
       });
     },
   );
+
+  it.each([
+    [[], [], "—"],
+    [[null], ["Unknown turns"], "Unknown turns"],
+    [[0], ["0 turns"], "0 turns"],
+    [[1], ["1 turn"], "1 turn"],
+    [[1, 41, 0], ["1 turn", "41 turns", "0 turns"], "42 turns"],
+    [[1, 41, null], ["1 turn", "41 turns", "Unknown turns"], "42 turns + unknown"],
+    [[0, null], ["0 turns", "Unknown turns"], "0 turns + unknown"],
+  ] as const)("projects turns from %j", (counts, expectedRows, totalTurns) => {
+    const details = projectTaskSessions({
+      rows: counts.map((turns) => ({ ...build, turns })),
+      reviewed: "no",
+      extraFixes: false,
+    });
+    expect(details.rows.map(({ turns }) => turns)).toEqual(expectedRows);
+    expect(details.totalTurns).toBe(totalTurns);
+  });
 
   it("keeps distinct rows, small and zero costs, and unknown amounts", () => {
     expect(

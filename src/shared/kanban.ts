@@ -265,6 +265,7 @@ export type TaskSessionDetails = {
     model: string | null;
     knownCostUsd: number | null;
     incomplete: boolean;
+    turns: number | null;
     workingMs: number | null;
     timeIncomplete: boolean;
   }[];

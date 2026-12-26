@@ -68,6 +68,9 @@ fn sums_all_pi_usage_by_model_and_splits_resumed_work_at_first_reopening() {
             ),
             reply(25, "second", usage(2.0)),
             reply(35, "second", usage(0.25)),
+            json(
+                r#"{"type":"usage","provider":"p","model":"side","usage":{"cost":{"total":0.125}}}"#,
+            ),
         ],
     );
     add(&mut builder, true, vec![reply(16, "reviewer", usage(0.25))]);
@@ -82,15 +85,17 @@ fn sums_all_pi_usage_by_model_and_splits_resumed_work_at_first_reopening() {
                 row.kind,
                 row.model.as_deref().unwrap(),
                 row.known_cost_usd.unwrap(),
-                row.incomplete
+                row.incomplete,
+                row.turns,
             ))
             .collect::<Vec<_>>(),
         [
-            (SessionKind::Planning, "p/planner", 0.5, false),
-            (SessionKind::Implementation, "p/build", 1.5, false),
-            (SessionKind::Implementation, "p/second", 1.5, false),
-            (SessionKind::Review, "p/reviewer", 0.25, false),
-            (SessionKind::FollowUpFixes, "p/second", 2.5, false),
+            (SessionKind::Planning, "p/planner", 0.5, false, None),
+            (SessionKind::Implementation, "p/build", 1.5, false, Some(1)),
+            (SessionKind::Implementation, "p/second", 1.5, false, Some(1)),
+            (SessionKind::Review, "p/reviewer", 0.25, false, Some(1)),
+            (SessionKind::FollowUpFixes, "p/second", 2.5, false, Some(2)),
+            (SessionKind::FollowUpFixes, "p/side", 0.125, false, Some(0)),
         ]
     );
 }
@@ -270,6 +275,7 @@ fn uses_latest_saved_observation_for_a_missing_worker_and_respects_review_preced
         assert_eq!(row.kind, SessionKind::FollowUpFixes);
         assert_eq!(row.model.as_deref(), Some("p/last"));
         assert_eq!(row.known_cost_usd, Some(0.25));
+        assert_eq!(row.turns, None);
         assert_eq!(row.working_ms, None);
         assert!(row.time_incomplete);
         assert!(!row.incomplete);

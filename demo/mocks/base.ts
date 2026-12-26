@@ -44,6 +44,8 @@ type Fictional = {
   pr?: { number: number; state: string; ci: string };
   costUsd?: number;
   planningCostUsd?: number;
+  planningTurns?: number;
+  turns?: number;
 };
 
 const EPICS: Array<{ id: string; slug: string; tasks: Fictional[] }> = [
@@ -63,6 +65,8 @@ const EPICS: Array<{ id: string; slug: string; tasks: Fictional[] }> = [
         session: { rpc: "demo-session-maps", cockpit: 11, running: true },
         costUsd: 4.12,
         planningCostUsd: 1.38,
+        planningTurns: 42,
+        turns: 119,
       },
       {
         id: "T0142",
@@ -98,6 +102,7 @@ const EPICS: Array<{ id: string; slug: string; tasks: Fictional[] }> = [
         doneDaysAgo: 6,
         hoursOfWork: 4,
         costUsd: 3.05,
+        turns: 83,
       },
       {
         id: "T0136",

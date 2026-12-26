@@ -23,6 +23,7 @@ export function TaskSessionSection({
             <div>
               <dt>Total</dt>
               <dd>
+                {details.rows.length > 0 && `${details.totalTurns} · `}
                 <span title="Working time of all sessions added together; waiting for replies is not counted.">
                   {details.totalWorkingTime}
                 </span>
@@ -42,13 +43,13 @@ export function TaskSessionSection({
             </div>
           </dl>
           {details.rows.length ? (
-            <ul role="list" aria-label="Sessions by model, working time and cost">
-              {details.rows.map(({ kind, model, workingTime, cost }, index) => (
+            <ul role="list" aria-label="Sessions by model, turns, working time and cost">
+              {details.rows.map(({ kind, model, turns, workingTime, cost }, index) => (
                 <li key={index}>
                   <span>{kind}</span>
-                  <span>{model}</span>
+                  <span title={model}>{model}</span>
                   <span>
-                    {workingTime} · {cost}
+                    {turns} · {workingTime} · {cost}
                   </span>
                 </li>
               ))}

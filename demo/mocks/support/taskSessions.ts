@@ -1,7 +1,13 @@
 import type { TaskSessionDetails } from "../../../src/shared/kanban";
 
 export function demoTaskSessions(
-  task: { planningCostUsd?: number; costUsd?: number; session?: object },
+  task: {
+    planningCostUsd?: number;
+    costUsd?: number;
+    planningTurns?: number;
+    turns?: number;
+    session?: object;
+  },
   model: string,
 ): TaskSessionDetails {
   const rows: TaskSessionDetails["rows"] = [];
@@ -11,6 +17,7 @@ export function demoTaskSessions(
       model,
       knownCostUsd: task.planningCostUsd,
       incomplete: false,
+      turns: task.planningTurns ?? null,
       workingMs: null,
       timeIncomplete: true,
     });
@@ -21,6 +28,7 @@ export function demoTaskSessions(
       model,
       knownCostUsd: task.costUsd ?? null,
       incomplete: task.costUsd === undefined,
+      turns: task.turns ?? null,
       workingMs: null,
       timeIncomplete: true,
     });

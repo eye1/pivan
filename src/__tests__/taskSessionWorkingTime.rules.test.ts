@@ -9,6 +9,7 @@ function workingTime(workingMs: number | null) {
         model: null,
         knownCostUsd: 0,
         incomplete: false,
+        turns: 1,
         workingMs,
         timeIncomplete: workingMs === null,
       },

@@ -839,21 +839,17 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   min-width: 0;
+  white-space: nowrap;
+}
+
+.kanban-task-sessions li > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kanban-task-sessions li > :last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-@container (max-width: 340px) {
-  .kanban-task-sessions ul {
-    grid-template-columns: minmax(0, 1fr) max-content;
-  }
-
-  .kanban-task-sessions li > :nth-child(2) {
-    grid-area: 2 / 1 / auto / -1;
-  }
 }
 
 .kanban-detail-list {
