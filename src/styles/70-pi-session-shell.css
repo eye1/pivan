@@ -260,6 +260,7 @@
 .pi-session-tab-role-tag {
   color: #c5f8e4;
   font-weight: 600;
+  text-transform: none;
 }
 
 .pi-session-tab-type-icon {
