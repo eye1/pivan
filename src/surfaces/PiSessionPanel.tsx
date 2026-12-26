@@ -141,14 +141,16 @@ function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary
   );
 }
 
-function useRecordedWorkerByTaskPath(workspaceSummary: RootState["workspace"]["summary"]) {
+function useFirstReopenedAtByTaskPath(workspaceSummary: RootState["workspace"]["summary"]) {
   return useMemo(
     () =>
       new Map(
         workspaceSummary?.epics.flatMap((epic) =>
           epic.tasks.flatMap((task) => {
-            const path = task.kanban?.scheduler?.piSessionPath;
-            return path ? [[task.path, path] as const] : [];
+            const firstReopen = task.kanban?.transitions?.find(
+              ({ fromLane, toLane }) => fromLane === "Done" && toLane === "Coding",
+            );
+            return firstReopen?.at ? [[task.path, firstReopen.at] as const] : [];
           }),
         ) ?? [],
       ),
@@ -220,7 +222,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
   const taskProgressByPath = useTaskProgressByPath(workspaceSummary);
-  const recordedWorkerByTaskPath = useRecordedWorkerByTaskPath(workspaceSummary);
+  const firstReopenedAtByTaskPath = useFirstReopenedAtByTaskPath(workspaceSummary);
   const epicSlugsById = useEpicSlugsById(workspaceSummary);
   const cockpitSessionsById = useAppSelector((s: RootState) => s.sessions.byId);
   const aiSessionDefaults = useAppSelector(selectAiSessionDefaults);
@@ -343,7 +345,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     () =>
       buildPiSessionTabViews(displayedPiTabs, piStatuses, {
         byTaskPath: taskProgressByPath,
-        recordedWorkerByTaskPath,
+        firstReopenedAtByTaskPath,
+        workspaceRoot,
         rpcSessionPaths,
         creationSessionIds,
         sessionsById: cockpitSessionsById,
@@ -353,7 +356,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       displayedPiTabs,
       piStatuses,
       taskProgressByPath,
-      recordedWorkerByTaskPath,
+      firstReopenedAtByTaskPath,
+      workspaceRoot,
       rpcSessionPaths,
       creationSessionIds,
       cockpitSessionsById,

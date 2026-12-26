@@ -348,7 +348,7 @@ The Sidebar's **Open** view groups task creators and workers beneath their open 
 
 The coordinator keeps its position under its own epic. Its children keep their existing relative order directly beneath it, even when they belong to another epic. If the coordinator closes, children return to normal epic grouping unless another eligible parent is open. Resuming the same transcript makes the coordinator eligible again. The tree does not create, pin, start or close sessions, and does not change [Pinned](#pinned-ai-sessions).
 
-A task's [original worker replaced by a fresh one](task-successors.md#a-second-worker-after-reopening) shows **Earlier** beside its type icon and in its accessible description: it is a task session whose worker transcript is not the one recorded on the task's board card.
+**Follow-up** appears beside the type icon and in the accessible description for workers started at or after the task's first reopening. Pivan compares the local launch stamp in the worker transcript name with the first Done → Coding transition and requires a launch attempt above 1. Resuming a transcript does not change its badge. The badge does not depend on other tabs or on the worker still owning the task.
 
 Groups start expanded. A coordinator's chevron toggles its children and shows their count when collapsed, with a running count in the tooltip. Use Enter or Space on the chevron, or Right/Left on the coordinator's session button. Collapsing with focus in the group returns focus to the coordinator. Collapse choices are remembered during the app run; selecting a child reveals its group once, and another manual collapse is respected until selection changes.
 
