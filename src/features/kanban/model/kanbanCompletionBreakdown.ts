@@ -62,28 +62,13 @@ export function buildCompletionColors(epics: readonly EpicSummary[]): Completion
   return { workType: palette(values.workType), area: palette(values.area) };
 }
 
-export function selectBreakdownEpic(
-  epics: readonly EpicSummary[],
-  velocity: KanbanVelocityModel,
-  selectedEpicId: string | null,
-): EpicSummary | undefined {
-  const selected = epics.find((epic) => epic.id === selectedEpicId);
-  if (selected) return selected;
-
-  const mostCompleted = velocity.legend.reduce<(typeof velocity.legend)[number] | undefined>(
-    (best, entry) => (!best || entry.total > best.total ? entry : best),
-    undefined,
-  );
-  return epics.find((epic) => epic.id === mostCompleted?.epicId) ?? epics[0];
-}
-
 export function deriveAreaBreakdown(
-  epic: EpicSummary | undefined,
+  epics: readonly EpicSummary[],
   velocity: KanbanVelocityModel,
   now: Date,
   colors: CompletionColors,
 ): KanbanCompletionBreakdown {
-  return deriveCompletionBreakdown(epic ? [epic] : [], "area", velocity, now, colors.area);
+  return deriveCompletionBreakdown(epics, "area", velocity, now, colors.area);
 }
 
 export function deriveTypeBreakdown(

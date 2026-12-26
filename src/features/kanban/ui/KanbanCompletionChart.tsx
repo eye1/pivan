@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { init, type ECharts } from "echarts/core";
 import type { KanbanCompletionBreakdown } from "../model/kanbanCompletionBreakdown";
 import {
@@ -11,16 +11,12 @@ type Props = {
   headingId: string;
   model: KanbanCompletionBreakdown;
   emptyMessage: string;
-  children?: ReactNode;
 };
 
-export function KanbanCompletionChart({ title, headingId, model, emptyMessage, children }: Props) {
+export function KanbanCompletionChart({ title, headingId, model, emptyMessage }: Props) {
   return (
     <section className="kanban-analytics-section" aria-labelledby={headingId}>
-      <div className="kanban-analytics-section-header">
-        <h3 id={headingId}>{title}</h3>
-        {children}
-      </div>
+      <h3 id={headingId}>{title}</h3>
       {model.total ? (
         <div className="kanban-completion-chart">
           <CompletionPlot title={title} model={model} />
