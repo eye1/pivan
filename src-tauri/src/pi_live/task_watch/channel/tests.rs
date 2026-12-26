@@ -881,7 +881,10 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     )
     .unwrap()
     .unwrap();
-    assert_eq!(audience.subscribers, [binding.transcript.clone()]);
+    assert_eq!(
+        audience.subscribers,
+        std::slice::from_ref(&binding.transcript)
+    );
     drop(handles);
 
     let close = Request::Close {
