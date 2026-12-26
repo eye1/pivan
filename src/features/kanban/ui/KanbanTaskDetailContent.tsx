@@ -120,7 +120,7 @@ export function KanbanTaskDetailContent({
   const scrollClassName = [
     "kanban-detail-scroll",
     "kanban-detail-content",
-    `kanban-detail-content-${mode}`,
+    mode === "cockpit" ? "kanban-detail-content-cockpit" : "kanban-detail-content-kanban",
     className,
   ]
     .filter(Boolean)
