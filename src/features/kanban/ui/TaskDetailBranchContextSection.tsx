@@ -34,13 +34,11 @@ export function TaskDetailBranchContextSection({
   inventory,
   refresh,
   refreshing,
-  showFailure = true,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
   inventory: GitStatusInventory;
   refresh: () => void;
   refreshing: boolean;
-  showFailure?: boolean;
 }) {
   return (
     <section className="kanban-detail-section" aria-label="Workspace and branch context">
@@ -54,18 +52,16 @@ export function TaskDetailBranchContextSection({
       >
         Refresh Git context
       </button>
-      {(showFailure || inventory.phase !== "failed") && (
-        <p className="kanban-branch-muted" role="status">
-          {inventory.phase === "loading"
-            ? inventory.statuses
-              ? "Refreshing Git context… Last observation retained."
-              : "Checking Git status…"
-            : (gitContextFailure(inventory) ??
-              (inventory.phase === "ready"
-                ? "Last observed Git context. Refresh to check again."
-                : "Git context unconfirmed. Refresh to check repository association."))}
-        </p>
-      )}
+      <p className="kanban-branch-muted" role="status">
+        {inventory.phase === "loading"
+          ? inventory.statuses
+            ? "Refreshing Git context… Last observation retained."
+            : "Checking Git status…"
+          : (gitContextFailure(inventory) ??
+            (inventory.phase === "ready"
+              ? "Last observed Git context. Refresh to check again."
+              : "Git context unconfirmed. Refresh to check repository association."))}
+      </p>
       {repositoryRecords.length > 0 ? (
         <ul
           className="kanban-detail-list kanban-branch-context-list"

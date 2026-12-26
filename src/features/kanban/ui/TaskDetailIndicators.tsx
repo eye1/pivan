@@ -47,7 +47,6 @@ export function TaskDetailIndicators({
 
   return (
     <section className="kanban-detail-section kanban-task-indicators" aria-label="Indicators">
-      <h3>Indicators</h3>
       <div className="kanban-detail-actions">
         {typeof review === "string" ? <span>{review}</span> : review}
         {hasFriction && (

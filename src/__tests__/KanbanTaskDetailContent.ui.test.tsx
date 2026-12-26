@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
-import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
+import { summaryRefreshed, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { KanbanChangeSize } from "../shared/kanban";
 import type { TaskSummary } from "../types";
 import {
@@ -309,6 +309,49 @@ it("orders the finished result and keeps obligations outside technical details",
     fireEvent.click(summary);
     expect(technical.open).toBe(true);
     expect(within(technical).getByRole("heading", { name: "Task resources" })).toBeVisible();
+  } finally {
+    vi.mocked(invoke).mockImplementation(async () => null);
+  }
+});
+
+it("keeps inventory errors with their controls and a real Cancelled blocker outside", async () => {
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "list_all_git_changes") throw new Error("Git scan denied.");
+    if (command === "source_browser") throw new Error("Source catalog denied.");
+    return null;
+  });
+  try {
+    const card = cardFor({
+      statusText: "❌ Cancelled",
+      kanban: makeKanbanMetadata({
+        currentLane: "Cancelled",
+        autonomyLevel: "A0",
+        repositories: [{ ...repository, pullRequests: [] }],
+      }),
+    });
+    const { store } = renderDetails({ card });
+    act(() => {
+      store.dispatch(workspaceLoaded(makePivanWorkspaceWithTasks([card.task])));
+    });
+    const summary = screen.getByText("Technical details");
+    const general = within(section("General info"));
+    expect(general.getByRole("list", { name: "Current blockers and gates" })).toHaveTextContent(
+      "Autonomy level must be A1 or higher.",
+    );
+    expect(
+      general.queryByText(/not dispatchable|Git scan denied|Source catalog denied/),
+    ).toBeNull();
+    expect(await screen.findByText(/Git scan denied/)).not.toBeVisible();
+    fireEvent.click(summary);
+    const branch = within(screen.getByRole("region", { name: "Workspace and branch context" }));
+    expect(branch.getByRole("button", { name: "Refresh workspace Git context" })).toBeVisible();
+    expect(branch.getByRole("status")).toHaveTextContent("Git scan denied.");
+    const resources = within(screen.getByRole("region", { name: "Task resources" }));
+    const reveal = resources.getByRole("button", { name: /^Reveal repohub-gui · Primary clone/ });
+    expect(reveal).toBeDisabled();
+    await waitFor(() =>
+      expect(reveal).toHaveAccessibleDescription(expect.stringContaining("Source catalog denied.")),
+    );
   } finally {
     vi.mocked(invoke).mockImplementation(async () => null);
   }

@@ -28,10 +28,11 @@ function isActiveRunState(reason: string) {
   return /(?:task|workflow) run .+ is already active\.?$/i.test(reason.trim());
 }
 
-function isDoneStateReason({ reason, source }: PresentationCandidate) {
+function isFinishedStateReason({ reason, source }: PresentationCandidate) {
   if (source === "dispatcher-eligibility") {
     return (
       reason.trim() === "Task lifecycle status is not dispatchable: ✅ Done." ||
+      reason.trim() === "Task lifecycle status is not dispatchable: ❌ Cancelled." ||
       reason.trim() === "Done lane remains operator-only."
     );
   }
@@ -100,7 +101,7 @@ export function deriveKanbanBlockerPresentation(
     if (
       isActiveRunState(reason) ||
       reason === "No kanban.json autonomy policy recorded." ||
-      isDoneStateReason(candidate)
+      isFinishedStateReason(candidate)
     ) {
       presentation.normalStateReasons.push(reason);
       continue;

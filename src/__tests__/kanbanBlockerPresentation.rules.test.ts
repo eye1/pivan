@@ -107,25 +107,27 @@ describe("kanbanBlockerPresentation", () => {
     ]);
   });
 
-  it("preserves non-Done restrictions, near matches and explanations from other sources", () => {
+  it("treats a plain cancellation as normal without hiding actionable reasons", () => {
+    const cancelled = "Task lifecycle status is not dispatchable: ❌ Cancelled.";
     const restrictions = [
-      "Task lifecycle status is not dispatchable: ❌ Cancelled.",
+      "Task lifecycle status is not dispatchable: ❌ Cancelled — approval required.",
       "Task lifecycle status is not dispatchable: 🔴 Blocked.",
       "Integrate lane remains operator-only.",
       "Task lifecycle status is not dispatchable: ✅ Done — approval required.",
     ];
     const presentation = deriveKanbanBlockerPresentation({
       workflowEligibilityReasons: ["Task is already done; autonomous dispatch is not applicable."],
-      dispatcherEligibilityReasons: restrictions,
+      dispatcherEligibilityReasons: [cancelled, ...restrictions],
       autonomyGates: [],
-      metadataWarnings: [],
+      metadataWarnings: [cancelled],
     });
 
     expect(presentation.actionableBlockers).toEqual([
       "Task is already done; autonomous dispatch is not applicable.",
       ...restrictions,
     ]);
-    expect(presentation.normalStateReasons).toEqual([]);
+    expect(presentation.normalStateReasons).toEqual([cancelled]);
+    expect(presentation.advancedDiagnostics).toEqual([cancelled]);
   });
 
   it("treats missing policy as normal Start initialization state", () => {
