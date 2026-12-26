@@ -777,6 +777,10 @@
   overflow-wrap: anywhere;
 }
 
+.kanban-detail-content > .kanban-task-sessions {
+  margin-block-start: 9px;
+}
+
 .kanban-task-sessions h4 {
   margin: 0;
 }

@@ -141,13 +141,11 @@ export function TaskResourceSection({
   repositories,
   inventory,
   onRefreshInventory,
-  renderWithFailures,
 }: {
   task: TaskSummary;
   repositories: readonly KanbanRepository[];
   inventory: { phase: string; error: string | null; statuses: GitRepoStatus[] | null };
   onRefreshInventory: () => void;
-  renderWithFailures?: (section: ReactNode, failures: string[]) => ReactNode;
 }) {
   const dispatch = useAppDispatch();
   const changedRepos = useAppSelector(selectReposWithChanges);
@@ -257,7 +255,7 @@ export function TaskResourceSection({
     [dispatch, identity, task.path],
   );
 
-  const resources = (
+  return (
     <section className="kanban-detail-section kanban-task-resources" aria-label="Task resources">
       <div className="task-resource-header">
         <h3>Task resources</h3>
@@ -404,7 +402,7 @@ export function TaskResourceSection({
                   <span className="task-resource-path">{row.path}</span>
                 </p>
               ) : null}
-              {result?.error && !renderWithFailures ? (
+              {result?.error ? (
                 <p className="task-resource-failure" role="status">
                   {result.error} Refresh resources to check again.
                 </p>
@@ -415,15 +413,4 @@ export function TaskResourceSection({
       </ul>
     </section>
   );
-  if (!renderWithFailures) return resources;
-
-  const failures = [
-    catalogError ? `Source catalog unavailable. ${calmDiagnostic(catalogError)}` : null,
-    inventoryError ? `Resource Git inventory unavailable. ${calmDiagnostic(inventoryError)}` : null,
-    section?.revealIdentity === revealIdentity ? section?.reveal?.error : null,
-    ...Object.values(section?.observations ?? {}).map(({ target, result }) =>
-      result && !result.missing && result.reason ? `${target.role}: ${result.reason}` : null,
-    ),
-  ].filter((reason): reason is string => Boolean(reason));
-  return renderWithFailures(resources, failures);
 }

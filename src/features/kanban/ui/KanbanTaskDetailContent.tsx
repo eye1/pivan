@@ -8,7 +8,7 @@ import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
-import { gitContextFailure, projectTaskDetails } from "../model/taskDetailPresentation";
+import { projectTaskDetails } from "../model/taskDetailPresentation";
 import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
@@ -156,12 +156,12 @@ export function KanbanTaskDetailContent({
   );
   const technicalSections = (
     <>
+      <TaskResourceSection key={task.path} {...resourceProps} />
       <TaskDetailBranchContextSection
         repositoryRecords={branchPr.repositoryRecords}
         inventory={inventory}
         refresh={refresh}
         refreshing={refreshing}
-        showFailure={!finished}
       />
       <TaskDetailFilesSection
         task={task}
@@ -176,11 +176,6 @@ export function KanbanTaskDetailContent({
       />
     </>
   );
-  const recordedWarnings = [
-    ...(task.kanbanReadWarnings ?? []),
-    ...[gitContextFailure(inventory)].filter((failure) => failure !== null),
-  ];
-
   return (
     <div
       className={scrollClassName}
@@ -218,28 +213,21 @@ export function KanbanTaskDetailContent({
         remoteCi={metadata?.remoteCi}
       />
       {finished ? (
-        <TaskResourceSection
-          key={task.path}
-          {...resourceProps}
-          renderWithFailures={(resources, failures) => (
-            <>
-              <TaskGeneralInfoSection
-                {...generalProps}
-                resumeSession={scheduler?.piSessionPath ? resumeSession : undefined}
-                warnings={[...new Set([...recordedWarnings, ...failures])]}
-                storedNotes={metadata?.warnings}
-              />
-              <details className="kanban-detail-section kanban-technical-details">
-                <summary>Technical details</summary>
-                <div className="kanban-detail-section" role="group" aria-label="Execution fields">
-                  <TaskExecutionFields general={details.general} />
-                </div>
-                {resources}
-                {technicalSections}
-              </details>
-            </>
-          )}
-        />
+        <>
+          <TaskGeneralInfoSection
+            {...generalProps}
+            resumeSession={scheduler?.piSessionPath ? resumeSession : undefined}
+            warnings={task.kanbanReadWarnings}
+            storedNotes={metadata?.warnings}
+          />
+          <details className="kanban-detail-section kanban-technical-details">
+            <summary>Technical details</summary>
+            <div className="kanban-detail-section" role="group" aria-label="Execution fields">
+              <TaskExecutionFields general={details.general} />
+            </div>
+            {technicalSections}
+          </details>
+        </>
       ) : (
         <>
           <TaskGeneralInfoSection
@@ -248,7 +236,6 @@ export function KanbanTaskDetailContent({
               <TaskExecutionFields general={details.general} resumeSession={resumeSession} />
             }
           />
-          <TaskResourceSection key={task.path} {...resourceProps} />
           {technicalSections}
         </>
       )}
