@@ -74,6 +74,10 @@ function formatSessionCost(known: number | null) {
   return cost;
 }
 
+function formatTurns(turns: number | null) {
+  return turns === null ? null : `${formatCount(turns)} ${turns === 1 ? "turn" : "turns"}`;
+}
+
 function formatWorkingTime(durationMs: number | null): string | null {
   if (durationMs === null || !Number.isFinite(durationMs) || durationMs < 0) return null;
 
@@ -96,7 +100,16 @@ function sumKnown(values: (number | null)[]) {
 }
 
 export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionDetails) {
+  const totalTurns = formatTurns(sumKnown(rows.map(({ turns }) => turns)));
   return {
+    totalTurns: rows.length
+      ? totalTurns === null
+        ? "Unknown turns"
+        : formatMeasurement(
+            totalTurns,
+            rows.some(({ turns }) => turns === null),
+          )
+      : "—",
     totalCost: formatMeasurement(
       formatSessionCost(sumKnown(rows.map(({ knownCostUsd }) => knownCostUsd))),
       rows.some(({ incomplete }) => incomplete),
@@ -107,12 +120,15 @@ export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionD
     ),
     reviewed: reviewedLabel[reviewed],
     extraFixes: extraFixes ? "Yes" : "No",
-    rows: rows.map(({ kind, model, knownCostUsd, incomplete, workingMs, timeIncomplete }) => ({
-      kind: sessionKindLabel[kind],
-      model: formatTaskModel(model),
-      cost: formatMeasurement(formatSessionCost(knownCostUsd), incomplete),
-      workingTime: formatMeasurement(formatWorkingTime(workingMs), timeIncomplete),
-    })),
+    rows: rows.map(
+      ({ kind, model, turns, knownCostUsd, incomplete, workingMs, timeIncomplete }) => ({
+        kind: sessionKindLabel[kind],
+        model: formatTaskModel(model),
+        turns: formatTurns(turns) ?? "Unknown turns",
+        cost: formatMeasurement(formatSessionCost(knownCostUsd), incomplete),
+        workingTime: formatMeasurement(formatWorkingTime(workingMs), timeIncomplete),
+      }),
+    ),
   };
 }
 

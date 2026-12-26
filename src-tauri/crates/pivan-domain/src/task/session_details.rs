@@ -37,6 +37,7 @@ pub struct SessionRow {
     pub model: Option<String>,
     pub known_cost_usd: Option<f64>,
     pub incomplete: bool,
+    pub turns: Option<u64>,
     pub working_ms: Option<u64>,
     pub time_incomplete: bool,
     pub started: Option<i64>,
@@ -162,6 +163,7 @@ impl SessionDetailsBuilder {
                 model: planning_model,
                 known_cost_usd: planning_cost,
                 incomplete: planning_cost.is_none(),
+                turns: None,
                 working_ms: None,
                 time_incomplete: true,
                 started: None,
@@ -208,6 +210,7 @@ impl SessionDetailsBuilder {
             model: saved.and_then(|worker| worker.execution_model.clone()),
             known_cost_usd: known_cost,
             incomplete: known_cost.is_none(),
+            turns: None,
             working_ms: None,
             time_incomplete: true,
             started,
@@ -300,11 +303,13 @@ impl SessionDetailsBuilder {
                 model,
                 known_cost_usd: None,
                 incomplete: false,
+                turns: Some(0),
                 working_ms: None,
                 time_incomplete: false,
                 started,
             });
             if assistant {
+                row.turns = row.turns.map(|turns| turns + 1);
                 record_working_time(row, previous, entry_time);
                 last_reply = Some(key);
                 turn_open = message.get("stopReason").and_then(Value::as_str) == Some("toolUse");

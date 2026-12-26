@@ -170,6 +170,7 @@ fn the_card_is_the_same_after_every_session_file_is_removed() {
     let before = world.card(&task);
     assert_eq!(before["reviewed"], "yes");
     let partial = rows_by_model(&before, "p/partial");
+    assert_eq!(partial["turns"], 3);
     assert_eq!(partial["workingMs"], 60_000);
     assert_eq!(partial["timeIncomplete"], true);
     let unknown = rows_by_model(&before, "p/unknown-time");
@@ -186,14 +187,29 @@ fn the_card_is_the_same_after_every_session_file_is_removed() {
 }
 
 #[test]
-fn an_unchanged_session_is_not_read_again_and_a_grown_one_is() {
+fn an_older_copy_is_not_refreshed_until_its_transcript_grows() {
     let world = World::new();
     let task = world.task(TASK);
     let worker = world.worker(TASK, "workflow-build");
     fs::write(&worker, turn("first", 0, 1.0)).unwrap();
     assert_eq!(world.save().saved, 1);
+    let path = task.join("kanban.json");
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    legacy["savedSessions"][0]["rows"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("turns");
+    let legacy_bytes = serde_json::to_vec(&legacy).unwrap();
+    fs::write(&path, &legacy_bytes).unwrap();
+
+    assert_eq!(world.card(&task)["rows"][0]["turns"], 1);
     let (report, writes) = world.save_with(&mut Retry::new(), RUN_BUDGET, Busy::default);
     assert_eq!((report, writes), (Report::default(), 0));
+    assert_eq!(fs::read(&path).unwrap(), legacy_bytes);
+    fs::remove_file(&worker).unwrap();
+    let old_row = &world.card(&task)["rows"][0];
+    assert_eq!(old_row["turns"], Value::Null);
+    assert_eq!(old_row["knownCostUsd"], 1.0);
 
     let grown = turn("first", 0, 1.0) + &turn("second", 3, 2.0);
     fs::write(&worker, &grown).unwrap();
@@ -204,7 +220,10 @@ fn an_unchanged_session_is_not_read_again_and_a_grown_one_is() {
     let report = world.save();
     assert_eq!((report.saved, report.shrunk), (0, 1));
     fs::remove_file(&worker).unwrap();
-    assert_eq!(world.card(&task)["rows"].as_array().unwrap().len(), 2);
+    let refreshed = world.card(&task);
+    assert_eq!(refreshed["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(rows_by_model(&refreshed, "p/first")["turns"], 1);
+    assert_eq!(rows_by_model(&refreshed, "p/second")["turns"], 1);
 }
 
 #[test]

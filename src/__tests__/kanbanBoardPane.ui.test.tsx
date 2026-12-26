@@ -425,6 +425,7 @@ describe("Kanban board presentation", () => {
                 model: null,
                 knownCostUsd: 1.207881,
                 incomplete: false,
+                turns: null,
                 workingMs: null,
                 timeIncomplete: true,
               },
@@ -449,9 +450,9 @@ describe("Kanban board presentation", () => {
           expect(detail.getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeVisible();
         } else {
           const sessions = await detail.findByRole("list", {
-            name: "Sessions by model, working time and cost",
+            name: "Sessions by model, turns, working time and cost",
           });
-          expect(within(sessions).getByText("Unknown · $1.21")).toBeVisible();
+          expect(within(sessions).getByText("Unknown turns · Unknown · $1.21")).toBeVisible();
           expect(readSessions).toHaveBeenCalledWith(task.path);
         }
         for (const region of [detail, card]) {
@@ -470,13 +471,14 @@ describe("Kanban board presentation", () => {
     const task = makeTaskSummary({ kanban: makeKanbanMetadata() });
     const readSessions = vi.spyOn(piRpc, "readTaskSessions");
     const listenDone = vi.spyOn(piRpcEvents, "onPiRpcDone").mockResolvedValue(() => undefined);
-    const sessionDetails = (knownCostUsd: number, workingMs: number) => ({
+    const sessionDetails = (knownCostUsd: number, workingMs: number, turns: number) => ({
       rows: [
         {
           kind: "planning" as const,
           model: "fixture/planner",
           knownCostUsd,
           incomplete: false,
+          turns,
           workingMs,
           timeIncomplete: false,
         },
@@ -484,17 +486,19 @@ describe("Kanban board presentation", () => {
       reviewed: "no" as const,
       extraFixes: false,
     });
-    readSessions.mockResolvedValue(sessionDetails(1.25, 30_000));
+    readSessions.mockResolvedValue(sessionDetails(1.25, 30_000, 1));
     try {
       renderWorkspace(makePivanWorkspaceWithTasks([task]));
       const detail = openDetails(taskCard(task));
       const sessions = within(
-        await detail.findByRole("list", { name: "Sessions by model, working time and cost" }),
+        await detail.findByRole("list", {
+          name: "Sessions by model, turns, working time and cost",
+        }),
       );
-      expect(sessions.getByText("1 min · $1.25")).toBeVisible();
-      readSessions.mockResolvedValue(sessionDetails(2.5, 120_000));
+      expect(sessions.getByText("1 turn · 1 min · $1.25")).toBeVisible();
+      readSessions.mockResolvedValue(sessionDetails(2.5, 120_000, 42));
       act(() => listenDone.mock.calls[0][0]({ sessionId: "unrelated-session" }));
-      expect(await sessions.findByText("2 min · $2.50")).toBeVisible();
+      expect(await sessions.findByText("42 turns · 2 min · $2.50")).toBeVisible();
       expect(readSessions).toHaveBeenLastCalledWith(task.path);
     } finally {
       readSessions.mockRestore();
