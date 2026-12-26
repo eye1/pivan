@@ -118,7 +118,8 @@ replace the example path and test command below. Check that the absolute executa
 `--version` output agrees with the reported tool and version before timing.
 
 For signal-sensitive tests, run one sample at a time with a timeout sized for that
-sample. Don't use `nohup`: it ignores `SIGHUP` and can change test results. Unless
+sample. `nohup` ignores `SIGHUP`; the local CI signal-cleanup test restores it for
+its child processes, but other signal-sensitive tests may still be affected. Unless
 running script tests as a package or through full discovery, also avoid background
 launches (`&`), which can pass an ignored `SIGINT`. Record elapsed time, output, and exit status for each
 sample. Keep failed samples for diagnosis, but exclude them from passing baselines.

@@ -103,13 +103,21 @@ class TestLocalCiScratch(unittest.TestCase):
                         TMPDIR=str(self.scratch) + "//", PIVAN_WORKSPACE_ROOT="sentinel",
                         PIVAN_WORKTREE_ROOT="sentinel", PIVAN_REPOSITORIES_ROOT="sentinel")
 
-    def start(self, identity, tier="fast", **env):
+    def start(self, identity, tier="fast", restore_sighup=False, **env):
         log = (self.root / (identity + ".log")).open("w+")
         self.addCleanup(log.close)
         child_env = {**self.env, "INVOCATION": identity, **env}
         child_env = {key: value for key, value in child_env.items() if value is not None}
+        command = ["/bin/bash", "scripts/local-full-ci.sh", "--" + tier]
+        if restore_sighup:
+            command = [
+                sys.executable, "-c",
+                "import os, signal, sys; signal.signal(signal.SIGHUP, signal.SIG_DFL); "
+                "os.execv(sys.argv[1], sys.argv[1:])",
+                *command,
+            ]
         process = subprocess.Popen(
-            ["/bin/bash", "scripts/local-full-ci.sh", "--" + tier], cwd=self.repo,
+            command, cwd=self.repo,
             env=child_env, stdout=log, stderr=log, start_new_session=True,
         )
         self.addCleanup(self.stop, process)
@@ -228,7 +236,7 @@ class TestLocalCiScratch(unittest.TestCase):
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
                 with self.subTest(tier=tier, signal=int(sig)):
                     identity = tier + str(sig)
-                    run = self.start(identity, tier, HOLD="1")
+                    run = self.start(identity, tier, restore_sighup=True, HOLD="1")
                     self.wait_ready(identity, run)
                     run[0].send_signal(sig)
                     (self.root / (identity + ".release")).touch()
