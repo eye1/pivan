@@ -1398,9 +1398,9 @@ button.task-inline-link {
   }
 }
 
-@container cockpit-statistics (min-width: 1000px) {
+@container cockpit-statistics (min-width: 1040px) {
   .cockpit-call-statistics-layout {
-    grid-template-columns: minmax(0, 240px) max-content minmax(0, 1fr) 160px;
+    grid-template-columns: minmax(0, 240px) max-content minmax(0, 320px) 160px;
   }
 
   .cockpit-timing,
