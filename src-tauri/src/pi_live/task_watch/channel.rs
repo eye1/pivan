@@ -38,9 +38,6 @@ enum Request {
     List,
     Delegation,
     DutyList,
-    DutyClose {
-        leave: Vec<String>,
-    },
     DutyRepair {
         #[serde(rename = "runId")]
         run_id: u64,
@@ -113,7 +110,7 @@ enum FollowUp {
         run_id: u64,
         action: super::duty::RunAction,
     },
-    DutyRead(Option<Vec<String>>),
+    DutyRead,
     SessionEpic(String),
     SessionBrief(PathBuf),
     Switch(Box<Message>, StartSelection),
@@ -322,7 +319,7 @@ fn drain<R: Runtime>(
                 continue;
             }
             Some(
-                FollowUp::DutyRead(_)
+                FollowUp::DutyRead
                 | FollowUp::SessionEpic(_)
                 | FollowUp::SessionBrief(_)
                 | FollowUp::Switch(..),
@@ -365,9 +362,9 @@ fn process<R: Runtime>(
     }
     let (receipt, follow_up) = apply(&mut handles, &emitter.sid, &binding, request)?;
     match follow_up {
-        Some(FollowUp::DutyRead(leave)) => {
+        Some(FollowUp::DutyRead) => {
             drop(handles);
-            duty_read(state, &emitter.sid, &binding, leave)
+            Ok((duty_read(state, &emitter.sid, &binding)?, None))
         }
         Some(FollowUp::SessionEpic(epic_id)) => {
             drop(handles);
@@ -417,12 +414,7 @@ fn process<R: Runtime>(
     }
 }
 
-fn duty_read(
-    state: &Sessions,
-    sid: &str,
-    binding: &Binding,
-    leave: Option<Vec<String>>,
-) -> Result<(Value, Option<FollowUp>), String> {
+fn duty_read(state: &Sessions, sid: &str, binding: &Binding) -> Result<Value, String> {
     let lock = || {
         state
             .lock()
@@ -434,25 +426,13 @@ fn duty_read(
         |(workspace, epic)| crate::duty::runs::items(&workspace, &epic),
     );
     let mut handles = lock()?;
-    let Some(leave) = leave else {
-        let mut receipt = super::duty::list(&mut handles, sid, &binding.store, failed)?;
-        let creators = super::duty::creator_sources(&handles, sid);
-        drop(handles);
-        if let Some(fields) = receipt.as_object_mut() {
-            fields.insert("creators".into(), super::duty::creators(creators));
-        }
-        return Ok((receipt, None));
-    };
-    let (failed, error) = failed;
-    if let Some(error) = error {
-        eprintln!("[duty] {error}");
+    let mut receipt = super::duty::list(&mut handles, sid, &binding.store, failed)?;
+    let creators = super::duty::creator_sources(&handles, sid);
+    drop(handles);
+    if let Some(fields) = receipt.as_object_mut() {
+        fields.insert("creators".into(), super::duty::creators(creators));
     }
-    Ok(
-        match close::prepare_leave(&mut handles, sid, binding, leave, failed) {
-            Ok(offer) => (Value::Null, Some(FollowUp::Close(offer))),
-            Err(reason) => (close::refused(None, &reason), None),
-        },
-    )
+    Ok(receipt)
 }
 
 pub(super) fn subscribe(binding: &Binding, task: &str) -> Result<String, String> {
@@ -528,8 +508,7 @@ fn apply(
                 Err(reason) => close::refused(None, &reason),
             }
         }
-        Request::DutyList => return Ok(later(FollowUp::DutyRead(None))),
-        Request::DutyClose { leave } => return Ok(later(FollowUp::DutyRead(Some(leave)))),
+        Request::DutyList => return Ok(later(FollowUp::DutyRead)),
         Request::DutyRepair { run_id } => {
             let action = super::duty::RunAction::Repair;
             return Ok(later(FollowUp::Run { run_id, action }));

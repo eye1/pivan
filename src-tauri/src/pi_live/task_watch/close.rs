@@ -1,9 +1,8 @@
 use super::{
-    channel::write_json, delivery, diagnostic, duty, owns_conversation, permission::Caller, store,
+    channel::write_json, delivery, diagnostic, owns_conversation, permission::Caller, store,
     Binding, EventLoopEmitter, InputHold, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::identity;
-use pivan_domain::duty::runs::RunItem;
 use pivan_domain::pi_live::task_watch::delivery::Queued;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -29,7 +28,8 @@ pub(super) struct Pending {
     caller: String,
     binding: Binding,
     target_binding: Binding,
-    closer: Closer,
+    grant: String,
+    target: Target,
     deadline: Instant,
     result: mpsc::Sender<Value>,
 }
@@ -47,17 +47,6 @@ pub(super) struct Offer {
 pub(crate) struct Reply {
     request_id: String,
     composer_has_input: bool,
-}
-
-enum Closer {
-    Helper {
-        grant: String,
-        target: Target,
-    },
-    Itself {
-        leave: Vec<String>,
-        failed: Vec<RunItem>,
-    },
 }
 
 pub(super) fn prepare(
@@ -82,51 +71,6 @@ pub(super) fn prepare(
     let handle = handles.get(&sid).ok_or("Target session no longer live")?;
     worker_controls(handle)?;
     check_idle(handle)?;
-    offer(
-        handles,
-        caller_sid,
-        sid,
-        binding,
-        Closer::Helper { grant, target },
-    )
-}
-
-fn refusal(caller: &PiRpcSessionHandle, assistant: &str) -> String {
-    if caller.task_watch.duty.is_some() {
-        "Duty is off for this epic or this session was stopped. Nothing was closed.".into()
-    } else {
-        assistant.into()
-    }
-}
-
-pub(super) fn prepare_leave(
-    handles: &mut Handles,
-    sid: &str,
-    binding: &Binding,
-    leave: Vec<String>,
-    failed: Vec<RunItem>,
-) -> Result<Offer, String> {
-    duty::check_leave(handles, sid, &leave, &failed)?;
-    let handle = handles
-        .get(sid)
-        .ok_or("Calling session is no longer live")?;
-    check_quiet(handle)?;
-    offer(
-        handles,
-        sid,
-        sid.into(),
-        binding,
-        Closer::Itself { leave, failed },
-    )
-}
-
-fn offer(
-    handles: &mut Handles,
-    caller_sid: &str,
-    sid: String,
-    binding: &Binding,
-    closer: Closer,
-) -> Result<Offer, String> {
     let handle = handles
         .get_mut(&sid)
         .ok_or("Target session no longer live")?;
@@ -146,7 +90,8 @@ fn offer(
         caller: caller_sid.into(),
         binding: binding.clone(),
         target_binding,
-        closer,
+        grant,
+        target,
         deadline,
         result: send,
     });
@@ -156,6 +101,14 @@ fn offer(
         deadline,
         result: receive,
     })
+}
+
+fn refusal(caller: &PiRpcSessionHandle, assistant: &str) -> String {
+    if caller.task_watch.duty.is_some() {
+        "Duty is off for this epic or this session was stopped. Nothing was closed.".into()
+    } else {
+        assistant.into()
+    }
 }
 
 pub(super) fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String> {
@@ -302,31 +255,20 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
         if !owns_conversation(target, &pending.target_binding) {
             return Err("Target conversation changed".into());
         }
-        match &pending.closer {
-            Closer::Itself { leave, failed } => {
-                duty::check_leave(handles, sid, leave, failed)?;
-                check_quiet(target)
-            }
-            Closer::Helper {
-                grant: expected,
-                target: chosen,
-            } => {
-                let permission = Caller::of(caller)
-                    .filter(|caller| caller.grant.grant_id == *expected)
-                    .ok_or_else(|| {
-                        refusal(
-                            caller,
-                            "This session's conversation changed; nothing was closed",
-                        )
-                    })?;
-                if permission.close_target(handles, &pending.binding, chosen)? != sid {
-                    return Err("Target session changed".into());
-                }
-                worker_controls(caller)?;
-                worker_controls(target)?;
-                check_idle(target)
-            }
+        let permission = Caller::of(caller)
+            .filter(|caller| caller.grant.grant_id == pending.grant)
+            .ok_or_else(|| {
+                refusal(
+                    caller,
+                    "This session's conversation changed; nothing was closed",
+                )
+            })?;
+        if permission.close_target(handles, &pending.binding, &pending.target)? != sid {
+            return Err("Target session changed".into());
         }
+        worker_controls(caller)?;
+        worker_controls(target)?;
+        check_idle(target)
     };
     match check() {
         Ok(()) => {
@@ -346,24 +288,7 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
 
 pub(crate) fn confirm_removed(mut handle: PiRpcSessionHandle, sid: &str) {
     let pending = handle.task_watch.pending_close.take();
-    let itself = pending
-        .as_ref()
-        .is_some_and(|pending| matches!(pending.closer, Closer::Itself { .. }));
-    let left = handle
-        .task_watch
-        .duty
-        .as_deref()
-        .filter(|_| itself)
-        .map(|duty| crate::duty::Trigger::SessionLeft {
-            workspace: duty.workspace().into(),
-            epic: duty.epic().into(),
-            told: duty.told(),
-            told_runs: duty.told_runs(),
-        });
     drop(handle);
-    if let Some(left) = left {
-        crate::duty::trigger(left);
-    }
     if let Some(pending) = pending {
         drop(pending.result.send(closed(sid)));
     }

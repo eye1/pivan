@@ -274,15 +274,14 @@ creator behavior, image decoding or actual implementation autostart.
 ## Duty session
 
 Use `--source-harness --rpc-fixture duty-session` with fixture AGENTS.md exactly
-`# Disposable duty-session smoke`, an epic `E0001-<slug>` and a task in it. Duty
-is on in a fresh home, so once the app is running save the task's checklist as
-Done with a
-current **Closed at**. The offline fixture runs the real duty commands: it lists
-the item, launches a reviewer, records the marks and closes itself; results are in
-`duty-commands.jsonl` beside the fixture folder. Create `hold-duty` there to keep
-the duty session open for a capture, then delete it. No provider is contacted.
-A successful self-close can stop the fixture before it logs the response, so
-confirm it by **Open** becoming empty while the app is still running.
+`# Disposable duty-session smoke`, an epic `E0001-<slug>` and two unfinished
+tasks in it. Duty is on in a fresh home. Once the app is running, save the first
+task's checklist as Done with a current **Closed at**. The offline fixture runs
+the real duty commands: it lists the item, launches a reviewer, records the marks
+and closes the reviewer. Results are in `duty-commands.jsonl` beside the fixture
+folder. Confirm one idle **Duty** row remains under **Open**, then mark the second
+task Done the same way. The same Duty session should handle it from one new-work
+notice and stay open. No provider is contacted.
 
 To inspect the Review tab, place `hold-review-verdict` and `hold-review-reply`
 next to the fixture workspace before closing the task. Select the launched reviewer
@@ -296,5 +295,6 @@ prepared workspace (`task_created_rpc_driver.py --prepare`); `E9999` lists the
 repository and so owns its failed runs. Its provider runs on real time and `provider.json` beside the
 scenario selects the runs: a new `nightly` ID with a current `nightlyAt` is
 repaired and started, a new `ci` ID with a current `ciAt` is declined. Remote CI
-picks a change up at its next check, at most three minutes later.
-`hold-duty-close` keeps the session open after it acted.
+picks a change up at its next check, at most three minutes later. Change the
+provider after the first round to exercise a later failed-run notice in the same
+Duty session.
