@@ -16,9 +16,7 @@ Read only the active epic's `INDEX.md` and print its table as-is. No checklist r
 
 ## Reopen a Done task
 
-When the operator decides that follow-up still serves the same goal, reopen the
-Done task. Use a new task for materially different scope; use the normal iteration
-flow above for an unfinished task. Do not edit closure fields or reopen a Cancelled task.
+Reopen a Done task only for an immediate, related follow-up that the finished work still needs to meet its goal, such as a review finding or a correction. New wishes or a growing list of changes get a new task, even on the same screen. Use the normal iteration flow above for an unfinished task. Do not edit closure fields or reopen a Cancelled task.
 
 ```bash
 pivan-harness task-reopen <task-path> --reason "Why it needs follow-up" --item "What remains"
