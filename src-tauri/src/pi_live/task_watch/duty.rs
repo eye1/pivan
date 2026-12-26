@@ -1,5 +1,5 @@
 use super::{
-    facts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
+    facts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
     WatchSession,
 };
 use crate::duty::{self, runs, work, Lease, Trigger};
@@ -88,10 +88,6 @@ impl DutySession {
         self.started.insert(session_id.into());
     }
 
-    pub(super) fn told(&self) -> BTreeSet<(String, i64)> {
-        self.told.clone()
-    }
-
     fn observe(&mut self, items: &[OpenItem]) -> Vec<OpenItem> {
         items
             .iter()
@@ -123,10 +119,6 @@ impl DutySession {
             }
             Err(error) => eprintln!("[duty] Cannot record a repair task: {error}"),
         }
-    }
-
-    pub(super) fn told_runs(&self) -> BTreeSet<RunKey> {
-        self.seen_runs.clone()
     }
 }
 
@@ -425,65 +417,6 @@ pub(super) fn creators(sources: Option<CreatorSources>) -> Value {
     Value::Array(creators)
 }
 
-pub(super) fn check_leave(
-    handles: &Handles,
-    sid: &str,
-    leave: &[String],
-    failed: &[RunItem],
-) -> Result<(), String> {
-    let handle = handles
-        .get(sid)
-        .ok_or("Calling session is no longer live")?;
-    let duty = handle
-        .task_watch
-        .duty
-        .as_deref()
-        .ok_or("Only a duty session can close itself")?;
-    if duty.stopped() {
-        return Err("Duty was stopped in this session; the operator closes it".into());
-    }
-    let helper = handles.iter().find(|(id, helper)| {
-        duty.started(id) && matches!(helper.watch_role(), Role::Review | Role::Planning)
-    });
-    if let Some((id, _)) = helper {
-        return Err(format!(
-            "Reviewer or task creator {id} started here is still open; close it first"
-        ));
-    }
-    let Some(since) = duty.since() else {
-        return Ok(());
-    };
-    let binding = handle
-        .task_watch
-        .binding()
-        .ok_or("Cannot confirm this conversation")?;
-    let open = work::open_items(Path::new(duty.workspace()), duty.epic(), since);
-    let open: Vec<_> = unwatched(handles, &binding.store, duty.workspace(), open)
-        .into_iter()
-        .filter(|item| {
-            !leave.iter().any(|left| {
-                left == &item.task || item.task.rsplit('/').next() == Some(left.as_str())
-            })
-        })
-        .map(|item| item.task)
-        .chain(
-            failed
-                .iter()
-                .map(|item| item.run.run_id.to_string())
-                .filter(|run| !leave.contains(run))
-                .map(|run| format!("run {run}")),
-        )
-        .collect();
-    if open.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Duty work is still open: {}. Handle it, or name it with --leave",
-            open.join(", ")
-        ))
-    }
-}
-
 impl WatchSession {
     pub(crate) fn duty_epic(&self) -> Option<String> {
         self.duty.as_ref().map(|duty| duty.epic().to_owned())
@@ -674,26 +607,6 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             }
             Err(error) => eprintln!("[duty] {error}"),
         },
-        Trigger::SessionLeft {
-            workspace,
-            epic,
-            told,
-            told_runs,
-        } => {
-            let Some(since) = duty::on_since(&workspace) else {
-                return;
-            };
-            let failed = runs::items_or_report(&workspace, &epic);
-            if work::open_items(Path::new(&workspace), &epic, since)
-                .iter()
-                .any(|item| !told.contains(&(item.task.clone(), item.closed_at_ms)))
-                || failed
-                    .iter()
-                    .any(|item| !told_runs.contains(&item.run.key()))
-            {
-                run(&workspace, &epic, failed);
-            }
-        }
     }
 }
 

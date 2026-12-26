@@ -26,12 +26,6 @@ pub(crate) enum Trigger {
         workspace: String,
         runs: BTreeSet<RunKey>,
     },
-    SessionLeft {
-        workspace: String,
-        epic: String,
-        told: BTreeSet<(String, i64)>,
-        told_runs: BTreeSet<RunKey>,
-    },
 }
 
 pub(crate) fn install(notify: impl Fn(Trigger) + Send + Sync + 'static) {
