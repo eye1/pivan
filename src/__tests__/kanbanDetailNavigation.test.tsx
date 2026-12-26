@@ -131,9 +131,7 @@ describe("retained Kanban Details navigation", () => {
     ]);
     view.rerender(board(refreshed));
     expect(
-      within(screen.getByRole("region", { name: "Task brief" })).getByText("Task brief", {
-        selector: "dt",
-      }).nextElementSibling,
+      screen.getByRole("region", { name: "Task brief" }).querySelector("dd"),
     ).toHaveTextContent(refreshed.epics[0].tasks[0].goalText!);
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
