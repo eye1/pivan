@@ -1,5 +1,3 @@
-use std::fmt::Write;
-
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -14,11 +12,10 @@ pub fn summarize(kanban: Option<&Value>, friction: Option<&str>) -> String {
     let mut text = String::from("Recorded task facts (saved, not live)");
     if let Some(friction) = friction {
         let counts = count_entries(friction);
-        let _ = write!(
-            text,
+        text.push_str(&format!(
             "\nFriction: {} total, {} unprocessed",
             counts.total, counts.unprocessed
-        );
+        ));
     } else {
         text.push_str("\nFriction: unavailable");
     }
@@ -140,7 +137,10 @@ fn summarize_size(value: &Value) -> Option<String> {
         None => rows.push("measurement completeness unavailable".into()),
         Some(false) => {}
     }
-    match value["fallback"]["used"].as_bool() {
+    match value
+        .get("fallback")
+        .and_then(|fallback| fallback["used"].as_bool())
+    {
         Some(true) => rows.push("default rules fallback".into()),
         None => rows.push("fallback status unavailable".into()),
         Some(false) => {}
@@ -161,7 +161,8 @@ fn summarize_ci_time(value: &Value) -> Option<String> {
     let minutes = if (1..6).contains(&seconds) {
         "<0.1".into()
     } else {
-        format!("{:.1}", seconds as f64 / 60.0)
+        let tenths = seconds / 6 + u64::from(seconds % 6 >= 3);
+        format!("{}.{}", tenths / 10, tenths % 10)
     };
     let count = runs.len();
     let unit = if count == 1 { "run" } else { "runs" };
