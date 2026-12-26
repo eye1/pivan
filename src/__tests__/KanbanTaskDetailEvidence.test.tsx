@@ -157,7 +157,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
         label === "kanban.json" ? label : `${label.toLowerCase()}.md`,
       );
     }
-    expect(screen.getByRole("heading", { name: "Task brief" })).toBeDefined();
+    expect(screen.getByRole("region", { name: "Task brief" })).toBeDefined();
     expect(screen.getByRole("heading", { name: "General info" })).toBeDefined();
   });
 
