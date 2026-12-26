@@ -63,7 +63,7 @@ When running the full frontend suite on a busy workstation, you can cap Vitest w
 
 Targeted commands from the repo root:
 
-Script tests clear inherited session routing themselves: run `python3 -m unittest scripts.tests.test_kanban_session_transition` or `python3 -m unittest discover -s scripts/tests` directly. For other targeted tests that need isolation from a Pivan session, use [focused mode](#isolated-focused-checks-and-failure-recovery). Use [checkout admission](#checkout-local-compiler-reuse-and-admission) for compiler-writing Rust tests.
+Script tests clear inherited session routing when run as a package or through full discovery: run `python3 -m unittest scripts.tests.test_kanban_session_transition` or `python3 -m unittest discover -s scripts/tests` directly. Running a test file directly or discovering only one file does not necessarily clear session routing. For other targeted tests that need isolation from a Pivan session, use [focused mode](#isolated-focused-checks-and-failure-recovery). Use [checkout admission](#checkout-local-compiler-reuse-and-admission) for compiler-writing Rust tests.
 
 ```bash
 git diff --check
@@ -117,12 +117,11 @@ Use that freshly selected backing executable, not an arbitrary system Git. In Ba
 replace the example path and test command below. Check that the absolute executable's
 `--version` output agrees with the reported tool and version before timing.
 
-For signal-sensitive tests, run one foreground sample at a time with a timeout
-sized for that sample. Don't use `nohup` or append `&`: `nohup` ignores `SIGHUP`,
-and a noninteractive Bash background launch can pass an ignored `SIGINT` to
-pytest. Either can change the result of a signal-handling test on unchanged code.
-Record elapsed time, output, and exit status for each sample. Keep failed samples
-for diagnosis, but exclude them from passing baselines.
+For signal-sensitive tests, run one sample at a time with a timeout sized for that
+sample. Don't use `nohup`: it ignores `SIGHUP` and can change test results. Unless
+running script tests as a package or through full discovery, also avoid background
+launches (`&`), which can pass an ignored `SIGINT`. Record elapsed time, output, and exit status for each
+sample. Keep failed samples for diagnosis, but exclude them from passing baselines.
 
 ```bash
 (

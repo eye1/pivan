@@ -10,6 +10,24 @@ import_module("scripts.tests")
 
 
 class TestScriptSessionEnvironment(unittest.TestCase):
+    def test_import_restores_ignored_signals(self):
+        probe = """
+import signal
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGQUIT, signal.SIG_IGN)
+import scripts.tests
+assert signal.getsignal(signal.SIGINT) == signal.default_int_handler
+assert signal.getsignal(signal.SIGQUIT) == signal.SIG_DFL
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_discovery_clears_session_routing_and_preserves_unrelated_environment(self):
         session_vars = {
             "PIVAN_WORKSPACE_ROOT": "/not-the-test-workspace",
