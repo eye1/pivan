@@ -436,6 +436,7 @@
         "incomplete": { "type": "boolean" },
         "workingMs": { "type": ["integer", "null"], "minimum": 0 },
         "timeIncomplete": { "type": "boolean" },
+        "turns": { "type": ["integer", "null"], "minimum": 0 },
         "started": { "type": ["integer", "null"] }
       }
     },
