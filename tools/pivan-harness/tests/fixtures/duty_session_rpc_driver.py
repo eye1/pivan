@@ -80,26 +80,31 @@ class Session:
                 repair = json.loads(self.harness("duty", "repair", str(run["runId"]), timeout=430))
                 started = self.harness("task-start", repair["task"], timeout=120)
                 self.report(f"{label}: repair task {Path(repair['task']).name} created and started. {started}")
-        self.hold("hold-duty-close")
-        return self.harness("duty", "close")
+
+    def duty_round(self):
+        listed = json.loads(self.harness("duty", "list"))
+        self.failed_runs(listed["failedRuns"])
+        summaries = []
+        for item in listed["items"]:
+            path = Path(item["path"])
+            if any(session["role"] == "review" for session in item["sessions"]):
+                closed = json.loads(self.harness("task-session-close", item["path"], "--role", "review"))
+                if closed["status"] == "closed":
+                    self.decide(path)
+                    summaries.append(f"Reviewed {path.name}.")
+                else:
+                    summaries.append(f"Review still open for {path.name}.")
+            else:
+                self.harness("task-start", item["path"], "--review", "--stdin", text="Original fixture request.")
+                summaries.append(f"Requested a review for {path.name}.")
+        return " ".join([*summaries, "Duty is waiting for new work."])
 
     def handle(self, prompt):
         if prompt.startswith("You are the duty session for"):
             self.duty = True
-            self.hold("hold-duty")
-            listed = json.loads(self.harness("duty", "list"))
-            if listed["failedRuns"]:
-                return f"Duty fixture handled the failed runs. {self.failed_runs(listed['failedRuns'])}"
-            for item in listed["items"]:
-                self.harness("task-start", item["path"], "--review", "--stdin", text="Original fixture request.")
-            return "Duty fixture started the review."
+            return self.duty_round()
         if self.duty and prompt.startswith("[Pivan session delivery]"):
-            for item in json.loads(self.harness("duty", "list"))["items"]:
-                self.harness("task-session-close", item["path"], "--role", "review")
-                self.decide(Path(item["path"]))
-            self.hold("hold-duty-close")
-            self.harness("duty", "close")
-            return "Duty fixture finished."
+            return self.duty_round()
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
         if lines:
             self.hold("hold-review-verdict")

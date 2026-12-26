@@ -52,12 +52,16 @@ impl World {
     }
 
     fn status(&self, status: &str) {
-        let closed = chrono::Utc::now() + chrono::Duration::seconds(5);
+        self.status_at(status, chrono::Utc::now().timestamp_millis() + 5000);
+    }
+
+    fn status_at(&self, status: &str, at: i64) {
+        let closed = chrono::DateTime::from_timestamp_millis(at).unwrap();
         fs::write(
             self.workspace.join(TASK).join("checklist.md"),
             format!(
                 "## Status: {status}\n**Closed at:** {}\n",
-                closed.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+                closed.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
             ),
         )
         .unwrap();
@@ -170,11 +174,6 @@ impl World {
             .check_start(action, self.workspace.join(TASK).to_str().unwrap())
     }
 
-    fn leave(&self, leave: &[&str]) -> Result<(), String> {
-        let leave: Vec<_> = leave.iter().map(|task| (*task).to_owned()).collect();
-        check_leave(&self.handles(), "duty", &leave, &[])
-    }
-
     fn close(&self, role: &str) -> Result<(), String> {
         let binding = self.on("duty", |handle| {
             handle.task_watch.binding().unwrap().clone()
@@ -215,7 +214,7 @@ fn notices(world: &World) -> usize {
 }
 
 #[test]
-fn one_duty_session_per_epic_hears_of_each_new_item_once() {
+fn duty_stays_open_between_rounds_and_hears_each_finish_once() {
     let _env = env_guard();
     let mut world = World::new();
     assert!(matches!(world.evaluate(), Reconsidered::Requested));
@@ -224,11 +223,37 @@ fn one_duty_session_per_epic_hears_of_each_new_item_once() {
     assert!(world.slots.admit(&world.name, EPIC).is_err());
     assert!(matches!(world.evaluate(), Reconsidered::Nothing));
     drop(lease);
+    let first_finish = duty::on_since(&world.name).unwrap() + 1000;
+    world.status_at("✅ Done", first_finish);
     world.duty();
-    for _ in 0..2 {
-        assert!(matches!(world.evaluate(), Reconsidered::Live { .. }));
-    }
+    let same_session = |notified| match world.evaluate() {
+        Reconsidered::Live {
+            session_id,
+            notified: actual,
+        } => {
+            assert_eq!(session_id, "duty");
+            assert_eq!(actual, notified);
+        }
+        _ => panic!("expected the existing Duty session"),
+    };
+    same_session(false);
     assert_eq!(notices(&world), 0);
+
+    let trace = world.workspace.join(TASK).join("trace.md");
+    let decided = "### 2026-12-24 13:15 — Review decided\n\n- Kept.\n";
+    fs::write(&trace, decided).unwrap();
+    let listed = list(
+        &mut world.handles(),
+        "duty",
+        &world.store(),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(listed["items"], json!([]));
+    assert_eq!(listed["failedRuns"], json!([]));
+    same_session(false);
+    assert_eq!(notices(&world), 0);
+
     TaskWorld::new(&world.workspace).task("E0001-demo", "T0002-two", "✅ Done");
     let closed = chrono::Utc::now() + chrono::Duration::seconds(5);
     fs::write(
@@ -241,19 +266,23 @@ fn one_duty_session_per_epic_hears_of_each_new_item_once() {
         ),
     )
     .unwrap();
-    assert!(matches!(
-        world.evaluate(),
-        Reconsidered::Live { notified: true, .. }
-    ));
-    assert!(matches!(
-        world.evaluate(),
-        Reconsidered::Live {
-            notified: false,
-            ..
-        }
-    ));
+    same_session(true);
+    same_session(false);
     assert_eq!(notices(&world), 1);
-    world.on("duty", |handle| handle.task_watch.leaving(false));
+
+    world.status("🟡 In progress");
+    fs::write(
+        &trace,
+        format!("{decided}\n### 2026-12-24 13:16 — task reopened\n"),
+    )
+    .unwrap();
+    same_session(false);
+    world.status_at("✅ Done", first_finish + 1000);
+    same_session(true);
+    same_session(false);
+    assert_eq!(notices(&world), 2);
+
+    drop(world.handles().remove("duty"));
     assert!(matches!(world.evaluate(), Reconsidered::Requested));
 }
 
@@ -328,7 +357,6 @@ fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unst
     });
     assert!(authority(&world).is_none());
     assert!(world.check("start").is_err());
-    assert!(world.leave(&[]).unwrap_err().contains("operator"));
     world.switch(false);
     world.switch(true);
     assert!(authority(&world).is_none());
@@ -358,29 +386,6 @@ fn closes_only_the_idle_helpers_it_started() {
         .contains("pending question"));
     world.on("reviewer", |handle| handle.notification.question = false);
     world.close("review").unwrap();
-}
-
-#[test]
-fn closes_itself_only_when_nothing_is_left_and_no_helper_is_open() {
-    let _env = env_guard();
-    let mut world = World::new();
-    world.duty();
-    assert!(world.leave(&[]).unwrap_err().contains("T0001-one"));
-    world.leave(&["T0001-one"]).unwrap();
-    world.session("reviewer", true);
-    world.on("reviewer", |handle| {
-        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
-    });
-    record_started(&mut world.handles(), "duty", "reviewer");
-    assert!(world
-        .leave(&["T0001-one"])
-        .unwrap_err()
-        .contains("reviewer"));
-    drop(world.handles().remove("reviewer"));
-    world.switch(false);
-    world.leave(&[]).unwrap();
-    drop(world.handles().remove("duty"));
-    assert!(world.slots.request(&world.name, EPIC));
 }
 
 #[test]
@@ -451,29 +456,6 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     spawn("reviewer").unwrap();
 }
 
-#[test]
-fn closing_itself_asks_again_only_for_work_it_never_heard_of() {
-    let _env = env_guard();
-    let mut world = World::new();
-    world.duty();
-    let told = world.on("duty", |handle| {
-        handle.task_watch.duty.as_ref().unwrap().told()
-    });
-    drop(world.handles().remove("duty"));
-    let left = |told| Trigger::SessionLeft {
-        workspace: world.name.clone(),
-        epic: EPIC.into(),
-        told,
-        told_runs: Default::default(),
-    };
-    super::handle_trigger(world.app.handle(), &world.state.0, left(told.clone()));
-    assert!(duty::slots().requested(&world.name).is_empty());
-    let earlier_finish = told.into_iter().map(|(task, at)| (task, at - 1)).collect();
-    super::handle_trigger(world.app.handle(), &world.state.0, left(earlier_finish));
-    assert_eq!(duty::slots().requested(&world.name).len(), 1);
-    world.switch(false);
-}
-
 fn failed_run(run_id: u64) -> FailedRun {
     FailedRun {
         run_id,
@@ -500,7 +482,7 @@ fn run_item(run_id: u64, task: Option<String>) -> RunItem {
 }
 
 #[test]
-fn a_run_is_told_once_holds_the_session_open_and_its_repair_task_may_start() {
+fn a_later_failed_run_notifies_once_and_its_repair_task_may_start() {
     let _env = env_guard();
     let mut world = World::new();
     world.status("🟡 Not started");
@@ -539,13 +521,6 @@ fn a_run_is_told_once_holds_the_session_open_and_its_repair_task_may_start() {
     });
     world.status("🟡 In progress");
     assert!(world.check("start").is_err());
-
-    let leave = |leave: &[&str]| {
-        let leave: Vec<_> = leave.iter().map(|item| (*item).to_owned()).collect();
-        check_leave(&world.handles(), "duty", &leave, &second)
-    };
-    assert!(leave(&["100"]).unwrap_err().contains("run 101"));
-    leave(&["100", "101"]).unwrap();
 }
 
 fn install_run_facts_fixture(world: &World) {
@@ -618,19 +593,15 @@ fn unreadable_run_facts_are_reported_and_retried_at_the_next_check() {
 }
 
 #[test]
-fn a_run_left_open_does_not_start_another_session_until_a_new_one_fails() {
+fn a_new_failed_run_requests_duty_after_the_operator_closes_it() {
     let _env = env_guard();
-    let world = World::new();
+    let mut world = World::new();
+    world.duty();
     world.status("🟡 Not started");
     install_run_facts_fixture(&world);
-    crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100)]);
-    let left = || Trigger::SessionLeft {
-        workspace: world.name.clone(),
-        epic: EPIC.into(),
-        told: Default::default(),
-        told_runs: [failed_run(100).key()].into(),
-    };
-    super::handle_trigger(world.app.handle(), &world.state.0, left());
+    let first = vec![run_item(100, None)];
+    list(&mut world.handles(), "duty", &world.store(), (first, None)).unwrap();
+    drop(world.handles().remove("duty"));
     assert!(duty::slots().requested(&world.name).is_empty());
 
     crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100), failed_run(101)]);
