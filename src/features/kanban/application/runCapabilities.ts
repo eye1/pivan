@@ -22,6 +22,15 @@ export type KanbanStartRequest = {
   taskStartClaim?: TaskStartClaim;
   origin?: "start-dialog";
 };
+export type SideSessionInput = { task: KanbanTask; claim: TaskStartClaim } & (
+  { action: "review"; request: string } | { action: "friction" }
+);
+
+export const sideSessionDisplay = {
+  review: { displayType: "reviewer", label: "Review" },
+  friction: { displayType: "friction", label: "Friction" },
+} as const;
+
 type AdmissionResult = { status: string; taskPath?: string; message?: string };
 type Model = { provider: string; id: string };
 export type KanbanSessionOperations = {
@@ -135,7 +144,7 @@ export type KanbanRunCapabilities = {
       runId: string;
       hitlGates: KanbanStartHitlGates;
     }): Promise<string>;
-    reviewerPrompt(task: KanbanTask, request: string): Promise<string>;
+    sideSessionPrompt(input: SideSessionInput): Promise<string>;
     shellContext(task: KanbanTask): ShellContext;
     parseMetadata(content: string | null): KanbanMetadata | null;
     prompts: {
@@ -163,7 +172,8 @@ export type KanbanRunCapabilities = {
       task: KanbanTask;
       runId: string;
     }): boolean;
-    registerReviewer(input: {
+    registerSideSession(input: {
+      displayType: "reviewer" | "friction";
       rpcSessionId: string;
       cockpitSessionId: number;
       label: string;

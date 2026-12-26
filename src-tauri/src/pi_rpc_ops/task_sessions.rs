@@ -84,7 +84,8 @@ fn saved_candidate(path: &Path, root: &Path, epic: &str, task: &str) -> bool {
         .all(|part| matches!(part, Component::Normal(_)))
         && name.ends_with(".jsonl")
         && (!name.starts_with("kanban__")
-            || matching_run_id(name, epic, task).is_some_and(|run| !run.starts_with("review-")))
+            || matching_run_id(name, epic, task)
+                .is_some_and(|run| !run.starts_with("review-") && !run.starts_with("friction-")))
 }
 
 fn list_session_files(directory: &Path, sessions_root: &Path) -> Result<Vec<PathBuf>, String> {

@@ -13,7 +13,7 @@ session is unregistered or its RPC mapping changes.
 | Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                  |
 | Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional task artifacts; reusable checklist/trace parsing in `shared/documents/`                         |
 | Activity/inspection projection      | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                             |
-| Widget analysis and Friction launch | `application/cockpitSessionLaunch.ts` sequences launch; `domain/cockpitLaunchOrigins.ts` owns origin and entry identity; hooks own confirmation and wiring             |
+| Widget analysis launch | `application/cockpitSessionLaunch.ts` sequences launch; `domain/cockpitLaunchOrigins.ts` owns source identity; hooks own confirmation and wiring             |
 | Debug original lifetime             | `domain/debugHydrationRules.ts` checks eligibility and whether a request is still current; the hook owns Debug’s leases and scope; Session interaction reads originals |
 | Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts` and `cockpitLaunchSelectors.ts`                                                                                           |
 | Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                          |
@@ -229,20 +229,12 @@ Rendering only expresses the gesture; the hook retains a narrow origin snapshot
 while the model/thinking confirmation is open. No prompt or session is created
 before Start. The shared launch workflow checks workspace, registered source/RPC,
 task and raw path before and after prompt-template IO. Widget analysis then samples
-current eligible activity, including normal same-source appends. Friction proposal
-also requires the selected entry's ordinal, heading and body to match on selection
-and at both Start checks; it never retargets a changed entry.
-
-Both actions forward optional choices to the existing ordinary opener with null
-shell context; unset uses existing defaults. Cancel/unmount suppresses late
-completion, stale context stays a visible error, and each fresh confirmation resets
-choices. Both use [background wrench launch](session-launch-workflows.md#improvement-intake-and-historical-review).
-Launching a Friction proposal grants no ticket-publication or implementation
-approval; conversational approval and delegation remain separate.
-No selected source hides the actions; each empty eligible list independently disables
-its own action, including when its count badge is absent. No summary-strip/per-row
-analysis action is added. File opening, AI Trace controls and Friction proposals keep
-their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review).
+current eligible activity, including normal same-source appends. Optional choices go to
+an ordinary opener with null shell context. Cancel/unmount suppresses late completion,
+stale context is a visible error, and each fresh confirmation resets choices.
+No selected source hides the actions; an empty eligible list disables its action even
+when its count badge is absent. There is no summary-strip or per-row analysis action.
+See [background launch and isolation](session-launch-workflows.md#improvement-intake-and-historical-review).
 
 ## Bulk derived-result lifetime
 

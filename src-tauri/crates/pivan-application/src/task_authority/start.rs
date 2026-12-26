@@ -14,8 +14,8 @@ pub trait StartEvidence {
     fn revoke(&self, target: &str, snapshot: &[ChainNode]) -> Result<(), String>;
     fn task_metadata(&self, target: &str) -> Result<Value, String>;
     fn verify_ready(&self, target: &str) -> Result<(), String>;
-    fn verify_review(&self, target: &str) -> Result<(), String>;
-    fn confirm_review_session(&self, target: &str, rpc: &str) -> Result<(), String>;
+    fn verify_done_target(&self, target: &str) -> Result<(), String>;
+    fn confirm_side_session(&self, target: &str, rpc: &str) -> Result<(), String>;
     fn persist_launch(
         &self,
         id: &str,
@@ -52,7 +52,7 @@ pub fn validate_request(
         );
     }
     if let Some(selection) = &request.selection {
-        let allowed_action = matches!(request.action.as_str(), "start" | "review")
+        let allowed_action = matches!(request.action.as_str(), "start" | "review" | "friction")
             || request.action == "resume" && coordinator.is_some();
         if !allowed_action
             || !selection.valid_shape()
@@ -70,7 +70,7 @@ pub fn validate_request(
     }
     if !matches!(
         request.action.as_str(),
-        "start" | "approve-chain" | "revoke" | "review"
+        "start" | "approve-chain" | "revoke" | "review" | "friction"
     ) && !(request.action == "resume" && coordinator.is_some())
     {
         return Err("Unsupported task-start action".into());
@@ -89,11 +89,11 @@ pub fn apply_request(
             }
             evidence.verify_target(&request.target).map(|()| None)
         }
-        "review" => {
+        "review" | "friction" => {
             if !request.snapshot.is_empty() {
-                return Err("Review cannot approve a chain".into());
+                return Err("A side session cannot approve a chain".into());
             }
-            evidence.verify_review(&request.target).map(|()| None)
+            evidence.verify_done_target(&request.target).map(|()| None)
         }
         "resume" => {
             if !request.snapshot.is_empty() {
@@ -136,8 +136,8 @@ pub fn launch<T>(
                 "The retained worker changed before Resume; inspect its current session".into(),
             );
         }
-    } else if request.is_review() {
-        evidence.verify_review(target)?;
+    } else if request.side_session_action().is_some() {
+        evidence.verify_done_target(target)?;
     } else {
         check_start_readiness(evidence, target, rpc, session)?;
     }
@@ -198,8 +198,8 @@ fn confirm_started(evidence: &impl StartEvidence, attempt: &StartAttempt) -> Res
         .launch_identity
         .as_ref()
         .ok_or("No native launch commitment")?;
-    if attempt.request.is_review() {
-        return evidence.confirm_review_session(&attempt.request.target, rpc);
+    if attempt.request.side_session_action().is_some() {
+        return evidence.confirm_side_session(&attempt.request.target, rpc);
     }
     let metadata = evidence.task_metadata(&attempt.request.target)?;
     if metadata

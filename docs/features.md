@@ -159,7 +159,7 @@ The **Git** tab shows how the task's branch differs from its base as a whole, fi
 
 ### Friction
 
-The [friction capture rules](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory) explain which problems and ideas sessions record. Friction shows each finding's state and outcome. **Propose ticket** reviews a finding and can propose a task; nothing is created without approval.
+The [friction capture rules](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory) explain which problems and ideas sessions record. Friction shows each finding's state and outcome. Epic assistants and Duty can [open a read-only Friction session](task-successors.md#friction-launch) for findings that need a closer look.
 
 ### Tool boundary guard
 

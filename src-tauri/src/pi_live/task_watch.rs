@@ -187,7 +187,9 @@ impl WatchSession {
                 Path::new(transcript),
                 Path::new(&binding.workspace),
             );
-            self.display_type = saved.or(self.display_type.filter(|kind| kind.is_reviewer()));
+            self.display_type = saved.or(self
+                .display_type
+                .filter(|kind| kind.side_session_role().is_some()));
         }
         if let Some(grant) = &mut self.grant {
             grant.grant_id = new_grant_id();
@@ -246,12 +248,12 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn watch_role(&self) -> Role {
-        if self
+        if let Some(role) = self
             .task_watch
             .display_type
-            .is_some_and(PiSessionDisplayType::is_reviewer)
+            .and_then(PiSessionDisplayType::side_session_role)
         {
-            Role::Review
+            role
         } else if self.task_created_channel.as_ref().is_some_and(|channel| {
             channel
                 .lock()

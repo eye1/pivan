@@ -125,6 +125,16 @@ def creator_prompt(workspace, root, session, message):
         raise RuntimeError("original creator was not stopped at the pre-idle checkpoint")
 
 
+def saved_session_name(session):
+    name = "Ready smoke"
+    with session.open() as history:
+        for row in history:
+            entry = json.loads(row)
+            if entry.get("type") == "session_info":
+                name = entry["name"]
+    return name
+
+
 def run(prompt_handler=None):
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
     assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
@@ -132,9 +142,9 @@ def run(prompt_handler=None):
     args = sys.argv[1:]
     session = Path(args[args.index("--session") + 1]) if "--session" in args else root / f"{uuid.uuid4()}.jsonl"
     session.parent.mkdir(parents=True, exist_ok=True)
-    name = "Ready smoke"
     if not session.exists():
         append(session, {"type": "session", "version": 3, "id": str(uuid.uuid4()), "timestamp": datetime.now(timezone.utc).isoformat(), "cwd": str(workspace)})
+    name = saved_session_name(session)
     model = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "thinkingLevels": ["off", "medium", "high"], "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
     catalog = [model, {**model, "id": "worker", "name": "Implementation fixture", "thinkingLevels": ["off", "high", "adaptive"]}, {**model, "id": "unavailable", "name": "Failure fixture"}]
     thinking = "medium"
@@ -228,10 +238,7 @@ def run(prompt_handler=None):
             append_history(session, {"type": "session_info", "id": str(uuid.uuid4()), "timestamp": datetime.now(timezone.utc).isoformat(), "name": name})
         elif kind in ("resume_session", "switch_session"):
             session = Path(request["sessionPath"])
-            for row in session.read_text().splitlines():
-                entry = json.loads(row)
-                if entry.get("type") == "session_info":
-                    name = entry["name"]
+            name = saved_session_name(session)
             data = {"sessionPath": str(session)}
         if kind == "get_state":
             with session.open() as history:

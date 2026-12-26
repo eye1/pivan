@@ -135,7 +135,7 @@ impl Fixture {
             session_file_path: Some("/fixture/next.jsonl"),
             fresh_conversation: false,
             task_guidance_role: None,
-            reviewer: false,
+            role: pivan_domain::session_idle::Role::Implementation,
             origin: LaunchOriginInput {
                 successor_request_id: successor,
                 task_start_claim: claim,

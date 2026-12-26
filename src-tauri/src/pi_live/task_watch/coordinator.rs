@@ -89,7 +89,7 @@ impl StartWatch {
         let saved = recorded_worker_link(task);
         self.sessions
             .iter()
-            .filter(|live| live.role != Role::Review)
+            .filter(|live| !live.role.is_side_session())
             .filter(move |live| {
                 relative.as_deref().is_some_and(|relative| {
                     live.is_on(workspace, relative)
@@ -131,12 +131,12 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
             .map(LiveSession::owner)
     }
 
-    fn live_reviewer(&self, task: &str) -> Option<LiveOwner> {
+    fn live_side_session(&self, task: &str, action: &str) -> Option<LiveOwner> {
         let workspace = Path::new(&self.binding.workspace);
         let relative = task_reference(workspace, task, false).ok()?;
         self.sessions
             .iter()
-            .find(|live| live.role == Role::Review && live.is_on(workspace, &relative))
+            .find(|live| live.role.label() == action && live.is_on(workspace, &relative))
             .map(LiveSession::owner)
     }
 

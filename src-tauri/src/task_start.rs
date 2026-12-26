@@ -1,4 +1,5 @@
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
+use pivan_domain::session_idle::Role;
 use pivan_domain::task::metadata::{has_in_progress_heading, is_successful_done_status};
 use pivan_domain::task_authority::{
     valid_request_id as valid_id, CoordinatorGrant, EarlierWorker, ResumeBinding,
@@ -27,7 +28,7 @@ pub(crate) struct StartClaim {
 
 pub(crate) struct LiveOwner {
     pub(crate) session_id: String,
-    pub(crate) role: pivan_domain::pi_live::task_watch::Role,
+    pub(crate) role: Role,
 }
 
 pub(crate) trait CoordinatorAuthority {
@@ -35,7 +36,7 @@ pub(crate) trait CoordinatorAuthority {
     fn check_scope(&self, task: &str) -> Result<(), String>;
     fn earlier_worker(&self, task: &str) -> Option<EarlierWorker>;
     fn live_owner(&self, task: &str) -> Option<LiveOwner>;
-    fn live_reviewer(&self, task: &str) -> Option<LiveOwner>;
+    fn live_side_session(&self, task: &str, action: &str) -> Option<LiveOwner>;
 }
 
 pub(crate) fn recorded_worker_link(task: &str) -> Option<(String, Option<String>)> {
@@ -638,7 +639,7 @@ fn resume_binding(workspace: &Path, target: &str) -> Result<ResumeBinding, Strin
     })
 }
 
-fn verify_review_target(workspace: &Path, target: &str) -> Result<(), String> {
+fn verify_done_target(workspace: &Path, target: &str) -> Result<(), String> {
     canonical_target(workspace, target)?;
     check_worker_controls(target)?;
     let file = fs::File::open(Path::new(target).join("checklist.md"))
@@ -648,7 +649,7 @@ fn verify_review_target(workspace: &Path, target: &str) -> Result<(), String> {
     let (status, _, _) = pivan_domain::task::metadata::parse_task_status(&content);
     if !is_successful_done_status(status.as_deref()) {
         return Err(format!(
-            "Review needs a Done task; its checklist status is {}. Nothing was launched.",
+            "This session needs a Done task; its checklist status is {}. Nothing was launched.",
             status.as_deref().unwrap_or("missing")
         ));
     }

@@ -123,8 +123,9 @@ fn terminal_implementation_events_and_duty_items_share_saved_facts() {
     let item = pivan_domain::duty::open_item(task, 1, "", "").unwrap();
     let listed = duty::task_item(&HashMap::new(), &binding.workspace, &item);
     assert_eq!(listed["recordedFacts"], facts);
-    for role in [Role::Planning, Role::Review] {
+    for role in [Role::Planning, Role::Review, Role::Friction] {
         let wire = serde_json::to_value(event(role)).unwrap();
+        assert_eq!(wire["source"]["role"], role.label());
         assert!(wire["payload"].get("recordedFacts").is_none());
     }
 

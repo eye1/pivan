@@ -22,13 +22,19 @@ pub enum PiSessionDisplayType {
     Creator,
     Task,
     Reviewer,
+    Friction,
     Duty,
     Other,
 }
 
 impl PiSessionDisplayType {
-    pub fn is_reviewer(self) -> bool {
-        self == Self::Reviewer
+    pub fn side_session_role(self) -> Option<crate::session_idle::Role> {
+        use crate::session_idle::Role;
+        match self {
+            Self::Reviewer => Some(Role::Review),
+            Self::Friction => Some(Role::Friction),
+            Self::Epic | Self::Creator | Self::Task | Self::Duty | Self::Other => None,
+        }
     }
 }
 

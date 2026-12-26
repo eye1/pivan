@@ -1,6 +1,6 @@
 use super::models;
 use super::{
-    evidence::NativeStart, read, resume_binding, retention, valid_id, verify_review_target,
+    evidence::NativeStart, read, resume_binding, retention, valid_id, verify_done_target,
     verify_target, write, Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, LiveOwner,
     Request, ResolveHistory,
 };
@@ -17,10 +17,14 @@ enum Claim {
 }
 
 fn live_session_outcome(task: &str, owner: &LiveOwner) -> Value {
-    let held = if owner.role == Role::Review {
-        "is already reviewing this task; use task-message --role review"
+    let held = if owner.role.is_side_session() {
+        format!(
+            "already has a {} session on this task; use task-message --role {}",
+            owner.role.label(),
+            owner.role.label()
+        )
     } else {
-        "already owns this task; use task-message"
+        "already owns this task; use task-message".into()
     };
     json!({
         "status":"live-session", "taskPath":task,
@@ -141,13 +145,19 @@ impl Channel {
                     .into(),
             );
         }
+        let mut evidence = NativeStart::new(workspace, &self.directory);
+        let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
+        if coordinator.is_some() {
+            evidence.scope_check = Some(&check_scope);
+        }
         let earlier_worker = watch
             .filter(|_| request.action == "start")
             .and_then(|watch| watch.earlier_worker(&request.target));
-        let owner = if request.is_review() {
+        let owner = if let Some(action) = request.side_session_action() {
+            start::apply_request(&evidence, &request)?;
             watch
                 .ok_or("This conversation is no longer live; nothing was launched")?
-                .live_reviewer(&request.target)
+                .live_side_session(&request.target, action)
         } else if coordinator.is_some()
             && earlier_worker.is_none()
             && matches!(request.action.as_str(), "start" | "resume")
@@ -162,13 +172,15 @@ impl Channel {
                 owner,
             });
         }
-        let mut evidence = NativeStart::new(workspace, &self.directory);
-        let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
-        if coordinator.is_some() {
-            evidence.scope_check = Some(&check_scope);
-        }
-        let resume = start::apply_request(&evidence, &request)?;
-        let status = if request.action == "start" || request.is_review() || resume.is_some() {
+        let resume = if request.side_session_action().is_some() {
+            None
+        } else {
+            start::apply_request(&evidence, &request)?
+        };
+        let status = if request.action == "start"
+            || request.side_session_action().is_some()
+            || resume.is_some()
+        {
             "claimed"
         } else {
             "applied"
@@ -199,14 +211,12 @@ impl Channel {
                 return Ok(None);
             }
             Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
-            Err(message)
-                if self
-                    .read_request(id)
-                    .is_ok_and(|request| request.is_review()) =>
-            {
-                json!({"status":"rejected","action":"review","message":message})
-            }
-            Err(message) => json!({"status":"rejected","message":message}),
+            Err(message) => match self.read_request(id) {
+                Ok(request) if request.side_session_action().is_some() => {
+                    json!({"status":"rejected","action":request.action,"message":message})
+                }
+                _ => json!({"status":"rejected","message":message}),
+            },
         };
         write(&outcome, &result)?;
         Ok(Some(result))
@@ -263,8 +273,8 @@ impl Channel {
                 if resume_binding(workspace, &attempt.request.target)? != *resume {
                     return Err("The retained worker changed before Resume".into());
                 }
-            } else if request.is_review() {
-                verify_review_target(workspace, &attempt.request.target)?;
+            } else if request.side_session_action().is_some() {
+                verify_done_target(workspace, &attempt.request.target)?;
             } else {
                 verify_target(workspace, &attempt.request.target)?;
             }
@@ -274,9 +284,9 @@ impl Channel {
                 .get_mut(id)
                 .ok_or("Request has no native claim")?;
             let mut evidence = NativeStart::new(workspace, &self.directory);
-            if attempt.request.is_review() {
-                evidence.live_reviewer = watch
-                    .and_then(|watch| watch.live_reviewer(&attempt.request.target))
+            if let Some(action) = attempt.request.side_session_action() {
+                evidence.live_side_session = watch
+                    .and_then(|watch| watch.live_side_session(&attempt.request.target, action))
                     .map(|owner| owner.session_id);
             }
             start::finish(&evidence, attempt, outcome)?;
@@ -291,8 +301,8 @@ impl Channel {
         }
         if attempt.resume.is_some() {
             fields.insert("action".into(), json!("resume"));
-        } else if attempt.request.is_review() {
-            fields.insert("action".into(), json!("review"));
+        } else if attempt.request.side_session_action().is_some() {
+            fields.insert("action".into(), json!(attempt.request.action));
         }
         if let Some(selection) = &attempt.request.selection {
             fields.insert(
@@ -350,12 +360,16 @@ impl Channel {
             .and_then(|attempt| attempt.earlier_worker.clone())
     }
 
-    pub(crate) fn check_launch_role(&self, id: &str, reviewer: bool) -> Result<(), String> {
+    pub(crate) fn check_launch_role(&self, id: &str, role: Role) -> Result<(), String> {
         let attempt = self.attempts.get(id).ok_or("Unknown operator intent")?;
-        if attempt.request.is_review() == reviewer {
+        let matches = match attempt.request.side_session_action() {
+            Some(action) => action == role.label(),
+            None => role == Role::Implementation,
+        };
+        if matches {
             Ok(())
         } else {
-            Err("A reviewer launch needs a review request, and only a reviewer".into())
+            Err("Launch role does not match the authorized task-start action".into())
         }
     }
 

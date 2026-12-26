@@ -214,7 +214,7 @@ can [message the live creator by request ID](session-event-workflows.md#watch-a-
 link with the task watch; the same settlement is not sent through both routes.
 
 App-owned common GUI context applies to ordinary/epic, task worker, harness/CI
-repair and both wrench modes. The explicit standard guided-create launch contract,
+repair and workspace analysis sessions. The explicit standard guided-create launch contract,
 not channel presence or a name prefix, identifies the dedicated creator exception.
 A generic request to create a ticket delegates. An explicit operator instruction to
 create directly **in this session** can override this Pivan-authored guidance; record
@@ -255,6 +255,12 @@ request `launch questionnaire` again. Both rows should now offer `worker`, but n
 the old, unused or removed models. Select worker, App default and No,
 then confirm the fixture creator received provider `fixture`, model `worker` and no
 autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>` and `watch unsubscribe <task>`; the creator can send `watch settle <fixture reply>`. Against a watched live task, send `watch message <task>` from a plain caller and confirm `watch-commands.jsonl` records a refusal and the receiver gets no input. Send it again from an epic assistant caller that watches the task; confirm a queued receipt and the decision label in the receiver. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl` for the acceptance route. Before releasing a busy receiver, verify its message appears in `watch-steers.jsonl`, `watch-deliveries.jsonl` and the receiver's Session feed. An event to a held subscriber appears in `watch-followups.jsonl` but is delivered only after release. An idle message uses neither queue capture. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
+
+For a side-session smoke, seed `--seed-review-tasks <ready-run-dir>` and subscribe an
+epic assistant to `T9991-review-done`. Send `watch review <task>` and `watch friction <task>`.
+Check that both rows are open, the caller gets an idle reply from each role, and
+`watch close-friction <task>` closes only Friction. Resume the saved Friction
+conversation to check its row type. Do not copy fixture transcripts or PNGs into Git.
 
 For an epic assistant without an epic, prepare the root with `--prepare-shaping` (it numbers the fixture epics low enough for `create-epic`), start one in the fixture app and send `epic create shaped-smoke`: it runs the real `create-epic` and then `session-epic`. `epic trace` appends to the attached epic's trace, `epic attach <id>` repeats the attach and `delegate attached` creates a ticket in the attached epic. To exercise a linked Brief, put a Markdown file in the fixture epic's `briefs/`, send `epic brief <path>` in the attached assistant and check the `ok` receipt and Cockpit Brief.
 

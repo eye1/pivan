@@ -5,7 +5,7 @@ import { scanCurrentWorkspace } from "../../../services/workspace";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import {
   resumeKanbanSchedulerDispatcher,
-  startKanbanReview,
+  startKanbanSideSession,
   startKanbanSchedulerDispatcher,
 } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
@@ -37,13 +37,13 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
             .flatMap((epic) => epic.tasks)
             .find((task) => task.path === result.taskPath);
           if (!task) throw new Error("Requested task no longer exists.");
-          if (result.action === "review") {
+          if (result.action === "review" || result.action === "friction") {
             await dispatch(
-              startKanbanReview({
-                task,
-                taskStartClaim: claim,
-                request: result.reviewRequest ?? "",
-              }),
+              startKanbanSideSession(
+                result.action === "review"
+                  ? { task, claim, action: "review", request: result.reviewRequest ?? "" }
+                  : { task, claim, action: "friction" },
+              ),
             ).unwrap();
           } else if (result.action === "resume") {
             await dispatch(
@@ -79,7 +79,7 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
           notificationPush({
             id: `task-start-${request.id}`,
             type: "warning",
-            message: `Task ${result.action === "review" ? "review" : "start"} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
+            message: `Task ${result.action ?? "start"} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
           }),
         );
       }

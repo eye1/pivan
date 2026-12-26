@@ -90,6 +90,8 @@ fn duty_closes_only_the_helpers_it_started() {
     for (role, started, allowed) in [
         (Role::Review, true, true),
         (Role::Review, false, false),
+        (Role::Friction, true, true),
+        (Role::Friction, false, false),
         (Role::Planning, true, true),
         (Role::Planning, false, false),
         (Role::Implementation, true, false),

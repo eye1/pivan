@@ -48,6 +48,7 @@ describe("session delivery presentation", () => {
     ["implementation", "worker"],
     ["planning", "planner"],
     ["review", "reviewer"],
+    ["friction", "friction session"],
   ] as const)("names the %s sender as %s", (role, label) => {
     expect(presentSessionDeliveryEvent({ ...event, role }).role).toBe(label);
   });

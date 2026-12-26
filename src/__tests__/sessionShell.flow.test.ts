@@ -210,7 +210,7 @@ describe("session row actions", () => {
 });
 
 describe("ordinary session assembly", () => {
-  it.each(["Starting Friction ticket proposal", "Starting analysis: wasted tool calls"])(
+  it.each(["Starting analysis: wasted tool calls", "Starting storage cleanup"])(
     "tracks %s until connect without landing or waiting for the prompt",
     async (jobLabel) => {
       const { actions, store, state, focus, tabs } = setup();
@@ -249,7 +249,7 @@ describe("ordinary session assembly", () => {
 
   it("leaves no background job after a synchronous refusal or native startup rejection", async () => {
     const { actions, state } = setup();
-    const options = { backgroundStartLabel: "Starting Friction ticket proposal" };
+    const options = { backgroundStartLabel: "Starting storage cleanup" };
     expect(actions.open(options, { workspaceSummary: null })).toBeNull();
     expect(state().backgroundTaskJobs.jobs).toEqual([]);
     expect(start).not.toHaveBeenCalled();

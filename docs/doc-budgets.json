@@ -2,10 +2,6 @@
   "schemaVersion": 1,
   "procedurePrompts": [
     {
-      "path": "src-tauri/harness-prompts/cockpit-friction-proposal.md",
-      "reason": "Guides a bounded friction review from evidence through operator-approved intake."
-    },
-    {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
       "reason": "Guides task intake, clarification and publication across multiple turns."
     },

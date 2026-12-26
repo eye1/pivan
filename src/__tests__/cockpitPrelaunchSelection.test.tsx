@@ -2,7 +2,6 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../features/cockpit/hooks/useCockpitWidgetAnalysisAction";
-import { useCockpitFrictionProposalAction } from "../features/cockpit/hooks/useCockpitFrictionProposalAction";
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import { readBundledPromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
@@ -13,7 +12,7 @@ import {
   activityLoaded,
 } from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
-import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
@@ -22,11 +21,6 @@ vi.mock("../services/promptTemplates", async () => {
   return { readBundledPromptTemplate: vi.fn(async (id: PromptTemplateId) => bundledPrompt(id)) };
 });
 const taskPath = "/ws/epics/E0005-pivan/T1806-source";
-const selected = {
-  sourceIndex: 0,
-  heading: "2026-11-19 09:00 — Selected",
-  body: "- Finding: SENTINEL",
-};
 beforeEach(() => {
   vi.clearAllMocks();
   installScrollIntoViewMock();
@@ -36,7 +30,7 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
-function setup(kind: "widget" | "friction") {
+function setup() {
   const store = createTestStore();
   store.dispatch(
     workspaceLoaded(makePivanWorkspaceWithTasks([makeTaskSummary({ path: taskPath })])),
@@ -61,35 +55,14 @@ function setup(kind: "widget" | "friction") {
       ],
     }),
   );
-  store.dispatch(
-    cockpitContentLoaded({
-      sessionId: 1,
-      checklistPath: `${taskPath}/checklist.md`,
-      checklistContent: "# Task",
-      tracePath: null,
-      traceContent: null,
-      planPath: null,
-      planContent: null,
-      frictionPath: `${taskPath}/friction.md`,
-      frictionContent: `### ${selected.heading}\n${selected.body}`,
-    }),
-  );
   const openPiSession = vi.fn<
     import("../features/session-launch/hooks/usePiSessionShell").PiSessionShellContextValue["openPiSession"]
   >(() => "destination");
   function Surface() {
-    const widget = useCockpitWidgetAnalysisAction({ canOpenPiSession: true, openPiSession });
-    const friction = useCockpitFrictionProposalAction({ canOpenPiSession: true, openPiSession });
-    const action = kind === "widget" ? widget : friction;
+    const action = useCockpitWidgetAnalysisAction({ canOpenPiSession: true, openPiSession });
     return (
       <>
-        <button
-          onClick={() =>
-            kind === "widget" ? widget.onAnalyze("wastedToolCalls") : friction.onPropose(selected)
-          }
-        >
-          Analyze
-        </button>
+        <button onClick={() => action.onAnalyze("wastedToolCalls")}>Analyze</button>
         <button>Destination input</button>
         {action.confirmation && (
           <ManualPiSessionDialog
@@ -104,9 +77,9 @@ function setup(kind: "widget" | "friction") {
   renderWithProviders(<Surface />, { store });
   return { openPiSession };
 }
-describe.each(["widget", "friction"] as const)("%s connected prelaunch selection", (kind) => {
+describe("widget connected prelaunch selection", () => {
   it("confirms before template/launch effects and forwards model/thinking once", async () => {
-    const { openPiSession } = setup(kind);
+    const { openPiSession } = setup();
     fireEvent.click(screen.getByText("Analyze"));
     expect(readBundledPromptTemplate).not.toHaveBeenCalled();
     expect(openPiSession).not.toHaveBeenCalled();
@@ -121,16 +94,13 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(openPiSession).toHaveBeenCalledTimes(1));
     expect(openPiSession.mock.calls[0][0]).toMatchObject({
-      backgroundStartLabel:
-        kind === "widget"
-          ? "Starting analysis: wasted tool calls"
-          : "Starting Friction ticket proposal",
+      backgroundStartLabel: "Starting analysis: wasted tool calls",
       shellContext: null,
       overrides: { model: { provider: "fixture", id: "chosen" }, thinkingLevel: "high" },
     });
   });
   it("does not steal destination focus when Start closes the confirmation", async () => {
-    const { openPiSession } = setup(kind);
+    const { openPiSession } = setup();
     openPiSession.mockImplementation(() => {
       screen.getByText("Destination input").focus();
       return "destination";
@@ -142,7 +112,7 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     expect(screen.getByText("Destination input")).toHaveFocus();
   });
   it("cancel/Escape has zero effects, restores focus and reopens with defaults", async () => {
-    const { openPiSession } = setup(kind);
+    const { openPiSession } = setup();
     const opener = screen.getByText("Analyze");
     opener.focus();
     fireEvent.click(opener);

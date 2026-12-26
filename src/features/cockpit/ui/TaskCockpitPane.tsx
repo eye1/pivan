@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState, type ComponentProps } from "rea
 import { shallowEqual } from "react-redux";
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
-import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
@@ -130,10 +129,6 @@ function RetainedGitPanel({
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
   const { canOpenPiSession, openPiSession, tabs: piSessionTabs } = usePiSessionShell();
-  const frictionProposalAction = useCockpitFrictionProposalAction({
-    canOpenPiSession,
-    openPiSession,
-  });
   const widgetAnalysisAction = useCockpitWidgetAnalysisAction({ canOpenPiSession, openPiSession });
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const createRequest = useAppSelector(selectCockpitCreateRequest);
@@ -497,7 +492,6 @@ export function TaskCockpitPane() {
             task={task}
             tab={frictionTab}
             content={frictionContent}
-            proposalAction={frictionProposalAction}
             onOpenMarkdownLink={handleMarkdownLinkClick}
           />
         );
@@ -577,13 +571,6 @@ export function TaskCockpitPane() {
         <ManualPiSessionDialog
           key={widgetAnalysisAction.confirmation.requestId}
           {...widgetAnalysisAction.confirmation}
-          restoreFocusOnStart
-        />
-      )}
-      {frictionProposalAction.confirmation && (
-        <ManualPiSessionDialog
-          key={frictionProposalAction.confirmation.requestId}
-          {...frictionProposalAction.confirmation}
           restoreFocusOnStart
         />
       )}

@@ -2,7 +2,7 @@ use super::*;
 use crate::pi_session_grouping::LiveGrouping;
 use crate::task_start::StartClaim;
 use crate::test_support::{env_guard, HomeGuard, TestEnvironmentGuard};
-use PiSessionDisplayType::{Creator, Duty, Epic, Other, Reviewer, Task};
+use PiSessionDisplayType::{Creator, Duty, Epic, Friction, Other, Reviewer, Task};
 
 struct Saved {
     workspace: PathBuf,
@@ -48,6 +48,7 @@ fn only_a_saved_record_makes_a_resumed_conversation_an_epic_assistant() {
     let worker = saved.conversation("worker", Some(Task));
     let ordinary = saved.conversation("ordinary", Some(Other));
     let reviewer = saved.conversation("reviewer", Some(Reviewer));
+    let friction = saved.conversation("friction", Some(Friction));
     for (case, session, claimed, expected) in [
         ("fresh assistant", None, Some(Epic), Some(Epic)),
         ("fresh ordinary", None, Some(Other), Some(Other)),
@@ -71,6 +72,12 @@ fn only_a_saved_record_makes_a_resumed_conversation_an_epic_assistant() {
             Some(Other),
         ),
         ("task launch", Some(&ordinary), Some(Task), Some(Task)),
+        (
+            "saved friction",
+            Some(&friction),
+            Some(Other),
+            Some(Friction),
+        ),
         ("reviewer", Some(&untyped), Some(Reviewer), Some(Reviewer)),
         (
             "saved reviewer",

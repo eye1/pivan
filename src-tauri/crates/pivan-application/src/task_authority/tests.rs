@@ -72,10 +72,10 @@ impl StartEvidence for Evidence {
     fn verify_ready(&self, _: &str) -> Result<(), String> {
         self.observe("ready")
     }
-    fn verify_review(&self, _: &str) -> Result<(), String> {
+    fn verify_done_target(&self, _: &str) -> Result<(), String> {
         self.observe("review target")
     }
-    fn confirm_review_session(&self, _: &str, _: &str) -> Result<(), String> {
+    fn confirm_side_session(&self, _: &str, _: &str) -> Result<(), String> {
         self.observe("review session")
     }
     fn persist_launch(

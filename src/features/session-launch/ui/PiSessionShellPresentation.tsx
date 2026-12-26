@@ -307,6 +307,10 @@ const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: st
     label: "Reviewer",
     path: "M5 1.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M7.5 7.5 11 11",
   },
+  friction: {
+    label: "Friction",
+    path: "M6 1.5 11 10.5H1z M6 4.5v2.5m0 1.5h.01",
+  },
   duty: {
     label: "Duty",
     path: "M6 1 10.5 2.8v3C10.5 8.5 8.5 10.3 6 11 3.5 10.3 1.5 8.5 1.5 5.8v-3z",

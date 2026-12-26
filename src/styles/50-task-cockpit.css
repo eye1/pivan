@@ -1,16 +1,3 @@
-.task-cockpit-friction-preview .trace-entry-header > div {
-  min-width: 0;
-}
-
-.cockpit-friction-proposal-action {
-  flex-shrink: 0;
-}
-
-.cockpit-friction-proposal-action:focus-visible {
-  outline: 2px solid var(--text-heading);
-  outline-offset: 2px;
-}
-
 .tree-list {
   list-style: none;
   padding: 0;

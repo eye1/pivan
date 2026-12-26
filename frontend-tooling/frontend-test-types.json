@@ -303,7 +303,7 @@
     "src/__tests__/FileSearchResults.test.tsx": 3877,
     "src/__tests__/FilterableSingleSelectField.test.tsx": 6316,
     "src/__tests__/FrictionPresentation.test.tsx": {
-      "bytes": 9983,
+      "bytes": 7995,
       "reason": "Check per-entry state, aggregate unprocessed count and the rendered outcome link."
     },
     "src/__tests__/GeneralToolInspection.test.tsx": {
@@ -426,7 +426,7 @@
     "src/__tests__/TaskCockpitAvailability.test.tsx": 6018,
     "src/__tests__/TaskCockpitChecklistProgress.test.tsx": 7743,
     "src/__tests__/TaskCockpitFriction.test.tsx": {
-      "bytes": 11956,
+      "bytes": 7963,
       "reason": "Exercise processed badge updates through the connected artifact refresh path."
     },
     "src/__tests__/TaskCockpitGitDiffPreviewPane.test.tsx": 2107,
@@ -460,8 +460,8 @@
       "reason": "Keep the source-session fixture using the real store's role-specific default snapshot."
     },
     "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
-      "bytes": 6962,
-      "reason": "Verify both wrench confirmations request a labelled background start and restore the opener focus without overriding another focus target."
+      "bytes": 5910,
+      "reason": "Verify widget confirmation starts in the background and respects opener and destination focus."
     },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,
     "src/__tests__/cockpitRepositoryInspection.test.tsx": {

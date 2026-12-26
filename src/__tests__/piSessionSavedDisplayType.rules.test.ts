@@ -53,7 +53,7 @@ describe("saved display types", () => {
       "resume",
     );
   });
-  it.each(["epic", "creator", "task", "reviewer", "other"] as const)(
+  it.each(["epic", "creator", "task", "reviewer", "friction", "other"] as const)(
     "recovers %s without creating launch intent",
     (role) => {
       const tab = resumed(role);
