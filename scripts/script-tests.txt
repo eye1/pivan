@@ -1,3 +1,4 @@
+scripts/tests/test_ambient_session_environment.py
 scripts/tests/test_connection_recovery_fixture.py
 scripts/tests/test_guardrail_exceptions.py
 scripts/tests/test_guardrail_report.py
