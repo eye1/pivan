@@ -940,17 +940,21 @@ button.task-inline-link {
   align-self: center;
 }
 
-.cockpit-call-statistics-values {
+.cockpit-call-statistics-values,
+.cockpit-call-statistics-model {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px 12px;
-  max-width: 300px;
   margin: 0;
   font-size: 11px;
 }
 
-.cockpit-call-statistics-values > div {
+.cockpit-call-statistics-values {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 300px;
+}
+
+:is(.cockpit-call-statistics-values, .cockpit-call-statistics-model) > div {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -966,17 +970,28 @@ button.task-inline-link {
   outline-offset: 2px;
 }
 
-.cockpit-call-statistics-values dt {
+:is(.cockpit-call-statistics-values, .cockpit-call-statistics-model) dt {
   color: var(--text-soft);
 }
 
-.cockpit-call-statistics-values dd {
+:is(.cockpit-call-statistics-values, .cockpit-call-statistics-model) dd {
   margin: 0;
   color: var(--text-heading);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.cockpit-call-statistics-model {
+  grid-template-columns: minmax(0, 160px);
+  padding-top: 6px;
+  border-top: 1px solid #42454b;
+}
+
+.cockpit-call-statistics-model dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cockpit-nohup-inspect {
@@ -1221,11 +1236,12 @@ button.task-inline-link {
 
 @container cockpit-statistics (min-width: 640px) {
   .cockpit-call-statistics-layout {
-    grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 160px;
     gap: 8px 16px;
   }
 
   .cockpit-timing {
+    grid-column: 2 / -1;
     padding: 0 0 0 16px;
     border-top: 0;
     border-left: 1px solid #42454b;
@@ -1371,21 +1387,36 @@ button.task-inline-link {
 
 @container cockpit-statistics (min-width: 640px) {
   .cockpit-context-composition {
-    grid-column: 1 / -1;
+    grid-column: span 2;
+  }
+
+  .cockpit-call-statistics-model {
+    border-top: 0;
+    border-left: 1px solid #42454b;
+    padding-left: 16px;
+    align-content: center;
   }
 }
 
 @container cockpit-statistics (min-width: 1000px) {
   .cockpit-call-statistics-layout {
-    grid-template-columns: minmax(0, 240px) max-content minmax(0, 1fr);
+    grid-template-columns: minmax(0, 240px) max-content minmax(0, 1fr) 160px;
+  }
+
+  .cockpit-timing,
+  .cockpit-context-composition {
+    grid-column: auto;
   }
 
   .cockpit-context-composition {
-    grid-column: auto;
     border-top: 0;
     border-left: 1px solid #42454b;
     padding: 0 0 0 16px;
     align-self: center;
+  }
+
+  .cockpit-call-statistics-model {
+    padding-top: 0;
   }
 }
 

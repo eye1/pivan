@@ -181,7 +181,8 @@ it.each(["edit", "write"])(
     fireEvent.click(button("Indicators"));
     const statistics = screen.getByLabelText("Session call statistics");
     expect(statistics).toHaveTextContent("Cost$0.21");
-    expect(statistics).not.toHaveTextContent(/openai\/gpt-5.5|42%/);
+    expect(within(statistics).getByText("openai/gpt-5.5")).toBeVisible();
+    expect(statistics).not.toHaveTextContent("42%");
   },
 );
 

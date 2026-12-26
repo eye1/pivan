@@ -159,6 +159,8 @@ export function CockpitGeneralWidgets({
           measurement: responseMeasurement?.measurement,
         }}
         contextComposition={contextComposition}
+        currentModel={piSessionStatusSnapshot.currentModel}
+        currentThinkingLevel={piSessionStatusSnapshot.currentThinkingLevel}
         nohupCalls={nohupCalls}
         onInspectTool={onInspectTool}
       />

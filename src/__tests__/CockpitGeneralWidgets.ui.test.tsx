@@ -95,6 +95,39 @@ it.each([null, 0])("displays cost %s without inventing timing or context", (cost
   expect(row.querySelector(".cockpit-timing-slice")).toBeNull();
 });
 
+it("shows the current model and thinking verbatim, including an unshortened long name", () => {
+  const context = deriveAiSessionContext([]);
+  const widgets = (currentModel: string | null, currentThinkingLevel: string | null) => (
+    <CockpitGeneralWidgets
+      piRpcActivityLog={[]}
+      aiSessionContext={context}
+      piSessionStatusSnapshot={{
+        ...EMPTY_PI_SESSION_STATUS_SNAPSHOT,
+        currentModel,
+        currentThinkingLevel,
+      }}
+      workspaceRoot={null}
+      onOpenReadFile={vi.fn()}
+      onInspectTool={vi.fn()}
+    />
+  );
+  const { rerender } = render(widgets(null, null));
+  const stats = within(screen.getByRole("region", { name: "Session call statistics" }));
+  const value = (label: string) => stats.getByText(label).nextElementSibling;
+  expect(value("Model")).toHaveTextContent(/^—$/);
+  expect(value("Thinking")).toHaveTextContent(/^—$/);
+
+  rerender(widgets("openai-codex/gpt-6.2-sol", "off"));
+  expect(value("Model")).toHaveTextContent(/^openai-codex\/gpt-6\.2-sol$/);
+  expect(value("Thinking")).toHaveTextContent(/^off$/);
+
+  const longModel = "some-provider/a-very-long-model-name-with-a-version-and-an-extended-suffix";
+  rerender(widgets(longModel, "xhigh"));
+  expect(value("Model")?.textContent).toBe(longModel);
+  expect(value("Model")).toBeVisible();
+  expect(value("Thinking")).toHaveTextContent(/^xhigh$/);
+});
+
 it("groups widgets in the recorded order and keeps an unmeasured file unopenable", () => {
   showWidgets([read("unknown", "/ws/src/unknown.ts")]);
   expect(totals("Largest files read")).toHaveTextContent("1 read size unavailable");
