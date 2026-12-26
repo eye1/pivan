@@ -3,7 +3,6 @@ import {
   buildCompletionColors,
   deriveAreaBreakdown,
   deriveTypeBreakdown,
-  selectBreakdownEpic,
 } from "../features/kanban/model/kanbanCompletionBreakdown";
 import { deriveKanbanVelocity } from "../features/kanban/model/kanbanVelocity";
 import {
@@ -56,13 +55,13 @@ describe("Kanban completion breakdown", () => {
     (mode) => {
       for (const offset of [0, 1, Number.MAX_VALUE]) {
         const velocity = deriveKanbanVelocity(workspace, mode, now, offset);
-        const byType = deriveTypeBreakdown(workspace.epics, velocity, now, colors);
-        expect(byType.total).toBe(velocity.grandTotal);
-        for (const epic of workspace.epics) {
-          const byArea = deriveAreaBreakdown(epic, velocity, now, colors);
-          expect(byArea.total).toBe(
-            velocity.legend.find((entry) => entry.epicId === epic.id)?.total ?? 0,
-          );
+        for (const derive of [deriveAreaBreakdown, deriveTypeBreakdown]) {
+          expect(derive(workspace.epics, velocity, now, colors).total).toBe(velocity.grandTotal);
+          for (const epic of workspace.epics) {
+            expect(derive([epic], velocity, now, colors).total).toBe(
+              velocity.legend.find((entry) => entry.epicId === epic.id)?.total ?? 0,
+            );
+          }
         }
       }
     },
@@ -72,11 +71,8 @@ describe("Kanban completion breakdown", () => {
     "preserves category order, colours and exact %s totals in both pies",
     (mode) => {
       const velocity = deriveKanbanVelocity(workspace, mode, now);
-      const epic = workspace.epics[1];
       const byType = deriveTypeBreakdown(workspace.epics, velocity, now, colors);
-      const byArea = deriveAreaBreakdown(epic, velocity, now, colors);
-      expect(byType.total).toBe(velocity.grandTotal);
-      expect(byArea.total).toBe(velocity.legend.find(({ epicId }) => epicId === epic.id)?.total);
+      const byArea = deriveAreaBreakdown(workspace.epics, velocity, now, colors);
       for (const model of [byType, byArea]) {
         expect(buildCompletionBreakdownChart(model).series).toMatchObject([
           {
@@ -109,7 +105,7 @@ describe("Kanban completion breakdown", () => {
       expect.objectContaining({ label: "fix", count: 2 }),
       expect.objectContaining({ label: "feature", count: 1 }),
     ]);
-    const { legend } = deriveAreaBreakdown(workspace.epics[1], velocity, now, colors);
+    const { legend } = deriveAreaBreakdown([workspace.epics[1]], velocity, now, colors);
     expect(legend.map(({ label }) => label)).toEqual(
       expect.arrayContaining(["Unclassified", "harness CLI", "harness-cli"]),
     );
@@ -167,12 +163,15 @@ describe("Kanban completion breakdown", () => {
     expect(weekly.legend.find(({ label }) => label === "top 3")?.color).toBe(model.legend[3].color);
   });
 
-  it("defaults to the most active epic, respects selection and falls back without completions", () => {
-    const velocity = deriveKanbanVelocity(workspace, "daily", now);
-    const empty = deriveKanbanVelocity(workspace, "daily", now, 1);
-    expect(selectBreakdownEpic(workspace.epics, velocity, null)?.id).toBe("E0002");
-    expect(selectBreakdownEpic(workspace.epics, velocity, "E0003")?.id).toBe("E0003");
-    expect(selectBreakdownEpic(workspace.epics, empty, "missing")?.id).toBe("E0001");
-    expect(selectBreakdownEpic([], velocity, null)).toBeUndefined();
+  it("counts the same area across epics together and keeps its colour when narrowed", () => {
+    const epics = ["E0001", "E0002"].map((id) =>
+      makeEpicSummary({ id, tasks: [completion("feature", "ui")] }),
+    );
+    const velocity = deriveKanbanVelocity(makeWorkspaceSummary({ epics }), "daily", now);
+    const palette = buildCompletionColors(epics);
+    const all = deriveAreaBreakdown(epics, velocity, now, palette);
+    const one = deriveAreaBreakdown(epics.slice(1), velocity, now, palette);
+    expect(all.legend).toEqual([{ ...one.legend[0], label: "ui", count: 2 }]);
+    expect(one.legend[0].count).toBe(1);
   });
 });

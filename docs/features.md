@@ -73,7 +73,7 @@ Five columns, in order:
 
 **Task details** opens from a card's **Details**. It shows the task brief, status, checklist progress, execution time and [session models, costs and review state](kanban-workflows.md#task-sessions). It also shows the pull request and CI state, task files, Pivan versions, the last outcome and the worktree. Under **Task files**, **Review** opens the saved verdict when the task has a nonblank review.
 
-**Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period: Velocity shows completions by epic and median execution time, **Completed by type** covers the workspace, and **Completed by area** shows one epic at a time.
+**Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period. Velocity shows completions by epic and median execution time across the workspace. The **Epic** picker filters both pie charts and starts at **All epics** each time you open analytics.
 
 **Completed by type** and **Completed by area** use pie charts to show each category’s share of the selected period. Each legend lists counts and percentages for the eight most frequent categories and groups the rest under **Other**. Hover over a slice for its counts and share, or expand **Other** to see its members. Tasks without a classification count as **Unclassified**.
 
