@@ -16,11 +16,7 @@ import { useTaskSessions } from "../hooks/useTaskSessions";
 import { TaskSessionSection } from "./TaskSessionSection";
 import { TaskDetailIndicators, type TaskIndicator } from "./TaskDetailIndicators";
 import { TaskResourceSection } from "./TaskResourceSection";
-import {
-  TaskBriefSection,
-  TaskExecutionFields,
-  TaskGeneralInfoSection,
-} from "./TaskDetailOverviewSections";
+import { TaskBriefSection, TaskGeneralInfoSection } from "./TaskDetailOverviewSections";
 import { AiSessionResume } from "./KanbanAiSessionField";
 import { TaskDetailPullRequestCiSection } from "./TaskDetailPullRequestCiSection";
 import { TaskDetailBranchContextSection } from "./TaskDetailBranchContextSection";
@@ -145,15 +141,51 @@ export function KanbanTaskDetailContent({
     inventory: resourceInventory,
     onRefreshInventory: refreshResources,
   };
-  const resumeSession = (
-    <AiSessionResume
-      sessionPath={scheduler?.piSessionPath}
-      sessionName={scheduler?.piSessionName}
-      reasonId={`kanban-ai-session-resume-reason-${task.id}`}
-    />
-  );
-  const technicalSections = (
-    <>
+  const resumeSession =
+    mode === "cockpit" && (!finished || scheduler?.piSessionPath) ? (
+      <AiSessionResume
+        sessionPath={scheduler?.piSessionPath}
+        sessionName={scheduler?.piSessionName}
+        reasonId={`kanban-ai-session-resume-reason-${task.id}`}
+      />
+    ) : null;
+  return (
+    <div
+      className={scrollClassName}
+      aria-label={mode === "cockpit" ? "Cockpit task detail content" : "Kanban task detail content"}
+    >
+      <TaskBriefSection card={card} brief={details.brief}>
+        {!finished && sessionSection}
+      </TaskBriefSection>
+      {finished && (
+        <div
+          className="kanban-task-session-layout"
+          role="group"
+          aria-label="Sessions and indicators"
+        >
+          <TaskDetailIndicators
+            task={task}
+            reviewed={reviewed}
+            cancelled={cancelled}
+            onOpen={(indicator) => {
+              if (!onOpenIndicator?.(indicator)) onOpenArtifact(task, `${indicator}.md`);
+            }}
+          >
+            {resumeSession}
+          </TaskDetailIndicators>
+          {sessionSection}
+        </div>
+      )}
+      <TaskDetailPullRequestCiSection
+        key={`pr-ci:${task.path}`}
+        taskId={task.id}
+        repositoryRecords={branchPr.repositoryRecords}
+        hasRecordedPullRequests={hasRecordedPullRequests}
+        ciMonitorRecord={ciMonitorRecord}
+        prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
+        remoteCi={metadata?.remoteCi}
+      />
+      <TaskGeneralInfoSection {...generalProps} resumeSession={!finished && resumeSession} />
       <TaskResourceSection key={task.path} {...resourceProps} />
       <TaskDetailBranchContextSection
         repositoryRecords={branchPr.repositoryRecords}
@@ -169,66 +201,9 @@ export function KanbanTaskDetailContent({
       <TaskDetailEvidenceSection {...details.evidence} />
       <TaskDetailRawTransitions
         transitions={metadata?.transitions}
-        warnings={finished ? undefined : task.kanbanReadWarnings}
-        storedNotes={finished ? undefined : metadata?.warnings}
+        warnings={task.kanbanReadWarnings}
+        storedNotes={metadata?.warnings}
       />
-    </>
-  );
-  return (
-    <div
-      className={scrollClassName}
-      aria-label={mode === "cockpit" ? "Cockpit task detail content" : "Kanban task detail content"}
-    >
-      <TaskBriefSection card={card} brief={details.brief}>
-        {!finished && sessionSection}
-      </TaskBriefSection>
-      {finished && (
-        <TaskDetailIndicators
-          task={task}
-          reviewed={reviewed}
-          cancelled={cancelled}
-          onOpen={(indicator) => {
-            if (!onOpenIndicator?.(indicator)) onOpenArtifact(task, `${indicator}.md`);
-          }}
-        />
-      )}
-      {finished && sessionSection}
-      <TaskDetailPullRequestCiSection
-        key={`pr-ci:${task.path}`}
-        taskId={task.id}
-        repositoryRecords={branchPr.repositoryRecords}
-        hasRecordedPullRequests={hasRecordedPullRequests}
-        ciMonitorRecord={ciMonitorRecord}
-        prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
-        remoteCi={metadata?.remoteCi}
-      />
-      {finished ? (
-        <>
-          <TaskGeneralInfoSection
-            {...generalProps}
-            resumeSession={scheduler?.piSessionPath ? resumeSession : undefined}
-            warnings={task.kanbanReadWarnings}
-            storedNotes={metadata?.warnings}
-          />
-          <details className="kanban-detail-section kanban-technical-details">
-            <summary>Technical details</summary>
-            <div className="kanban-detail-section" role="group" aria-label="Execution fields">
-              <TaskExecutionFields general={details.general} />
-            </div>
-            {technicalSections}
-          </details>
-        </>
-      ) : (
-        <>
-          <TaskGeneralInfoSection
-            {...generalProps}
-            technicalFields={
-              <TaskExecutionFields general={details.general} resumeSession={resumeSession} />
-            }
-          />
-          {technicalSections}
-        </>
-      )}
     </div>
   );
 }

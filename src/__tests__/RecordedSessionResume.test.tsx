@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { KanbanDetailRail } from "../features/kanban/ui/KanbanDetailRail";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
@@ -47,9 +48,9 @@ function scheduler(piSessionPath: string | null, piSessionName: string | null = 
   };
 }
 
-function card(piSessionPath: string | null, taskId = "T9001") {
+function card(piSessionPath: string | null, finished = false) {
   const task = makeTaskSummary({
-    id: taskId,
+    ...(finished ? { statusText: "✅ Done", reviewVerdict: "keep" } : {}),
     kanban: makeKanbanMetadata({ scheduler: scheduler(piSessionPath) }),
   });
   return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
@@ -80,14 +81,36 @@ function shellValue(
   };
 }
 
-function ui(value: PiSessionShellContextValue, piSessionPath: string | null, mode = "kanban") {
+function detail(
+  mode: "kanban" | "cockpit",
+  props: Pick<
+    React.ComponentProps<typeof KanbanTaskDetailContent>,
+    "card" | "onResumeDispatcher" | "localResumeSessionPath"
+  >,
+) {
+  return mode === "kanban" ? (
+    <KanbanDetailRail
+      {...props}
+      onOpenArtifact={vi.fn()}
+      onOpenTask={vi.fn()}
+      onClose={vi.fn()}
+      dispatcherSaving={false}
+      dispatcherError={null}
+    />
+  ) : (
+    <KanbanTaskDetailContent {...props} mode="cockpit" onOpenArtifact={vi.fn()} />
+  );
+}
+
+function ui(
+  value: PiSessionShellContextValue,
+  piSessionPath: string | null,
+  mode: "kanban" | "cockpit",
+  finished = false,
+) {
   return (
     <PiSessionShellContext.Provider value={value}>
-      <KanbanTaskDetailContent
-        card={card(piSessionPath)}
-        mode={mode as "kanban" | "cockpit"}
-        onOpenArtifact={vi.fn()}
-      />
+      {detail(mode, { card: card(piSessionPath, finished) })}
     </PiSessionShellContext.Provider>
   );
 }
@@ -125,7 +148,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
 
   it.each([
     { state: "missing", path: PATH, reason: "Session file unavailable" },
-    { state: "unrecorded", path: null, reason: "Session file unavailable" },
     { state: "lookup failure", path: PATH, reason: "Session lookup failed" },
   ])("uses actionable disabled Resume wording for $state", async ({ state, path, reason }) => {
     if (state === "missing") existing.clear();
@@ -254,13 +276,7 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     const shell = shellValue();
     renderWithProviders(
       <PiSessionShellContext.Provider value={shell}>
-        <KanbanTaskDetailContent
-          card={card(PATH)}
-          mode={mode}
-          onOpenArtifact={vi.fn()}
-          onResumeDispatcher={onResumeDispatcher}
-          localResumeSessionPath={PATH}
-        />
+        {detail(mode, { card: card(PATH), onResumeDispatcher, localResumeSessionPath: PATH })}
       </PiSessionShellContext.Provider>,
       { store: makeStore() },
     );
@@ -271,10 +287,36 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
   });
 
   it("renders no Resume outside a session shell", () => {
-    renderWithProviders(
-      <KanbanTaskDetailContent card={card(PATH)} mode={mode} onOpenArtifact={vi.fn()} />,
-      { store: makeStore() },
-    );
+    renderWithProviders(detail(mode, { card: card(PATH) }), { store: makeStore() });
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
   });
+});
+
+it.each([false, true])(
+  "places the only Kanban session Resume directly before Close (finished: %s)",
+  async (finished) => {
+    existing.clear();
+    const shell = shellValue();
+    const { rerender } = renderWithProviders(ui(shell, PATH, "kanban", finished), {
+      store: makeStore(),
+    });
+    const close = screen.getByRole("button", { name: "Close Kanban detail" });
+    expect(resumeButton().closest("header")).toBe(close.closest("header"));
+    expect(
+      resumeButton().compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      await within(close.closest("header")!).findByText("Session file unavailable"),
+    ).toBeVisible();
+    rerender(ui(shell, null, "kanban", finished));
+    expect(screen.getByRole("button", { name: "Close Kanban detail" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  },
+);
+
+it("places the only finished Cockpit session Resume with the review action", () => {
+  renderWithProviders(ui(shellValue(), PATH, "cockpit", true), { store: makeStore() });
+  const indicators = within(screen.getByRole("region", { name: "Indicators" }));
+  expect(indicators.getByRole("button", { name: "Review: Keep" })).toBeVisible();
+  expect(indicators.getByRole("button", { name: "Resume" })).toBe(resumeButton());
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TaskSummary } from "../../../types";
 import type { TaskSessionDetails } from "../../../shared/kanban";
 
@@ -15,11 +16,13 @@ export function TaskDetailIndicators({
   reviewed,
   cancelled,
   onOpen,
+  children,
 }: {
   task: TaskSummary;
   reviewed?: TaskSessionDetails["reviewed"];
   cancelled: boolean;
   onOpen: (indicator: TaskIndicator) => void;
+  children?: ReactNode;
 }) {
   const verdict = task.reviewVerdict ?? (task.hasReview ? "recorded" : undefined);
   const review = verdict ? (
@@ -43,27 +46,29 @@ export function TaskDetailIndicators({
   const total = task.frictionCount ?? 0;
   const unprocessed = task.unprocessedFrictionCount;
   const hasFriction = total > 0 && unprocessed != null;
-  if (!review && !hasFriction) return null;
+  if (!review && !hasFriction && !children) return null;
 
   return (
-    <section className="kanban-detail-section kanban-task-indicators" aria-label="Indicators">
-      <div className="kanban-detail-actions">
-        {typeof review === "string" ? <span>{review}</span> : review}
-        {hasFriction && (
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpen("friction")}
-          >
-            {unprocessed > 0 && (
-              <span className="kanban-task-indicator-warning" aria-hidden="true">
-                !
-              </span>
-            )}
-            Friction: {total - unprocessed} of {total} processed
-          </button>
-        )}
-      </div>
+    <section
+      className="kanban-task-indicators"
+      aria-label={review || hasFriction ? "Indicators" : "Session actions"}
+    >
+      {typeof review === "string" ? <span>{review}</span> : review}
+      {hasFriction && (
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={() => onOpen("friction")}
+        >
+          {unprocessed > 0 && (
+            <span className="kanban-task-indicator-warning" aria-hidden="true">
+              !
+            </span>
+          )}
+          Friction: {total - unprocessed} of {total} processed
+        </button>
+      )}
+      {children}
     </section>
   );
 }
