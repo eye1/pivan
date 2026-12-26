@@ -33,16 +33,20 @@ export function AiSessionResume({
       >
         Resume
       </button>
-      {unavailable ? (
-        <small className="kanban-branch-muted" id={reasonId}>
-          {resume.reason}
-        </small>
-      ) : null}
-      {resume.error ? (
-        <small className="kanban-error-text" role="alert">
-          {resume.error}
-        </small>
-      ) : null}
+      {(unavailable || resume.error) && (
+        <span className="kanban-ai-session-feedback">
+          {unavailable && (
+            <small className="kanban-branch-muted" id={reasonId}>
+              {resume.reason}
+            </small>
+          )}
+          {resume.error && (
+            <small className="kanban-error-text" role="alert">
+              {resume.error}
+            </small>
+          )}
+        </span>
+      )}
     </span>
   );
 }

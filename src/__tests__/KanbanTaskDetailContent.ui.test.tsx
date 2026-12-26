@@ -212,7 +212,7 @@ it("keeps the unfinished section order and field groups", () => {
   expect(within(evidence).getAllByRole("listitem")).toHaveLength(2);
 });
 
-it("orders finished task sections and keeps obligations outside technical details", async () => {
+it("shows finished execution and lower sections in order, with warnings and notes once", async () => {
   vi.mocked(invoke).mockImplementation(async (command) =>
     command === "read_task_sessions"
       ? {
@@ -245,29 +245,33 @@ it("orders finished task sections and keeps obligations outside technical detail
       ),
     ).toEqual([
       "Task brief",
-      "Indicators",
-      "Task sessions",
+      "Sessions and indicators",
       "PR/CI",
       "General info",
-      "Technical details",
+      "Task resources",
+      "Workspace and branch context",
+      "Task files",
+      "Evidence",
+      "Raw transitions and warnings",
     ]);
-    const summary = screen.getByText("Technical details");
-    const technical = summary.closest("details")!;
-    expect(technical.open).toBe(false);
-    expect(within(technical).getByText("Last run settled.", { selector: "dd" })).not.toBeVisible();
+    const group = within(screen.getByRole("group", { name: "Sessions and indicators" }));
+    expect(group.getByRole("region", { name: "Task sessions" })).toBeVisible();
+    expect(group.getByRole("region", { name: "Indicators" })).toBeVisible();
+    const general = within(section("General info"));
+    for (const text of ["Follow up on the pending check.", "Last run settled.", "Resume failed."]) {
+      expect(general.getByText(text)).toBeVisible();
+    }
+    expect(general.getByRole("list", { name: "Engineering observations" })).toBeVisible();
+    const transitionToggle = screen.getByText("Raw transitions and warnings");
+    fireEvent.click(transitionToggle);
     for (const text of [
-      "Follow up on the pending check.",
       "A metadata field could not be read.",
       "Cleanup failed; the worktree remains.",
-      "Resume failed.",
     ]) {
-      expect(screen.getByText(text)).toBeVisible();
-      expect(technical).not.toContainElement(screen.getByText(text));
+      const message = screen.getByText(text);
+      expect(message).toBeVisible();
+      expect(transitionToggle.parentElement).toContainElement(message);
     }
-    expect(screen.getByRole("list", { name: "Engineering observations" })).toBeVisible();
-    fireEvent.click(summary);
-    expect(technical.open).toBe(true);
-    expect(within(technical).getByRole("heading", { name: "Task resources" })).toBeVisible();
   } finally {
     vi.mocked(invoke).mockImplementation(async () => null);
   }
@@ -292,7 +296,6 @@ it("keeps inventory errors with their controls and a real Cancelled blocker outs
     act(() => {
       store.dispatch(workspaceLoaded(makePivanWorkspaceWithTasks([card.task])));
     });
-    const summary = screen.getByText("Technical details");
     const general = within(section("General info"));
     expect(general.getByRole("list", { name: "Current blockers and gates" })).toHaveTextContent(
       "Autonomy level must be A1 or higher.",
@@ -300,8 +303,7 @@ it("keeps inventory errors with their controls and a real Cancelled blocker outs
     expect(
       general.queryByText(/not dispatchable|Git scan denied|Source catalog denied/),
     ).toBeNull();
-    expect(await screen.findByText(/Git scan denied/)).not.toBeVisible();
-    fireEvent.click(summary);
+    expect(await screen.findByText(/Git scan denied/)).toBeVisible();
     const branch = within(screen.getByRole("region", { name: "Workspace and branch context" }));
     expect(branch.getByRole("button", { name: "Refresh workspace Git context" })).toBeVisible();
     expect(branch.getByRole("status")).toHaveTextContent("Git scan denied.");

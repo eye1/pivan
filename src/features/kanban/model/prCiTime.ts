@@ -59,8 +59,12 @@ export function parsePrCiTime(value: unknown): KanbanCiTime | undefined {
   };
 }
 
+function minuteValue(seconds: number): string {
+  return seconds > 0 && seconds < 6 ? "<0.1" : (seconds / 60).toFixed(1);
+}
+
 export function formatCiMinutes(seconds: number): string {
-  return `${seconds > 0 && seconds < 6 ? "<0.1" : (seconds / 60).toFixed(1)} min`;
+  return `${minuteValue(seconds)} min`;
 }
 
 function resultSeconds(run: KanbanCiTimeRun): number | null {
@@ -90,9 +94,16 @@ export function presentPrCiTime(record: KanbanCiTime) {
     });
   }
   const count = runs.length;
-  const summary = `CI time · ${count} ${count === 1 ? "run" : "runs"} · ${formatCiMinutes(used)} used`;
+  const hasRunnerTime = runs.some((run) => run.runners.length > 0);
+  const usedSummary = hasRunnerTime ? `${formatCiMinutes(used)} used` : "used time unavailable";
+  const summary = `CI time · ${count} ${count === 1 ? "run" : "runs"} · ${usedSummary}`;
   return {
     rows,
+    totals: {
+      resultMinutes: slowest === null ? null : minuteValue(slowest),
+      usedMinutes: hasRunnerTime ? minuteValue(used) : null,
+      count,
+    },
     summary:
       slowest === null
         ? summary

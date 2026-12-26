@@ -4,6 +4,7 @@ import type { KanbanCard } from "../model/kanbanBoard";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 import { CardSignalBadges } from "./KanbanCardSignals";
 import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
+import { AiSessionResume } from "./KanbanAiSessionField";
 
 export function KanbanDetailRail({
   card,
@@ -28,6 +29,7 @@ export function KanbanDetailRail({
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
+  const scheduler = card.metadata?.scheduler;
 
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
@@ -48,9 +50,16 @@ export function KanbanDetailRail({
             Task-first details from checklist, kanban.json, branch state, and live session data.
           </p>
         </div>
+        {scheduler?.piSessionPath && (
+          <AiSessionResume
+            sessionPath={scheduler.piSessionPath}
+            sessionName={scheduler.piSessionName}
+            reasonId={`kanban-header-resume-reason-${task.id}`}
+          />
+        )}
         <button
           type="button"
-          className="secondary-button compact-button"
+          className="secondary-button compact-button kanban-detail-close"
           onClick={onClose}
           aria-label="Close Kanban detail"
         >
