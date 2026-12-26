@@ -14,7 +14,6 @@ import task_completion
 from git_mutation_lock import COMMAND, kanban_writer, task_folder
 import task_scratch_hygiene
 from atomic_write import write_atomic
-from friction_entry_rules import count_entries
 from llm_turn_session import count_assistant_turns
 from kanban_schema_runtime import validate as validate_kanban
 from task_closure import fact
@@ -39,9 +38,6 @@ from task_completion_policy import (
 )
 from task_scratch import task_workspace
 from task_start import COMPLETION_ACKNOWLEDGMENTS
-
-
-FRICTION_PREVIEW_MAX_BYTES = 2 * 1024 * 1024
 
 
 @dataclass
@@ -78,7 +74,6 @@ class FinalizeResult:
     completed_tails: list[str] = field(default_factory=list)
     pending_tail: str | None = "lifecycle"
     scratch_hygiene: dict | None = None
-    friction_entries: int | None = None
     llm_turns: int | None = None
 
 
@@ -384,14 +379,6 @@ def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owne
     return True
 
 
-def friction_entry_count(task_dir: Path) -> int | None:
-    try:
-        data = task_completion.read_regular(task_dir / "friction.md", max_bytes=FRICTION_PREVIEW_MAX_BYTES)
-        return count_entries(data.decode("utf-8")) if data is not None else 0
-    except (OSError, ValueError):
-        return None
-
-
 def recorded_session_path(metadata: dict) -> object:
     scheduler = metadata.get("scheduler")
     return scheduler.get("piSessionPath") if isinstance(scheduler, dict) else None
@@ -570,7 +557,6 @@ def finalize(
                               if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no completion was persisted.")
     finally:
         if result.outcome in {"finalized", "finalized-partial"}:
-            result.friction_entries = friction_entry_count(ctx.task_dir)
             result.llm_turns = count_assistant_turns(session_path)
         if result.lifecycle_persisted and result.pending_tail is not None and result.outcome != "finalized":
             result.next_action = recovery_next_action(

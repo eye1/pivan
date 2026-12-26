@@ -35,7 +35,3 @@ def entry_blocks(content: str):
             block.append((line, not fence))
     if block is not None:
         yield block
-
-
-def count_entries(content: str) -> int:
-    return sum(1 for _ in entry_blocks(content))

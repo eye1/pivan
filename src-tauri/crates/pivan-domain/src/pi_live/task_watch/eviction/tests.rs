@@ -39,6 +39,7 @@ fn report(task: &str, request: Option<&str>, transcript: &str) -> IdleEvent {
             last_response: "Outcome".into(),
             truncated: false,
             transcript: transcript.into(),
+            recorded_facts: None,
         },
     }
 }

@@ -1,5 +1,5 @@
 use super::{
-    store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
+    facts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
     WatchSession,
 };
 use crate::duty::{self, runs, work, Lease, Trigger};
@@ -254,6 +254,21 @@ fn sessions_on(handles: &Handles, workspace: &str, task: &str) -> Vec<Value> {
         .collect()
 }
 
+pub(super) fn task_item(handles: &Handles, workspace: &str, item: &OpenItem) -> Value {
+    let folder = Path::new(workspace).join(&item.task);
+    let kanban = facts::read_kanban(&folder);
+    json!({
+        "task": item.task,
+        "path": folder,
+        "closedAt": chrono::DateTime::from_timestamp_millis(item.closed_at_ms)
+            .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+        "reviewDecided": item.review_decided,
+        "unprocessedFriction": item.unprocessed_friction,
+        "sessions": sessions_on(handles, workspace, &item.task),
+        "recordedFacts": facts::summarize(&folder, kanban.as_ref()),
+    })
+}
+
 pub(super) fn list(
     handles: &mut Handles,
     sid: &str,
@@ -273,17 +288,7 @@ pub(super) fn list(
     let found = unwatched(handles, store, &workspace, found);
     let items: Vec<_> = found
         .iter()
-        .map(|item| {
-            json!({
-                "task": item.task,
-                "path": Path::new(&workspace).join(&item.task),
-                "closedAt": chrono::DateTime::from_timestamp_millis(item.closed_at_ms)
-                    .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
-                "reviewDecided": item.review_decided,
-                "unprocessedFriction": item.unprocessed_friction,
-                "sessions": sessions_on(handles, &workspace, &item.task),
-            })
-        })
+        .map(|item| task_item(handles, &workspace, item))
         .collect();
     let runs = if on { runs } else { Vec::new() };
     if let Some(duty) = handles

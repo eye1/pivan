@@ -1,6 +1,16 @@
 pub fn count_unprocessed_entries(content: &str) -> u32 {
+    count_entries(content).unprocessed
+}
+
+#[derive(Default)]
+pub(super) struct Counts {
+    pub(super) total: u32,
+    pub(super) unprocessed: u32,
+}
+
+pub(super) fn count_entries(content: &str) -> Counts {
     let mut fence = None;
-    let mut count = 0;
+    let mut counts = Counts::default();
     let mut unprocessed = false;
     for line in content.lines() {
         let delimiter = fence_delimiter(line);
@@ -15,7 +25,8 @@ pub fn count_unprocessed_entries(content: &str) -> u32 {
         {
             fence = Some((marker, length));
         } else if is_entry_heading(line) {
-            count += u32::from(unprocessed);
+            counts.total += 1;
+            counts.unprocessed += u32::from(unprocessed);
             unprocessed = true;
         } else if line
             .strip_prefix("- Processed: ")
@@ -24,7 +35,8 @@ pub fn count_unprocessed_entries(content: &str) -> u32 {
             unprocessed = false;
         }
     }
-    count + u32::from(unprocessed)
+    counts.unprocessed += u32::from(unprocessed);
+    counts
 }
 
 fn fence_delimiter(line: &str) -> Option<(u8, usize, &str)> {

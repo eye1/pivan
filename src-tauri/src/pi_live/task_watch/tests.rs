@@ -30,6 +30,7 @@ pub(super) fn event(task: &str, role: Role, response: &str) -> IdleEvent {
             last_response: response.into(),
             truncated: false,
             transcript: "/history.jsonl".into(),
+            recorded_facts: None,
         },
     }
 }
@@ -81,6 +82,68 @@ fn offline_events_survive_reopen_and_keep_latest_per_task_and_role() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn terminal_implementation_events_and_duty_items_share_saved_facts() {
+    let root = tempfile::tempdir().unwrap();
+    let world = TaskWorld::new(root.path());
+    let task = "epics/E0001-demo/T0001-one";
+    let folder = world.task("E0001-demo", "T0001-one", "✅ Done");
+    let board = folder.join("kanban.json");
+    std::fs::write(&board, json!({
+        "schemaVersion": 1,
+        "currentLane": "Review/PR",
+        "repositories": [{"pullRequests": [{"number": 19, "state": "merged", "ci": "success"}]}],
+    }).to_string()).unwrap();
+    let binding = Binding {
+        workspace: root.path().to_str().unwrap().into(),
+        transcript: "/worker.jsonl".into(),
+        store: root.path().join("watches.json"),
+    };
+    let event = |role| {
+        let reply = "é".repeat(5000);
+        let (ending, response) = run_turn(&mut Turn::default(), Input::Direct, &reply).unwrap();
+        idle_event(
+            &binding,
+            task.into(),
+            None,
+            "worker",
+            role,
+            ending,
+            response,
+        )
+    };
+    let worker = event(Role::Implementation);
+    assert_eq!(worker.payload.lane.as_deref(), Some("Review/PR"));
+    assert!(worker.payload.truncated);
+    let facts = worker.payload.recorded_facts.as_deref().unwrap();
+    assert!(facts.contains("PR #19"));
+    assert!(facts.contains("Friction: 0 total, 0 unprocessed"));
+    let item = pivan_domain::duty::open_item(task, 1, "", "").unwrap();
+    let listed = duty::task_item(&HashMap::new(), &binding.workspace, &item);
+    assert_eq!(listed["recordedFacts"], facts);
+    for role in [Role::Planning, Role::Review] {
+        let wire = serde_json::to_value(event(role)).unwrap();
+        assert!(wire["payload"].get("recordedFacts").is_none());
+    }
+
+    crate::test_support::task_world::write_status(&folder, "❌ Cancelled");
+    std::fs::write(&board, "broken JSON").unwrap();
+    std::fs::write(folder.join("friction.md"), [0xff]).unwrap();
+    let cancelled = event(Role::Implementation).payload.recorded_facts.unwrap();
+    assert!(cancelled.contains("PR records: unavailable"));
+    assert!(cancelled.contains("Friction: unavailable"));
+    assert_eq!(
+        event(Role::Implementation)
+            .payload
+            .recorded_facts
+            .as_deref(),
+        Some(cancelled.as_str())
+    );
+
+    crate::test_support::task_world::write_status(&folder, "🟡 In progress");
+    assert!(event(Role::Implementation).payload.recorded_facts.is_none());
 }
 
 fn run_turn(turn: &mut Turn, input: Input, text: &str) -> Option<(&'static str, turn::Response)> {

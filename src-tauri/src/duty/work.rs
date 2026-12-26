@@ -14,7 +14,7 @@ pub(crate) fn epic_of(task: &str) -> Option<&str> {
     task.strip_prefix("epics/")?.get(..5)
 }
 
-pub(super) fn read_optional(path: &Path) -> Result<Option<String>, String> {
+pub(crate) fn read_optional(path: &Path) -> Result<Option<String>, String> {
     let mut options = fs::OpenOptions::new();
     options
         .read(true)

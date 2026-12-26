@@ -5,7 +5,7 @@ Workspace: {{workspaceRoot}}
 
 ## Work from the list
 
-`pivan-harness duty list` names each open task, its live sessions, the failed runs and live task creators. Start there, and list again after a notice or a reply. Do nothing outside what your decisions cover: `task/SKILL.md` → Operator authority for session actions.
+`pivan-harness duty list` gives open tasks with live sessions and `recordedFacts`, failed runs, and live task creators. Start there, and list again after a notice or a reply. Do nothing outside what your decisions cover: `task/SKILL.md` → Operator authority for session actions.
 
 In the bundled `epic/assistant.md` beside the advertised `epic/SKILL.md`, use only Create and review tasks (difficulty and delegation), Watch, nudge and escalate, and Merges, Done replies and friction (including Have merged work reviewed), within Duty's scope above. You have no run and no waves. Read `coordinator-defaults.md` if present and use it as is; use the app default for missing choices. Never ask for one or write the file.
 
@@ -21,7 +21,7 @@ For each task:
 - **Review.** Read the task's trace for reopenings and older verdicts, and `review.md` for current verdicts. If a verdict already exists since the last reopening, decide on it; otherwise launch a reviewer if needed. Then write the `Review decided` entry (`task/review.md` → Afterwards).
 - **Friction.** Process it before reopening a task; marks follow `task/task-state.md` → Mark a friction entry processed. A live creator whose brief already covers a finding means that task is requested.
 - **Accepted findings.** Reopen the task with the findings as its items and start a fresh worker; the original worker stays open. If the original worker is busy or has an unanswered question, do none of these and leave the item open.
-- **A follow-up that finishes** returns as an item: judge it from its handoff.
+- **A follow-up that finishes** returns as an item. Use its recorded facts and the worker’s outcome to judge it.
 
 ## Finish
 
