@@ -61,7 +61,7 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     from branch_health_store import Store
     enrolled = Store(workspace).load()
     assert "example/fixture" in enrolled["repositories"]
-    associations = list(enrolled["tasks"].values())
-    assert len(associations) == 1
-    assert associations[0]["revision"] == git.head and associations[0]["base"] == "main"
-    assert associations[0]["result"] is None
+    assert list(enrolled["tasks"].values()) == [{
+        "taskPath": str(task), "repository": "example/fixture", "pr": pr["number"],
+        "prUrl": pr["url"], "base": pr["baseRefName"], "kind": "delivery",
+    }]

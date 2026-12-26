@@ -113,8 +113,11 @@ def test_explicit_merged_enrollment_preserves_old_uncertain_control_without_repl
     assert result["monitoring"] == "protected-branches" and result["kanban"] == str(queued[0])
     assert queued[0].read_bytes() == before
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire
-    contexts = list(Store(queued[0].parents[3]).load()["tasks"].values())
-    assert len(contexts) == 1 and contexts[0]["revision"] == "b" * 40 and contexts[0]["result"] is None
+    associations = Store(queued[0].parents[3]).load()["tasks"]
+    assert associations == {result["associationId"]: {
+        "taskPath": str(queued[0].parent), "repository": "example/fixture", "pr": merged["number"],
+        "prUrl": merged["url"], "base": merged["baseRefName"], "kind": "delivery",
+    }}
 
 
 @pytest.mark.parametrize("granted", [False, True])

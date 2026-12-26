@@ -162,11 +162,11 @@ def setup_incremental_monitor(root, task, *, population):
         target = task.parent / f'T{3000 + number:04d}-undated'
         write_raw(target / 'checklist.md', '## Status: ✅ Done\n')
         write_raw(target / 'kanban.json', '{"repositories": [{"name": "example/archival", "baseBranch": "main"}]}')
-    def finite(value):
+    def seed_associations(value):
         for name in ('T0280-incident', 'T0300-report', 'T0301-report', 'T0302-report', 'T0303-report', 'T0283-monitoring'):
             branch_health.enroll(value, REPOSITORY, {'taskPath': str(task.parent / name), 'base': 'main',
                                 'kind': 'requested-revision'})
-    Store(root).update(finite)
+    Store(root).update(seed_associations)
     commit_fixture(root, 'Synthetic semantic monitor' if population is None else f'Synthetic {population}-reference monitor workload')
 
 
