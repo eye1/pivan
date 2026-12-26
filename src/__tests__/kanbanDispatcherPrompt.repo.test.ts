@@ -106,7 +106,6 @@ describe("dispatcher prompt structure and routing", () => {
       parsePiTaskHandoff(lines, 0),
       "The completed handoff starts open and the marker separates the operator action",
     ).toMatchObject({
-      status: "done",
       defaultOpen: true,
       text: summary.join("\n"),
       needsYou: "fixture action",

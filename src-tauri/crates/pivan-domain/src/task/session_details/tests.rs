@@ -26,8 +26,8 @@ fn add(builder: &mut SessionDetailsBuilder, review: bool, entries: Vec<Value>) {
     } else {
         SessionRole::Worker
     };
-    let observation = builder.observe_transcript(role, entries.into_iter().map(Ok::<_, ()>));
-    builder.add_session(role, observation.unwrap());
+    let rows = builder.session_rows(role, entries.into_iter().map(Ok::<_, ()>));
+    builder.add_rows(rows.unwrap());
 }
 
 fn reopen(minute: u8) -> KanbanTransition {
@@ -194,9 +194,8 @@ fn missing_or_reversed_entry_times_preserve_unknown_and_measured_zero() {
         reply(1, "partial", usage(0.0)),
         reply(1, "partial", usage(0.0)),
     ];
-    let role = SessionRole::Planner;
-    let observation = builder.observe_transcript(role, entries.into_iter().map(Ok::<_, ()>));
-    builder.add_session(role, observation.unwrap());
+    let rows = builder.session_rows(SessionRole::Planner, entries.into_iter().map(Ok::<_, ()>));
+    builder.add_rows(rows.unwrap());
     let facts = builder.finish("");
     assert_eq!(facts.rows.len(), 2);
     assert_eq!(facts.rows[0].model.as_deref(), Some("p/partial"));
@@ -294,7 +293,6 @@ fn a_malformed_copy_is_left_out_and_the_record_stays_readable() {
     let copies = saved_sessions(&metadata);
     assert_eq!(copies.keys().collect::<Vec<_>>(), ["good.jsonl"]);
     let copy = copies.get("good.jsonl");
-    assert_eq!(copy.unwrap().handoff, None);
     assert_eq!(copy_state(copy, 3), CopyState::Shrunk);
     assert_eq!(copy_state(copy, 4), CopyState::Current);
     assert_eq!(copy_state(copy, 5), CopyState::Outdated);
@@ -334,59 +332,6 @@ fn only_a_finished_task_without_a_recent_active_run_is_saved() {
         closed_for_saving("## Status: ❌ Cancelled\n", &metadata, now),
         Some(0)
     );
-}
-
-fn handoff_reply(minute: u8, text: &str) -> Value {
-    let mut entry = reply(minute, "worker", usage(0.1));
-    entry["message"]["content"] = serde_json::json!([{"type":"text","text":text}]);
-    entry
-}
-
-#[test]
-fn only_the_latest_worker_handoff_outside_fences_is_kept() {
-    let done = "## Task handoff <!-- pivan-task-handoff: done -->\n\n**Done.**";
-    let cancelled = "## Task handoff <!-- pivan-task-handoff: cancelled -->\r\n\r\n**Cancelled.**";
-    let mut builder = SessionDetailsBuilder::new(&KanbanMetadata::default());
-    let mut user_quote = handoff_reply(18, done);
-    user_quote["message"]["role"] = "user".into();
-    add(
-        &mut builder,
-        false,
-        vec![
-            handoff_reply(4, done),
-            handoff_reply(
-                15,
-                &format!("Preface\r\n\r\n{cancelled}\r\n## Separate section"),
-            ),
-            handoff_reply(16, &format!("~~~~md\n~~~\n{done}\n~~~~")),
-            handoff_reply(17, &format!("> {}", done.lines().next().unwrap())),
-            user_quote,
-        ],
-    );
-    add(&mut builder, false, vec![handoff_reply(10, done)]);
-    add(&mut builder, true, vec![handoff_reply(21, done)]);
-    let role = SessionRole::Planner;
-    let planning = builder
-        .observe_transcript(role, [Ok::<_, ()>(handoff_reply(22, done))])
-        .unwrap();
-    builder.add_session(role, planning);
-    assert_eq!(
-        builder.finish("").handoff,
-        Some(format!("{cancelled}\r\n## Separate section"))
-    );
-}
-
-#[test]
-fn an_oversized_newer_handoff_does_not_render_partial_or_stale_text() {
-    let done = "## Task handoff <!-- pivan-task-handoff: done -->\n\n**Done.**";
-    let mut builder = SessionDetailsBuilder::new(&KanbanMetadata::default());
-    add(&mut builder, false, vec![handoff_reply(4, done)]);
-    add(
-        &mut builder,
-        false,
-        vec![handoff_reply(9, &format!("{done}\n{}", "π".repeat(9000)))],
-    );
-    assert_eq!(builder.finish("").handoff, None);
 }
 
 #[test]

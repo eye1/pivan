@@ -10,8 +10,6 @@ import { ReplyCopyButton } from "./ReplyCopyButton";
 
 export type PiMarkdownLinkHandler = (href: string | undefined) => void;
 
-const LinkAvailability = React.createContext<((href: string) => boolean) | null>(null);
-
 function PiMarkdownLink({
   href,
   children,
@@ -21,14 +19,8 @@ function PiMarkdownLink({
   children: React.ReactNode;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }) {
-  const canOpen = React.useContext(LinkAvailability);
   const trimmedHref = href.trim();
-  if (
-    !trimmedHref ||
-    trimmedHref.startsWith("#") ||
-    hasUnsafePiMarkdownProtocol(trimmedHref) ||
-    (canOpen && !canOpen(trimmedHref))
-  ) {
+  if (!trimmedHref || trimmedHref.startsWith("#") || hasUnsafePiMarkdownProtocol(trimmedHref)) {
     return <span className="pi-safelink">{children}</span>;
   }
 
@@ -141,33 +133,6 @@ function HandoffBody({
         (body, index) => body.trim() && <SimplePiMarkdown key={index} text={body} {...markdown} />,
       )}
     </>
-  );
-}
-
-export function PiTaskResult({
-  className,
-  text,
-  status,
-  canOpenLink,
-  onOpenMarkdownLink,
-}: {
-  className: string;
-  text: string;
-  status: "done" | "cancelled";
-  canOpenLink: (href: string) => boolean;
-  onOpenMarkdownLink: PiMarkdownLinkHandler;
-}) {
-  const handoff = parsePiTaskHandoff(text.split(/\r?\n/), 0);
-  if (handoff?.status !== status || (!handoff.text.trim() && !handoff.needsYou.trim())) return null;
-  return (
-    <section className={className} aria-label="Result">
-      <h3>Result</h3>
-      <div className="pi-entry-body pi-entry-markdown">
-        <LinkAvailability.Provider value={canOpenLink}>
-          <HandoffBody handoff={handoff} onOpenMarkdownLink={onOpenMarkdownLink} nestedLists />
-        </LinkAvailability.Provider>
-      </div>
-    </section>
   );
 }
 

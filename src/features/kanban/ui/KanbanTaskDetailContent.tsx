@@ -14,7 +14,6 @@ import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
 import { useTaskSessions } from "../hooks/useTaskSessions";
 import { TaskSessionSection } from "./TaskSessionSection";
-import { TaskResultSection } from "./TaskResultSection";
 import { TaskDetailIndicators, type TaskIndicator } from "./TaskDetailIndicators";
 import { TaskResourceSection } from "./TaskResourceSection";
 import {
@@ -66,7 +65,6 @@ export function KanbanTaskDetailContent({
   const cancelled = isCancelledTask(task);
   const sessions = useTaskSessions(task.path);
   const sessionSection = <TaskSessionSection result={sessions} showReviewed={!finished} />;
-  const handoff = sessions.status === "ready" ? sessions.facts.handoff : undefined;
   const reviewed =
     sessions.status === "ready"
       ? sessions.facts.reviewed
@@ -184,14 +182,6 @@ export function KanbanTaskDetailContent({
       <TaskBriefSection card={card} brief={details.brief}>
         {!finished && sessionSection}
       </TaskBriefSection>
-      {finished && handoff && (
-        <TaskResultSection
-          task={task}
-          handoff={handoff}
-          status={cancelled ? "cancelled" : "done"}
-          mode={mode}
-        />
-      )}
       {finished && (
         <TaskDetailIndicators
           task={task}

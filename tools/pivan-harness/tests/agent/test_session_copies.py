@@ -81,10 +81,7 @@ def test_a_reopened_running_or_damaged_task_is_skipped(tmp_path, status, metadat
 def test_a_cancelled_task_with_a_stale_run_is_saved(tmp_path):
     stale = scheduler_record(runState="running", lastHeartbeat="2026-01-01T00:00:00Z")
     task = finished(tmp_path, status="❌ Cancelled", metadata={"currentLane": "Cancelled", "scheduler": stale})
-    copy = {**entry("a.jsonl"), "handoff": {
-        "at": 1,
-        "text": "## Task handoff <!-- pivan-task-handoff: cancelled -->\n\n**Stopped by request.**",
-    }}
+    copy = entry("a.jsonl")
     assert session_copies.save(tmp_path, batch(task, copy))["written"] == 1
     assert json.loads((task / "kanban.json").read_text())["savedSessions"] == [copy]
 
