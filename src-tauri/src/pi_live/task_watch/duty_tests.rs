@@ -332,7 +332,7 @@ fn duty_replaces_the_worker_of_a_task_it_reopened_and_cannot_close_one() {
     assert_eq!(replaced(&world).as_deref(), Some("worker"));
     assert_eq!(
         world.close("implementation").unwrap_err(),
-        "A duty session closes only its reviewers and creators"
+        "A duty session closes only its reviewers, friction sessions and creators"
     );
 }
 
@@ -450,7 +450,14 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     record_started(&mut world.handles(), "duty", "reviewer");
     assert_eq!(route(&world).unwrap(), "reviewer");
     let task = world.workspace.join(TASK);
-    let spawn = |caller: &str| check_spawn(&world.handles(), caller, task.to_str().unwrap(), true);
+    let spawn = |caller: &str| {
+        check_spawn(
+            &world.handles(),
+            caller,
+            task.to_str().unwrap(),
+            super::super::Role::Review,
+        )
+    };
     spawn("duty").unwrap();
     world.switch(false);
     assert!(spawn("duty").is_err());
@@ -631,7 +638,8 @@ const DUTY_OFF: &str =
     "Duty is off for this epic or this session was stopped. No message was sent.";
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
 const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
-const DUTY_CLOSES: &str = "A duty session closes only its reviewers and creators";
+const DUTY_CLOSES: &str =
+    "A duty session closes only its reviewers, friction sessions and creators";
 
 fn case_world() -> World {
     let mut world = World::new();
@@ -915,16 +923,18 @@ fn case_table_duty() {
             DUTY_CLOSES,
             "{worker}"
         );
-        let refused = "A duty session may only review an open item or start a task it reopened";
+        let refused = "A duty session may only inspect an open item or start a task it reopened";
         for action in ["resume", "approve-chain"] {
             assert_eq!(world.authorize(sid, action, task).unwrap_err(), refused);
         }
         let review = if task == TASK {
             Ok(())
         } else {
-            Err("Only a current duty item can be reviewed".to_owned())
+            Err("Only a current duty item can be reviewed or inspected for friction".to_owned())
         };
-        assert_eq!(world.authorize(sid, "review", task), review, "{worker}");
+        for action in ["review", "friction"] {
+            assert_eq!(world.authorize(sid, action, task), review, "{worker}");
+        }
         assert_eq!(
             world.authorize(sid, "start", task).unwrap_err(),
             "Only a task this duty session reopened can be started"
@@ -967,7 +977,8 @@ fn case_table_two_live_sessions_on_one_task() {
     world.worker("second", WATCHED);
     world.enable_coordinator();
     let (coordinator, duty) = ("coordinator", "duty");
-    let unnamed = "More than one live session; specify --role planning, implementation or review";
+    let unnamed =
+        "More than one live session; specify --role planning, implementation, review or friction";
     let named = "More than one live session has that role; close the duplicate before messaging";
     let role = Some("implementation");
     assert_eq!(
@@ -995,7 +1006,7 @@ fn case_table_two_live_sessions_on_one_task() {
 
 #[test]
 fn every_other_session_type_is_refused() {
-    use PiSessionDisplayType::{Creator, Duty, Other, Reviewer, Task};
+    use PiSessionDisplayType::{Creator, Duty, Friction, Other, Reviewer, Task};
     let _env = env_guard();
     let world = case_world();
     let sid = "coordinator";
@@ -1005,6 +1016,7 @@ fn every_other_session_type_is_refused() {
         Some(Task),
         Some(Creator),
         Some(Reviewer),
+        Some(Friction),
         Some(Duty),
     ] {
         world.enable_coordinator();

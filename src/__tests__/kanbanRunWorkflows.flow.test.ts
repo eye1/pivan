@@ -26,6 +26,7 @@ vi.mock("../services/promptTemplates", () => ({
         "kanban-dispatcher":
           "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
         "task-reviewer": "{{taskId}} {{taskSlug}} {{taskPath}} {{requestBlock}}",
+        "task-friction": "{{taskId}} {{taskSlug}} {{taskPath}}",
       } as Record<string, string>
     )[id],
   })),
@@ -166,8 +167,8 @@ function fixture(failure?: string) {
         step("registered");
         return true;
       },
-      registerReviewer: () => {
-        step("registeredReviewer");
+      registerSideSession: ({ displayType }) => {
+        step(`registered:${displayType}`);
       },
       activateTask: async () => {
         step("activate");
@@ -223,7 +224,8 @@ describe("Kanban Start/Resume application contracts", () => {
         prompt = input;
       };
       const before = new Map(f.files);
-      const review = createKanbanRunWorkflows(f.ports).review({
+      const review = createKanbanRunWorkflows(f.ports).sideSession({
+        action: "review",
         task: f.task,
         claim: { sessionId: "origin", requestId: "id" },
         request: "Make ``` faster",
@@ -236,13 +238,35 @@ describe("Kanban Start/Resume application contracts", () => {
         expect(f.events.indexOf("setExplicitModel")).toBeLessThan(f.events.indexOf("input"));
         expect(prompt).toContain("````text\nMake ``` faster\n````");
       }
-      expect(f.events).toContain("registeredReviewer");
+      expect(f.events).toContain("registered:reviewer");
       expect(start.mock.calls[0][2]).toMatchObject({ displayType: "reviewer" });
       expect(start.mock.calls[0][2]).not.toHaveProperty("taskGuidanceRole");
       expect(f.files).toEqual(before);
       expect(f.events).not.toContain("claim");
     },
   );
+
+  it("launches friction with its own identity without writing worker state", async () => {
+    const f = fixture();
+    f.ports.admission.start = async () => ({ status: "claimed", taskPath: f.task.path });
+    const path = vi.spyOn(f.ports.sessions, "buildPath");
+    const open = vi.spyOn(f.ports.sessions, "start");
+    const prompt = vi.spyOn(f.ports.sessions, "startInput");
+    const before = new Map(f.files);
+    await createKanbanRunWorkflows(f.ports).sideSession({
+      action: "friction",
+      task: f.task,
+      claim: { sessionId: "origin", requestId: "id" },
+    });
+    expect(path).toHaveBeenCalledWith(f.task.path, expect.stringMatching(/^friction-/), 1);
+    expect(open.mock.calls[0][2]).toMatchObject({ displayType: "friction" });
+    expect(prompt).toHaveBeenCalledWith(
+      expect.stringMatching(/^friction-/),
+      expect.stringContaining(f.task.path),
+    );
+    expect(f.events).toContain("registered:friction");
+    expect(f.files).toEqual(before);
+  });
 
   it.each([
     { model: { provider: "fixture", id: "model" }, thinkingLevel: "high" },

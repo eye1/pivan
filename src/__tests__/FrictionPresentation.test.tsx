@@ -83,38 +83,7 @@ describe("Cockpit Friction real presentation", () => {
     expect(container.querySelector(".task-cockpit-entry-preview")).not.toBeNull();
   });
 
-  it("maps per-card actions to source entries through newest-first ties and duplicate headings", () => {
-    const propose = vi.fn();
-    const duplicate = "### 2026-10-08 13:04 — Same heading";
-    const text = `${duplicate}\n- Finding: first\n\n### 2026-10-08 11:50 — Older\n- Finding: older\n\n${duplicate}\n- Finding: last\n- Routed to: E0001/T0123\n- Processed: 2026-10-09 · parked: next review`;
-    const { container } = render(
-      <TaskCockpitFrictionTab
-        task={makeTaskSummary()}
-        tab={makeTaskArtifactTab({ path })}
-        content={text}
-        onOpenMarkdownLink={vi.fn()}
-        proposalAction={{ disabledReason: null, onPropose: propose }}
-      />,
-    );
-    const cards = Array.from(container.querySelectorAll<HTMLElement>(".trace-entry-card"));
-    cards.forEach((card) =>
-      fireEvent.click(
-        within(card).getByRole("button", { name: /Propose ticket for friction entry/ }),
-      ),
-    );
-    expect(propose.mock.calls.map(([entry]) => entry.sourceIndex)).toEqual([2, 0, 1]);
-    expect(propose.mock.calls.map(([entry]) => entry.body)).toEqual([
-      "- Finding: last\n- Routed to: E0001/T0123\n- Processed: 2026-10-09 · parked: next review",
-      "- Finding: first",
-      "- Finding: older",
-    ]);
-    expect(within(cards[0]).getByRole("button").getAttribute("title")).toContain(
-      "approval before publication",
-    );
-  });
-
-  it("shows new-format Type, Layer and Recurs lines and passes the full body to the proposal action", () => {
-    const propose = vi.fn();
+  it("shows new-format Type, Layer and Recurs lines", () => {
     const text = [
       "### 2026-11-24 12:36 — task-pr ignored the worktree branch",
       "- Scope: harness",
@@ -130,7 +99,6 @@ describe("Cockpit Friction real presentation", () => {
         tab={makeTaskArtifactTab({ path })}
         content={text}
         onOpenMarkdownLink={vi.fn()}
-        proposalAction={{ disabledReason: null, onPropose: propose }}
       />,
     );
     const card = container.querySelector<HTMLElement>(".trace-entry-card");
@@ -138,10 +106,6 @@ describe("Cockpit Friction real presentation", () => {
     expect(card?.textContent).toContain("Layer: cli");
     expect(card?.textContent).toContain("Recurs: epics/E0007-x/T0391-y/friction.md");
     expect(card?.textContent).not.toContain("Routed to");
-    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: /Propose ticket/ }));
-    expect(propose.mock.calls[0][0].sourceIndex).toBe(0);
-    expect(propose.mock.calls[0][0].body).toContain("- Layer: cli");
-    expect(propose.mock.calls[0][0].body).toContain("- Recurs: epics/E0007-x/T0391-y/friction.md");
   });
 
   it("keeps a fully processed finding visible at zero unprocessed", () => {
@@ -206,9 +170,6 @@ describe("Cockpit Friction real presentation", () => {
     );
     expect(container.querySelector(".task-cockpit-entry-preview")).toBeNull();
     expect(container.querySelector(".trace-entry-card")).toBeNull();
-    expect(
-      within(container).queryByRole("button", { name: /Propose ticket for friction entry/ }),
-    ).toBeNull();
     expect(within(container).getByRole("heading", { name: "Friction — Task" })).toBeDefined();
     expect(within(container).getByText(/Retained context/)).toBeDefined();
     fireEvent.click(within(container).getByRole("button", { name: "intro link" }));

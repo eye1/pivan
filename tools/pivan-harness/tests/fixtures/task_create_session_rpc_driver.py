@@ -100,6 +100,9 @@ def watch_smoke(workspace, root, message, emit, session, steer_during_hold):
                 "review-operator": ["task-start", target, "--review", "--stdin", "--operator-message", "latest"],
                 "message-reviewer": ["task-message", target, "--role", "review", "--stdin"],
                 "close-reviewer": ["task-session-close", target, "--role", "review"],
+                "friction": ["task-start", target, "--friction"],
+                "message-friction": ["task-message", target, "--role", "friction", "--stdin"],
+                "close-friction": ["task-session-close", target, "--role", "friction"],
                 "reopen": ["task-reopen", target, "--reason", "Fixture finding", "--item", "Address the fixture finding.", "--json"]}[command]
         text = {"answer": COORDINATOR_ANSWER, "answer-creator": CREATOR_ANSWER, "finalize": FINALIZE,
                 "review": REVIEW_REQUEST, "review-operator": REVIEW_REQUEST}
@@ -193,6 +196,10 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
     if watch_smoke(workspace, root, message, emit, session, steer_during_hold):
         return
     if review_turn(workspace, root, message, emit, session, model):
+        return
+    if session.name.startswith("kanban__friction-"):
+        append(root / "friction-replies.jsonl", {"session": str(session), "prompt": message})
+        assistant(emit, session, "Fixture finding: no ticket; the existing owner covers it.")
         return
     if epic_smoke(workspace, root, message, emit, session):
         return
@@ -373,6 +380,10 @@ def seed_review_tasks(run):
             checklist = task / "checklist.md"
             checklist.write_text(checklist.read_text().replace("🟡 Not started", "✅ Done").replace("- [ ]", "- [x]"))
             metadata.update(currentLane="Done", substate="Complete")
+        if name == "T9991-review-done":
+            (task / "friction.md").write_text(
+                "### 2026-01-01 09:00 — Fixture finding\n- Finding: The existing owner covers it.\n"
+            )
         if paused:
             metadata["scheduler"] = {"runState": "succeeded", "pauseRequested": True}
         (task / "kanban.json").write_text(json.dumps(metadata))

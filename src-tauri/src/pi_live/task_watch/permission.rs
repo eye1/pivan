@@ -134,7 +134,10 @@ impl<'a> Caller<'a> {
                 .ok_or("Target session no longer live")?
                 .watch_role();
             if !may_close(role, duty.started(sid)) {
-                return Err("A duty session closes only its reviewers and creators".into());
+                return Err(
+                    "A duty session closes only its reviewers, friction sessions and creators"
+                        .into(),
+                );
             }
         }
         Ok(sid)
@@ -155,7 +158,7 @@ fn creator_target<'a>(
         "No live session for that watched creator request; use the task path after publication"
             .to_owned()
     };
-    if matches!(role, Some(Role::Implementation | Role::Review))
+    if role.is_some_and(|role| role != Role::Planning)
         || !caller.start_channel.as_ref().is_some_and(|channel| {
             channel
                 .lock()
@@ -300,9 +303,16 @@ pub(crate) fn check_spawn(
     handles: &Handles,
     caller: &str,
     task: &str,
-    reviewer: bool,
+    role: Role,
 ) -> Result<(), String> {
     snapshot(handles, caller).map_or(Ok(()), |duty| {
-        duty.check_start(if reviewer { "review" } else { "start" }, task)
+        duty.check_start(
+            if role.is_side_session() {
+                role.label()
+            } else {
+                "start"
+            },
+            task,
+        )
     })
 }

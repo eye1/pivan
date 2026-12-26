@@ -1,11 +1,8 @@
 import { expect, it } from "vitest";
 import {
-  frictionProposalDisabledReason,
   matchesCockpitLaunchOrigin,
-  matchFrictionProposalEntry,
   widgetAnalysisDisabledReason,
   type CockpitLaunchFacts,
-  type FrictionProposalOrigin,
 } from "../features/cockpit/domain/cockpitLaunchOrigins";
 import {
   eligibleDebugHydration,
@@ -23,10 +20,7 @@ const origin = {
   taskPath,
   registered: true,
   hasRpcSession: true,
-  frictionPath: `${taskPath}/friction.md`,
-  hasFriction: true,
-  hasSourceTask: true,
-} satisfies FrictionProposalOrigin;
+} satisfies CockpitLaunchFacts;
 
 it.each<[string, Partial<CockpitLaunchFacts>]>([
   ["workspace", { workspaceRoot: "/other" }],
@@ -49,48 +43,6 @@ it("reports disabled action reasons in order, and allows a registered taskless w
     "Select an available source session.",
   );
   expect(widgetAnalysisDisabledReason(true, { ...origin, taskPath: null })).toBeNull();
-  const noFile = { ...origin, hasFriction: false };
-  const noTask = { ...noFile, hasSourceTask: false };
-  const noSession = { ...noTask, sourceSessionId: null };
-  expect(frictionProposalDisabledReason(false, noSession)).toBe(
-    "Load a workspace before opening a ticket-proposal session.",
-  );
-  expect(frictionProposalDisabledReason(true, noSession)).toBe(
-    "Select a live AI source session before proposing a ticket.",
-  );
-  const taskReason = "A current source task in the selected workspace is required.";
-  expect(frictionProposalDisabledReason(true, noTask)).toBe(taskReason);
-  for (const taskPath of [
-    "/ws/epics/E0005-pivan/notes",
-    "/elsewhere/epics/E0005-pivan/T2266-source",
-  ])
-    expect(frictionProposalDisabledReason(true, { ...origin, taskPath })).toBe(taskReason);
-  expect(frictionProposalDisabledReason(true, noFile)).toBe(
-    "Load the source task's friction.md before proposing a ticket.",
-  );
-  expect(frictionProposalDisabledReason(true, origin)).toBeNull();
-});
-
-it("requires the same friction path, ordinal, heading and body, but accepts fresh evidence", () => {
-  const selected = { sourceIndex: 0, heading: "2026-12-16 10:00 — Selected", body: "Old" };
-  const content = `### ${selected.heading}\nRefreshed`;
-  const fresh = { ...selected, body: "Refreshed" };
-  expect(matchFrictionProposalEntry(origin, fresh, origin, content)?.body).toBe(fresh.body);
-  expect(matchFrictionProposalEntry(origin, selected, origin, content)).toBeNull();
-  expect(
-    matchFrictionProposalEntry(origin, fresh, { ...origin, frictionPath: "/other.md" }, content),
-  ).toBeNull();
-  expect(
-    matchFrictionProposalEntry(origin, { ...fresh, sourceIndex: 1 }, origin, content),
-  ).toBeNull();
-  expect(
-    matchFrictionProposalEntry(
-      origin,
-      { ...fresh, heading: `${fresh.heading} changed` },
-      origin,
-      content,
-    ),
-  ).toBeNull();
 });
 
 const compact: Extract<PiRpcActivityEntry, { type: "compact" }> = {

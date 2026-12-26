@@ -8,7 +8,7 @@ pub(super) struct NativeStart<'a> {
     pub directory: &'a Path,
     pub scope_check: Option<&'a crate::task_successor::ScopeCheck<'a>>,
     pub resolve_history: Option<super::ResolveHistory>,
-    pub live_reviewer: Option<String>,
+    pub live_side_session: Option<String>,
 }
 
 impl<'a> NativeStart<'a> {
@@ -18,7 +18,7 @@ impl<'a> NativeStart<'a> {
             directory,
             scope_check: None,
             resolve_history: None,
-            live_reviewer: None,
+            live_side_session: None,
         }
     }
 }
@@ -63,14 +63,14 @@ impl StartEvidence for NativeStart<'_> {
         )
         .map(|_| ())
     }
-    fn verify_review(&self, target: &str) -> Result<(), String> {
-        super::verify_review_target(self.workspace, target)
+    fn verify_done_target(&self, target: &str) -> Result<(), String> {
+        super::verify_done_target(self.workspace, target)
     }
-    fn confirm_review_session(&self, _target: &str, rpc: &str) -> Result<(), String> {
-        if self.live_reviewer.as_deref() == Some(rpc) {
+    fn confirm_side_session(&self, _target: &str, rpc: &str) -> Result<(), String> {
+        if self.live_side_session.as_deref() == Some(rpc) {
             Ok(())
         } else {
-            Err("No confirmed reviewer session; retained attempt remains uncertain".into())
+            Err("No confirmed side session; retained attempt remains uncertain".into())
         }
     }
     fn persist_launch(

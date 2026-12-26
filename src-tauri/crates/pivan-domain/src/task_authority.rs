@@ -159,14 +159,14 @@ pub struct StartRequest {
 }
 
 impl StartRequest {
-    pub fn is_review(&self) -> bool {
-        self.action == "review"
+    pub fn side_session_action(&self) -> Option<&str> {
+        matches!(self.action.as_str(), "review" | "friction").then_some(&self.action)
     }
 
     pub fn valid_review_request(&self) -> bool {
         match &self.review_request {
-            Some(text) => self.is_review() && !text.trim().is_empty() && text.len() <= 8192,
-            None => !self.is_review(),
+            Some(text) => self.action == "review" && !text.trim().is_empty() && text.len() <= 8192,
+            None => self.action != "review",
         }
     }
 }

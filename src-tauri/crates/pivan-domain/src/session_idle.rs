@@ -6,14 +6,20 @@ pub enum Role {
     Planning,
     Implementation,
     Review,
+    Friction,
 }
 
 impl Role {
+    pub fn is_side_session(self) -> bool {
+        matches!(self, Self::Review | Self::Friction)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Planning => "planning",
             Self::Implementation => "implementation",
             Self::Review => "review",
+            Self::Friction => "friction",
         }
     }
 }

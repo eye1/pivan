@@ -201,7 +201,7 @@ fn native_chain_claim_checks_every_member_and_records_the_admitting_coordinator(
     Ok(())
 }
 
-struct ReviewWorld {
+struct SideSessionWorld {
     workspace: PathBuf,
     grant: Grant,
     watch: StartWatch,
@@ -209,7 +209,7 @@ struct ReviewWorld {
     _root: tempfile::TempDir,
 }
 
-impl ReviewWorld {
+impl SideSessionWorld {
     fn new() -> Result<Self, String> {
         let root = tempfile::tempdir().map_err(|e| e.to_string())?;
         let workspace = root.path().canonicalize().map_err(|e| e.to_string())?;
@@ -233,7 +233,12 @@ impl ReviewWorld {
             .ok_or_else(|| "task path".into())
     }
 
-    fn claim(&mut self, task: &str, operator: bool) -> Result<(String, serde_json::Value), String> {
+    fn claim(
+        &mut self,
+        task: &str,
+        operator: bool,
+        role: Role,
+    ) -> Result<(String, serde_json::Value), String> {
         self.channel
             .operator_input(&format!("Review it, please {task} {operator}"))?;
         let message: serde_json::Value = serde_json::from_slice(
@@ -244,7 +249,10 @@ impl ReviewWorld {
         let id = uuid::Uuid::new_v4().simple().to_string().repeat(2);
         let mut request = json!({"taskStart":1,"id":id,"target":task,
             "targetIdentity":crate::task_successor::directory_identity(Path::new(task))?,
-            "action":"review","snapshot":[],"reviewRequest":"Make it faster"});
+            "action":role.label(),"snapshot":[]});
+        if role == Role::Review {
+            request["reviewRequest"] = json!("Make it faster");
+        }
         if operator {
             request["operatorMessageId"] = message["id"].clone();
         } else {
@@ -278,30 +286,30 @@ fn session_on(task: &str, id: &str, role: Role) -> LiveSession {
 }
 
 #[test]
-fn a_review_needs_a_done_task_authority_and_no_live_reviewer() -> Result<(), String> {
-    let mut world = ReviewWorld::new()?;
+fn friction_needs_a_done_task_authority_and_no_live_friction_session() -> Result<(), String> {
+    let mut world = SideSessionWorld::new()?;
     let done = world.task("T0001-done", "✅ Done")?;
     let open = world.task("T0002-open", "🟡 In progress")?;
 
-    let (_, outside) = world.claim(&done, false)?;
+    let (_, outside) = world.claim(&done, false, Role::Friction)?;
     assert_eq!(outside["status"], "rejected");
     assert!(outside["message"]
         .as_str()
         .is_some_and(|m| m.contains("outside")));
-    let (_, not_done) = world.claim(&open, true)?;
+    let (_, not_done) = world.claim(&open, true, Role::Friction)?;
     assert_eq!(not_done["status"], "rejected");
-    assert_eq!(not_done["action"], "review");
+    assert_eq!(not_done["action"], "friction");
     assert!(not_done["message"]
         .as_str()
         .is_some_and(|m| m.contains("Done")));
 
     world.watch.subscribe(&[&done])?;
-    world.watch.sessions = vec![session_on(&done, "reviewer", Role::Review)];
+    world.watch.sessions = vec![session_on(&done, "friction", Role::Friction)];
     for operator in [false, true] {
-        let (_, refused) = world.claim(&done, operator)?;
+        let (_, refused) = world.claim(&done, operator, Role::Friction)?;
         assert_eq!(refused["status"], "live-session");
-        assert_eq!(refused["sessionId"], "reviewer");
-        assert_eq!(refused["role"], "review");
+        assert_eq!(refused["sessionId"], "friction");
+        assert_eq!(refused["role"], "friction");
     }
     assert!(crate::task_start::CoordinatorAuthority::live_owner(&world.watch, &done).is_none());
     Ok(())
@@ -309,21 +317,26 @@ fn a_review_needs_a_done_task_authority_and_no_live_reviewer() -> Result<(), Str
 
 #[test]
 fn a_reviewer_launches_beside_the_worker_and_is_confirmed_by_its_session() -> Result<(), String> {
-    let mut world = ReviewWorld::new()?;
+    let mut world = SideSessionWorld::new()?;
     let done = world.task("T0001-done", "✅ Done")?;
     let done = done.as_str();
     world.watch.subscribe(&[done])?;
-    world.watch.sessions = vec![session_on(done, "worker", Role::Implementation)];
-    let (id, claimed) = world.claim(done, false)?;
+    world.watch.sessions = vec![
+        session_on(done, "worker", Role::Implementation),
+        session_on(done, "friction", Role::Friction),
+    ];
+    let (id, claimed) = world.claim(done, false, Role::Review)?;
     assert_eq!(claimed["status"], "claimed");
     assert_eq!(claimed["action"], "review");
     assert_eq!(claimed["reviewRequest"], "Make it faster");
     let channel = &mut world.channel;
     assert!(
-        channel.check_launch_role(&id, false).is_err(),
+        channel
+            .check_launch_role(&id, Role::Implementation)
+            .is_err(),
         "not a worker start"
     );
-    channel.check_launch_role(&id, true)?;
+    channel.check_launch_role(&id, Role::Review)?;
     channel.launch(
         &id,
         done,
@@ -357,7 +370,7 @@ fn a_reviewer_launches_beside_the_worker_and_is_confirmed_by_its_session() -> Re
 
 #[test]
 fn only_a_lone_idle_worker_of_a_reopened_task_can_be_replaced() -> Result<(), String> {
-    let world = ReviewWorld::new()?;
+    let world = SideSessionWorld::new()?;
     let task = world.task("T0001-reopened", "🟡 In progress")?;
     let board = |substate: &str, run_state: &str| {
         fs::write(
@@ -378,7 +391,12 @@ fn only_a_lone_idle_worker_of_a_reopened_task_can_be_replaced() -> Result<(), St
     board("Reopened", "idle")?;
     let reviewer = session_on(&task, "reviewer", Role::Review);
     assert_eq!(
-        replaced(vec![worker(), reviewer]).as_deref(),
+        replaced(vec![
+            worker(),
+            reviewer,
+            session_on(&task, "friction", Role::Friction)
+        ])
+        .as_deref(),
         Some("worker")
     );
     let busy = LiveSession {

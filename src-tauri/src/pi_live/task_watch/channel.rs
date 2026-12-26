@@ -671,7 +671,7 @@ fn select_target<'a>(
     };
     if matches.next().is_some() {
         return Err(if role.is_none() {
-            "More than one live session; specify --role planning, implementation or review"
+            "More than one live session; specify --role planning, implementation, review or friction"
         } else {
             "More than one live session has that role; close the duplicate before messaging"
         }

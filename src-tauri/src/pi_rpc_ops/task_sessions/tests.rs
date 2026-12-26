@@ -180,6 +180,7 @@ fn only_a_worker_transcript_the_board_no_longer_records_is_earlier() {
     for kept in [
         transcript("workflow-new"),
         transcript("review-old"),
+        transcript("friction-old"),
         "/sessions/pivan-1-2.jsonl".into(),
     ] {
         assert!(!is_earlier_worker(task_text, &kept), "{kept}");

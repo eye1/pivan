@@ -91,7 +91,7 @@ cover absent or unusable context; Pivan supplies bytes, not proof the model foll
 
 ## Durable session display identity
 
-Known epic grouping and session type (epic/creator/task/reviewer/duty/other) are
+Known epic grouping and session type (epic/creator/task/reviewer/friction/duty/other) are
 optional native metadata, independent of the Pi-owned name and transient launch
 claims. They place and mark sessions, and the type also decides two roles: the
 reviewer role and [epic assistant authority](session-event-workflows.md#epic-assistant-authority). Native context changes and correlated saved
@@ -141,13 +141,13 @@ conversations use their own link, if any. An older app cannot read a companion w
 the brief field and will not restore its saved grouping or type. Link briefs only
 after updating the app and runtime together.
 
-The reviewer type is also the session's [reviewer role](task-successors.md#reviewer-launch):
-native reads it from the companion on Resume, before the session can receive task
-messages or emit events, and the task link comes from the transcript path. It grants
-no authority.
+Native reads the saved [review](task-successors.md#reviewer-launch) or
+[friction](task-successors.md#friction-launch) role from the companion on Resume,
+before task messages or events. The task link comes from the transcript path.
+Neither role grants authority.
 
 Sidebar AI Sessions uses the resolved type for a monochrome icon at the lower right
-of Epic assistant, Create task, implementation, Reviewer and Duty rows; ordinary rows stay unmarked.
+of Epic assistant, Create task, implementation, Reviewer, Friction and Duty rows; ordinary rows stay unmarked.
 A [Duty](session-event-workflows.md#duty) row also shows the word **Duty** and stands first in its epic.
 The status stays at the lower left, separate from the icon and the checklist-progress
 fill. Idle and running use a dot without visible text; other states retain their words.
@@ -387,21 +387,16 @@ Closing a tab or disposing the provider cancels the frontend launch lifetime (op
 
 ## Improvement intake and historical review
 
-Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
-Cockpit widget-analysis and selected-entry proposal prompts follow the bundled task skill’s
+Guided Create and the analysis prompts follow the bundled task skill’s
 [improvement routing](../src-tauri/harness-skills/.agents/skills/task/task-create.md#where-improvements-belong)
 by change type and source availability. Warranted tickets use ordinary finalized Not started intake;
 report-only findings do not publish anything. Evidence qualification, bounded duplicates/grouping
 and normal clarification remain intact.
-The selected-entry wrench still requires conversational approval before delegation
-and never adopts the source task. It can prepare implementation, a precise plan,
-or both through the [prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-create.md#prepared-change-bookkeeping-delivery)
-after the operator confirms that choice. Both Cockpit wrenches start
-in the background: the current view, selected session, Cockpit panel and focus stay put.
+Widget-analysis sessions start in the background: the current view, selected session,
+Cockpit panel and focus stay put.
 The toolbar shows a labelled background start until the session connects or startup ends without
 connecting. The new session is available in Sidebar AI Sessions; no launch notice is shown.
-Indicators provides five list-header wrenches instead of a global General/Friction toolbar
-action. Each opens
+Indicators provides five list-header wrenches. Each opens
 a fresh widget-named workspace-scoped ordinary session with null shell context and
 no source transcript resume. It snapshots complete threshold-qualified target evidence
 after model/thinking confirmation and template IO, revalidating workspace, registered
@@ -412,13 +407,9 @@ counts only, not a Friction backlog. Empty own lists disable their actions; task
 sources remain supported. On Resume, the exact initial widget-analysis role and
 historical optimization-analysis role (including compact initial prompts) exclude
 heuristic source-task adoption, including artifact-read activity; explicit task facts
-still take precedence. Native admission and the separate Friction proposal approval
-contract are unchanged. Native task/transcript admission remains unchanged,
-so genuine competing executors still refuse while idle sources retain ownership.
-Both wrench owners delegate
-new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or
-layer/cost ceremony is introduced. Qualitative guidance points to bundled
-`task/task-create.md` and `documentation`, not duplicated tables in each consumer.
+still take precedence. Older saved analysis conversations retain that isolation.
+Native task/transcript admission refuses competing executors while idle sources retain
+ownership. Warranted tickets go to dedicated guided creators under `task/task-create.md`.
 
 The [Files Storage wrench](workspace-browsing.md#files-storage-estimates) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
 

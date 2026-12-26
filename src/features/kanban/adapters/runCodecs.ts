@@ -16,7 +16,7 @@ import {
   normalizeKanbanStartHitlGates,
 } from "../model/kanbanScheduler";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../prompts/kanbanDispatcherPrompt";
-import { renderWorkspaceReviewerPrompt } from "../prompts/reviewerPrompt";
+import { renderWorkspaceSideSessionPrompt } from "../prompts/sideSessionPrompt";
 import { buildTaskPiRpcShellContext } from "../../../lib/piRpcShellContext";
 
 import type { KanbanRunCapabilities } from "../application/runCapabilities";
@@ -28,7 +28,7 @@ export const kanbanRunCodecs: KanbanRunCapabilities["codecs"] = {
   reconciliation: buildMissingSessionReconciliationRequest,
   normalizeGates: normalizeKanbanStartHitlGates,
   dispatcherPrompt: renderWorkspaceSingleCardDispatcherPrompt,
-  reviewerPrompt: renderWorkspaceReviewerPrompt,
+  sideSessionPrompt: renderWorkspaceSideSessionPrompt,
   shellContext: buildTaskPiRpcShellContext,
   parseMetadata: parseKanbanJsonContent,
   prompts: {

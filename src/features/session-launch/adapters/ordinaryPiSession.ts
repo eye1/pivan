@@ -45,6 +45,8 @@ import {
   piRpcSendRawAndWaitForResponse,
 } from "../../../services/piRpc";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
+import { buildTaskPiRpcShellContext } from "../../../lib/piRpcShellContext";
+import { inferTaskForResumedPiSession } from "../model/piSessionTaskInference";
 import { formatError } from "../../../lib/format";
 import { resumedLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
@@ -192,6 +194,18 @@ export function openOrdinaryPiSession(
             options?.launchIdentity,
             isPiSessionDisplayType(grouping?.displayType) ? grouping.displayType : undefined,
           );
+          if (grouping?.displayType === "friction") {
+            const restored = inferTaskForResumedPiSession({
+              workspace: workspaceSummary ?? null,
+              session: resumeSession,
+              launchDisplayType: "friction",
+            });
+            if (restored) {
+              selectedResumeSessionStartOptions.sessionContext = buildTaskPiRpcShellContext(
+                restored.task,
+              );
+            }
+          }
           const explicitEpic = options?.launchIdentity?.epicId;
           const useSavedGrouping = grouping && (!explicitEpic || grouping.epicId === explicitEpic);
           setPiTabs((tabs) =>

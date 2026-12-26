@@ -4,12 +4,8 @@ import {
   selectLivePiRpcSessionId,
 } from "../../../store/selectors/harnessSelectors";
 import type { RootState } from "../../../store/store";
-import type { CockpitLaunchFacts, FrictionProposalFacts } from "../domain/cockpitLaunchOrigins";
-import {
-  selectCockpitFriction,
-  selectCockpitTaskEntry,
-  selectCockpitTaskPath,
-} from "./cockpitSelectors";
+import type { CockpitLaunchFacts } from "../domain/cockpitLaunchOrigins";
+import { selectCockpitTaskPath } from "./cockpitSelectors";
 
 function selectSourceSession(state: RootState) {
   const id = selectLivePiRpcSessionId(state);
@@ -45,20 +41,5 @@ export const selectCockpitLaunchFacts = createSelector(
     rawSessionPath,
     registered,
     hasRpcSession,
-  }),
-);
-
-export const selectFrictionProposalFacts = createSelector(
-  [
-    selectCockpitLaunchFacts,
-    (state: RootState) => selectCockpitFriction(state).path,
-    (state: RootState) => selectCockpitFriction(state).content !== null,
-    (state: RootState) => Boolean(selectCockpitTaskEntry(state)),
-  ],
-  (origin, frictionPath, hasFriction, hasSourceTask): FrictionProposalFacts => ({
-    ...origin,
-    frictionPath,
-    hasFriction,
-    hasSourceTask,
   }),
 );

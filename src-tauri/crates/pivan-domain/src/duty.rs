@@ -66,8 +66,8 @@ pub struct StartTarget {
 }
 
 pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str> {
-    if !matches!(action, "start" | "review") {
-        return Err("A duty session may only review an open item or start a task it reopened");
+    if !matches!(action, "start" | "review" | "friction") {
+        return Err("A duty session may only inspect an open item or start a task it reopened");
     }
     if target.coordinator_watched {
         return Err("A coordinator watches this task now; leave it to that session");
@@ -75,8 +75,8 @@ pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str
     if action == "start" && target.unstarted_repair {
         return Ok(());
     }
-    if action == "review" && target.item != ItemState::Current {
-        return Err("Only a current duty item can be reviewed");
+    if matches!(action, "review" | "friction") && target.item != ItemState::Current {
+        return Err("Only a current duty item can be reviewed or inspected for friction");
     }
     if action == "start" && (target.item == ItemState::Never || target.done) {
         return Err("Only a task this duty session reopened can be started");
@@ -86,7 +86,7 @@ pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str
 
 pub fn may_close(role: Role, started_here: bool) -> bool {
     match role {
-        Role::Review | Role::Planning => started_here,
+        Role::Review | Role::Friction | Role::Planning => started_here,
         Role::Implementation => false,
     }
 }

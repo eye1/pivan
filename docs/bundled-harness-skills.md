@@ -209,7 +209,7 @@ not future model compliance.
   owns authoring, placement, history and size; AGENTS, task and guided Create route
   its preread. It adds no checker or gate.
 - [Task-state friction capture](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory)
-  owns record-only sweeps. Explicit wrench/friction intake instead uses ordinary
+  owns record-only sweeps. Friction intake instead uses ordinary
   [task creation](../src-tauri/harness-skills/.agents/skills/task/task-create.md#create-a-new-task).
 - **Smoke resources.** `task` carries the cross-epic smoke/resource contract:
   tool-resolved evidence and disposable paths, identity-verified artifact reuse and

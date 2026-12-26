@@ -100,6 +100,14 @@ A review needs a Done checklist status, checked at claim and again before spawn,
 
 The reviewer is a task-linked session with role `review`, not a worker: it takes no task lock, scheduler record, worktree or chain channel, and Start, Resume and the worker's ownership ignore it, so a follow-up worker can run beside it. It receives no shared task guidance; its bundled starting prompt names the guide, the task and the request. The verdict is appended to the task's `review.md`; the decision on that verdict still belongs in the trace. A newer helper refuses an app without the `review` capability before publishing.
 
+## Friction launch
+
+```bash
+pivan-harness task-start <task> --friction [--operator-message latest] [--model provider/model] [--thinking-level level]
+```
+
+Starts a read-only Friction session under the same Done, Stop/Pause, model and authority rules as [review](#reviewer-launch), without stdin. It occupies its own slot beside a worker and a reviewer; another launch reports `live-session` with role `friction`. It never records a verdict or touches worker state. Its idle reply goes to the caller through the task watch. The epic assistant or Duty decides how to act, and can send a follow-up or close the helper using `--role friction`. Older apps reject the unknown action.
+
 ## Running links and revocation
 
 For an authorized link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot. Direct chat uses:

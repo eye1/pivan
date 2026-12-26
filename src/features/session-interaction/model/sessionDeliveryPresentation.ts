@@ -4,6 +4,7 @@ const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
   planning: "planner",
   implementation: "worker",
   review: "reviewer",
+  friction: "friction session",
 };
 
 function eventTaskLabel({ task, taskId }: Pick<PiSessionDeliveryEvent, "task" | "taskId">) {

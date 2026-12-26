@@ -1,30 +1,35 @@
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import { formatTaskPiSessionLabel } from "../domain/sessionLabel";
-import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
-import type { KanbanRunCapabilities } from "./runCapabilities";
+import {
+  sideSessionDisplay,
+  type KanbanRunCapabilities,
+  type SideSessionInput,
+} from "./runCapabilities";
 import { applyStartSettings } from "./startSettings";
 
-export async function launchKanbanReview(
+export async function launchKanbanSideSession(
   ports: KanbanRunCapabilities,
-  { task, claim, request }: { task: KanbanTask; claim: TaskStartClaim; request: string },
+  input: SideSessionInput,
 ) {
   const { admission, sessions, codecs, facts, clock } = ports;
+  const { task, claim, action } = input;
+  const { displayType, label } = sideSessionDisplay[action];
   const verified = await admission.start(claim, "verify");
   if (verified.status !== "claimed" || verified.taskPath !== task.path)
-    throw new Error(verified.message ?? "Requested review is no longer authorized.");
+    throw new Error(verified.message ?? `Requested ${action} is no longer authorized.`);
   const { selection } = verified;
   const suffix = clock.uniqueSuffix();
-  const rpcSessionId = `reviewer-${task.id}-${suffix}`;
-  const sessionPath = await sessions.buildPath(task.path, `review-${suffix}`, 1);
-  const sessionName = `Review · ${formatTaskPiSessionLabel(task)}`;
-  const prompt = await codecs.reviewerPrompt(task, request);
+  const rpcSessionId = `${displayType}-${task.id}-${suffix}`;
+  const sessionPath = await sessions.buildPath(task.path, `${action}-${suffix}`, 1);
+  const sessionName = `${label} · ${formatTaskPiSessionLabel(task)}`;
+  const prompt = await codecs.sideSessionPrompt(input);
   facts.connecting(rpcSessionId);
   let cockpitSessionId: number;
   try {
     cockpitSessionId = await sessions.start(rpcSessionId, undefined, {
       sessionPath,
       sessionContext: codecs.shellContext(task),
-      displayType: "reviewer",
+      displayType,
       freshConversation: true,
       taskStartClaim: claim,
     });
@@ -33,7 +38,13 @@ export async function launchKanbanReview(
       await admission.start(claim, "finish", "skipped").catch(() => undefined);
     throw error;
   }
-  facts.registerReviewer({ rpcSessionId, cockpitSessionId, label: sessionName, task });
+  facts.registerSideSession({
+    rpcSessionId,
+    cockpitSessionId,
+    label: sessionName,
+    task,
+    displayType,
+  });
   await facts.activateTask(cockpitSessionId, task.path);
   await sessions.setSessionName(rpcSessionId, sessionName);
   const { overrideWarnings } = await applyStartSettings(

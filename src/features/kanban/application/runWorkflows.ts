@@ -9,7 +9,7 @@ import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 import { applyResumeSelection, launchKanbanResume } from "./launchKanbanResume";
-import { launchKanbanReview } from "./launchKanbanReview";
+import { launchKanbanSideSession } from "./launchKanbanSideSession";
 import { applyStartSettings, StartSelectionError } from "./startSettings";
 
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
@@ -702,6 +702,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   return {
     start,
     resume,
-    review: (input: Parameters<typeof launchKanbanReview>[1]) => launchKanbanReview(ports, input),
+    sideSession: (input: Parameters<typeof launchKanbanSideSession>[1]) =>
+      launchKanbanSideSession(ports, input),
   };
 }

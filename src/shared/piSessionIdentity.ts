@@ -1,4 +1,5 @@
-export type PiSessionDisplayType = "epic" | "creator" | "task" | "reviewer" | "duty" | "other";
+export type PiSessionDisplayType =
+  "epic" | "creator" | "task" | "reviewer" | "friction" | "duty" | "other";
 
 export function isPiSessionDisplayType(value: unknown): value is PiSessionDisplayType {
   return (
@@ -6,6 +7,7 @@ export function isPiSessionDisplayType(value: unknown): value is PiSessionDispla
     value === "creator" ||
     value === "task" ||
     value === "reviewer" ||
+    value === "friction" ||
     value === "duty" ||
     value === "other"
   );

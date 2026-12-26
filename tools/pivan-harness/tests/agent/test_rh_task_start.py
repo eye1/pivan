@@ -183,6 +183,7 @@ def test_operator_message_results_and_exit_semantics_unchanged(monkeypatch, caps
 
 @pytest.mark.parametrize("args,stdin,message", [
     (["--review"], b"Do it", None),
+    (["--friction", "--stdin"], b"Do it", None),
     (["--stdin"], b"Do it", None),
     (["--review", "--stdin", "--resume"], b"Do it", None),
     (["--review", "--stdin"], b"  \n", "original request on stdin"),
@@ -206,8 +207,9 @@ def test_review_refuses_option_conflicts_and_unusable_requests(monkeypatch, caps
 @pytest.mark.parametrize("operator,capability,grant", [
     (True, True, False), (True, False, False), (False, True, True), (False, False, True), (False, True, False),
 ])
-def test_review_publishes_the_request_only_with_authority_and_capability(
-        monkeypatch, capsys, start, tmp_path, operator, capability, grant):
+@pytest.mark.parametrize("action", ["review", "friction"])
+def test_side_session_publishes_only_with_authority(
+        monkeypatch, capsys, start, tmp_path, operator, capability, grant, action):
     from task_start import delegated_request
 
     main, shell = start
@@ -227,15 +229,17 @@ def test_review_publishes_the_request_only_with_authority_and_capability(
     monkeypatch.setitem(adapters, "time", SimpleNamespace(monotonic=iter((0, 99)).__next__))
     monkeypatch.setitem(shell, "handoff", lambda *_: pytest.fail("must not fall back"))
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"Make it faster\n")))
-    monkeypatch.setattr(sys, "argv", ["task-start", str(task), "--review", "--stdin"]
+    monkeypatch.setattr(sys, "argv", ["task-start", str(task), f"--{action}"]
+                        + (["--stdin"] if action == "review" else [])
                         + (["--operator-message", "latest"] if operator else []))
-    accepted = capability and (operator or grant)
+    accepted = (action == "friction" or capability) and (operator or grant)
     assert main() == (0 if accepted else 1)
     result = json.loads(capsys.readouterr().out)
     if accepted:
         assert result["status"] == "unknown"
         [payload] = published
-        assert (payload["action"], payload["reviewRequest"], payload["snapshot"]) == ("review", "Make it faster\n", [])
+        assert (payload["action"], payload["snapshot"]) == (action, [])
+        assert payload.get("reviewRequest") == ("Make it faster\n" if action == "review" else None)
         assert ("operatorMessageId" in payload) is operator
     else:
         assert result["status"] == "rejected" and published == []

@@ -843,18 +843,22 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     subscribe(&binding, task).unwrap();
     let state = RpcGlobalState::new();
     let mut children =
-        ["caller", "worker", "reviewer"].map(|id| register_fixture_session(&state, id));
+        ["caller", "worker", "reviewer", "friction"].map(|id| register_fixture_session(&state, id));
     {
         let mut handles = state.0.lock().unwrap();
-        for id in ["caller", "worker", "reviewer"] {
+        for id in ["caller", "worker", "reviewer", "friction"] {
             let handle = handles.get_mut(id).unwrap();
             handle.task_watch.binding = Some(Binding {
                 transcript: format!("/{id}.jsonl"),
                 ..binding.clone()
             });
             handle.task_path = (id != "caller").then(|| task_path.to_owned());
-            handle.task_watch.display_type = (id == "reviewer")
-                .then_some(pivan_domain::pi_history::PiSessionDisplayType::Reviewer);
+            use pivan_domain::pi_history::PiSessionDisplayType::{Friction, Reviewer};
+            handle.task_watch.display_type = match id {
+                "reviewer" => Some(Reviewer),
+                "friction" => Some(Friction),
+                _ => None,
+            };
         }
         let caller = handles.get_mut("caller").unwrap();
         caller.task_watch.binding = Some(binding.clone());
@@ -863,31 +867,41 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
     let handles = state.0.lock().unwrap();
     let target = |role| on_task(&handles, &binding, task, role, None, |_| true).map(str::to_owned);
     assert_eq!(target(Some(Role::Review)).unwrap(), "reviewer");
+    assert_eq!(target(Some(Role::Friction)).unwrap(), "friction");
     assert_eq!(target(Some(Role::Implementation)).unwrap(), "worker");
     assert!(target(None)
         .unwrap_err()
-        .contains("implementation or review"));
+        .contains("implementation, review or friction"));
     assert_eq!(handles["reviewer"].watch_role(), Role::Review);
+    let source = &handles["friction"];
+    let audience = super::super::idle_audience(
+        source,
+        source.task_watch.binding().unwrap(),
+        source.watch_role(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(audience.subscribers, [binding.transcript.clone()]);
     drop(handles);
 
     let close = Request::Close {
         task: Some(task.into()),
         creator_request_id: None,
-        role: Some(Role::Review),
+        role: Some(Role::Friction),
     };
     apply(&mut state.0.lock().unwrap(), "caller", &binding, close).unwrap();
-    assert!(state.0.lock().unwrap()["reviewer"]
+    assert!(state.0.lock().unwrap()["friction"]
         .task_watch
         .pending_close
         .is_some());
 
     use crate::pi_rpc_ops::session_launch::check_task_is_free;
-    assert!(check_task_is_free(&state.0, task_path, true)
+    assert!(check_task_is_free(&state.0, task_path, Role::Review)
         .unwrap_err()
         .contains("already open"));
-    assert!(check_task_is_free(&state.0, task_path, false).is_err());
+    assert!(check_task_is_free(&state.0, task_path, Role::Implementation).is_err());
     state.0.lock().unwrap().remove("worker");
-    check_task_is_free(&state.0, task_path, false).unwrap();
+    check_task_is_free(&state.0, task_path, Role::Implementation).unwrap();
     state.0.lock().unwrap().clear();
     for child in &mut children {
         assert!(child.wait().unwrap().success());
@@ -968,7 +982,7 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     );
     assert_eq!(
         close().0["reason"],
-        "A duty session closes only its reviewers and creators"
+        "A duty session closes only its reviewers, friction sessions and creators"
     );
     super::super::duty::record_started(&mut state.0.lock().unwrap(), "caller", &creator);
     assert_eq!(send().unwrap().0["delivery"], "queued");

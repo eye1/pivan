@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode, type RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import type { OpenTab } from "../editorTabs";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../taskArtifacts";
 import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "../documents/trace-parser";
@@ -9,14 +9,12 @@ function TraceEntryCard({
   entry,
   entryLabel,
   showEntryLabels,
-  action,
   onOpenMarkdownLink,
 }: {
   tab: OpenTab;
   entry: ParsedTraceEntry;
   entryLabel: string;
   showEntryLabels: boolean;
-  action?: ReactNode;
   onOpenMarkdownLink: (href: string | undefined) => void;
 }) {
   const parsedHeading = parseTraceEntryHeading(entry.heading);
@@ -32,7 +30,6 @@ function TraceEntryCard({
             <div className="trace-entry-title">{parsedHeading.note}</div>
           ) : null}
         </div>
-        {action}
       </div>
       {entry.body.trim() ? (
         <MarkdownContent tab={tab} content={entry.body} onOpenMarkdownLink={onOpenMarkdownLink} />
@@ -51,7 +48,6 @@ export function TracePreviewPane({
   extraOverviewCount,
   entryLabel = "Trace entry",
   showEntryLabels = true,
-  renderEntryAction,
 }: {
   tab: OpenTab;
   document: ParsedTraceDocument;
@@ -62,7 +58,6 @@ export function TracePreviewPane({
   extraOverviewCount?: { label: string; value: number };
   entryLabel?: string | ((entry: ParsedTraceEntry) => string);
   showEntryLabels?: boolean;
-  renderEntryAction?: (entry: ParsedTraceEntry) => ReactNode;
 }) {
   const entries = useMemo(() => buildNewestFirstTraceEntries(document.entries), [document.entries]);
   return (
@@ -112,7 +107,6 @@ export function TracePreviewPane({
                   : entryLabel
             }
             showEntryLabels={showEntryLabels}
-            action={renderEntryAction?.(entry)}
             onOpenMarkdownLink={onOpenMarkdownLink}
           />
         ))}

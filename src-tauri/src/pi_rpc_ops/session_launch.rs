@@ -58,7 +58,28 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let workspace_root = current_workspace_root()?;
     let display_type =
         launch_display_type(display_type, origin, session_file_path, &workspace_root);
-    let reviewer = display_type.is_some_and(PiSessionDisplayType::is_reviewer);
+    let role = display_type
+        .and_then(PiSessionDisplayType::side_session_role)
+        .unwrap_or(Role::Implementation);
+    if role == Role::Friction
+        && !matches!(origin, LaunchOrigin::TaskStart(_))
+        && !(matches!(origin, LaunchOrigin::Ordinary)
+            && session_file_path.is_some_and(|path| {
+                crate::pi_session_grouping::saved_display_type(Path::new(path), &workspace_root)
+                    == Some(PiSessionDisplayType::Friction)
+            }))
+    {
+        return Err(pre_spawn_rejection(
+            session_id,
+            "Friction needs a task-start claim or a saved friction session".into(),
+        ));
+    }
+    static SIDE_SESSION_START: Mutex<()> = Mutex::new(());
+    let _side_start = role
+        .is_side_session()
+        .then(|| SIDE_SESSION_START.lock())
+        .transpose()
+        .map_err(|error| error.to_string())?;
     let ownership = ownership::Ownership::acquire(
         &require_app_support_dir()?.join("pi-worker-ownership"),
         session_id,
@@ -67,7 +88,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         ownership.transcript(Path::new(path))?;
     }
     if let Some(task) = task_path(shell_context.as_ref()) {
-        if !reviewer {
+        if role.is_side_session() {
+            check_task_is_free(&state, task, role)
+                .map_err(|message| pre_spawn_rejection(session_id, message))?;
+        } else {
             if let LaunchOrigin::TaskStart(claim) = origin {
                 set_aside_earlier_worker(&state, claim, task)
                     .map_err(|message| pre_spawn_rejection(session_id, message))?;
@@ -81,10 +105,12 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_) | LaunchOrigin::Repair(_)
     ) {
         let task = task_path(shell_context.as_ref()).ok_or("Missing successor task context")?;
-        check_task_is_free(&state, task, reviewer)?;
+        if !role.is_side_session() {
+            check_task_is_free(&state, task, role)?;
+        }
         if let LaunchOrigin::TaskStart(claim) = origin {
             let sessions = state.lock().map_err(|e| e.to_string())?;
-            task_watch::permission::check_spawn(&sessions, &claim.session_id, task, reviewer)?;
+            task_watch::permission::check_spawn(&sessions, &claim.session_id, task, role)?;
         }
     }
     let duty = duty_epic_id
@@ -104,7 +130,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         session_file_path,
         fresh_conversation,
         task_guidance_role,
-        reviewer,
+        role,
         origin,
         shell_context,
         app_handle,
@@ -157,12 +183,11 @@ fn launch_display_type(
     let saved = session_file.and_then(|path| {
         crate::pi_session_grouping::saved_display_type(Path::new(path), workspace_root)
     });
-    if [claimed, saved]
-        .into_iter()
-        .flatten()
-        .any(PiSessionDisplayType::is_reviewer)
-    {
-        return Some(Reviewer);
+    if let Some(side) = saved.filter(|kind| kind.side_session_role().is_some()) {
+        return Some(side);
+    }
+    if matches!(claimed, Some(Reviewer | PiSessionDisplayType::Friction)) {
+        return claimed;
     }
     let unproven = claimed.filter(|claimed| *claimed != Epic);
     match (origin, session_file) {
@@ -177,24 +202,22 @@ fn launch_display_type(
 pub(crate) fn check_task_is_free(
     state: &Mutex<HashMap<String, PiRpcSessionHandle>>,
     task: &str,
-    reviewer: bool,
+    role: Role,
 ) -> Result<(), String> {
     let sessions = state.lock().map_err(|e| e.to_string())?;
-    let taken = if reviewer {
-        Role::Review
-    } else {
-        Role::Implementation
-    };
     if sessions
         .values()
-        .any(|handle| handle.task_path.as_deref() == Some(task) && handle.watch_role() == taken)
+        .any(|handle| handle.task_path.as_deref() == Some(task) && handle.watch_role() == role)
     {
-        return Err(if reviewer {
-            "A reviewer is already open on this task; contact it with task-message --role review"
+        return Err(if role.is_side_session() {
+            format!(
+                "A {} session is already open on this task; use task-message --role {}",
+                role.label(),
+                role.label()
+            )
         } else {
-            "Successor already has a live app session; inspect it and use normal Resume"
-        }
-        .into());
+            "Successor already has a live app session; inspect it and use normal Resume".into()
+        });
     }
     Ok(())
 }
@@ -207,7 +230,7 @@ pub(super) struct NativeStartup<'a, R: Runtime> {
     pub(super) session_file_path: Option<&'a str>,
     pub(super) fresh_conversation: bool,
     pub(super) task_guidance_role: Option<&'a str>,
-    pub(super) reviewer: bool,
+    pub(super) role: Role,
     pub(super) origin: LaunchOrigin<'a>,
     pub(super) shell_context: Option<PiRpcShellContextInput>,
     pub(super) app_handle: AppHandle<R>,
@@ -377,7 +400,7 @@ fn provision_session_channels(
     session_id: &str,
     task: Option<&str>,
     session_file: Option<&str>,
-    reviewer: bool,
+    role: Role,
     harness_runtime_root: &Path,
 ) -> Result<ProvisionedChannels, String> {
     let created = if crate::task_created::should_attempt_receipt_channel(
@@ -401,7 +424,7 @@ fn provision_session_channels(
         }
         channel
     });
-    let successor = match (task.filter(|_| !reviewer), session_file) {
+    let successor = match (task.filter(|_| !role.is_side_session()), session_file) {
         (Some(task), Some(session)) => crate::task_successor::provision(
             workspace_root,
             task,
@@ -415,7 +438,7 @@ fn provision_session_channels(
         &require_app_support_dir()?.join("task-start-channels"),
         workspace_root,
         session_id,
-        task,
+        task.filter(|_| !role.is_side_session()),
         session_file,
         harness_runtime_root,
     )?;
@@ -535,7 +558,8 @@ impl<R: Runtime> NativeStartup<'_, R> {
         prompt_context::attach_task_guidance(
             &mut command,
             self.fresh_conversation,
-            self.task_guidance_role,
+            self.task_guidance_role
+                .filter(|_| !self.role.is_side_session()),
             || crate::bundled_skills::startup_task_guidance(&runtime.skill_package),
         );
         prompt_context::attach_cli_orientation(&mut command, self.fresh_conversation, || {
@@ -551,7 +575,7 @@ impl<R: Runtime> NativeStartup<'_, R> {
             self.session_id,
             task_path(self.shell_context.as_ref()),
             self.session_file_path,
-            self.reviewer,
+            self.role,
             &runtime.harness_runtime_root,
         )?;
         let session_file = select_session_file(
@@ -582,7 +606,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     fn admit(&mut self) -> Result<Self::Lease, String> {
         (|| {
             let task = task_path(self.shell_context.as_ref()).map(Path::new);
-            if !self.reviewer && self.origin.starts_task_worker(self.task_guidance_role) {
+            if !self.role.is_side_session()
+                && self.origin.starts_task_worker(self.task_guidance_role)
+            {
                 if let Some(message) =
                     task.zip(pivan_repositories_root())
                         .and_then(|(task, root)| {
@@ -643,7 +669,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             LaunchOrigin::TaskStart(claim) => {
                 let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
                 let mut channel = channel.lock().map_err(|e| e.to_string())?;
-                channel.check_launch_role(&claim.request_id, self.reviewer)?;
+                channel.check_launch_role(&claim.request_id, self.role)?;
                 let result = channel.launch(
                     &claim.request_id,
                     task.ok_or("Missing task-start target")?,
