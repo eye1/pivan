@@ -35,7 +35,7 @@ def snapshot(value, now, error=None):
     retained = [row for repo in repositories if repo not in active
                 for row in [*repo["branches"].values(), *repo.get("contexts", {}).values()] if row["failures"]]
     return {"schemaVersion": 2, "workspace": value["workspace"], "checkedAt": now,
-            "repositories": repositories, "tasks": list(value["tasks"].values()),
+            "repositories": repositories,
             "diagnostics": value.get("referenceDiagnostics", []) + value.get("seedDiagnostics", []), "error": error,
             "selectionIncomplete": value.get("selectionIncomplete", False),
             "summary": {"enrolledRepositories": len(repositories), "activeRepositories": len(active),

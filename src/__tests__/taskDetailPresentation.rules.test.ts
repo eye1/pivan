@@ -129,7 +129,7 @@ describe("Task sessions", () => {
       { kind: "Planning", model: "planner/sonnet", cost: "$0.80" },
       { kind: "Implementation", model: "worker/sol", cost: "$2.65" },
       { kind: "Review", model: "reviewer/sonnet", cost: "$0.41" },
-      { kind: "Follow-up fixes", model: "worker/terra", cost: "$0.41" },
+      { kind: "Follow-up", model: "worker/terra", cost: "$0.41" },
       { kind: "Review", model: "reviewer/sonnet", cost: "Unknown" },
       { kind: "Review", model: "p/free", cost: "$0.00" },
       { kind: "Review", model: "p/small", cost: "$0.004321" },

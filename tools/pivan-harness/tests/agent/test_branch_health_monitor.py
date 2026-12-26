@@ -61,15 +61,6 @@ def test_same_run_attempt_and_pending_replace_debt_but_refusal_keeps_check_time(
     assert row(passed)['state'] == 'passed' and row(passed)['history'] == []
 
 
-def test_pending_finite_context_never_triggers_automatic_fresh_full_reader(workspace):
-    enroll(workspace); github = terminal(Github()); check(workspace, github)
-    Store(workspace).update(lambda value: health.enroll(value, REPO, {'taskPath': str(workspace/'epics/E0001-test/T0001-reference'),
-        'base':'main', 'revision':SHA, 'kind':'requested-revision'}))
-    before = copy.deepcopy(Store(workspace).load()['tasks']); github.calls.clear(); check(workspace, github)
-    assert Store(workspace).load()['tasks'] == before
-    assert len(github.calls) == 1 and '/runs?' in github.calls[0]
-
-
 def test_identity_contradiction_invalidates_metadata_without_advancing_check(workspace):
     enroll(workspace); github = terminal(Github()); first = check(workspace, github)
     github.runs[0]['repository']['id'] = 99

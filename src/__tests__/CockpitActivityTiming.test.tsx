@@ -52,7 +52,7 @@ it("renders one corrected timing chart between metrics and context", () => {
   const originalRegion = screen.getByLabelText("Timing breakdown");
   const original = within(originalRegion);
   const layout = document.querySelector<HTMLElement>(".cockpit-call-statistics-layout")!;
-  expect(layout.children).toHaveLength(3);
+  expect(layout.children).toHaveLength(4);
   expect(layout.children[1]).toBe(originalRegion);
   expect(layout.children[2]).toBe(screen.getByLabelText("Context composition"));
   expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("30s");

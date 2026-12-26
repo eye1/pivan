@@ -485,10 +485,7 @@ fn validate_one_repository(repo: &Value, state: &mut BranchHealthState) -> bool 
 }
 
 pub fn valid_branch_health(raw: &Value) -> bool {
-    let (Some(repositories), Some(tasks)) = (
-        raw.get("repositories").and_then(Value::as_array),
-        raw.get("tasks").and_then(Value::as_array),
-    ) else {
+    let Some(repositories) = raw.get("repositories").and_then(Value::as_array) else {
         return false;
     };
     if raw.get("schemaVersion").and_then(Value::as_u64) != Some(2)
@@ -525,34 +522,6 @@ pub fn valid_branch_health(raw: &Value) -> bool {
             .and_then(|summary| summary.get(*key))
             .and_then(Value::as_u64)
             == Some(*count)
-    }) && tasks.iter().all(|task| {
-        task.get("taskPath").and_then(Value::as_str).is_some()
-            && task.get("repository").and_then(Value::as_str).is_some()
-            && (task.get("result").is_none_or(Value::is_null)
-                || (matches!(
-                    task.pointer("/result/state").and_then(Value::as_str),
-                    Some("passed" | "failed")
-                ) && task.pointer("/result/revision").is_some_and(valid_revision)
-                    && task
-                        .pointer("/result/deliveredRevision")
-                        .is_some_and(valid_revision)
-                    && task
-                        .pointer("/result/checkedAt")
-                        .and_then(Value::as_str)
-                        .is_some()
-                    && task
-                        .pointer("/result/outcomes")
-                        .and_then(Value::as_object)
-                        .is_some_and(|items| !items.is_empty())
-                    && valid_outcomes(
-                        task.pointer("/result/outcomes").unwrap_or(&Value::Null),
-                        task.pointer("/result/revision").and_then(Value::as_str),
-                        if task.pointer("/result/state").and_then(Value::as_str) == Some("passed") {
-                            Some("passed")
-                        } else {
-                            None
-                        },
-                    )))
     })
 }
 

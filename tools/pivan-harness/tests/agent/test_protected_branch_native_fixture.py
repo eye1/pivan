@@ -24,7 +24,9 @@ def test_explicit_mode_population_and_unchanged_defaults(tmp_path, monkeypatch, 
     if any(options.get(mode) for mode in ("semantic_monitor", "incremental_monitor", "cursor_monitor")):
         state = json.loads((tmp_path / ".git/pivan-branch-health/state.json").read_text())
         assert len(state["tasks"]) == 6
-        assert all(item["result"] is None for item in state["tasks"].values())
+        assert {(item["repository"], item["base"], item["kind"]) for item in state["tasks"].values()} == {
+            (fixture.REPOSITORY, "main", "requested-revision"),
+        }
         assert len(state["repositories"][fixture.REPOSITORY]["contexts"]) == 196
         assert (task.parent / "T1000-undated/checklist.md").read_text().count("**Status:** 🔵 Proposed") == 1
         assert (task.parent / "T1001-undated/checklist.md").read_text().count("## Status:") == 2

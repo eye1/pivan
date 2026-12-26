@@ -147,25 +147,6 @@ export type ProtectedBranchCi = {
   history?: Array<BranchCiOutcome & { disposition: string }>;
 };
 
-type TaskBranchCiResult = {
-  taskPath: string;
-  repository: string;
-  pr: number | null;
-  prUrl: string | null;
-  base: string | null;
-  revision: string | null;
-  kind?: "delivery" | "requested-revision";
-  diagnostic?: string;
-  result: {
-    state: "passed" | "failed";
-    checkedAt: string;
-    revision: string;
-    deliveredRevision: string;
-    relation: "exact" | "later-included-recovery";
-    outcomes: Record<string, BranchCiOutcome>;
-  } | null;
-};
-
 export type BranchHealthSnapshot = {
   selectionIncomplete: boolean;
   schemaVersion: 2;
@@ -193,7 +174,6 @@ export type BranchHealthSnapshot = {
     branches: Record<string, ProtectedBranchCi>;
     contexts: Record<string, ProtectedBranchCi>;
   }>;
-  tasks: TaskBranchCiResult[];
   error: string | null;
   summary: {
     enrolledRepositories: number;

@@ -56,7 +56,7 @@
     },
     {
       "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
-      "bytes": 16479,
+      "bytes": 16405,
       "reason": "Registers the pie renderer and groups the existing breakdowns for responsive placement without changing Velocity."
     },
     {

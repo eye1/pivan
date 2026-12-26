@@ -31,7 +31,7 @@ fn health(rows: &[Value], error: Option<&str>, eligibility: &str) -> Value {
     let count = |state: &str| rows.iter().filter(|row| row["state"] == state).count();
     let branches = if active { rows.len() } else { 0 };
     serde_json::json!({"schemaVersion": 2, "workspace": "/fixture", "checkedAt": "2026-12-01T00:00:00Z",
-        "error": null, "tasks": [], "selectionIncomplete": false,
+        "error": null, "selectionIncomplete": false,
         "summary": {"enrolledRepositories": 1,
             "activeRepositories": usize::from(active && (error.is_some() || !rows.is_empty())),
             "retained": if active { 0 } else { count("failed") }, "notConfigured": 0, "branches": branches,

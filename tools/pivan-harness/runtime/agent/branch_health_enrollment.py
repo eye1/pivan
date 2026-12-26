@@ -37,14 +37,13 @@ def enroll(value, repository, association=None):
             require(type(association.get("pr")) is int and association["pr"] > 0
                     and isinstance(association["prUrl"], str) and association["prUrl"].lower() in urls, "Task PR URL does not match enrolled repository identity")
         identity = context_key(value, name, association)
-        existing = value["tasks"].setdefault(identity, {"pr": None, "prUrl": None, "base": None, "revision": None,
-                                                    **association, "repository": name, "result": None})
+        existing = value["tasks"].setdefault(identity, {
+            "taskPath": association["taskPath"], "repository": name,
+            **{field: association.get(field) for field in ("pr", "prUrl", "base")},
+            **({"kind": association["kind"]} if "kind" in association else {}),
+        })
         if existing.get("prUrl") is None and association.get("prUrl"):
             existing["prUrl"] = association["prUrl"]
-        revision = association.get("revision")
-        if revision:
-            require(existing.get("revision") in (None, revision), "Task delivered revision changed; retain original result")
-            existing["revision"] = revision
     return name
 
 def canonical_enrollment(value, name, identity):

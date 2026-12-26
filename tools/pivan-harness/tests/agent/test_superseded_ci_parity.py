@@ -1,5 +1,6 @@
 import remote_ci_receipt_compat as compat
 import remote_ci_registration as registration
+from branch_health_store import Store
 import copy
 import json
 import subprocess
@@ -72,7 +73,7 @@ def snapshot(task):
     return {path.name: path.read_bytes() for path in task.iterdir() if path.is_file()}
 
 
-def test_finite_enrollment_survives_finalizer_without_legacy_task_alarm_rewrites(tmp_path):
+def test_finalizer_enrolls_first_merged_pr_without_legacy_task_alarm_rewrites(tmp_path):
     native.setup(tmp_path)
     task = tmp_path / "epics/E9999-fixture/T0999-fixture"
     path = task / "kanban.json"
@@ -82,41 +83,30 @@ def test_finite_enrollment_survives_finalizer_without_legacy_task_alarm_rewrites
     raw["remoteCi"] = {"activeRequests": [], "runHistory": []}
     raw["repositories"][0]["pullRequests"][0]["ci"] = "success"
     path.write_text(json.dumps(raw))
-    pr = json.loads((tmp_path / "pr.json").read_text())
-    pr["mergeCommit"] = {"oid": "release123"}
-    pr["statusCheckRollup"][0]["conclusion"] = "SUCCESS"
-    (tmp_path / "pr.json").write_text(json.dumps(pr))
-    passed = {"databaseId": 202, "url": "https://github.com/example-org/repohub-gui/actions/runs/202",
-        "headSha": "release123", "headBranch": "main", "workflowName": "CI", "status": "completed",
-        "conclusion": "success", "createdAt": "2026-10-06T11:00:00Z"}
-    later = {**passed, "databaseId": 204, "url": passed["url"].replace("202", "204"),
-        "headSha": "unrelated-main-regression", "conclusion": "failure", "createdAt": "2026-10-06T12:00:00Z"}
-    (tmp_path / "runs.json").write_text(json.dumps({"main": [passed]}))
-    (tmp_path / "later-runs.json").write_text(json.dumps({"main": [later, passed]}))
-    (tmp_path / "jobs.json").write_text(json.dumps({"202": [{"name": "CI", "status": "completed", "conclusion": "success", "detailsUrl": None}],
-        "204": [{"name": "CI", "status": "completed", "conclusion": "failure", "detailsUrl": None}]}))
-    registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task, "--kind", "base",
-                        "--repo-label", "repohub-gui", "--pr-json", tmp_path / "pr.json")
-    assert registered.returncode == 0, registered.stdout + registered.stderr
-    observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
-    assert observed.returncode == 0, observed.stdout + observed.stderr
-    assert json.loads(observed.stdout)["schemaVersion"] == 2
-    assert all(task['result'] is None for task in json.loads(observed.stdout)['tasks'])
-    settled = json.loads(path.read_text())["remoteCi"]
-    finalized = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", tmp_path / "pr.json")
+    pr_path = tmp_path / "pr.json"
+    pr = json.loads(pr_path.read_text())
+    pr.pop("mergeCommit", None)
+    pr_path.write_text(json.dumps(pr))
+    store = Store(tmp_path)
+    assert store.load()["repositories"] == {}
+    finalized = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", pr_path)
     assert finalized.returncode == 0 and "RESULT: finalized" in finalized.stdout, finalized.stdout + finalized.stderr
-    assert json.loads(path.read_text())["remoteCi"] == settled
-    (tmp_path / "provider-later").write_text("unrelated main failure")
+    assert json.loads(path.read_text())["remoteCi"] == raw["remoteCi"]
+    enrolled = store.load()
+    repo = "example-org/repohub-gui"
+    assert list(enrolled["repositories"]) == [repo]
+    assert list(enrolled["tasks"].values()) == [{
+        "taskPath": str(task), "repository": repo, "pr": pr["number"],
+        "prUrl": pr["url"], "base": pr["baseRefName"], "kind": "delivery",
+    }]
+
     before = snapshot(task)
-    for _ in range(2):
-        registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task, "--kind", "base", "--pr-json", tmp_path / "pr.json")
-        assert registered.returncode == 0, registered.stdout + registered.stderr
-        restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
-        assert restarted.returncode == 0, restarted.stdout + restarted.stderr
-        counts = json.loads(restarted.stdout)
-        assert counts["schemaVersion"] == 2 and counts["summary"]["attention"] == 0
-        assert all(task['result'] is None for task in counts['tasks'])
-        assert snapshot(task) == before
+    restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
+    assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+    report = json.loads(restarted.stdout)
+    assert report["repositories"][0]["eligibility"]["state"] == "active"
+    assert store.load()["tasks"] == enrolled["tasks"]
+    assert snapshot(task) == before
 
 
 def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_path):

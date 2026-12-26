@@ -37,23 +37,23 @@ def test_canonical_open_observation_never_mutates_pause_stop_or_task(workspace, 
     assert original == {file.name:file.read_bytes() for file in task.iterdir()}
 
 
-def test_expiry_retains_actual_last_known_failure_and_pending_context_without_reads(workspace):
+def test_expiry_retains_actual_last_known_failure_without_reads(workspace):
     task = reference(workspace)
     health.register(workspace, REPO, {'taskPath':str(task),'pr':1,'prUrl':f'https://github.com/{REPO}/pull/1','base':'main','kind':'delivery'})
     github = Github(); github.runs = [run(conclusion='failure')]; first = observe(workspace, github)
-    failure = copy.deepcopy(row(first)['failures']); pending = copy.deepcopy(first['tasks'])
+    failure = copy.deepcopy(row(first)['failures'])
     github.error = 'HTTP404 does not prove deletion'; assert observe(workspace, github)['summary']['unavailable'] > 0
     (task/'checklist.md').write_text('## Status: ✅ Done\n**Closed at:** 2026-11-01T00:00:00Z\n'); github.calls.clear()
     expired = observe(workspace, github)
     assert not github.calls and expired['summary']['unavailable'] == expired['summary']['attention'] == 0
     assert expired['summary']['retained'] == 1 and row(expired)['failures'] == failure
-    assert expired['tasks'] == pending and row(expired)['checkedAt'] == row(first)['checkedAt']
+    assert row(expired)['checkedAt'] == row(first)['checkedAt']
 
 
-def test_unassociated_enrollment_cannot_bypass_selection_or_certify(workspace):
+def test_unassociated_enrollment_cannot_bypass_selection(workspace):
     health.register(workspace, REPO, {'taskPath':'missing-task','pr':1,'prUrl':f'https://github.com/{REPO}/pull/1','base':'main','kind':'delivery'})
     github = Github(); result = observe(workspace, github)
-    assert github.calls == [] and result['tasks'][0]['result'] is None
+    assert github.calls == [] and result['repositories'][0]['eligibility']['state'] == 'inactive'
 
 
 def event(event='schedule', number=20, pr=None, **kwargs):

@@ -14,7 +14,7 @@ ALIAS = 'example/old'
 NOW = '2026-11-05T20:00:00Z'
 SHA = 'a' * 40
 WORKFLOW = {'id': 2, 'name': 'CI', 'path': '.github/workflows/ci.yml', 'state': 'active'}
-ASSOCIATION = {'taskPath': 'epics/E0001-test/T0001-test', 'pr': 1, 'base': 'main', 'kind': 'delivery', 'revision': SHA}
+ASSOCIATION = {'taskPath': 'epics/E0001-test/T0001-test', 'pr': 1, 'base': 'main', 'kind': 'delivery'}
 
 
 def state():
@@ -164,7 +164,7 @@ def test_enrollment_keeps_context_id_and_original_receipt_across_aliases():
     assert enroll(value, REPO, canonical) == REPO
     assert enroll(value, ALIAS, receipt) == REPO
     assert context_key(value, REPO, canonical) == key
-    assert value['tasks'] == {key: {**receipt, 'repository': REPO, 'result': None}}
+    assert value['tasks'] == {key: {**receipt, 'repository': REPO}}
     assert value['repositories'][REPO]['aliases'] == [ALIAS]
 
 

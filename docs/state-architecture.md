@@ -76,7 +76,7 @@ Pi RPC, file-watcher, native git, and backend events write only domain/session f
 - `sessionsSlice` cockpit task path and loaded task artifact content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
-- `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health plus finite task checked-result facts; historical requests are read-only, not active alarms.
+- `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health; historical requests are read-only, not active alarms.
 
 User gestures own UI intent:
 
@@ -289,7 +289,7 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `modal`           | Create/delete file-entry modal requests                                                                                                                                              | `src/features/workspace/state/modalSlice.ts`                                                                                             |
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
-| `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
+| `remoteCiMonitor` | Versioned protected-branch facts, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
 The `kanbanStartDialog` slice owns the transient Start target, pending handoff and
 failure shared between the board and app shell. It owns neither launch admission

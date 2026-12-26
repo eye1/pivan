@@ -35,8 +35,6 @@ class Github:
         self.runs = [run()]
         self.calls = []
         self.error = None
-        self.delivered = SHA
-        self.merged = True
 
     def __call__(self, endpoint):
         self.calls.append(endpoint)
@@ -45,9 +43,6 @@ class Github:
         prefix = f"repos/{REPO}"
         if endpoint == prefix:
             return {"id": 1, "full_name": REPO}
-        if endpoint == prefix + "/pulls/1":
-            return {"number": 1, "html_url": f"https://github.com/{REPO}/pull/1", "merged": self.merged,
-                    "merge_commit_sha": self.delivered, "base": {"ref": "main", "repo": {"full_name": REPO}}}
         if endpoint.startswith(prefix + "/branches?"):
             return [{"name": name, "protected": True} for name in self.branches]
         if endpoint.startswith(prefix + "/branches/"):
@@ -264,49 +259,6 @@ def test_repeated_enrollment_and_fair_repository_rotation(workspace):
     health.observe(workspace, provider=provider, now=NOW)
     health.observe(workspace, provider=provider, now=NOW)
     assert len(set(provider.seen)) == 6
-
-
-def test_finite_task_result_and_repeat_feature_base_enrollment(workspace):
-    enroll(workspace)
-    task = {"taskPath": str(workspace / "epics/E0001-test/T0001-one"), "pr": 1,
-            "prUrl": f"https://github.com/{REPO}/pull/1", "base": "main",
-            "revision": None, "kind": "delivery"}
-    first = health.register(workspace, REPO, task)
-    second = health.register(workspace, REPO.upper(), {**task, "revision": SHA})
-    assert first["associationId"] == second["associationId"]
-    github = Github()
-    checked = observe(workspace, github)["tasks"]
-    assert len(checked) == 1 and checked[0]['result'] is None
-    original = copy.deepcopy(checked[0]["result"])
-    github.branches["main"] = "b" * 40
-    github.runs = [run(sha="b" * 40, conclusion="failure", number=11)]
-    assert observe(workspace, github)["tasks"][0]["result"] == original
-
-
-def test_later_workflow_success_does_not_automatically_certify_delivered_revision(workspace):
-    enroll(workspace)
-    task = {"taskPath": "fixture-task", "pr": 1, "prUrl": f"https://github.com/{REPO}/pull/1",
-            "base": "main", "revision": "b" * 40, "kind": "delivery"}
-    health.register(workspace, REPO, task)
-    github = Github()
-    github.delivered = "b" * 40
-    result = observe(workspace, github)["tasks"][0]["result"]
-    assert result is None
-    assert not any('/pulls/' in call or '/compare/' in call for call in github.calls)
-
-
-def test_unverified_supplied_merge_and_unmerged_pr_cannot_be_attributed(workspace):
-    enroll(workspace)
-    task = {"taskPath": "fixture-task", "pr": 1, "prUrl": f"https://github.com/{REPO}/pull/1",
-            "base": "main", "revision": "b" * 40, "kind": "delivery"}
-    health.register(workspace, REPO, task)
-    github = Github()
-    result = observe(workspace, github)["tasks"][0]
-    assert result['result'] is None and 'diagnostic' not in result
-    github.delivered = "b" * 40
-    github.merged = False
-    result = observe(workspace, github)["tasks"][0]
-    assert result['result'] is None and 'diagnostic' not in result
 
 
 def test_store_rejects_ancestor_git_and_ignores_inherited_git_routing(workspace, monkeypatch):
