@@ -234,7 +234,9 @@ fn duty_stays_open_between_rounds_and_hears_each_finish_once() {
             assert_eq!(session_id, "duty");
             assert_eq!(actual, notified);
         }
-        _ => panic!("expected the existing Duty session"),
+        Reconsidered::Nothing | Reconsidered::Requested => {
+            panic!("expected the existing Duty session")
+        }
     };
     same_session(false);
     assert_eq!(notices(&world), 0);
