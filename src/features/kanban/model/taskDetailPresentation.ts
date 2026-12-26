@@ -40,7 +40,7 @@ const sessionKindLabel: Record<TaskSessionKind, string> = {
   planning: "Planning",
   implementation: "Implementation",
   review: "Review",
-  followUpFixes: "Follow-up fixes",
+  followUpFixes: "Follow-up",
 };
 
 const reviewedLabel: Record<TaskSessionDetails["reviewed"], string> = {

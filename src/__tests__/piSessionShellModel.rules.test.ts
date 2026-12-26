@@ -624,45 +624,95 @@ describe("piSessionShellModel", () => {
   });
 });
 
-describe("earlier worker rows", () => {
-  const worker = (run: string) => `/sessions/kanban__workflow-${run}__attempt-1__task.jsonl`;
-  const task = "/workspace/epics/E0007/T0626";
-  const reviewer = "/sessions/kanban__review-old__attempt-1__task.jsonl";
+describe("follow-up worker rows", () => {
+  const workspaceRoot = "/workspace";
+  const epic = "E0007-epic";
+  const taskFolder = `T0626-${"long-slug-".repeat(15)}end`;
+  const task = `${workspaceRoot}/epics/${epic}/${taskFolder}`;
+  const directory = "/pi/sessions/--workspace--";
+  const worker = (stamp: string, attempt: number, folder = taskFolder) => {
+    const stem = `kanban__workflow-${stamp}-T0626-deadbeef__attempt-${attempt}__${epic}__epic.md__${folder}`;
+    return `${directory}/${stem.slice(0, 180)}.jsonl`;
+  };
+  const original = { id: "original", path: worker("20261225-090000", 1) };
+  const followUp = { id: "fresh", path: worker("20261226-102801", 2) };
+  const setAside = { ...followUp, historyOnly: true };
+  const later = { id: "later", path: worker("20261227-114300", 3) };
 
-  function marked(rows: readonly (readonly [string, string, "task" | "reviewer"])[]) {
-    const tabs = rows.map(([sessionId, , displayRole], index) => ({
-      sessionId,
+  function marked(
+    rows: {
+      id: string;
+      path: string;
+      historyOnly?: boolean;
+      role?: "task" | "creator" | "reviewer";
+    }[],
+    reopenedAt: string | null = "2026-12-26T10:28:01-08:00",
+  ) {
+    const tabs = rows.map(({ id, path, historyOnly, role }, index) => ({
+      sessionId: id,
       cockpitSessionId: index + 1,
       label: "T0626",
-      displayRole,
+      displayRole: role ?? ("task" as const),
+      ...(historyOnly ? { resumeSessionPath: path } : {}),
     }));
     return buildPiSessionTabViews(
       tabs,
       {},
       {
-        byTaskPath: new Map(),
-        recordedWorkerByTaskPath: new Map([[task, worker("new")]]),
-        rpcSessionPaths: Object.fromEntries(rows.map(([sessionId, path]) => [sessionId, path])),
+        byTaskPath: new Map([[task, 50]]),
+        firstReopenedAtByTaskPath: new Map(reopenedAt ? [[task, reopenedAt]] : []),
+        workspaceRoot,
+        rpcSessionPaths: Object.fromEntries(
+          rows.map(({ id, path, historyOnly }) => [id, historyOnly ? null : path]),
+        ),
         creationSessionIds: new Set(),
         sessionsById: {},
         contextByCockpitId: Object.fromEntries(
-          tabs.map((tab) => [tab.cockpitSessionId, { taskPath: task }]),
+          rows.map(({ historyOnly }, index) => [
+            index + 1,
+            { taskPath: historyOnly ? null : task },
+          ]),
         ),
       },
     )
-      .filter((tab) => tab.earlierWorker)
+      .filter((tab) => tab.followUpWorker)
       .map((tab) => tab.sessionId);
   }
 
-  it("marks only the workers the board no longer records", () => {
-    expect(
-      marked([
-        ["original", worker("old"), "task"],
-        ["second", worker("new"), "task"],
-        ["reviewer", reviewer, "reviewer"],
-      ]),
-    ).toEqual(["original"]);
-    expect(marked([["second", worker("new"), "task"]])).toEqual([]);
-    expect(marked([["chat", "/sessions/pivan-1-2.jsonl", "task"]])).toEqual([]);
+  it("tags only the fresh worker, including when the original tab is closed", () => {
+    expect(marked([original, followUp])).toEqual(["fresh"]);
+    expect(marked([followUp])).toEqual(["fresh"]);
+  });
+
+  it("tags both follow-ups, including the detached history with a truncated name after restart", () => {
+    expect(marked([original, setAside, later])).toEqual(["fresh", "later"]);
+  });
+
+  it("does not tag a restarted worker when the task was never reopened", () => {
+    expect(marked([followUp], null)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "pre-reopening worker resumed on attempt two",
+      { id: "resumed", path: worker("20261226-102800", 2) },
+    ],
+    [
+      "first attempt with a later wall-clock stamp",
+      { ...original, path: worker("20261226-102900", 1) },
+    ],
+    ["planner", { ...followUp, role: "creator" } as const],
+    ["reviewer", { ...followUp, role: "reviewer" } as const],
+    ["review transcript", { ...followUp, path: followUp.path.replace("workflow-", "review-") }],
+    [
+      "different task transcript",
+      { ...followUp, path: worker("20261226-102801", 2, "T0627-unrelated") },
+    ],
+    [
+      "detached transcript from another workspace",
+      { ...setAside, path: setAside.path.replace("--workspace--", "--other--") },
+    ],
+  ] as const)("does not tag a %s", (_, tab) => {
+    expect(marked([tab])).toEqual([]);
   });
 });

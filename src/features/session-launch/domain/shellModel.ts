@@ -23,12 +23,13 @@ interface DisplayedPiSessionTab extends PiSessionTabInfo {
 export interface PiSessionTabView extends DisplayedPiSessionTab {
   status: string;
   taskProgressPercent?: number | null;
-  earlierWorker?: boolean;
+  followUpWorker?: boolean;
 }
 
 interface PiSessionTaskProgressFacts {
   byTaskPath: ReadonlyMap<string, number | null>;
-  recordedWorkerByTaskPath?: ReadonlyMap<string, string>;
+  firstReopenedAtByTaskPath?: ReadonlyMap<string, string>;
+  workspaceRoot?: string | null;
   rpcSessionPaths?: Readonly<Record<string, string | null>>;
   creationSessionIds: ReadonlySet<string>;
   sessionsById: Readonly<Record<number, { taskPath: string | null }>>;
@@ -43,20 +44,54 @@ function taskPathForTab(tab: PiSessionTabInfo, facts: PiSessionTaskProgressFacts
   );
 }
 
-const WORKER_TRANSCRIPT = /^kanban__workflow-.*\.jsonl$/;
+const WORKER_TRANSCRIPT =
+  /^(kanban__workflow-(\d{8}-\d{6})-[\w.-]+?__attempt-([1-9]\d*)__)[\w.-]+\.jsonl$/;
 
-function fileName(path: string) {
-  return path.slice(path.lastIndexOf("/") + 1);
+function workerTranscriptMatchesTask(name: string, prefix: string, taskPath: string) {
+  const [epic, task] = taskPath.split("/").slice(-2);
+  const stem = `${prefix}${epic}__epic.md__${task}`
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/[._-]+$/, "")
+    .slice(0, 180);
+  return name === `${stem}.jsonl`;
 }
 
-function isEarlierWorker(tab: DisplayedPiSessionTab, facts: PiSessionTaskProgressFacts) {
-  if (tab.displayRole !== "task") return false;
-  const transcript = facts.rpcSessionPaths?.[tab.sessionId] || tab.resumeSessionPath;
-  const taskPath = taskPathForTab(tab, facts);
-  const recorded = taskPath ? facts.recordedWorkerByTaskPath?.get(taskPath) : undefined;
-  if (!transcript || !recorded) return false;
-  const name = fileName(transcript);
-  return name !== fileName(recorded) && WORKER_TRANSCRIPT.test(name);
+function taskFromDetachedTranscript(
+  directory: string | undefined,
+  name: string,
+  prefix: string,
+  facts: PiSessionTaskProgressFacts,
+) {
+  if (!facts.workspaceRoot) return null;
+  const encodedRoot = facts.workspaceRoot.replace(/^\/+/, "").replace(/[/\\:]/g, "-");
+  if (directory !== `--${encodedRoot}--`) return null;
+  let match: string | null = null;
+  for (const path of facts.byTaskPath.keys()) {
+    if (!workerTranscriptMatchesTask(name, prefix, path)) continue;
+    if (match) return null;
+    match = path;
+  }
+  return match;
+}
+
+function isFollowUpWorker(tab: DisplayedPiSessionTab, facts: PiSessionTaskProgressFacts) {
+  if (tab.displayRole !== "task" || facts.creationSessionIds.has(tab.sessionId)) return false;
+  const path = facts.rpcSessionPaths?.[tab.sessionId] || tab.resumeSessionPath;
+  if (!path || !facts.firstReopenedAtByTaskPath?.size) return false;
+  const [directory, name] = path.split("/").slice(-2);
+  const launch = name?.match(WORKER_TRANSCRIPT);
+  if (!launch || Number(launch[3]) <= 1) return false;
+  const [, prefix, launchStamp] = launch;
+  const taskPath =
+    taskPathForTab(tab, facts) ?? taskFromDetachedTranscript(directory, name, prefix, facts);
+  if (!taskPath || !workerTranscriptMatchesTask(name, prefix, taskPath)) return false;
+  const reopenStamp = facts.firstReopenedAtByTaskPath
+    .get(taskPath)
+    ?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!reopenStamp) return false;
+  const [, year, month, day, hour, minute, second] = reopenStamp;
+  return launchStamp >= `${year}${month}${day}-${hour}${minute}${second}`;
 }
 
 function taskProgressForTab(
@@ -317,7 +352,7 @@ export function buildPiSessionTabViews(
     ...tab,
     status: statuses[tab.sessionId] ?? "disconnected",
     taskProgressPercent: taskProgressForTab(tab, taskProgress),
-    ...(taskProgress && isEarlierWorker(tab, taskProgress) ? { earlierWorker: true } : {}),
+    ...(taskProgress && isFollowUpWorker(tab, taskProgress) ? { followUpWorker: true } : {}),
   }));
 }
 
