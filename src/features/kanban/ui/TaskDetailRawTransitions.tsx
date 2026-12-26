@@ -1,7 +1,7 @@
 import type { KanbanTransition } from "../../../shared/kanban";
 import { formatKanbanLane } from "../model/kanbanBoard";
 
-export function StoredTaskNotes({ notes }: { notes?: string[] }) {
+function StoredTaskNotes({ notes }: { notes?: string[] }) {
   if (!notes?.length) return null;
   return (
     <>

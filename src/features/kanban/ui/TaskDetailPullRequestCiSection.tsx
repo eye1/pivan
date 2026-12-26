@@ -82,10 +82,12 @@ function GitHubPullRequestState({
 function PrMeasurement({
   initiallyOpen,
   summary,
+  openSummary = summary,
   children,
 }: {
   initiallyOpen: boolean;
   summary: string;
+  openSummary?: string;
   children: ReactNode;
 }) {
   const [manualOpen, setManualOpen] = useState<boolean>();
@@ -98,7 +100,7 @@ function PrMeasurement({
           setManualOpen(!open);
         }}
       >
-        {summary}
+        {open ? openSummary : summary}
       </summary>
       {(open || manualOpen !== undefined) && children}
     </details>
@@ -128,9 +130,24 @@ function RecordedCiTime({
   timing: KanbanCiTime;
   initiallyOpen: boolean;
 }) {
-  const { summary, rows } = presentPrCiTime(timing);
+  const { summary, rows, totals } = presentPrCiTime(timing);
+  const multiple = totals.count > 1;
   return (
-    <PrMeasurement initiallyOpen={initiallyOpen} summary={summary}>
+    <PrMeasurement initiallyOpen={initiallyOpen} summary={summary} openSummary="CI time">
+      <dl className="pr-ci-time-totals" aria-label="CI time totals">
+        <div>
+          <dt>{multiple ? "Slowest result (min)" : "Result after (min)"}</dt>
+          <dd>{totals.resultMinutes ?? "Unknown"}</dd>
+        </div>
+        <div>
+          <dt>Used (min)</dt>
+          <dd>{totals.usedMinutes ?? "Unknown"}</dd>
+        </div>
+        <div>
+          <dt>Runs</dt>
+          <dd>{totals.count}</dd>
+        </div>
+      </dl>
       <ul className="pr-ci-time-runs" aria-label="CI run attempts">
         {rows.map((run) => (
           <li key={`${run.runId}:${run.attempt}`}>
@@ -139,14 +156,15 @@ function RecordedCiTime({
             </a>
             {` · ${run.headSha.slice(0, 7)}${run.attempt > 1 ? ` · attempt ${run.attempt}` : ""}`}
             {` · ${run.conclusion.replace(/_/g, " ")}`}
-            {" · "}
-            {run.runners.length
-              ? run.runners
-                  .map(({ runner, seconds }) => `${formatCiMinutes(seconds)} (${runner})`)
-                  .join(" + ")
-              : "0.0 min used"}
-            {" · "}
-            {run.result ?? <span title="No result time">—</span>}
+            {multiple
+              ? ` · ${
+                  run.runners.length
+                    ? run.runners
+                        .map(({ runner, seconds }) => `${formatCiMinutes(seconds)} (${runner})`)
+                        .join(" + ")
+                    : "used time unavailable"
+                } · ${run.result ?? "no result time"}`
+              : ` · ${run.runners.map(({ runner }) => runner).join(", ") || "runner unavailable"}`}
           </li>
         ))}
       </ul>
