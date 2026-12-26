@@ -10,7 +10,7 @@ For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions 
 
 ### Workspace defaults
 
-Read `coordinator-defaults.md` in the workspace root. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
+Read `coordinator-defaults.md` in the workspace root. It holds the operator's changeable choices for this workspace, such as models, review coverage and run settings. Rules for how coordinators work belong in these guides, through a task. Change the file only when the operator agrees to that change; approval to publish it is not approval to add to it. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
 
 During run setup, if a choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md), with or without a template. If all choices are settled, skip that helper.
 
@@ -67,7 +67,7 @@ A settled planner can still own the published task's live session. Read its fina
 
 ### Check the plan against the request
 
-Check the published plan against the operator's request before Start or as soon as it autostarts; after merge is too late. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../task/review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
+Check the published plan against the operator's request before Start or as soon as it autostarts; after merge is too late. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../task/review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
 
 ## Watch, nudge and escalate
 
