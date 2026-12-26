@@ -1546,6 +1546,11 @@ summary.kanban-completion-row:focus-visible {
   .kanban-detail-scroll {
     max-height: 240px;
   }
+
+  .task-cockpit-details-pane:has(.kanban-task-session-layout),
+  .task-cockpit-details-scroll:has(> .kanban-task-session-layout) {
+    max-height: none;
+  }
 }
 
 .kanban-branch-context-list,
