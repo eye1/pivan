@@ -17,6 +17,7 @@ export function openMarkdownLink(dispatch: AppDispatch, request: MarkdownLinkReq
   });
 }
 
+export { resolveMarkdownLinkTarget } from "./domain/markdownLinks";
 export { userOpenEditor } from "./state/tabsSlice";
 export {
   openFile,

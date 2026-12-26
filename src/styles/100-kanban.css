@@ -712,6 +712,55 @@
   gap: 2px;
 }
 
+.kanban-task-result .pi-entry-markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  color: var(--text-main);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.kanban-task-result .pi-entry-markdown > br {
+  display: none;
+}
+
+.kanban-task-result .pi-entry-markdown .pi-markdown-link-button {
+  color: #8ab4ff;
+  border-bottom-color: currentColor;
+}
+
+.kanban-task-result .pi-entry-markdown .pi-markdown-link-button:hover {
+  color: #b7d0ff;
+}
+
+.kanban-task-result .pi-markdown-link-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.kanban-task-indicators .kanban-detail-actions {
+  align-items: center;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.kanban-task-indicators .secondary-button {
+  border-color: var(--text-muted);
+}
+
+.kanban-task-indicators .secondary-button:focus-visible {
+  outline: 2px solid #8aa8d0;
+  outline-offset: 2px;
+}
+
+.kanban-task-indicator-warning {
+  color: var(--warning-fg, var(--text-heading));
+  font-weight: 700;
+  margin-inline-end: 4px;
+}
+
 .kanban-task-sessions {
   display: grid;
   gap: 5px;
@@ -855,6 +904,7 @@
 }
 
 .kanban-pr-ci-evidence-list {
+  container-type: inline-size;
   border: 1px solid rgba(138, 180, 255, 0.22);
   border-radius: 10px;
   background: rgba(84, 138, 247, 0.08);
@@ -878,6 +928,26 @@
 
 .kanban-advanced-controls[open] summary {
   margin-bottom: 8px;
+}
+
+.kanban-technical-details {
+  display: block;
+}
+
+.kanban-technical-details > summary {
+  color: var(--text-heading);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kanban-technical-details > summary:focus-visible {
+  outline: 2px solid #8aa8d0;
+  outline-offset: 2px;
+}
+
+.kanban-technical-details:not([open]) > :not(summary) {
+  display: none;
 }
 
 .kanban-modal-backdrop {
@@ -1473,6 +1543,11 @@ summary.kanban-completion-row:focus-visible {
   .kanban-detail-scroll {
     max-height: 240px;
   }
+
+  .task-cockpit-details-pane:has(.kanban-technical-details),
+  .kanban-detail-content-cockpit:has(> .kanban-technical-details) {
+    max-height: none;
+  }
 }
 
 .kanban-branch-context-list,
@@ -1585,9 +1660,23 @@ summary.kanban-completion-row:focus-visible {
   color: var(--text-soft);
 }
 
-.pr-measurement-details {
+.pr-measurements {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px 16px;
   margin-top: 4px;
+}
+
+@container (min-width: 610px) {
+  .pr-measurements:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.pr-measurement-details {
+  min-width: 0;
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .pr-measurement-details > summary {

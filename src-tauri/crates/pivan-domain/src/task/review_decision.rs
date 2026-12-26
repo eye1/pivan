@@ -1,5 +1,33 @@
 use super::progress::visible_lines;
 use chrono::NaiveDateTime;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewVerdict {
+    Keep,
+    FollowUp,
+    Reconsider,
+    Recorded,
+}
+
+pub fn review_verdict(text: &str) -> ReviewVerdict {
+    let lines = visible_lines(text);
+    let verdict = lines
+        .iter()
+        .rposition(|line| line.starts_with("### "))
+        .and_then(|heading| {
+            lines[heading + 1..]
+                .iter()
+                .find(|line| !line.trim().is_empty())
+        });
+    match verdict {
+        Some(line) if line.starts_with("**Keep.**") => ReviewVerdict::Keep,
+        Some(line) if line.starts_with("**Follow up.**") => ReviewVerdict::FollowUp,
+        Some(line) if line.starts_with("**Reconsider.**") => ReviewVerdict::Reconsider,
+        _ => ReviewVerdict::Recorded,
+    }
+}
 
 pub fn review_decided_since_reopen(trace: &str) -> bool {
     let mut decided = false;

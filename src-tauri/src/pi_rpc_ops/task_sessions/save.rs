@@ -1,6 +1,6 @@
 use super::{
-    default_session_dir_for_cwd, list_session_files, matching_files, saved_candidate, task_text,
-    transcript_rows,
+    default_session_dir_for_cwd, list_session_files, matching_files, observe_transcript,
+    saved_candidate, task_text,
 };
 use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::task::metadata::{parse_kanban_metadata, KanbanMetadata};
@@ -207,8 +207,9 @@ impl Run<'_> {
         details: &SessionDetailsBuilder,
         session: &DueSession,
     ) -> Result<SavedSession, String> {
-        let rows = transcript_rows(details, self.sessions_root, &session.path, session.role)
-            .map_err(|error| format!("{} could not be read: {error}", session.name))?;
+        let observation =
+            observe_transcript(details, self.sessions_root, &session.path, session.role)
+                .map_err(|error| format!("{} could not be read: {error}", session.name))?;
         if fs::symlink_metadata(&session.path)
             .map(|file| file.len())
             .ok()
@@ -219,7 +220,8 @@ impl Run<'_> {
         Ok(SavedSession {
             file: session.name.clone(),
             bytes: session.bytes,
-            rows,
+            rows: observation.rows,
+            handoff: observation.handoff,
         })
     }
 

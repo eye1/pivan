@@ -1,5 +1,6 @@
 use pivan_application::workspace::{
-    metadata::TaskRead, task_path_for_hint, Directory, FileStamp, SummaryCache, WorkspaceCatalog,
+    metadata::TaskRead, task_path_for_hint, Directory, FileStamp, SummaryCache, TaskPreview,
+    WorkspaceCatalog,
 };
 use pivan_domain::workspace::{
     files::MAX_PREVIEW_FILE_SIZE, WorkspaceCurrentUser, WorkspaceSummary, WorkspaceSummaryPatch,
@@ -122,11 +123,11 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
             Err(_) => FileStamp::Unavailable,
         }
     }
-    fn read_task_preview(&self, path: &Path) -> Result<Option<String>, String> {
+    fn read_task_preview(&self, path: &Path) -> Result<TaskPreview, String> {
         match fs::symlink_metadata(path) {
             Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Ok(None),
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Ok(_) => return Ok(TaskPreview::Missing),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(TaskPreview::Missing),
             Err(error) => return Err(error.to_string()),
         }
         let mut options = fs::OpenOptions::new();
@@ -138,14 +139,21 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
         }
         let file = options.open(path).map_err(|error| error.to_string())?;
         let metadata = file.metadata().map_err(|error| error.to_string())?;
-        if !metadata.is_file() || metadata.len() > MAX_PREVIEW_FILE_SIZE {
-            return Ok(None);
+        if !metadata.is_file() {
+            return Ok(TaskPreview::Missing);
+        }
+        if metadata.len() > MAX_PREVIEW_FILE_SIZE {
+            return Ok(TaskPreview::TooLarge);
         }
         let mut text = String::new();
         file.take(MAX_PREVIEW_FILE_SIZE + 1)
             .read_to_string(&mut text)
             .map_err(|error| error.to_string())?;
-        Ok((text.len() as u64 <= MAX_PREVIEW_FILE_SIZE).then_some(text))
+        Ok(if text.len() as u64 <= MAX_PREVIEW_FILE_SIZE {
+            TaskPreview::Text(text)
+        } else {
+            TaskPreview::TooLarge
+        })
     }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         let mut entries = fs::read_dir(path)

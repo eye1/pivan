@@ -1,8 +1,13 @@
-import { useTaskSessions } from "../hooks/useTaskSessions";
+import type { TaskSessionsState } from "../hooks/useTaskSessions";
 import { projectTaskSessions } from "../model/taskDetailPresentation";
 
-export function TaskSessionSection({ taskPath }: { taskPath: string }) {
-  const result = useTaskSessions(taskPath);
+export function TaskSessionSection({
+  result,
+  showReviewed,
+}: {
+  result: TaskSessionsState;
+  showReviewed: boolean;
+}) {
   const details = result.status === "ready" ? projectTaskSessions(result.facts) : null;
 
   return (
@@ -25,10 +30,12 @@ export function TaskSessionSection({ taskPath }: { taskPath: string }) {
                 <span>{details.totalCost}</span>
               </dd>
             </div>
-            <div>
-              <dt>Reviewed</dt>
-              <dd>{details.reviewed}</dd>
-            </div>
+            {showReviewed && (
+              <div>
+                <dt>Reviewed</dt>
+                <dd>{details.reviewed}</dd>
+              </div>
+            )}
             <div>
               <dt>Extra fixes</dt>
               <dd>{details.extraFixes}</dd>

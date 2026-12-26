@@ -60,7 +60,7 @@ Before stopping with unfinished work, record the reason with `kanban-transition`
 4. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, open or accepted unmerged PR, risk or unticketed follow-up. Keep failures, refusals and open obligations visible in words; label unknowns and never call pending green. Put notes for the coordinator or others here, not in Needs you.
 5. **Needs you:** start this last item with `<!-- pivan-needs-you -->` on its own line, then write `**Needs you:**` and only what the operator must do, or “Nothing.”
 
-Do not repeat saved PR, size, CI or friction facts: Pivan sends them with the idle notice and shows merged-PR sizes in the Done handoff. Keep technical evidence in task/PR state and non-blocking warnings in trace. No details footer.
+Do not repeat saved PR, size, CI or friction facts: Pivan sends them with the idle notice and shows them in Task Details. Keep technical evidence in task/PR state and non-blocking warnings in trace. No details footer.
 
 ## 6. Completion
 

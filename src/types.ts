@@ -60,6 +60,8 @@ export type TaskSummary = {
   hasChecklist: boolean;
   hasTechSpec?: boolean;
   hasReview?: boolean;
+  reviewVerdict?: "keep" | "followUp" | "reconsider" | "recorded";
+  frictionCount?: number;
   unprocessedFrictionCount?: number | null;
   statusText: string | null;
   progressText: string | null;

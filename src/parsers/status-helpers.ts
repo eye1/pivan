@@ -41,11 +41,10 @@ export function isActiveTask(task: TaskSummary) {
 }
 
 export function isDoneTask(task: TaskSummary) {
-  const status = task.statusText?.toLowerCase() ?? "";
-  return status.startsWith("✅") || status.startsWith("❌") || status.includes("cancelled");
+  return task.statusText?.startsWith("✅") || isCancelledTask(task);
 }
 
-function isCancelledTask(task: TaskSummary) {
+export function isCancelledTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
   return status.startsWith("❌") || status.includes("cancelled");
 }

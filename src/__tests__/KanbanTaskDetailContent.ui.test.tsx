@@ -71,6 +71,94 @@ it.each(["kanban", "cockpit"] as const)(
   },
 );
 
+it.each([
+  ["✅ Done", "done", true],
+  ["❌ Cancelled", "cancelled", true],
+  ["❌ Cancelled", "done", false],
+  ["✅ Done", "cancelled", false],
+  ["🟡 In progress", "done", false],
+] as const)(
+  "shows Result only for a matching handoff: %s / %s",
+  async (statusText, marker, visible) => {
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "read_task_sessions"
+        ? {
+            rows: [],
+            reviewed: "no",
+            extraFixes: false,
+            handoff: `## Task handoff <!-- pivan-task-handoff: ${marker} -->\n\n**Worker headline.**\n\n| Total | Checks |\n| --- | --- |\n| 2 | 1 |\n\n<!-- pivan-needs-you -->\n**Needs you:** Nothing.\n\n## Outside\nOther text.`,
+          }
+        : null,
+    );
+    try {
+      renderDetails({ card: cardFor({ statusText }) });
+      await screen.findByText("No sessions recorded.");
+      const result = screen.queryByRole("region", { name: "Result" });
+      if (!visible) {
+        expect(result).toBeNull();
+        return;
+      }
+      expect(result).toBeVisible();
+      const body = within(result!);
+      expect(body.getByText("Worker headline.")).toBeVisible();
+      expect(body.getByRole("table")).toBeVisible();
+      expect(body.getByText("Needs you:")).toBeVisible();
+      expect(result).not.toHaveTextContent(/pivan-needs-you|Other text/);
+    } finally {
+      vi.mocked(invoke).mockImplementation(async () => null);
+    }
+  },
+);
+
+it.each(["kanban", "cockpit"] as const)("opens the recorded indicators in %s", (mode) => {
+  const card = cardFor({
+    statusText: "✅ Done",
+    reviewVerdict: "followUp",
+    frictionCount: 2,
+    unprocessedFrictionCount: 1,
+  });
+  const onOpenArtifact = vi.fn();
+  const onOpenIndicator = mode === "cockpit" ? vi.fn(() => true) : undefined;
+  renderDetails({ card, mode, onOpenArtifact, onOpenIndicator });
+  const indicators = within(screen.getByRole("region", { name: "Indicators" }));
+  fireEvent.click(indicators.getByRole("button", { name: "Review: Follow up" }));
+  fireEvent.click(indicators.getByRole("button", { name: "Friction: 1 of 2 processed" }));
+  if (mode === "cockpit") {
+    expect(onOpenIndicator?.mock.calls).toEqual([["review"], ["friction"]]);
+    expect(onOpenArtifact).not.toHaveBeenCalled();
+  } else {
+    expect(onOpenArtifact.mock.calls).toEqual([
+      [card.task, "review.md"],
+      [card.task, "friction.md"],
+    ]);
+  }
+});
+
+it.each([
+  ["yes", "Reviewed"],
+  ["notNeeded", "Review: Not needed"],
+  ["unknown", "Review: Unknown"],
+  ["no", "Not reviewed"],
+] as const)("shows the %s review state without a file action", async (reviewed, label) => {
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "read_task_sessions"
+      ? {
+          rows: [],
+          reviewed,
+          extraFixes: false,
+        }
+      : null,
+  );
+  try {
+    renderDetails({ card: cardFor({ statusText: "✅ Done" }) });
+    const indicators = within(await screen.findByRole("region", { name: "Indicators" }));
+    expect(indicators.getByText(label)).toBeVisible();
+    expect(indicators.queryByRole("button")).toBeNull();
+  } finally {
+    vi.mocked(invoke).mockImplementation(async () => null);
+  }
+});
+
 it("does not offer Review when the task has no readable review", () => {
   renderDetails({ card: cardFor({ hasReview: false }) });
   expect(within(section("Task files")).queryByRole("button", { name: "Review" })).toBeNull();
@@ -87,7 +175,7 @@ it.each([
   expect(within(section("Task files")).getByText(wording)).toBeVisible();
 });
 
-it("orders sections and renders each field group once, with separate full-width metadata", () => {
+it("keeps the unfinished section order and field groups", () => {
   const goal = "Read the complete task goal with normal spacing. ".repeat(8) + "x".repeat(300);
   const card = cardFor({
     goalText: `Operator request:  ${goal.slice(0, 220)}…`,
@@ -98,7 +186,7 @@ it("orders sections and renders each field group once, with separate full-width 
       planSummaryText: null,
     },
     progressPercent: 75,
-    statusText: "✅ Done",
+    statusText: "🟡 In progress",
     kanban: makeKanbanMetadata({
       handoffNextAction: "Review close evidence.",
       handoffEvidence: "Checked changes; Report saved",
@@ -161,6 +249,69 @@ it("orders sections and renders each field group once, with separate full-width 
   expect(screen.getAllByRole("list", { name: "Evidence items" })).toHaveLength(1);
   expect(evidence.querySelector("dt")).toBeNull();
   expect(within(evidence).getAllByRole("listitem")).toHaveLength(2);
+});
+
+it("orders the finished result and keeps obligations outside technical details", async () => {
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "read_task_sessions"
+      ? {
+          rows: [],
+          reviewed: "no",
+          extraFixes: false,
+          handoff: "## Task handoff <!-- pivan-task-handoff: done -->\n\n**Worker result.**",
+        }
+      : null,
+  );
+  try {
+    const card = cardFor({
+      statusText: "✅ Done",
+      goalText: "Fixture brief.",
+      reviewVerdict: "keep",
+      kanbanReadWarnings: ["A metadata field could not be read."],
+      kanban: makeKanbanMetadata({
+        handoffNextAction: "Follow up on the pending check.",
+        warnings: ["Cleanup failed; the worktree remains."],
+        guardrails: [makeKanbanGuardrail({ label: "Deployment approval" })],
+        scheduler: makeKanbanScheduler({ lastOutcome: "Last run settled." }),
+      }),
+    });
+    const { container } = renderDetails({ card, dispatcherError: "Resume failed." });
+    await screen.findByRole("region", { name: "Result" });
+    expect(
+      Array.from(
+        container.firstElementChild!.children,
+        (element) =>
+          element.querySelector("h3, summary")?.textContent ?? element.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Task brief",
+      "Result",
+      "Indicators",
+      "Task sessions",
+      "PR/CI",
+      "General info",
+      "Technical details",
+    ]);
+    const summary = screen.getByText("Technical details");
+    const technical = summary.closest("details")!;
+    expect(technical.open).toBe(false);
+    expect(within(technical).getByText("Last run settled.", { selector: "dd" })).not.toBeVisible();
+    for (const text of [
+      "Follow up on the pending check.",
+      "A metadata field could not be read.",
+      "Cleanup failed; the worktree remains.",
+      "Resume failed.",
+    ]) {
+      expect(screen.getByText(text)).toBeVisible();
+      expect(technical).not.toContainElement(screen.getByText(text));
+    }
+    expect(screen.getByRole("list", { name: "Engineering observations" })).toBeVisible();
+    fireEvent.click(summary);
+    expect(technical.open).toBe(true);
+    expect(within(technical).getByRole("heading", { name: "Task resources" })).toBeVisible();
+  } finally {
+    vi.mocked(invoke).mockImplementation(async () => null);
+  }
 });
 
 it("measures bounded width preference again after values change", () => {
@@ -309,13 +460,19 @@ it("expands change size on the PR that recorded it, not its older sibling", () =
       },
     ],
   });
-  renderDetails({ card: cardFor({ kanban }) });
+  const { rerender } = renderDetails({ card: cardFor({ kanban }) });
   const evidence = within(screen.getByRole("list", { name: "Repository PR and CI evidence" }));
   const [recorded, older] = evidence.getAllByRole("listitem");
   const summary = within(recorded).getByText(/^Change size ·/);
   const disclosure = summary.closest("details")!;
-  expect(disclosure.open).toBe(false);
+  expect(disclosure.open).toBe(true);
   expect(older.querySelector("details")).toBeNull();
+  fireEvent.click(summary);
+  expect(disclosure.open).toBe(false);
+  rerender(
+    <KanbanTaskDetailContent card={cardFor({ kanban: { ...kanban } })} onOpenArtifact={vi.fn()} />,
+  );
+  expect(disclosure.open).toBe(false);
   fireEvent.click(summary);
   expect(disclosure.open).toBe(true);
   const body = within(disclosure);

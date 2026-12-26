@@ -8,22 +8,6 @@ function handoff(state?: string) {
   return `Choose the next step before work resumes.\n\n## Task handoff${state ? ` <!-- pivan-task-handoff: ${state} -->` : ""}\nStatus: ${state ?? "unknown"}.\n[Checklist](/fixture/checklist.md)`;
 }
 
-const counts = { files: 1, linesAdded: 12, linesRemoved: 3, charsAdded: 7479, charsRemoved: 1133 };
-const changeSize = {
-  schemaVersion: 1,
-  baseCommit: "a".repeat(40),
-  mergeCommit: "b".repeat(40),
-  rulesSource: "default",
-  rulesVersion: "1",
-  fallback: { used: false, reason: null },
-  totals: { headline: counts, all: counts },
-  categories: [{ ...counts, id: "production", label: "Production code", languages: [] }],
-};
-
-function changeSizeBlock(json: string) {
-  return `\n\n\`\`\`pivan-change-size\n${json}\n\`\`\``;
-}
-
 function feed(text: string, isRunning = false) {
   const activityLog: PiRpcActivityEntry[] = [{ type: "text", delta: text, ts: 1 }];
   return <ActivityFeed activityLog={activityLog} isRunning={isRunning} />;
@@ -81,67 +65,21 @@ describe("Task handoff presentation", () => {
     },
   );
 
-  it("keeps Done expanded with all embedded PR charts visible", () => {
-    const block = changeSizeBlock(
-      JSON.stringify([
-        { number: 7, changeSize },
-        { number: 8, changeSize },
-      ]),
-    );
-    const { container } = render(feed(handoff("done") + block));
-    expect(container.querySelector(".pi-task-handoff")).toHaveAttribute("open");
-    expect(screen.getByText("Status: done.")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Change size" })).toBeVisible();
-    for (const number of [7, 8]) {
-      expect(
-        screen.getByRole("img", { name: new RegExp(`^Change size for PR #${number}, chars`) }),
-      ).toBeVisible();
-    }
-    expect(container.querySelector("pre")).toBeNull();
-  });
-
-  it("keeps a legacy summary visible and puts Change size on its own", () => {
-    const text =
-      "**T2132 · Guided Create setup: ✅ Done.**\n\n**Needs you:** Nothing.\n\n" +
-      "## Task handoff <!-- pivan-task-handoff: done -->" +
-      changeSizeBlock(JSON.stringify([{ number: 7, changeSize }]));
-    const { container } = render(feed(text));
-    expect(screen.getByText("T2132 · Guided Create setup: ✅ Done.")).toBeVisible();
-    expect(container.querySelector(".pi-task-handoff")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Change size" })).toBeVisible();
-    expect(screen.getByRole("img", { name: /^Change size for PR #7, chars/ })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Table" }));
-    expect(screen.getByRole("table", { name: "Change size for PR #7" })).toBeVisible();
-    expect(container.querySelector("pre")).toBeNull();
+  it("keeps a legacy fenced record readable as code inside the handoff", () => {
+    const record = JSON.stringify([{ number: 7, changeSize: { schemaVersion: 1 } }]);
+    const legacy = `\n\n\`\`\`pivan-change-size\n${record}\n\`\`\``;
+    const { container } = render(feed(handoff("done") + legacy));
+    const disclosure = container.querySelector(".pi-task-handoff");
+    expect(disclosure).toHaveAttribute("open");
+    expect(disclosure?.querySelector("pre")?.textContent).toBe(record);
   });
 
   it("renders no disclosure for a whitespace-only handoff before another heading", () => {
     const text = "## Task handoff <!-- pivan-task-handoff: done -->\n\n \t\n## Next\nStill here.";
     const { container } = render(feed(text));
-    expect(container.querySelector(".pi-task-handoff, .pi-handoff-change-size")).toBeNull();
+    expect(container.querySelector(".pi-task-handoff")).toBeNull();
     expect(screen.getByRole("heading", { name: "Next" })).toBeVisible();
     expect(screen.getByText("Still here.")).toBeVisible();
-  });
-
-  it.each([
-    ["no record", handoff("done")],
-    ["empty record list", handoff("done") + changeSizeBlock("[]")],
-    ["invalid record", handoff("done") + changeSizeBlock('[{"number":7}]')],
-    [
-      "Cancelled",
-      handoff("cancelled") + changeSizeBlock(JSON.stringify([{ number: 7, changeSize }])),
-    ],
-    ["ordinary reply", "Example" + changeSizeBlock(JSON.stringify([{ number: 7, changeSize }]))],
-    [
-      "nested code example",
-      handoff("done") +
-        "\n````md" +
-        changeSizeBlock(JSON.stringify([{ number: 7, changeSize }])) +
-        "\n````",
-    ],
-  ])("does not render a Change size section for %s", (_, text) => {
-    render(feed(text));
-    expect(screen.queryByRole("heading", { name: "Change size", hidden: true })).toBeNull();
   });
 
   it("keeps manual opening across rerenders and routes links inside and outside details", () => {
@@ -166,38 +104,6 @@ describe("Task handoff presentation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Outside" }));
     expect(onOpenMarkdownLink.mock.calls).toEqual([["/fixture/checklist.md"], ["/outside"]]);
     expect(screen.getByText("Still visible.").closest(".pi-task-handoff")).toBeNull();
-  });
-
-  it("highlights only the Done handoff friction link and keeps it openable", () => {
-    const onOpenMarkdownLink = vi.fn();
-    const text = `${handoff("done")}\nNeeds you: Nothing.\n[Friction recorded: 1 entry](/ws/epics/E0005/T2379/friction.md)`;
-    const { container } = render(
-      <ActivityFeed
-        activityLog={[{ type: "text", delta: text, ts: 1 }]}
-        isRunning={false}
-        onOpenMarkdownLink={onOpenMarkdownLink}
-      />,
-    );
-    const friction = screen.getByRole("button", { name: "Friction recorded: 1 entry" });
-    expect(friction).toHaveClass("pi-markdown-link-button--friction");
-    fireEvent.click(friction);
-    expect(onOpenMarkdownLink).toHaveBeenCalledExactlyOnceWith("/ws/epics/E0005/T2379/friction.md");
-    const checklist = screen.getByRole("button", { name: "Checklist" });
-    expect(checklist).not.toHaveClass("pi-markdown-link-button--friction");
-    expect(container.querySelectorAll(".pi-markdown-link-button--friction")).toHaveLength(1);
-    expect(screen.getByText("Needs you: Nothing.").closest(".pi-task-handoff")).not.toBeNull();
-  });
-
-  it.each([
-    ["singular count", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", "done", 1],
-    ["plural count", "[Friction recorded: 2 entries](/ws/T2379/friction.md)", "done", 1],
-    ["Cancelled handoff", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", "cancelled", 0],
-    ["ordinary reply", "[Friction recorded: 1 entry](/ws/T2379/friction.md)", undefined, 0],
-    ["other target", "[Friction recorded: 1 entry](/ws/T2379/trace.md)", "done", 0],
-  ])("marks friction links only for %s", (_, link, state, expected) => {
-    const body = state ? handoff(state) : "Ordinary answer.";
-    render(feed(`${body}\n${link}`));
-    expect(document.querySelectorAll(".pi-markdown-link-button--friction")).toHaveLength(expected);
   });
 
   it("does not infer completion from prose, a merge, or later messages", () => {

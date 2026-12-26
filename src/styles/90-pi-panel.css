@@ -1498,20 +1498,6 @@
   color: var(--text-dim);
 }
 
-.pi-handoff-change-size {
-  margin-top: 4px;
-}
-
-.pi-handoff-change-size:not(:last-child) {
-  margin-bottom: 12px;
-}
-
-.pi-entry-markdown .pi-handoff-change-size > h4 {
-  color: inherit;
-  font-size: 11px;
-  font-weight: 400;
-}
-
 .pi-entry-markdown code {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 3px;
@@ -1660,12 +1646,6 @@
 .pi-entry-markdown .pi-markdown-link-button:hover {
   color: var(--accent-strong);
   border-bottom-color: var(--accent-strong);
-}
-
-.pi-entry-markdown .pi-markdown-link-button.pi-markdown-link-button--friction,
-.pi-entry-markdown .pi-markdown-link-button.pi-markdown-link-button--friction:hover {
-  color: var(--danger-fg);
-  border-bottom-color: var(--danger-fg);
 }
 
 .pi-entry-markdown strong {

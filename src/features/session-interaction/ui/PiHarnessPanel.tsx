@@ -54,10 +54,6 @@ import {
 } from "../state/piRpcSelectors";
 import { PiHarnessTranscript } from "./PiHarnessTranscript";
 import { MessageLikesContext } from "./MessageLikeButton";
-import {
-  HandoffChangeSizesContext,
-  useTaskHandoffChangeSizes,
-} from "../hooks/useHandoffChangeSizes";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiHarnessInputBar } from "./PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
@@ -345,7 +341,6 @@ export function PiHarnessPanel({
     );
     dismissForkTree();
   };
-  const handoffChangeSizes = useTaskHandoffChangeSizes(cockpitSessionId);
   const forkConfirmation = usePiForkConfirmation({
     ...{ rpcSessionId: sessionId, cockpitSessionId, transcript: durableSessionPath },
     connection: sessionState?.connectionGeneration,
@@ -650,37 +645,35 @@ export function PiHarnessPanel({
     </>
   );
   const transcript = showTranscript && (
-    <HandoffChangeSizesContext value={handoffChangeSizes}>
-      <MessageLikesContext value={messageLikes}>
-        <PiHarnessTranscript
-          visible={isActive}
-          status={transcriptStatus}
-          hasModels={modelChoices.models.length > 0}
-          scroll={activityScroll}
-          dismissedQuestions={dismissedQuestions}
-          onDismissQuestion={dismissQuestionnaire}
-          feed={{
-            copyAssistantReply,
-            onInspectMessage: handleInspectMessage,
-            onInspectTool: handleInspectTool,
-            activityLog,
-            isRunning: transcriptIsRunning,
-            hideThinking: settingsData?.hideThinking as boolean | undefined,
-            onOpenMarkdownLink: handleActivityMarkdownLinkClick,
-            resolveFileReference,
-            ...transcriptReplies,
-            onHydrateCompactEntry: handleHydrateCompactEntry,
-            onReleaseCompactEntry: handleReleaseCompactEntry,
-            canHydrateCompactEntry,
-            questionnaireDrafts,
-            queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
-            queuedQuickReplyKey: inputBarState.queue.entry?.quickReplyKey,
-            onQuestionnaireDraftChange,
-            onClearQuestionnaireDraft,
-          }}
-        />
-      </MessageLikesContext>
-    </HandoffChangeSizesContext>
+    <MessageLikesContext value={messageLikes}>
+      <PiHarnessTranscript
+        visible={isActive}
+        status={transcriptStatus}
+        hasModels={modelChoices.models.length > 0}
+        scroll={activityScroll}
+        dismissedQuestions={dismissedQuestions}
+        onDismissQuestion={dismissQuestionnaire}
+        feed={{
+          copyAssistantReply,
+          onInspectMessage: handleInspectMessage,
+          onInspectTool: handleInspectTool,
+          activityLog,
+          isRunning: transcriptIsRunning,
+          hideThinking: settingsData?.hideThinking as boolean | undefined,
+          onOpenMarkdownLink: handleActivityMarkdownLinkClick,
+          resolveFileReference,
+          ...transcriptReplies,
+          onHydrateCompactEntry: handleHydrateCompactEntry,
+          onReleaseCompactEntry: handleReleaseCompactEntry,
+          canHydrateCompactEntry,
+          questionnaireDrafts,
+          queuedQuestionnaireKey: inputBarState.queue.entry?.questionnaireAnswerKey,
+          queuedQuickReplyKey: inputBarState.queue.entry?.quickReplyKey,
+          onQuestionnaireDraftChange,
+          onClearQuestionnaireDraft,
+        }}
+      />
+    </MessageLikesContext>
   );
 
   const controls = isActive && (

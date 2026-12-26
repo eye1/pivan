@@ -74,6 +74,10 @@ pub struct TaskSummary {
     pub has_checklist: bool,
     pub has_tech_spec: bool,
     pub has_review: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_verdict: Option<crate::task::review_decision::ReviewVerdict>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friction_count: Option<u32>,
     pub unprocessed_friction_count: Option<u32>,
     pub status_text: Option<String>,
     pub progress_text: Option<String>,

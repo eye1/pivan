@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { ChangeSize } from "../shared/changeSize";
-import type { KanbanPullRequest } from "../shared/kanban";
 import {
   buildChangeSizeChartOption,
   DEFAULT_CHANGE_SIZE_CHART_THEME,
@@ -9,11 +8,6 @@ import {
   changeSizeChartRows,
   changeSizeTotalText,
 } from "../shared/ui/changeSizeChartOption";
-import {
-  findTaskKanban,
-  recordedHandoffChangeSizes,
-} from "../features/session-interaction/domain/handoffChangeSizes";
-import { parsePiTaskHandoff } from "../features/session-interaction/domain/piMarkdown";
 
 const counts = (files: number, lines: [number, number], chars: [number, number]) => ({
   files,
@@ -203,61 +197,5 @@ describe("change-size chart option", () => {
     expect(changeSizeChartLabel("Change size for PR #7", size, "characters", rows)).toBe(
       "Change size for PR #7, chars added and removed by category: Production code (2) +2.0k −1.0k; Tests · TypeScript (1) +500 −0; Not in total:; Lockfiles / generated · JSON (1) +7.0k −0. Total · 3 files · +2.5k / −1.0k chars.",
     );
-  });
-});
-
-describe("handoff change-size records", () => {
-  const pr = (number: number | null, state: string | null, changeSize?: unknown) =>
-    ({
-      number,
-      url: null,
-      state,
-      ci: null,
-      taskLink: null,
-      ...(changeSize === undefined ? {} : { changeSize }),
-    }) as KanbanPullRequest;
-  const kanban = (...pullRequests: ReturnType<typeof pr>[]) => ({
-    repositories: [
-      { name: "r", baseBranch: "main", featureBranch: "f", deployTarget: null, pullRequests },
-    ],
-  });
-
-  it.each([
-    ["merged with a record", [pr(7, "MERGED", size)], [7]],
-    ["lower-case merged", [pr(7, "merged", size)], [7]],
-    ["open with a record", [pr(7, "OPEN", size)], []],
-    ["merged without a record", [pr(7, "MERGED")], []],
-    ["merged with an unreadable record", [pr(7, "MERGED", { schemaVersion: 2 })], []],
-    ["merged without a number", [pr(null, "MERGED", size)], []],
-    ["two merged in order", [pr(8, "MERGED", size), pr(9, "MERGED", size)], [8, 9]],
-  ] as const)("selects %s", (_, pullRequests, numbers) => {
-    expect(recordedHandoffChangeSizes(kanban(...pullRequests)).map(({ number }) => number)).toEqual(
-      numbers,
-    );
-  });
-
-  it("finds the session task's Kanban record by exact path", () => {
-    const record = kanban(pr(7, "MERGED", size));
-    const summary = { epics: [{ tasks: [{ path: "/w/T1" }, { path: "/w/T2", kanban: record }] }] };
-    expect(findTaskKanban(summary, "/w/T2")).toBe(record);
-    expect(findTaskKanban(summary, "/w/T1")).toBeNull();
-    expect(findTaskKanban(summary, null)).toBeNull();
-    expect(recordedHandoffChangeSizes(null)).toEqual([]);
-  });
-
-  it.each([
-    ["no fence", "", null, true],
-    [
-      "a legacy fence",
-      `\n\`\`\`pivan-change-size\n${JSON.stringify([{ number: 4, changeSize: size }])}\n\`\`\``,
-      [4],
-      true,
-    ],
-  ] as const)("parses a Done handoff with %s", (_, tail, numbers, done) => {
-    const lines = `## Task handoff <!-- pivan-task-handoff: done -->\nDone.${tail}`.split("\n");
-    const parsed = parsePiTaskHandoff(lines, 0)!;
-    expect(parsed.done).toBe(done);
-    expect(parsed.text).toBe("Done.");
-    expect(parsed.embeddedChangeSizes?.map(({ number }) => number) ?? null).toEqual(numbers);
   });
 });

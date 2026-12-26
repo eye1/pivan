@@ -1,4 +1,5 @@
-import type { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
+import type { GitStatusInventory } from "../../git/domain/gitInventory";
+import { gitContextFailure } from "../model/taskDetailPresentation";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 
 function AllocationContextEntry({
@@ -33,11 +34,13 @@ export function TaskDetailBranchContextSection({
   inventory,
   refresh,
   refreshing,
+  showFailure = true,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
-  inventory: ReturnType<typeof useTaskGitInventory>["inventory"];
+  inventory: GitStatusInventory;
   refresh: () => void;
   refreshing: boolean;
+  showFailure?: boolean;
 }) {
   return (
     <section className="kanban-detail-section" aria-label="Workspace and branch context">
@@ -51,17 +54,18 @@ export function TaskDetailBranchContextSection({
       >
         Refresh Git context
       </button>
-      <p className="kanban-branch-muted" role="status">
-        {inventory.phase === "loading"
-          ? inventory.statuses
-            ? "Refreshing Git context… Last observation retained."
-            : "Checking Git status…"
-          : inventory.phase === "failed"
-            ? `Git status unavailable — scan failed. ${inventory.error ?? "Retry with Refresh Git context."} ${inventory.statuses ? "Last-known facts are unconfirmed." : "No observation available."}`
-            : inventory.phase === "ready"
-              ? "Last observed Git context. Refresh to check again."
-              : "Git context unconfirmed. Refresh to check repository association."}
-      </p>
+      {(showFailure || inventory.phase !== "failed") && (
+        <p className="kanban-branch-muted" role="status">
+          {inventory.phase === "loading"
+            ? inventory.statuses
+              ? "Refreshing Git context… Last observation retained."
+              : "Checking Git status…"
+            : (gitContextFailure(inventory) ??
+              (inventory.phase === "ready"
+                ? "Last observed Git context. Refresh to check again."
+                : "Git context unconfirmed. Refresh to check repository association."))}
+        </p>
+      )}
       {repositoryRecords.length > 0 ? (
         <ul
           className="kanban-detail-list kanban-branch-context-list"
