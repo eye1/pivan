@@ -54,15 +54,13 @@ Before stopping with unfinished work, record the reason with `kanban-transition`
 
 **Done or Cancelled:** start the handoff with `## Task handoff <!-- pivan-task-handoff: done -->` on its own line; the items follow. Use `cancelled` instead of `done` if cancelled. The handoff defaults expanded. The token is not lifecycle evidence or authority; a session end, phase end or PR merge does not establish Done. Cancelled is not Done.
 
-1. **Headline:** `**TNNNN · <plain task name>: ✅ Done.**` (or `❌ Cancelled.`), then the PR count and overall state. Say why if cancelled.
-2. **PR grid:** one row per PR, even for one PR: `PR | What it delivered | State`. Link each `#number` and show Merged, Open or Closed as verified. With no PR, use `PR: N/A — <concrete reason>` instead.
-3. **What changed:** one or two plain sentences on the user-visible result.
-4. **Friction (Done only):** Copy N from `Friction entries: N` printed by `task-finalize`. Only when N ≥ 1, add its own line after **What changed**: `[Friction recorded: N entries](/absolute/task/path/friction.md)` (use “1 entry” for one). Omit the line on Cancelled or when the count is zero.
-5. **LLM turns (Done only):** Omit if `task-finalize` has no `LLM turns: N` or reports `unavailable`. Use a bold **LLM turns** label, not a heading, then a one-row Markdown table: `Total | Implementation | Checks | Smoke | CI/delivery`. Copy N as the total and split it by phase (use 0 for an empty phase). Below the table, write a separate **Expected:** (why) or **Avoidable:** (what would save turns) sentence without repeating the counts.
-6. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, accepted unmerged work, risk or unticketed follow-up. Keep failures, refusals and open obligations visible here or in the grid; label unknowns and never call pending green. Put any necessary notes for the coordinator or others here, not in Needs you.
-7. **Needs you:** start this last item with `<!-- pivan-needs-you -->` on its own line, then write `**Needs you:**` and only what the operator must do, or “Nothing.”
+1. **Headline:** `**TNNNN · <plain task name>: ✅ Done.**` (or `❌ Cancelled.`). Say why if cancelled.
+2. **What changed:** one or two plain sentences on the user-visible result. For several PRs, give one short line per PR on what it delivered. With no PR, say `PR: N/A — <concrete reason>`.
+3. **LLM turns (Done only):** Omit if `task-finalize` has no `LLM turns: N` or reports `unavailable`. Use a bold **LLM turns** label, not a heading, then a one-row Markdown table: `Total | Implementation | Checks | Smoke | CI/delivery`. Copy N as the total and split it by phase (use 0 for an empty phase). Below the table, write a separate **Expected:** (why) or **Avoidable:** (what would save turns) sentence without repeating the counts.
+4. **Worth knowing:** omit unless an exception matters, such as a repair, deviation, failed-then-fixed check, skipped or weaker validation, open or accepted unmerged PR, risk or unticketed follow-up. Keep failures, refusals and open obligations visible in words; label unknowns and never call pending green. Put notes for the coordinator or others here, not in Needs you.
+5. **Needs you:** start this last item with `<!-- pivan-needs-you -->` on its own line, then write `**Needs you:**` and only what the operator must do, or “Nothing.”
 
-Keep technical evidence in task/PR state, not in the visible handoff. Non-blocking warnings go only in trace. No details footer. Do not print change size: Pivan attaches merged-PR sizes to a Done handoff itself.
+Do not repeat saved PR, size, CI or friction facts: Pivan sends them with the idle notice and shows merged-PR sizes in the Done handoff. Keep technical evidence in task/PR state and non-blocking warnings in trace. No details footer.
 
 ## 6. Completion
 

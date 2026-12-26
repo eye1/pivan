@@ -24,6 +24,7 @@ fn delivery_prompt_and_live_inputs_round_trip_in_display_order() {
             last_response: "Earlier **reply**".into(),
             truncated: false,
             transcript: "/history.jsonl".into(),
+            recorded_facts: Some("Saved PR facts\nFriction: 2 total, 1 unprocessed".into()),
         },
     };
     let mut later = earlier.clone();
@@ -31,7 +32,12 @@ fn delivery_prompt_and_live_inputs_round_trip_in_display_order() {
     later.time = "2026-12-21T20:05:00Z".into();
     later.source.role = Role::Planning;
     later.source.creator_request_id = Some("request-1".into());
+    later.payload.recorded_facts = None;
     let earlier_json = serde_json::to_string(&earlier).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&earlier_json).unwrap()["payload"]["recordedFacts"],
+        earlier.payload.recorded_facts.as_deref().unwrap()
+    );
     let later_json = serde_json::to_string(&later).unwrap();
     let entries = [
         Queued::Message {

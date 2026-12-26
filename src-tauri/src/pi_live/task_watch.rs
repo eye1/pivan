@@ -30,6 +30,8 @@ mod delivery;
 pub(crate) mod duty;
 #[path = "task_watch/earlier_worker.rs"]
 pub(crate) mod earlier_worker;
+#[path = "task_watch/facts.rs"]
+mod facts;
 #[path = "task_watch/permission.rs"]
 pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
@@ -649,24 +651,16 @@ fn idle_event(
     ended_with: &str,
     response: turn::Response,
 ) -> IdleEvent {
-    let lane = (!task.is_empty())
-        .then(|| {
-            channel::read_json(
-                &Path::new(&binding.workspace)
-                    .join(&task)
-                    .join("kanban.json"),
-                1024 * 1024,
-            )
-            .ok()
-        })
-        .flatten()
-        .and_then(|value| {
-            value
-                .get("currentLane")
-                .and_then(serde_json::Value::as_str)
-                .filter(|lane| lane.len() <= 64)
-                .map(str::to_owned)
-        });
+    let folder = (!task.is_empty()).then(|| Path::new(&binding.workspace).join(&task));
+    let kanban = folder.as_deref().and_then(facts::read_kanban);
+    let lane = kanban
+        .as_ref()
+        .and_then(|value| value["currentLane"].as_str())
+        .filter(|lane| lane.len() <= 64)
+        .map(str::to_owned);
+    let recorded_facts = folder
+        .as_deref()
+        .and_then(|folder| facts::for_idle(role, folder, kanban.as_ref()));
     IdleEvent {
         version: 1,
         kind: "session.idle".into(),
@@ -691,6 +685,7 @@ fn idle_event(
             last_response: response.text,
             truncated: response.truncated,
             transcript: binding.transcript.clone(),
+            recorded_facts,
         },
     }
 }

@@ -35,8 +35,6 @@ def print_summary(result: FinalizeResult) -> None:
     if result.next_action:
         print(f"Next action: {result.next_action}")
     if result.outcome in {"finalized", "finalized-partial"}:
-        count = result.friction_entries
-        print(f"Friction entries: {count if count is not None else 'unavailable'}")
         print(llm_turn_session.render(result.llm_turns))
 
 

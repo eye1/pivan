@@ -38,6 +38,8 @@ pub struct Payload {
     pub last_response: String,
     pub truncated: bool,
     pub transcript: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_facts: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
