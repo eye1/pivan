@@ -211,15 +211,12 @@ impl Channel {
                 return Ok(None);
             }
             Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
-            Err(message) => {
-                let mut result = json!({"status":"rejected","message":message});
-                if let Ok(request) = self.read_request(id) {
-                    if request.side_session_action().is_some() {
-                        result["action"] = json!(request.action);
-                    }
+            Err(message) => match self.read_request(id) {
+                Ok(request) if request.side_session_action().is_some() => {
+                    json!({"status":"rejected","action":request.action,"message":message})
                 }
-                result
-            }
+                _ => json!({"status":"rejected","message":message}),
+            },
         };
         write(&outcome, &result)?;
         Ok(Some(result))

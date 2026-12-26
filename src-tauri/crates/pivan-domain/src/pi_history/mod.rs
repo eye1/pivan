@@ -33,7 +33,7 @@ impl PiSessionDisplayType {
         match self {
             Self::Reviewer => Some(Role::Review),
             Self::Friction => Some(Role::Friction),
-            _ => None,
+            Self::Epic | Self::Creator | Self::Task | Self::Duty | Self::Other => None,
         }
     }
 }
