@@ -151,10 +151,10 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         assert "remoteCi" not in metadata
         state = json.loads((root / '.git/pivan-branch-health/state.json').read_text())
         assert list(state['repositories']) == ['example-org/fixture']
-        contexts = list(state['tasks'].values())
-        assert len(contexts) == 1 and contexts[0]['pr'] == 12
-        assert contexts[0]['kind'] == 'delivery' and contexts[0]['revision'] == 'a' * 40
-        assert contexts[0]['result'] is None
+        assert list(state['tasks'].values()) == [dict(
+            taskPath=str(task), repository='example-org/fixture', pr=12,
+            prUrl='https://github.com/example-org/fixture/pull/12', base='main', kind='delivery',
+        )]
 
 @pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("failure,expected", [

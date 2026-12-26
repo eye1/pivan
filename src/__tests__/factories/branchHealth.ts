@@ -84,7 +84,6 @@ export function branchSnapshot(rows = [protectedBranch()], root = "/ws"): Remote
     workspace: root,
     checkedAt: "2026-11-05T20:00:00Z",
     repositories,
-    tasks: [],
     error: null,
     summary: {
       enrolledRepositories: repositories.length,

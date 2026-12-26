@@ -455,7 +455,7 @@
   ],
   "sizes": [
     {"module": "app_interface", "bytes": 17763, "reason": "Declare the saved session copies operation, its payload limit and dispatch."},
-    {"module": "branch_health", "bytes": 7783, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
+    {"module": "branch_health", "bytes": 7726, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6282, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27283, "reason": "Register session-brief in command dispatch and help; validation stays in the app."},
     {"module": "rh-duty", "bytes": 2343, "reason": "Thin shell of a duty session's list, repair, decline and close over the live session channel."},

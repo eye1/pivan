@@ -591,9 +591,8 @@ class TaskPrTest(unittest.TestCase):
             state = json.loads((self.workspace / '.git/pivan-branch-health/state.json').read_text())
             self.assertEqual(list(state['repositories']), ['eye1/pivan'])
             contexts = list(state['tasks'].values())
-            self.assertEqual(len(contexts), 1)
-            self.assertEqual(contexts[0]['pr'], 43)
-            self.assertIsNone(contexts[0]['result'])
+            self.assertEqual(contexts, [dict(taskPath=str(task.resolve()), repository='eye1/pivan',
+                                             pr=43, prUrl=f'{REPO_URL}/pull/43', base='main', kind='delivery')])
             if keys is not None: self.assertEqual(list(state['tasks']), keys)
             keys = list(state['tasks'])
             workflow.unlink(missing_ok=True)

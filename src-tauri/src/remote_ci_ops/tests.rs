@@ -89,7 +89,7 @@ fn selected_native_workflow<'a>(
 }
 
 #[test]
-fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
+fn native_latest_helpers_preserve_originals_across_observations() {
     let root = source_fixture_mode(Some("--semantic-monitor"));
     let packet = root
         .path()

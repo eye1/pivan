@@ -3,7 +3,7 @@ use super::*;
 fn current_health() -> Value {
     let revision = "a".repeat(40);
     serde_json::json!({"schemaVersion": 2, "selectionIncomplete": false, "workspace": "/fixture", "checkedAt": "2026-11-05T20:00:00Z",
-    "error": null, "tasks": [], "summary": {"enrolledRepositories": 1, "branches": 1,
+    "error": null, "summary": {"enrolledRepositories": 1, "branches": 1,
         "attention": 0, "pending": 0, "unavailable": 0, "activeRepositories": 1, "retained": 0, "notConfigured": 0},
     "repositories": [{"repository": "example/source", "error": null, "contexts": {},
     "eligibility": {"state": "active", "checkedAt": "2026-11-05T20:00:00Z", "references": []}, "branches": {"main": {

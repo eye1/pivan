@@ -3,6 +3,7 @@ import copy
 import pytest
 import branch_health as health
 from branch_health_store import Store
+from harness_kit import build_epic, build_task
 from test_branch_health import Github, NOW, REPO, SHA, enroll, row, run, workspace
 from test_branch_health_monitor import check
 from test_branch_health_reuse import terminal
@@ -72,15 +73,26 @@ def test_actual_latest_other_workflow_refusal_retains_time_and_healthy_sibling(w
     assert first['summary']['attention'] == result['summary']['attention'] == 1
 
 
-def test_legacy_frozen_finite_result_is_unchanged_by_new_current_failure(workspace):
-    enroll(workspace); github = Github()
-    task = {'taskPath':str(workspace/'epics/E0001-test/T0001-reference'), 'base':'main','revision':SHA,'kind':'requested-revision'}
-    health.register(workspace, REPO, task)
-    passed = stored_outcome(github.runs[0], 'passed')
-    frozen = {'state':'passed','checkedAt':NOW,'revision':SHA,'deliveredRevision':SHA,'relation':'exact',
-              'outcomes': {passed['scope']: passed}}
-    def settle_fixture(value): next(iter(value['tasks'].values()))['result'] = copy.deepcopy(frozen)
-    Store(workspace).update(settle_fixture)
-    github.runs = [run(number=11, conclusion='failure', created='2026-11-05T19:10:00Z')]
-    result = check(workspace, github)
-    assert result['summary']['attention'] == 1 and result['tasks'][0]['result'] == frozen
+def test_legacy_result_entry_still_grants_eligibility_and_keeps_its_association_id(workspace):
+    task = build_task(build_epic(workspace, 'E0001-test') / 'T0001-reference')
+    association = {'taskPath': str(task), 'pr': 1, 'prUrl': f'https://github.com/{REPO}/pull/1',
+                   'base': 'main', 'kind': 'delivery'}
+    key = health.register(workspace, REPO, association)['associationId']
+    passed = stored_outcome(run(), 'passed')
+    old_fields = {'revision': SHA, 'diagnostic': 'historical note', 'result': {
+        'state': 'passed', 'checkedAt': NOW, 'revision': SHA, 'deliveredRevision': SHA,
+        'relation': 'exact', 'outcomes': {passed['scope']: passed},
+    }}
+    store = Store(workspace)
+    store.update(lambda value: value['tasks'][key].update(old_fields))
+    original = {**association, 'repository': REPO, **old_fields}
+    assert store.load()['tasks'] == {key: original}
+
+    report = check(workspace, Github())
+    repo = report['repositories'][0]
+    assert row(report)['state'] == 'passed'
+    assert repo['eligibility']['state'] == 'active'
+    assert [(ref['taskPath'], ref['base']) for ref in repo['eligibility']['references']] == [(str(task), 'main')]
+    repeated = health.register(workspace, REPO, association)
+    assert repeated['associationId'] == key and not repeated['changed']
+    assert store.load()['tasks'] == {key: original}

@@ -2,7 +2,6 @@ import type { ChangeSize } from "../../../shared/changeSize";
 import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
-import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import { formatCiMinutes, presentPrCiTime } from "../model/prCiTime";
 import { formatRecordedChangeSizeSummary } from "../model/taskDetailPresentation";
@@ -175,7 +174,6 @@ export function TaskDetailPullRequestCiSection({
   repositoryRecords,
   hasRecordedPullRequests,
   ciMonitorRecord,
-  checkedResults,
   prChecks,
   remoteCi,
 }: {
@@ -183,7 +181,6 @@ export function TaskDetailPullRequestCiSection({
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
   hasRecordedPullRequests: boolean;
   ciMonitorRecord?: CiMonitorRecord;
-  checkedResults: ReturnType<typeof selectTaskBranchCiResults>;
   prChecks?: PullRequestStateChecks;
   remoteCi?: KanbanRemoteCi;
 }) {
@@ -244,51 +241,6 @@ export function TaskDetailPullRequestCiSection({
           ) : null}
         </div>
       ) : null}
-      <div aria-label="Delivered revision CI results">
-        <h4>Delivered revision checks</h4>
-        {checkedResults.length ? (
-          checkedResults.map((checked) => (
-            <p key={`${checked.repository}:${checked.pr}:${checked.base}:${checked.revision}`}>
-              <strong>
-                {checked.repository}
-                {checked.pr ? ` · PR #${checked.pr}` : ""}
-              </strong>
-              {" · "}
-              {checked.result ? (
-                <>
-                  {checked.result.state === "passed" ? "Passed" : "Failed"}
-                  {` · ${checked.result.revision.slice(0, 12)} · checked `}
-                  <CheckedTime value={checked.result.checkedAt} />
-                  {checked.result.relation === "later-included-recovery"
-                    ? " · recovery on a later included revision; not an exact-revision pass"
-                    : checked.kind === "requested-revision"
-                      ? " · exact requested revision"
-                      : " · exact delivered revision"}
-                </>
-              ) : (
-                "Unassessed"
-              )}
-              {checked.runLinks.map((link, index) => (
-                <span key={`${link.url}:${index}`}>
-                  {" · "}
-                  <a
-                    className="kanban-pr-link"
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {link.label}
-                  </a>
-                </span>
-              ))}
-            </p>
-          ))
-        ) : (
-          <p className="kanban-branch-muted">
-            No delivered-revision result available. Task completion is not CI proof.
-          </p>
-        )}
-      </div>
       {remoteCi ? (
         <div className="kanban-detail-stack">
           <h4>Historical CI evidence</h4>

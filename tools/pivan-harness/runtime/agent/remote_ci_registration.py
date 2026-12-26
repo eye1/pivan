@@ -215,8 +215,6 @@ def register(*, task: Path, repository: str, kind: str, repo_label: str | None,
              registered_at: str, state: str) -> dict[str, Any]:
     kanban_path = resolve_kanban(task).resolve()
     records.task_identity(kanban_path)
-    if not required_sha.strip():
-        raise records.RecordRefusal("required SHA is missing; refusing to invent revision attribution")
     metadata = json.loads(kanban_path.read_text())
     selected_validator()(metadata, profile="active")
     request = None
@@ -232,7 +230,6 @@ def register(*, task: Path, repository: str, kind: str, repo_label: str | None,
     import branch_health
     association = {"taskPath": str(kanban_path.parent), "pr": pr_number,
                    "prUrl": pr_url, "base": request_target_branch({"targetBranch": target_branch, "targetRef": target_ref}),
-                   "revision": required_sha if kind == "base" else None,
                    "kind": "delivery" if pr_number else "requested-revision"}
     result = branch_health.register(kanban_path.parents[3], repository, association)
     if request is not None:
@@ -419,8 +416,7 @@ def register_pr_json(*, task: Path, pr_json: Path, kind: str, repo_label: str | 
         metadata = json.loads(kanban_path.read_text())
         selected_validator()(metadata, profile="active")
         association = {"taskPath": str(kanban_path.parent.resolve()), "pr": item.get("number"),
-                       "prUrl": item.get("url"), "base": item.get("baseRefName"),
-                       "revision": records.merge_commit_sha(item) if kind == "base" else None, "kind": "delivery"}
+                       "prUrl": item.get("url"), "base": item.get("baseRefName"), "kind": "delivery"}
         enrollment = branch_health.register(kanban_path.resolve().parents[3], f"{owner}/{name}", association)
         if not kanban_requires_hosted_ci_gate(metadata):
             outputs.append({**enrollment, "kanban": str(kanban_path)})

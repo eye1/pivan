@@ -53,7 +53,6 @@ it("discloses a GitHub attempt for the timed PR and omits the line for the other
       taskId="T0001"
       repositoryRecords={snapshot.repositoryRecords}
       hasRecordedPullRequests
-      checkedResults={[]}
     />,
   );
   const summary = screen.getByText(/^CI time ·/);
@@ -79,7 +78,6 @@ it("links pending checks with a web URL and shows the other checks as plain text
       taskId="T0001"
       repositoryRecords={[]}
       hasRecordedPullRequests={false}
-      checkedResults={[]}
       ciMonitorRecord={makeCiMonitorRecord({
         summary: "3 pending checks",
         pendingChecks: [

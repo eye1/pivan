@@ -16,18 +16,17 @@ marker aliases/incompatible mode. It starts no Pi worker and has no live-provide
 fallback.
 
 The normal fixture oracle is definition-led latest workflow/ref execution:
-no tip/event/history debt, external checks or new automatic finite results. Original packet/catalog/legacy history
-and frozen results must still hash identically. Result-null contexts show
-Unassessed, including the six pending contexts in `--incremental-monitor`.
+no tip/event/history debt or external required checks. Original packets, catalogs,
+legacy history and stored task associations must remain unchanged.
 
 Use that existing marked fixture with fresh helper PIDs/store/native/dev app.
 Assert newer non-PR triggers replace one another; obsolete reruns do not win;
 current renamed definitions, no-run omission, independent protected refs, pending
 and refusal agree across strict projection and full report/Copy. Warm requests
 must contain only necessary latest manifests (no jobs, compare, event/age window,
-required checks/statuses, definition rediscovery or finite PR certification).
+required checks/statuses or definition rediscovery).
 Metadata expiry/explicit refresh reacquires bounded inventory, not the old audit.
-`native_latest_helpers_preserve_originals_and_stop_automatic_certification` crosses
+`native_latest_helpers_preserve_originals_across_observations` crosses
 actual helper processes and native validation, including original-data preservation.
 
 With `provider-main-state=mixed-verdicts`, inspect failed Nightly beside passed CI,
@@ -44,11 +43,9 @@ and supervisor stop. The fixture's `provider-state` selects `failure`, `pending`
 `unavailable` or `recovered`. Exercise actual monitor refresh through existing app
 controls; assert main Passed beside genuine protected release/foo failure, newer
 pending replacing old current debt, and refusal retaining last successful check
-time. Existing frozen results stay frozen; finite enrollment remains Unassessed,
-not a new automatic checked result. Archival seed alone creates no task result. Assert original task packet bytes remain
-unchanged, historical receipt-less feature creates no branch alarm, current/retained
-run links remain reachable in the current report while history/diagnostics remain absent from this widget, and Task Details separates result
-from lifecycle/history. Inspect current captures and retain source/receipt/About and
+time. Assert original task packet bytes remain unchanged, a historical receipt-less
+feature creates no branch alarm, and current/retained run links remain reachable
+in the current report while history/diagnostics remain absent from this widget. Inspect current captures and retain source/receipt/About and
 store proof. This proves the controlled helper/native/dev-app path, not actual GitHub,
 trusted native input, installed adoption or live incident repair.
 
@@ -115,7 +112,7 @@ adapter measurements must count actual gh/curl/local Git processes and preserve
 identical successful discovery windows; never time a no-work refusal as a speedup.
 
 **`setup <fresh-root> --incremental-monitor`** includes the current report plus 2,340 packets, one malformed reference and six
-finite requests. Use multiple actual helper processes over the same private store,
+task associations. Use multiple actual helper processes over the same private store,
 not one reused Provider object. `provider-observations.jsonl` records owning helper
 PID/request/payload, loaded source hashes, phase times and its own logical endpoints
 (no cross-process log subtraction or network claim). With valid warm metadata,
@@ -163,7 +160,7 @@ provider times, use the existing keyboard/Copy/Escape controls, and inspect expa
 scrolled captures for overlap/readability. A converged fresh fixture with recovered
 provider state and no explicit errors should hide the widget; exercise an adverse
 state to inspect the complete report. Source helper/native
-fixtures and fake-clock regressions separately prove finite-result/clock cleanup
+fixtures and fake-clock regressions separately prove observation and clock cleanup
 boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
 
 ## Deterministic owning Remote CI Repair

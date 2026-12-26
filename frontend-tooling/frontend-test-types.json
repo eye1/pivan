@@ -330,7 +330,7 @@
     "src/__tests__/KanbanStartFailure.test.tsx": 7919,
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9540,
-    "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 25068,
+    "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 18465,
     "src/__tests__/KanbanVelocityDialog.test.tsx": 19206,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
     "src/__tests__/MarkdownPreviewPane.test.tsx": 7311,
@@ -668,7 +668,7 @@
     "src/__tests__/__mocks__/tauri.ts": 2548,
     "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 7107,
     "src/__tests__/callbackCapture.ts": 1694,
-    "src/__tests__/factories/branchHealth.ts": 3516,
+    "src/__tests__/factories/branchHealth.ts": 3501,
     "src/__tests__/factories/ci.ts": 1413,
     "src/__tests__/factories/cockpitIndicatorCutoffs.ts": {
       "bytes": 1146,

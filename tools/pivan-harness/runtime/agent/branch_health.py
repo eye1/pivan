@@ -144,7 +144,6 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
                 task["repository"] = next(name for name, repo in value["repositories"].items()
                                           if task["repository"] in repo.get("aliases", []))
         state["cursor"] = value["cursor"]
-        state["taskCursor"] = value.get("taskCursor", 0)
         state["selectionIncomplete"] = value.get("selectionIncomplete", False)
         for key in ("referenceCursor", "taskReferences", "taskReferenceErrors", "referenceDiagnostics"):
             state[key] = value.get(key, {} if key in {"taskReferences", "taskReferenceErrors"} else [] if key == "referenceDiagnostics" else 0)

@@ -2,16 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { formatCheckedTime } from "../features/kanban/model/remoteCiPresentation";
-import { selectTaskBranchCiResults } from "../features/monitoring/state/remoteCiMonitorSelectors";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/kanban";
-import type { BranchHealthSnapshot } from "../shared/monitoring";
-import { branchSnapshot } from "./factories/branchHealth";
 import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
 import { renderWithProviders } from "./test-utils";
 import {
-  createTestStore,
   makeCiMonitorRecord,
   makeKanbanMetadata,
   makePivanWorkspaceWithTasks,
@@ -64,76 +60,6 @@ it("formats checked instants in the requested locale and zone without inventing 
   expect(formatCheckedTime(null)).toBe("Unknown time");
 });
 
-it("retains distinct adverse, unnamed and unsafe outcome evidence without inventing a workflow pair", () => {
-  const snapshot = branchSnapshot([]);
-  const raw = snapshot.raw as BranchHealthSnapshot;
-  const revision = "a".repeat(40);
-  raw.tasks = [
-    {
-      taskPath,
-      repository: "owner/app",
-      pr: 30,
-      prUrl: null,
-      base: "main",
-      revision,
-      kind: "delivery",
-      result: {
-        state: "failed",
-        checkedAt: "2026-11-10T07:42:00Z",
-        revision,
-        deliveredRevision: revision,
-        relation: "exact",
-        outcomes: {
-          "workflow:1": {
-            scope: "workflow:1",
-            state: "failed",
-            revision,
-            name: "Custom",
-            runId: 7,
-            attempt: 1,
-            url: "https://github.com/owner/app/actions/runs/7",
-          },
-          "workflow:2": {
-            scope: "workflow:2",
-            state: "unavailable",
-            revision,
-            runId: 8,
-            attempt: 2,
-            url: "https://github.com/owner/app/actions/runs/8",
-          },
-          "required:one:1": {
-            scope: "required:one:1",
-            state: "failed",
-            revision,
-            runId: 7,
-            attempt: 1,
-            url: "https://github.com/owner/app/actions/runs/7",
-          },
-          "required:unsafe:1": {
-            scope: "required:unsafe:1",
-            state: "failed",
-            revision,
-            url: "javascript:alert(1)",
-          },
-        },
-      },
-    },
-  ];
-  const before = JSON.stringify(snapshot);
-  const initial = createTestStore().getState();
-  const state = {
-    ...initial,
-    workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
-    remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
-  };
-  expect(selectTaskBranchCiResults(state, taskPath)[0].runLinks).toEqual([
-    { url: "https://github.com/owner/app/actions/runs/7", label: "Workflow run: Custom — failed" },
-    { url: "https://github.com/owner/app/actions/runs/8", label: "Workflow run — unavailable" },
-    { url: "https://github.com/owner/app/actions/runs/7", label: "Required check — failed" },
-  ]);
-  expect(JSON.stringify(snapshot)).toBe(before);
-});
-
 function cardFor(kanban: ReturnType<typeof makeKanbanMetadata> | null) {
   const task = makeTaskSummary({ id: "T0914", path: taskPath, kanban });
   return deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
@@ -144,81 +70,6 @@ function expectNoEmptyGroups(section: HTMLElement) {
 }
 
 describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode) => {
-  it("shows local checked time and contextual links without changing finite evidence", () => {
-    const snapshot = branchSnapshot([]);
-    const raw = snapshot.raw as BranchHealthSnapshot;
-    const revision = "a".repeat(40);
-    raw.tasks = [
-      {
-        taskPath,
-        repository: "owner/app",
-        pr: 30,
-        prUrl: "https://github.com/owner/app/pull/30",
-        base: "main",
-        revision,
-        kind: "delivery",
-        result: {
-          state: "passed",
-          revision,
-          deliveredRevision: revision,
-          checkedAt: "2026-11-10T07:42:36.526118+00:00",
-          relation: "exact",
-          outcomes: {
-            "workflow:1": {
-              scope: "workflow:1",
-              state: "passed",
-              revision,
-              name: "CI",
-              runId: 7,
-              attempt: 1,
-              url: "https://github.com/owner/app/actions/runs/7",
-            },
-            "required:Required CI:15368": {
-              scope: "required:Required CI:15368",
-              state: "passed",
-              revision,
-              name: "Required CI",
-              runId: 7,
-              attempt: 1,
-              url: "https://github.com/owner/app/actions/runs/7/job/1",
-            },
-          },
-        },
-      },
-    ];
-    const before = JSON.stringify(snapshot);
-    const initial = createTestStore().getState();
-    renderWithProviders(
-      <KanbanTaskDetailContent
-        card={cardFor(makeKanbanMetadata())}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-      />,
-      {
-        preloadedState: {
-          workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
-          remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
-        },
-      },
-    );
-    const section = screen.getByRole("region", { name: "PR/CI section" });
-    expect(section).toHaveTextContent("Passed");
-    expect(section).toHaveTextContent("exact delivered revision");
-    expect(within(section).getByRole("link", { name: "View workflow run" })).toHaveAttribute(
-      "href",
-      "https://github.com/owner/app/actions/runs/7",
-    );
-    expect(within(section).getByRole("link", { name: "Required CI" })).toHaveAttribute(
-      "href",
-      "https://github.com/owner/app/actions/runs/7/job/1",
-    );
-    expect(section.querySelector("time")).toHaveAttribute(
-      "title",
-      "2026-11-10T07:42:36.526118+00:00",
-    );
-    expect(JSON.stringify(snapshot)).toBe(before);
-  });
-
   it.each([
     ["missing metadata", null, null],
     ["unregistered", makeKanbanMetadata(), null],
@@ -466,7 +317,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(within(active).queryByRole("button")).toBeNull();
   });
 
-  it("explains incident-shaped observations without treating historical success as a delivered result", () => {
+  it("groups incident-shaped observations and keeps the original receipts", () => {
     const history: KanbanRemoteCiRunHistory[] = [
       [42181809515, "main", "22ab8c3e4dac2bac126528711f9bdac35f1a82e9", "07:49:24"],
       [42183471775, "release-feature", "75f251446bf831d70126e3dd540257a040116541", "07:51:00"],
@@ -495,42 +346,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     history.forEach(Object.freeze);
     const before = JSON.stringify(history);
     const metadata = makeKanbanMetadata({ remoteCi: { activeRequests: [], runHistory: history } });
-    const snapshot = branchSnapshot([]);
-    (snapshot.raw as BranchHealthSnapshot).tasks = [
-      {
-        taskPath,
-        repository: "codexa-bh/pivan",
-        pr: 905,
-        prUrl: "https://github.com/codexa-bh/pivan/pull/905",
-        base: "main",
-        revision: history[2].headSha,
-        kind: "delivery",
-        result: {
-          state: "failed",
-          revision: history[2].headSha!,
-          deliveredRevision: history[2].headSha!,
-          checkedAt: "2026-11-06T08:03:00Z",
-          relation: "exact",
-          outcomes: {
-            "workflow:1": {
-              scope: "workflow:1",
-              state: "failed",
-              revision: history[2].headSha!,
-              name: "Delivered check",
-            },
-          },
-        },
-      },
-    ];
-    const initial = createTestStore().getState();
     renderWithProviders(
       <KanbanTaskDetailContent card={cardFor(metadata)} mode={mode} onOpenArtifact={vi.fn()} />,
-      {
-        preloadedState: {
-          workspace: { ...initial.workspace, summary: makePivanWorkspaceWithTasks([]) },
-          remoteCiMonitor: { ...initial.remoteCiMonitor, snapshot },
-        },
-      },
     );
     const section = screen.getByRole("region", { name: "PR/CI section" });
     expect(within(section).getByRole("heading", { name: "Historical CI evidence" })).toBeVisible();
@@ -550,17 +367,10 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       );
       expect(within(row).getByRole("link")).toHaveAttribute("href", history[index].runUrl);
     }
-    const delivered = section.querySelector('[aria-label="Delivered revision CI results"]')!;
-    expect(delivered).toHaveTextContent("Failed");
-    expect(delivered).toHaveTextContent("exact delivered revision");
-    expect(delivered).not.toHaveTextContent("Passed");
-    expect(
-      within(delivered as HTMLElement).queryByRole("list", { name: "Remote CI run history" }),
-    ).toBeNull();
     expect(JSON.stringify(history)).toBe(before);
   });
 
-  it("keeps sparse historical provenance unknown and does not manufacture a checked result", () => {
+  it("keeps sparse historical provenance unknown", () => {
     const run: KanbanRemoteCiRunHistory = Object.freeze({
       runId: null,
       attempt: null,
@@ -585,9 +395,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       />,
     );
     const section = screen.getByRole("region", { name: "PR/CI section" });
-    expect(section).toHaveTextContent(
-      "No delivered-revision result available. Task completion is not CI proof.",
-    );
     const list = within(section).getByRole("list", { name: "Remote CI run history" });
     expect(list).toHaveTextContent("Run unknown");
     expect(list).toHaveTextContent("attempt unknown");
