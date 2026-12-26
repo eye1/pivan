@@ -122,88 +122,68 @@ describe("KanbanVelocityDialog", () => {
     );
   });
 
-  it("changes only the area breakdown when switching epic and shares mode and period changes", () => {
-    const classified = (area: string, completedAt: string) =>
+  it("filters both pies, not Velocity, and resets to all when the selected epic disappears", () => {
+    const classified = (workType: string, area: string, completedAt = "2026-07-20T12:00:00") =>
       makeTaskSummary({
         statusText: "✅ Done",
         completedAt,
-        kanban: makeKanbanMetadata({ classification: { workType: "feature", area } }),
+        kanban: makeKanbanMetadata({ classification: { workType, area } }),
       });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        makeEpicSummary({ id: "E0001", slug: "first", tasks: [] }),
-        makeEpicSummary({
-          id: "E0002",
-          slug: "second",
-          tasks: [
-            classified("dashboard", "2026-07-20T12:00:00"),
-            classified("dashboard", "2026-07-19T12:00:00"),
-          ],
-        }),
-        makeEpicSummary({
-          id: "E0003",
-          slug: "third",
-          tasks: [
-            classified("cli", "2026-07-19T12:00:00"),
-            classified("cli", "2026-05-21T12:00:00"),
-          ],
-        }),
-      ],
-    });
-    const { rerender } = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    const epics = [
+      makeEpicSummary({ id: "E0001", tasks: [classified("feature", "dashboard")] }),
+      makeEpicSummary({
+        id: "E0002",
+        tasks: [classified("fix", "cli"), classified("fix", "cli", "2026-05-21T12:00:00")],
+      }),
+    ];
+    const view = (selection = epics) => (
+      <KanbanVelocityDialog
+        workspace={makeWorkspaceSummary({ epics: selection })}
+        onClose={vi.fn()}
+      />
+    );
+    const { rerender } = render(view());
     const byType = within(screen.getByRole("region", { name: "Completed by type" }));
     const byArea = within(screen.getByRole("region", { name: "Completed by area" }));
-    const picker = byArea.getByRole("combobox", { name: "Epic" });
-    expect(picker).toHaveValue("E0002");
-    expect(byArea.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "E0001 — first",
-      "E0002 — second",
-      "E0003 — third",
-    ]);
-    expect(byArea.getByText("dashboard")).toBeVisible();
-    const typeChart = byType.getByRole("img");
-    const velocity = velocityChart();
-    echartsMock.setOption.mockClear();
-    fireEvent.change(picker, { target: { value: "E0003" } });
-    expect(byArea.getByText("cli")).toBeVisible();
+    const picker = screen.getByRole("combobox", { name: "Epic" });
+    const choose = (value: string) => fireEvent.change(picker, { target: { value } });
+    const expectAll = () => {
+      expect(picker).toHaveDisplayValue("All epics");
+      expect(byType.getByText("feature")).toBeVisible();
+      expect(byType.getByText("fix")).toBeVisible();
+      expect(byArea.getByText("dashboard")).toBeVisible();
+      expect(byArea.getByText("cli")).toBeVisible();
+    };
+    expectAll();
+    choose("E0002");
+    expect(byType.queryByText("feature")).not.toBeInTheDocument();
     expect(byArea.queryByText("dashboard")).not.toBeInTheDocument();
-    expect(byType.getByRole("img")).toBe(typeChart);
-    expect(velocityChart()).toBe(velocity);
-    expect(echartsMock.setOption).toHaveBeenCalledTimes(1);
-    expectSummaryMetric("Completed", "3 tasks");
+    expect(byType.getByText("100%")).toBeVisible();
+    expect(byArea.getByText("100%")).toBeVisible();
+    expectSummaryMetric("Completed", "2 tasks");
 
     fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
-    expect(picker).toHaveValue("E0003");
-    expect(byType.queryByRole("img")).not.toBeInTheDocument();
-    expect(byArea.queryByRole("img")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
-    expect(picker).toHaveValue("E0003");
-    expect(byType.getByRole("img")).toBeVisible();
-    const areaLegend = within(byArea.getByRole("list", { name: "Completed by area legend" }));
-    expect(areaLegend.getByText("2")).toBeVisible();
-    expect(areaLegend.getByText("100%")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
-    expect(picker).toHaveValue("E0003");
-    expect(byArea.getByText("2")).toBeVisible();
-
-    fireEvent.change(picker, { target: { value: "E0001" } });
-    expect(byArea.queryByRole("img")).not.toBeInTheDocument();
-    expect(byType.getByRole("img")).toBeVisible();
-    rerender(
-      <KanbanVelocityDialog
-        workspace={{ ...workspace, epics: workspace.epics.slice(1) }}
-        onClose={vi.fn()}
-      />,
-    );
     expect(picker).toHaveValue("E0002");
+    expect(screen.getAllByText("No completed tasks for this epic in this period.")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expect(picker).toHaveValue("E0002");
+    expect(byType.getByText("2")).toBeVisible();
+    expect(byArea.getByText("2")).toBeVisible();
+    choose("");
+    expectAll();
+    choose("E0002");
+    rerender(view(epics.slice(0, 1)));
+    expect(picker).toHaveDisplayValue("All epics");
+    expect(byType.getByText("feature")).toBeVisible();
+    expect(byArea.getByText("dashboard")).toBeVisible();
+    rerender(view());
+    expectAll();
   });
 
-  it("shows no area picker and retains explicit empty summary values without a workspace", () => {
+  it("shows the workspace-wide empty state in both pies without a workspace", () => {
     render(<KanbanVelocityDialog workspace={null} onClose={vi.fn()} />);
-    const area = within(screen.getByRole("region", { name: "Completed by area" }));
-    expect(area.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(area.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Epic" })).toHaveDisplayValue("All epics");
+    expect(screen.getAllByText("No completed tasks in this period.")).toHaveLength(2);
     expectSummaryMetric("Completed", "0 tasks");
     expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 0 excluded");
   });
@@ -238,15 +218,19 @@ describe("KanbanVelocityDialog", () => {
     expect(next).toBeDisabled();
   });
 
-  it("resets the period on mode switch and resets mode and period on reopen", () => {
+  it("resets the period on mode switch and resets mode, period and epic on reopen", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         makeEpicSummary({
+          id: "E0001",
           tasks: [makeTaskSummary({ statusText: "✅ Done", completedAt: "2026-05-03T23:59:59" })],
         }),
       ],
     });
     const view = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Epic" }), {
+      target: { value: "E0001" },
+    });
     const nextDaily = screen.getByRole("button", { name: "Next daily period" });
     const previousDaily = screen.getByRole("button", { name: "Previous daily period" });
     expect(nextDaily).toBeDisabled();
@@ -269,6 +253,7 @@ describe("KanbanVelocityDialog", () => {
     render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
     expect(velocityChart()).toHaveAttribute("data-period-offset", "0");
+    expect(screen.getByRole("combobox", { name: "Epic" })).toHaveDisplayValue("All epics");
   });
 
   it.each(["Daily", "Weekly"] as const)(

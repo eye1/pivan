@@ -22,7 +22,6 @@ import {
   buildCompletionColors,
   deriveAreaBreakdown,
   deriveTypeBreakdown,
-  selectBreakdownEpic,
 } from "../model/kanbanCompletionBreakdown";
 import { KanbanCompletionChart } from "./KanbanCompletionChart";
 
@@ -68,19 +67,21 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
     return { model: deriveKanbanVelocity(workspace, mode, now, periodOffset), now };
   }, [workspace, mode, periodOffset]);
   const epics = workspace?.epics;
-  const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
-  const epic = selectBreakdownEpic(epics ?? [], model, selectedEpicId);
-  const effectiveEpicId = epic?.id ?? null;
-  if (selectedEpicId !== effectiveEpicId) setSelectedEpicId(effectiveEpicId);
+  const [epicId, setEpicId] = useState("");
+  const selectedEpic = epics?.find(({ id }) => id === epicId);
+  const effectiveId = selectedEpic?.id ?? "";
+  if (epicId !== effectiveId) setEpicId(effectiveId);
   const colors = useMemo(() => buildCompletionColors(epics ?? []), [epics]);
-  const byType = useMemo(
-    () => deriveTypeBreakdown(epics ?? [], model, now, colors),
-    [epics, model, now, colors],
-  );
-  const byArea = useMemo(
-    () => deriveAreaBreakdown(epic, model, now, colors),
-    [epic, model, now, colors],
-  );
+  const { byType, byArea } = useMemo(() => {
+    const breakdownEpics = selectedEpic ? [selectedEpic] : (epics ?? []);
+    return {
+      byType: deriveTypeBreakdown(breakdownEpics, model, now, colors),
+      byArea: deriveAreaBreakdown(breakdownEpics, model, now, colors),
+    };
+  }, [epics, selectedEpic, model, now, colors]);
+  const emptyMessage = selectedEpic
+    ? "No completed tasks for this epic in this period."
+    : "No completed tasks in this period.";
   const effectiveOffset = model.period.offset;
   if (periodOffset !== effectiveOffset) setPeriodOffset(effectiveOffset);
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
@@ -346,42 +347,35 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               })}
             </div>
           </section>
-          <div className="kanban-completion-sections">
-            <KanbanCompletionChart
-              title="Completed by type"
-              headingId="kanban-type-heading"
-              model={byType}
-              emptyMessage="No completed tasks in this period."
-            />
-            <KanbanCompletionChart
-              title="Completed by area"
-              headingId="kanban-area-heading"
-              model={byArea}
-              emptyMessage={
-                epic
-                  ? "No completed tasks for this epic in this period."
-                  : "No epics in this workspace."
-              }
-            >
-              {epic && (
-                <label className="kanban-analytics-epic">
-                  Epic
-                  <select
-                    value={epic.id}
-                    onChange={(event) => setSelectedEpicId(event.target.value)}
-                  >
-                    {epics?.map(({ id, slug }) => {
-                      const name = slug.trim();
-                      return (
-                        <option key={id} value={id}>
-                          {name && name !== id ? `${id} — ${name}` : id}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </label>
-              )}
-            </KanbanCompletionChart>
+          <div className="kanban-completion-breakdown">
+            <label className="kanban-completion-epic">
+              Epic
+              <select value={effectiveId} onChange={(event) => setEpicId(event.target.value)}>
+                <option value="">All epics</option>
+                {epics?.map(({ id, slug }) => {
+                  const name = slug.trim();
+                  return (
+                    <option key={id} value={id}>
+                      {name && name !== id ? `${id} — ${name}` : id}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <div className="kanban-completion-sections">
+              <KanbanCompletionChart
+                title="Completed by type"
+                headingId="kanban-type-heading"
+                model={byType}
+                emptyMessage={emptyMessage}
+              />
+              <KanbanCompletionChart
+                title="Completed by area"
+                headingId="kanban-area-heading"
+                model={byArea}
+                emptyMessage={emptyMessage}
+              />
+            </div>
           </div>
         </div>
       </section>
