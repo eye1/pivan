@@ -89,7 +89,7 @@ it("retains Details on internal interactions and non-click board events, with ac
   renderBoard();
   fireEvent.click(screen.getByText("projection-board"));
   const detail = screen.getByLabelText("Kanban task detail");
-  fireEvent.click(within(detail).getByRole("heading", { name: "Task brief" }));
+  fireEvent.click(within(detail).getByText("Task brief", { selector: "dt" }));
   const raw = within(detail).getByText("Raw transitions and warnings");
   fireEvent.click(raw);
   expect(raw.closest("details")).toHaveAttribute("open");

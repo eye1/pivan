@@ -27,7 +27,10 @@ const repository = {
 };
 const pr = { number: 7, url: null, state: "MERGED", ci: "success", taskLink: null };
 const field = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!;
-const section = (title: string) => screen.getByRole("heading", { name: title }).closest("section")!;
+const section = (title: string) =>
+  title === "Task brief"
+    ? screen.getByRole("region", { name: title })
+    : screen.getByRole("heading", { name: title }).closest("section")!;
 
 function cardFor(task: Partial<TaskSummary> = {}) {
   return deriveKanbanCards(
@@ -105,7 +108,8 @@ it("orders sections and renders each field group once, with separate full-width 
   expect(
     Array.from(
       container.firstElementChild!.children,
-      (element) => element.querySelector("h3, summary")?.textContent,
+      (element) =>
+        element.querySelector("h3, summary")?.textContent ?? element.getAttribute("aria-label"),
     ),
   ).toEqual([
     "Task brief",
@@ -117,12 +121,11 @@ it("orders sections and renders each field group once, with separate full-width 
     "Evidence",
     "Raw transitions and warnings",
   ]);
-  expect(section("Task brief").querySelector(".kanban-detail-lede")).toHaveTextContent(goal);
+  expect(field("Task brief")).toHaveClass("kanban-detail-field", "kanban-detail-value");
+  expect(field("Task brief").querySelector("dd")).toHaveTextContent(goal);
   const summary = section("Task brief").querySelector("dl.kanban-detail-summary-classified")!;
   expect(summary.parentElement).toHaveClass("kanban-detail-box-scroller");
-  expect(summary.parentElement?.previousElementSibling).toBe(
-    section("Task brief").querySelector(".kanban-detail-lede"),
-  );
+  expect(summary.parentElement?.previousElementSibling).toBe(field("Task brief"));
   expect(Array.from(summary.querySelectorAll("dt"), (title) => title.textContent)).toEqual([
     "Status",
     "Progress",

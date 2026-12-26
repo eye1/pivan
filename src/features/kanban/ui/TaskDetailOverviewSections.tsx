@@ -35,9 +35,10 @@ export function TaskBriefSection({
   brief: ReturnType<typeof projectTaskDetails>["brief"];
 }) {
   return (
-    <section className="kanban-detail-section kanban-task-brief">
-      <h3>Task brief</h3>
-      <p className="kanban-detail-lede">{brief.text}</p>
+    <section className="kanban-detail-section kanban-task-brief" aria-label="Task brief">
+      <DetailField label="Task brief" className="kanban-detail-next-action kanban-detail-value">
+        {brief.text}
+      </DetailField>
       {isProposedTask(card.task) ? (
         <p role="note">
           Historical proposed ticket: it cannot be started. New work uses ordinary task creation.
