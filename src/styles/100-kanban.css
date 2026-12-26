@@ -1545,7 +1545,7 @@ summary.kanban-completion-row:focus-visible {
   }
 
   .task-cockpit-details-pane:has(.kanban-technical-details),
-  .kanban-detail-content-cockpit:has(> .kanban-technical-details) {
+  .task-cockpit-details-scroll:has(> .kanban-technical-details) {
     max-height: none;
   }
 }

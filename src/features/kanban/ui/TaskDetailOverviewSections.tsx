@@ -5,6 +5,7 @@ import type { KanbanCard } from "../model/kanbanBoard";
 import type { KanbanSessionTraceability } from "../model/kanbanScheduler";
 import type { projectTaskDetails } from "../model/taskDetailPresentation";
 import { DetailBoxGroup } from "./DetailBoxGroup";
+import { StoredTaskNotes } from "./TaskDetailRawTransitions";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 function DetailField({
@@ -105,6 +106,7 @@ export function TaskGeneralInfoSection({
   technicalFields,
   resumeSession,
   warnings,
+  storedNotes,
   traceability,
   blockerItems,
   canResumeTask,
@@ -116,6 +118,7 @@ export function TaskGeneralInfoSection({
   technicalFields?: ReactNode;
   resumeSession?: ReactNode;
   warnings?: string[];
+  storedNotes?: string[];
   traceability: KanbanSessionTraceability;
   blockerItems: string[];
   canResumeTask: boolean;
@@ -172,6 +175,7 @@ export function TaskGeneralInfoSection({
           ))}
         </ul>
       )}
+      <StoredTaskNotes notes={storedNotes} />
     </section>
   );
 }

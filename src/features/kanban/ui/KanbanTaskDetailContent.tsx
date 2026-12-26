@@ -178,7 +178,6 @@ export function KanbanTaskDetailContent({
   );
   const recordedWarnings = [
     ...(task.kanbanReadWarnings ?? []),
-    ...(metadata?.warnings ?? []),
     ...[gitContextFailure(inventory)].filter((failure) => failure !== null),
   ];
 
@@ -228,6 +227,7 @@ export function KanbanTaskDetailContent({
                 {...generalProps}
                 resumeSession={scheduler?.piSessionPath ? resumeSession : undefined}
                 warnings={[...new Set([...recordedWarnings, ...failures])]}
+                storedNotes={metadata?.warnings}
               />
               <details className="kanban-detail-section kanban-technical-details">
                 <summary>Technical details</summary>

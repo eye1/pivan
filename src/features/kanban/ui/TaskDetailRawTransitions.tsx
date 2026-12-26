@@ -1,6 +1,20 @@
 import type { KanbanTransition } from "../../../shared/kanban";
 import { formatKanbanLane } from "../model/kanbanBoard";
 
+export function StoredTaskNotes({ notes }: { notes?: string[] }) {
+  if (!notes?.length) return null;
+  return (
+    <>
+      <p>Stored notes</p>
+      <ul className="kanban-detail-list" aria-label="Stored notes">
+        {notes.map((note, index) => (
+          <li key={`${index}:${note}`}>{note}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function TaskDetailRawTransitions({
   transitions,
   warnings,
@@ -39,16 +53,7 @@ export function TaskDetailRawTransitions({
           ))}
         </ul>
       ) : null}
-      {storedNotes?.length ? (
-        <>
-          <p>Stored notes</p>
-          <ul className="kanban-detail-list" aria-label="Stored notes">
-            {storedNotes.map((note, index) => (
-              <li key={`${index}:${note}`}>{note}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      <StoredTaskNotes notes={storedNotes} />
     </details>
   );
 }
