@@ -71,45 +71,6 @@ it.each(["kanban", "cockpit"] as const)(
   },
 );
 
-it.each([
-  ["✅ Done", "done", true],
-  ["❌ Cancelled", "cancelled", true],
-  ["❌ Cancelled", "done", false],
-  ["✅ Done", "cancelled", false],
-  ["🟡 In progress", "done", false],
-] as const)(
-  "shows Result only for a matching handoff: %s / %s",
-  async (statusText, marker, visible) => {
-    vi.mocked(invoke).mockImplementation(async (command) =>
-      command === "read_task_sessions"
-        ? {
-            rows: [],
-            reviewed: "no",
-            extraFixes: false,
-            handoff: `## Task handoff <!-- pivan-task-handoff: ${marker} -->\n\n**Worker headline.**\n\n| Total | Checks |\n| --- | --- |\n| 2 | 1 |\n\n<!-- pivan-needs-you -->\n**Needs you:** Nothing.\n\n## Outside\nOther text.`,
-          }
-        : null,
-    );
-    try {
-      renderDetails({ card: cardFor({ statusText }) });
-      await screen.findByText("No sessions recorded.");
-      const result = screen.queryByRole("region", { name: "Result" });
-      if (!visible) {
-        expect(result).toBeNull();
-        return;
-      }
-      expect(result).toBeVisible();
-      const body = within(result!);
-      expect(body.getByText("Worker headline.")).toBeVisible();
-      expect(body.getByRole("table")).toBeVisible();
-      expect(body.getByText("Needs you:")).toBeVisible();
-      expect(result).not.toHaveTextContent(/pivan-needs-you|Other text/);
-    } finally {
-      vi.mocked(invoke).mockImplementation(async () => null);
-    }
-  },
-);
-
 it.each(["kanban", "cockpit"] as const)("opens the recorded indicators in %s", (mode) => {
   const card = cardFor({
     statusText: "✅ Done",
@@ -251,14 +212,13 @@ it("keeps the unfinished section order and field groups", () => {
   expect(within(evidence).getAllByRole("listitem")).toHaveLength(2);
 });
 
-it("orders the finished result and keeps obligations outside technical details", async () => {
+it("orders finished task sections and keeps obligations outside technical details", async () => {
   vi.mocked(invoke).mockImplementation(async (command) =>
     command === "read_task_sessions"
       ? {
           rows: [],
           reviewed: "no",
           extraFixes: false,
-          handoff: "## Task handoff <!-- pivan-task-handoff: done -->\n\n**Worker result.**",
         }
       : null,
   );
@@ -276,7 +236,7 @@ it("orders the finished result and keeps obligations outside technical details",
       }),
     });
     const { container } = renderDetails({ card, dispatcherError: "Resume failed." });
-    await screen.findByRole("region", { name: "Result" });
+    await screen.findByText("No sessions recorded.");
     expect(
       Array.from(
         container.firstElementChild!.children,
@@ -285,7 +245,6 @@ it("orders the finished result and keeps obligations outside technical details",
       ),
     ).toEqual([
       "Task brief",
-      "Result",
       "Indicators",
       "Task sessions",
       "PR/CI",

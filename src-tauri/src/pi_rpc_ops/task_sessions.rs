@@ -3,8 +3,8 @@ use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::task::metadata::{parse_kanban_metadata, KanbanMetadata};
 use pivan_domain::task::session_details::{
     planner_session, saved_sessions, session_file_name, task_sessions, PlannerSession,
-    SavedSession, SessionDetailsBuilder, SessionObservation, SessionPlace, SessionRole,
-    TaskSession, TaskSessionDetails,
+    SavedSession, SessionDetailsBuilder, SessionPlace, SessionRole, SessionRow, TaskSession,
+    TaskSessionDetails,
 };
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read};
@@ -133,13 +133,13 @@ fn transcript_entries(file: File) -> impl Iterator<Item = io::Result<serde_json:
     })
 }
 
-fn observe_transcript(
+fn transcript_rows(
     details: &SessionDetailsBuilder,
     root: &Path,
     path: &Path,
     role: SessionRole,
-) -> io::Result<SessionObservation> {
-    details.observe_transcript(role, transcript_entries(open_transcript(root, path)?))
+) -> io::Result<Vec<SessionRow>> {
+    details.session_rows(role, transcript_entries(open_transcript(root, path)?))
 }
 
 fn observe_session(
@@ -148,15 +148,14 @@ fn observe_session(
     session: &TaskSession,
     copy: Option<&SavedSession>,
 ) {
-    let role = session.role();
     let read = if session.readable {
-        observe_transcript(details, root, &session.path, role)
+        transcript_rows(details, root, &session.path, session.role())
     } else {
         Err(io::ErrorKind::NotFound.into())
     };
     match (read, copy, session.saved.as_ref()) {
-        (Ok(observation), _, _) => details.add_session(role, observation),
-        (Err(_), Some(copy), _) => details.add_session(role, copy.observation()),
+        (Ok(rows), _, _) => details.add_rows(rows),
+        (Err(_), Some(copy), _) => details.add_rows(copy.rows.clone()),
         (Err(error), None, Some(saved)) if error.kind() == io::ErrorKind::NotFound => {
             details.add_missing(saved);
         }
@@ -173,9 +172,9 @@ fn observe_planner(
     let read = planner
         .path
         .as_deref()
-        .and_then(|path| observe_transcript(details, root, path, SessionRole::Planner).ok());
-    if let Some(observation) = read.or_else(|| copy.map(SavedSession::observation)) {
-        details.add_session(SessionRole::Planner, observation);
+        .and_then(|path| transcript_rows(details, root, path, SessionRole::Planner).ok());
+    if let Some(rows) = read.or_else(|| copy.map(|copy| copy.rows.clone())) {
+        details.add_rows(rows);
     }
 }
 

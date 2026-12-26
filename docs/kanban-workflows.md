@@ -42,7 +42,7 @@ Outside clicks dismiss Details without swallowing the action; card/Details butto
 
 Kanban and Cockpit share the renderer. Details uses the full selected `briefSources` text via the existing excerpt selection/normalization, falling back to available older text; cards stay compact.
 
-Done and Cancelled tasks show the brief, **Result** when available, review and friction indicators, **Sessions**, then **PR/CI**. Result shows the latest worker handoff only if its Done or Cancelled marker matches the checklist status. It preserves the worker’s words, renders the Markdown body without the disclosure heading or marker comments, and uses the [session-copy fallback](#saved-session-copies). Indicators show the latest recorded review verdict or review state and the processed friction count when entries exist. They open the Cockpit tab when available or the workspace file. Unfinished tasks keep Sessions in the brief, including its Reviewed row.
+Done and Cancelled tasks show the brief, review and friction indicators, **Sessions**, then **PR/CI**. Indicators show the latest recorded review verdict or review state and the processed friction count when entries exist. They open the Cockpit tab when available or the workspace file. Unfinished tasks keep Sessions in the brief, including its Reviewed row.
 
 In PR/CI, **Change size** and **CI time** start open for one or two recorded PRs and closed for three or more, across repositories; an explicit choice survives refresh. The [recorded breakdown](cli/source.md#pr-change-size-breakdown) offers **Characters**, **Lines** and **Table**, with expandable language rows and notes for totals, exclusions and measurement limits.
 
@@ -73,8 +73,6 @@ Each session is one file name, wherever it ran. The card uses the file on this M
 After each [hourly cleanup](preferences-diagnostics.md#scheduler-execution-visibility), whatever its outcome, the app copies session facts into `kanban.json` so that Details can still show them after a session file is deleted.
 
 Each `savedSessions` entry is `{file, bytes, rows}`: the session's file name (its identity across Macs), the file size the copy was taken at, and the card's rows. A row is `{kind, model, knownCostUsd, incomplete, workingMs, timeIncomplete, started}`; `started` is in epoch milliseconds, an unknown value is null and a partial sum keeps its `incomplete` mark. Empty `rows` means the session had no model reply. Entries are ordered by file name, and the card ignores a malformed one.
-
-A worker copy may also hold `handoff: {at, text}`: the reply time in epoch milliseconds (null if unavailable) and exact text from the fixed Done or Cancelled heading onwards. Text exceeding 16 KiB is omitted in full (`text: null`). Planning and review sessions do not supply a Result. An older copy without `handoff` does not become due just to add it; the Result depends on the readable transcript until the file grows and is copied again.
 
 - **Eligible:** checklist and lane are both Done or both Cancelled, the saved run state is not active with a heartbeat in the last six hours, and no session on the task or its files is mid-turn. An open idle session does not block.
 - **What is read:** a session with no copy, or whose file grew. A file smaller than its copy, unreadable, or changed while being read leaves the copy as it is. The older saved fields are never copied.

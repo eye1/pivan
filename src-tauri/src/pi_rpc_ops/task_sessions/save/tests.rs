@@ -153,10 +153,6 @@ fn the_card_is_the_same_after_every_session_file_is_removed() {
         ..Default::default()
     });
     write_kanban(&task, &metadata);
-    let handoff = "## Task handoff <!-- pivan-task-handoff: done -->\n\n**The worker's result.**";
-    let mut closing_reply: Value =
-        serde_json::from_str(&line("assistant", "partial", Some(41), Some(0.7))).unwrap();
-    closing_reply["message"]["content"] = json!([{"type": "text", "text": handoff}]);
     fs::write(
         &worker,
         turn("partial", 0, 0.1)
@@ -164,8 +160,7 @@ fn the_card_is_the_same_after_every_session_file_is_removed() {
             + &line("assistant", "partial", None, Some(1.000_000_000_000_1))
             + &line("assistant", "unknown-time", None, Some(0.0))
             + &line("assistant", "no-cost", Some(5), None)
-            + &line("user", "", Some(40), None)
-            + &format!("{closing_reply}\n"),
+            + &turn("partial", 40, 0.7),
     )
     .unwrap();
     fs::write(&review, turn("reviewer", 10, 2.5)).unwrap();
@@ -173,7 +168,6 @@ fn the_card_is_the_same_after_every_session_file_is_removed() {
     fs::write(&planner, turn("planner", 0, 0.3)).unwrap();
 
     let before = world.card(&task);
-    assert_eq!(before["handoff"], handoff);
     assert_eq!(before["reviewed"], "yes");
     let partial = rows_by_model(&before, "p/partial");
     assert_eq!(partial["workingMs"], 60_000);

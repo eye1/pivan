@@ -422,15 +422,7 @@
       "properties": {
         "file": { "type": "string", "pattern": "^[^/]+\\.jsonl$" },
         "bytes": { "type": "integer", "minimum": 0 },
-        "rows": { "type": "array", "items": { "$ref": "#/$defs/savedSessionRow" } },
-        "handoff": {
-          "type": "object",
-          "required": ["at", "text"],
-          "properties": {
-            "at": { "type": ["integer", "null"] },
-            "text": { "type": ["string", "null"], "maxLength": 16384 }
-          }
-        }
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/savedSessionRow" } }
       }
     },
     "savedSessionRow": {

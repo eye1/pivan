@@ -712,34 +712,6 @@
   gap: 2px;
 }
 
-.kanban-task-result .pi-entry-markdown {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-  color: var(--text-main);
-  background: transparent;
-  font-family: inherit;
-  font-size: 12px;
-}
-
-.kanban-task-result .pi-entry-markdown > br {
-  display: none;
-}
-
-.kanban-task-result .pi-entry-markdown .pi-markdown-link-button {
-  color: #8ab4ff;
-  border-bottom-color: currentColor;
-}
-
-.kanban-task-result .pi-entry-markdown .pi-markdown-link-button:hover {
-  color: #b7d0ff;
-}
-
-.kanban-task-result .pi-markdown-link-button:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
 .kanban-task-indicators .kanban-detail-actions {
   align-items: center;
   color: var(--text-main);

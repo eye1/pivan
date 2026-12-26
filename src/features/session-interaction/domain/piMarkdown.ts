@@ -122,7 +122,6 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
   return {
     text: lines.slice(start + 1, needsYouStart < 0 ? nextLine : needsYouStart).join("\n"),
     needsYou: needsYouStart < 0 ? "" : lines.slice(needsYouStart + 1, nextLine).join("\n"),
-    status,
     defaultOpen,
     nextLine,
   };

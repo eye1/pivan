@@ -270,7 +270,6 @@ export type TaskSessionDetails = {
   }[];
   reviewed: "yes" | "notNeeded" | "unknown" | "no";
   extraFixes: boolean;
-  handoff?: string;
 };
 
 export type KanbanMetadata = {

@@ -5,10 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-mod handoff;
 mod saved;
 mod sources;
-pub use handoff::SessionHandoff;
 pub use saved::{closed_for_saving, copy_state, saved_sessions, CopyState, SavedSession};
 pub use sources::{
     planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,
@@ -67,13 +65,6 @@ pub struct TaskSessionDetails {
     pub rows: Vec<SessionRow>,
     pub reviewed: Reviewed,
     pub extra_fixes: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub handoff: Option<String>,
-}
-
-pub struct SessionObservation {
-    pub rows: Vec<SessionRow>,
-    pub handoff: Option<SessionHandoff>,
 }
 
 #[derive(Default, Deserialize)]
@@ -156,7 +147,6 @@ pub struct SessionDetailsBuilder {
     extra_fixes: bool,
     review_found: bool,
     worker_missing: bool,
-    handoff: Option<SessionHandoff>,
 }
 
 impl SessionDetailsBuilder {
@@ -186,7 +176,6 @@ impl SessionDetailsBuilder {
             extra_fixes: reopen.is_some(),
             review_found: false,
             worker_missing: false,
-            handoff: None,
         }
     }
 
@@ -225,30 +214,19 @@ impl SessionDetailsBuilder {
         });
     }
 
-    pub fn add_session(&mut self, role: SessionRole, observation: SessionObservation) {
-        let SessionObservation { rows, handoff } = observation;
+    pub fn add_rows(&mut self, rows: Vec<SessionRow>) {
         if rows.iter().any(|row| row.kind == SessionKind::Planning) {
             self.rows.retain(|row| row.kind != SessionKind::Planning);
         }
         self.review_found |= rows.iter().any(|row| row.kind == SessionKind::Review);
         self.rows.extend(rows);
-        if role == SessionRole::Worker {
-            if let Some(handoff) = handoff.filter(|candidate| {
-                self.handoff
-                    .as_ref()
-                    .is_none_or(|current| candidate.at >= current.at)
-            }) {
-                self.handoff = Some(handoff);
-            }
-        }
     }
 
-    pub fn observe_transcript<E>(
+    pub fn session_rows<E>(
         &self,
         role: SessionRole,
         entries: impl IntoIterator<Item = Result<Value, E>>,
-    ) -> Result<SessionObservation, E> {
-        let mut handoff = None;
+    ) -> Result<Vec<SessionRow>, E> {
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
         let mut model_reply = false;
@@ -294,10 +272,6 @@ impl SessionDetailsBuilder {
             if entry_type == Some("model_change") {
                 current_model = model(&entry, "modelId");
             } else if assistant {
-                if role == SessionRole::Worker {
-                    handoff =
-                        SessionHandoff::from_message(message, entry_time.or(time)).or(handoff);
-                }
                 if let Some(reply_model) = model(message, "model") {
                     current_model = Some(reply_model);
                     model_reply = true;
@@ -337,17 +311,16 @@ impl SessionDetailsBuilder {
             }
             record_usage_cost(row, usage);
         }
-        let rows = if model_reply {
-            rows.into_values()
-                .map(|mut row| {
-                    row.time_incomplete |= row.working_ms.is_none();
-                    row
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        Ok(SessionObservation { rows, handoff })
+        if !model_reply {
+            return Ok(Vec::new());
+        }
+        Ok(rows
+            .into_values()
+            .map(|mut row| {
+                row.time_incomplete |= row.working_ms.is_none();
+                row
+            })
+            .collect())
     }
 
     pub fn finish(mut self, trace: &str) -> TaskSessionDetails {
@@ -370,7 +343,6 @@ impl SessionDetailsBuilder {
                 Reviewed::No
             },
             extra_fixes: self.extra_fixes,
-            handoff: self.handoff.and_then(|handoff| handoff.text),
         }
     }
 }
