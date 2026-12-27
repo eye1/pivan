@@ -12,7 +12,7 @@ For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions 
 
 Read `coordinator-defaults.md` in the workspace root. It holds the operator's changeable choices for this workspace, such as models, review coverage and run settings. Rules for how coordinators work belong in these guides, through a task. Change the file only when the operator agrees to that change; approval to publish it is not approval to add to it. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
 
-During run setup, if a choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md), with or without a template. If all choices are settled, skip that helper.
+During run setup, if a choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md). If all choices are settled, skip that helper.
 
 ## Briefs
 

@@ -74,9 +74,9 @@ function mountActions() {
     });
     return null;
   }
-  function refresh(version: number) {
+  function refresh(version: number, root = "/editor-lifetime-fixture") {
     const summary: WorkspaceSummary = {
-      root: "/editor-lifetime-fixture",
+      root,
       epics: [],
       repos: [],
       currentUser: { name: `version-${version}`, error: null },
@@ -180,12 +180,17 @@ describe("editor launch callback lifetime", () => {
     const { tabs, uiPrefs, harness } = store.getState();
     await act(async () => {
       await expect(
-        read().actions.newSessionDialog.start({ mode: "epic-assistant", epic }),
+        read().actions.newSessionDialog.start({
+          mode: "epic-assistant",
+          epic,
+          assistantTemplate: "builtin:coordinator",
+        }),
       ).rejects.toBe(error);
     });
     expect(buildWorkspaceEpicAssistantPrompt).toHaveBeenCalledWith({
       epic,
       workspaceRoot: "/editor-lifetime-fixture",
+      assistantTemplate: "builtin:coordinator",
     });
     expect(read().actions.newSessionDialog.open).toBe(true);
     expect(store.getState().tabs).toEqual({
@@ -198,6 +203,33 @@ describe("editor launch callback lifetime", () => {
     expect(hideKanbanBoard).not.toHaveBeenCalled();
     expect(setPiTabs).not.toHaveBeenCalled();
   });
+
+  it.each([undefined, makeEpicSummary()])(
+    "refuses an Epic assistant launch if the workspace changed during prompt preparation (epic=%s)",
+    async (epic) => {
+      const { read, refresh } = mountActions();
+      let resolvePrompt!: (prompt: string) => void;
+      vi.mocked(buildWorkspaceEpicAssistantPrompt).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePrompt = resolve;
+          }),
+      );
+      act(() => read().actions.newSessionDialog.request());
+      const launch = read().actions.newSessionDialog.start({
+        mode: "epic-assistant",
+        epic,
+        assistantTemplate: "builtin:coordinator",
+      });
+      refresh(1, "/different-workspace");
+      resolvePrompt("Start this epic assistant.");
+      await expect(launch).rejects.toThrow(
+        "The workspace changed. Reopen New AI Session to start again.",
+      );
+      expect(read().actions.newSessionDialog.open).toBe(true);
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+    },
+  );
 
   it("lands a confirmed plain session without preparing a prompt", async () => {
     const { store, read, hideKanbanBoard } = mountActions();
@@ -231,6 +263,7 @@ describe("editor launch callback lifetime", () => {
         launch = read().actions.newSessionDialog.start({
           mode: "epic-assistant",
           epic,
+          assistantTemplate: "builtin:coordinator",
           sessionName: "  Planning notes  ",
         });
       });

@@ -91,8 +91,13 @@ describe("manual editor launch", () => {
     const { ports, start, canLand } = manual();
     const prompt = deferred<string>();
     ports.buildEpicPrompt.mockReturnValue(prompt.promise);
-    const pending = start({ mode: "epic-assistant", epic, overrides });
-    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(epic);
+    const pending = start({
+      mode: "epic-assistant",
+      epic,
+      overrides,
+      assistantTemplate: COORDINATOR_TEMPLATE_ID,
+    });
+    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(epic, COORDINATOR_TEMPLATE_ID);
     expect(ports.captureFocus).toHaveBeenCalledBefore(ports.buildEpicPrompt);
     expect(ports.close).not.toHaveBeenCalled();
     prompt.resolve("Start this epic assistant.");
@@ -115,7 +120,12 @@ describe("manual editor launch", () => {
     "uses the authored or default name for Epic assistant: $sessionName",
     async ({ sessionName, expected }) => {
       const { ports, start } = manual();
-      await start({ mode: "epic-assistant", epic, sessionName });
+      await start({
+        mode: "epic-assistant",
+        epic,
+        sessionName,
+        assistantTemplate: COORDINATOR_TEMPLATE_ID,
+      });
       expect(ports.startEpic).toHaveBeenCalledExactlyOnceWith(
         epic,
         expect.objectContaining({ label: expected, sessionName: expected }),
@@ -174,8 +184,11 @@ describe("manual editor launch", () => {
 
   it("starts an epic assistant without an epic as an epic assistant, not a plain session", async () => {
     const { ports, start, canLand } = manual();
-    await start({ mode: "epic-assistant", overrides });
-    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(undefined);
+    await start({ mode: "epic-assistant", overrides, assistantTemplate: COORDINATOR_TEMPLATE_ID });
+    expect(ports.buildEpicPrompt).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+      COORDINATOR_TEMPLATE_ID,
+    );
     expect(ports.startEpic).toHaveBeenCalledExactlyOnceWith(undefined, {
       overrides,
       canLand,

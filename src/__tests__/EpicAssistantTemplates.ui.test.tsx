@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("epic assistant template choice", () => {
-  it("keeps None first and Coordinator distinct from a same-name local template", async () => {
+  it("defaults to Coordinator, distinct from a same-name local template", async () => {
     vi.mocked(listEpicAssistantTemplates).mockImplementation(async (_root, id) =>
       id === "E0005"
         ? {
@@ -75,12 +75,12 @@ describe("epic assistant template choice", () => {
     const onStart = showAssistant();
     const diagnostics = await screen.findByRole("list", { name: "Assistant template diagnostics" });
     expect(diagnostics).toHaveTextContent("assistant-templates/bad.md: Missing name metadata");
-    expect(picker()).toHaveValue("");
+    expect(picker()).toHaveValue("builtin:coordinator");
     expect(
       within(picker())
         .getAllByRole("option")
         .map((option) => option.getAttribute("value")),
-    ).toEqual(["", "builtin:coordinator", "builtin:improvement-coordinator", custom.id]);
+    ).toEqual(["builtin:coordinator", "builtin:improvement-coordinator", custom.id]);
     const name = screen.getByRole("textbox", { name: "Name (optional)" });
     fireEvent.change(name, { target: { value: "Weekly coordination" } });
     fireEvent.change(picker(), { target: { value: custom.id } });
@@ -98,6 +98,32 @@ describe("epic assistant template choice", () => {
     expect(listEpicAssistantTemplates).toHaveBeenCalledWith(workspace.root, "E0005");
     expect(listEpicTaskTemplates).not.toHaveBeenCalledWith(workspace.root, "E0005");
   });
+
+  it.each(["builtin:improvement-coordinator", custom.id])(
+    "starts Coordinator with No epic yet after picking %s",
+    async (priorTemplate) => {
+      vi.mocked(listEpicAssistantTemplates).mockImplementation(async (_root, id) =>
+        id === "E0005" ? { templates: [custom], diagnostics: [] } : empty,
+      );
+      const onStart = showAssistant();
+      await within(picker()).findByTitle(custom.description);
+      fireEvent.change(picker(), { target: { value: priorTemplate } });
+      if (priorTemplate === custom.id) {
+        chooseEpic("E0006 — other");
+        expect(start()).toBeDisabled();
+      }
+      chooseEpic("No epic yet");
+      expect(screen.queryByRole("combobox", { name: "Template" })).not.toBeInTheDocument();
+      fireEvent.click(start());
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          mode: "epic-assistant",
+          epic: undefined,
+          assistantTemplate: "builtin:coordinator",
+        }),
+      );
+    },
+  );
 
   it("blocks a stale selection through loading and failure until the operator explicitly picks again", async () => {
     let reject!: (error: Error) => void;

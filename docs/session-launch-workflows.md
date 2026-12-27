@@ -188,8 +188,11 @@ owns local submit feedback and rechecks the exact Resume file before handing off
 
 The dialog opens on Epic assistant every time; the last mode is not remembered. Its
 picker starts on the remembered New AI Session epic, otherwise **No epic yet**, which
-is local to the open dialog and never changes the remembered epic. Without an epic the
-prompt is the same epic-assistant layout with its no-epic context.
+is local to the open dialog and never changes the remembered epic. The dialog supplies
+one [assistant template](epic-task-templates.md#epic-assistant-templates) for every new
+epic assistant. Without an epic, it supplies Coordinator regardless of the previous
+picker selection and adds the no-epic context to the shared prompt. If the workspace
+changes while building either prompt, launch refuses and asks to reopen the dialog.
 
 `launchRepairSession` is the shared prelaunch sequence for harness sync and local
 Check. It reads the dialog lifetime before building the role-specific prompt;

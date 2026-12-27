@@ -17,21 +17,22 @@ interface PromptLaunch<Overrides> extends LaunchChoices<Overrides> {
   initialPrompt: string;
 }
 
-interface ManualLaunchInput<Intake, Overrides, Epic> {
-  mode: NewPiSessionMode;
+export type ManualLaunchInput<Intake, Overrides, Epic> = {
   sessionName?: string;
   overrides?: Overrides;
   epic?: Epic;
-  assistantTemplate?: EpicAssistantTemplate;
   guidedCreateTaskIntake?: Intake;
   resumeSession?: PiResumeSessionSummary;
-}
+} & (
+  | { mode: "epic-assistant"; assistantTemplate: EpicAssistantTemplate }
+  | { mode: Exclude<NewPiSessionMode, "epic-assistant">; assistantTemplate?: never }
+);
 
 interface ManualLaunchPorts<Intake, Overrides, Epic> {
   startCreateTask(intake: Intake, overrides?: Overrides): Promise<unknown>;
   isResumeOpen(path: string): boolean;
   captureFocus(): () => boolean;
-  buildEpicPrompt(epic?: Epic, template?: EpicAssistantTemplate): Promise<string>;
+  buildEpicPrompt(epic: Epic | undefined, template: EpicAssistantTemplate): Promise<string>;
   close(): void;
   startOrdinary(
     options: LaunchChoices<Overrides> & {
@@ -43,25 +44,18 @@ interface ManualLaunchPorts<Intake, Overrides, Epic> {
 }
 
 export async function launchManualSession<Intake, Overrides, Epic>(
-  {
-    mode,
-    sessionName,
-    overrides,
-    epic,
-    assistantTemplate,
-    guidedCreateTaskIntake,
-    resumeSession,
-  }: ManualLaunchInput<Intake, Overrides, Epic>,
+  input: ManualLaunchInput<Intake, Overrides, Epic>,
   ports: ManualLaunchPorts<Intake, Overrides, Epic>,
 ): Promise<void> {
-  if (mode === "create-task") {
+  const { sessionName, overrides, epic, guidedCreateTaskIntake, resumeSession } = input;
+  if (input.mode === "create-task") {
     if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
     await ports.startCreateTask(guidedCreateTaskIntake, overrides);
     ports.close();
     return;
   }
 
-  if (mode === "resume") {
+  if (input.mode === "resume") {
     if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
     if (ports.isResumeOpen(resumeSession.path)) {
       throw new Error("This session is already open. Choose another session to resume.");
@@ -73,24 +67,22 @@ export async function launchManualSession<Intake, Overrides, Epic>(
 
   const canLand = ports.captureFocus();
   const name = sessionName?.trim() || undefined;
-  if (mode === "plain") {
+  if (input.mode === "epic-assistant") {
+    const initialPrompt = await ports.buildEpicPrompt(epic, input.assistantTemplate);
+    if (!initialPrompt) throw new Error("Could not prepare the epic assistant prompt.");
     ports.close();
-    ports.startOrdinary({ overrides, canLand, sessionName: name });
+    ports.startEpic(epic, {
+      overrides,
+      canLand,
+      label: name ?? buildEpicAssistantPiSessionLabel(),
+      sessionName: name ?? buildEpicAssistantPiSessionName(),
+      initialPrompt,
+    });
     return;
   }
 
-  const initialPrompt = await (assistantTemplate
-    ? ports.buildEpicPrompt(epic, assistantTemplate)
-    : ports.buildEpicPrompt(epic));
-  if (!initialPrompt) throw new Error("Could not prepare the epic assistant prompt.");
   ports.close();
-  ports.startEpic(epic, {
-    overrides,
-    canLand,
-    label: name ?? buildEpicAssistantPiSessionLabel(),
-    sessionName: name ?? buildEpicAssistantPiSessionName(),
-    initialPrompt,
-  });
+  ports.startOrdinary({ overrides, canLand, sessionName: name });
 }
 
 export interface RepairDialogSnapshot {

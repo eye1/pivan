@@ -55,21 +55,19 @@ export function useEpicAssistantTemplate(
   workspaceRoot: string | undefined,
   epicId: string | undefined,
 ) {
-  const [picked, setPicked] = useState<EpicAssistantTemplate>();
+  const coordinator = "builtin:coordinator";
+  const [picked, setPicked] = useState<EpicAssistantTemplate>(coordinator);
   const result = useEpicTemplateCatalog(workspaceRoot, epicId, listEpicAssistantTemplates);
-  const selection =
-    typeof picked === "string" || (picked && result.catalog.templates.includes(picked))
-      ? picked
-      : undefined;
+  const selection = epicId ? picked : coordinator;
   return {
     ...result,
     selection,
-    stale: Boolean(picked && !selection),
-    onChange: (id: string) =>
-      setPicked(
-        isBuiltInAssistantTemplateId(id)
-          ? id
-          : result.catalog.templates.find((item) => item.id === id),
-      ),
+    stale: typeof selection !== "string" && !result.catalog.templates.includes(selection),
+    onChange: (id: string) => {
+      const next = isBuiltInAssistantTemplateId(id)
+        ? id
+        : result.catalog.templates.find((item) => item.id === id);
+      if (next) setPicked(next);
+    },
   } as const;
 }

@@ -13,7 +13,7 @@ import { renderPromptLiteralBlock } from "./promptLiteralBlock";
 type EpicAssistantInput = {
   epic?: Pick<EpicSummary, "id" | "slug" | "path" | "statusText">;
   workspaceRoot: string | null | undefined;
-  assistantTemplate?: EpicAssistantTemplate;
+  assistantTemplate: EpicAssistantTemplate;
 };
 
 export async function buildWorkspaceEpicAssistantPrompt(
@@ -21,8 +21,6 @@ export async function buildWorkspaceEpicAssistantPrompt(
 ): Promise<string> {
   const prompt = await buildEpicAssistantPrompt(input);
   const choice = input.assistantTemplate;
-  if (!choice) return prompt;
-
   if (typeof choice === "string") {
     const { name, promptId } = BUILT_IN_EPIC_ASSISTANT_TEMPLATES[choice];
     const [bundled, setup] = await Promise.all([

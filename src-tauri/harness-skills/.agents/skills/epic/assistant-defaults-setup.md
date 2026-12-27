@@ -1,6 +1,6 @@
 # Set up missing workspace defaults
 
-Use this helper during [run setup](assistant.md#workspace-defaults) only when a choice is missing from the settled workspace defaults and run instructions. Before acting, ask only about missing choices, with or without a template:
+Use this helper during [run setup](assistant.md#workspace-defaults) only when a choice is missing from the settled workspace defaults and run instructions. Before acting, ask only about missing choices:
 
 - **Models:** Propose a set for planning, implementation and review by difficulty, with an escalation path (or none). Ask the operator to accept or change the set.
 - **Reviews:** Ask which finished tasks to review. Offer all but trivial tasks and releases. If only Reviews is missing, include unsettled review models there instead of reopening Models.
