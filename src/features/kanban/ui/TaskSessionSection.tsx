@@ -48,7 +48,7 @@ export function TaskSessionSection({
                 const modelStart = model.indexOf("/") + 1;
                 return (
                   <li key={index}>
-                    <span>{kind}</span>
+                    <span>{kind}</span>{" "}
                     <span title={model}>
                       {modelStart > 0 && (
                         <span className="kanban-task-session-provider">
@@ -56,10 +56,8 @@ export function TaskSessionSection({
                         </span>
                       )}
                       {model.slice(modelStart)}
-                    </span>
-                    <span>
-                      {turns} · {workingTime} · {cost}
-                    </span>
+                    </span>{" "}
+                    <span>{turns}</span> <span>{workingTime}</span> <span>{cost}</span>
                   </li>
                 );
               })}
