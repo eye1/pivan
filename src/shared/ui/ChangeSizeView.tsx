@@ -13,7 +13,6 @@ import {
   changeSizeChartHeight,
   changeSizeChartLabel,
   changeSizeChartRows,
-  changeSizeTotalText,
   type ChangeSizeChartTheme,
   type ChangeSizeMetric,
 } from "./changeSizeChartOption";
@@ -200,7 +199,6 @@ export function ChangeSizeView({ size, caption }: { size: ChangeSizeBreakdown; c
             expandedCategories={expandedCategories}
             onToggleCategory={toggleCategory}
           />
-          <p className="change-size-total-line">{changeSizeTotalText(size, view)}</p>
           {note && <p className="change-size-note">{note}</p>}
         </>
       )}

@@ -360,20 +360,9 @@
 }
 
 .kanban-detail-summary-group {
-  --kanban-detail-summary-columns: 3;
-  --kanban-detail-summary-column-gap: 4px;
   --kanban-detail-summary-field-min-width: calc(3.5rem + 14px);
-  --kanban-detail-summary-lane-extra: 2.5rem;
-  --kanban-detail-box-group-min-width: calc(
-    var(--kanban-detail-summary-columns) * var(--kanban-detail-summary-field-min-width) +
-      (var(--kanban-detail-summary-columns) - 1) * var(--kanban-detail-summary-column-gap) +
-      var(--kanban-detail-summary-lane-extra)
-  );
+  --kanban-detail-box-group-min-width: min-content;
   flex-wrap: nowrap;
-}
-
-.kanban-detail-summary-classified {
-  --kanban-detail-summary-columns: 5;
 }
 
 .kanban-detail-compact-group {
@@ -391,10 +380,13 @@
   min-width: var(--kanban-detail-field-min-width);
 }
 
+.kanban-detail-summary-group > .kanban-detail-friction-field {
+  --kanban-detail-field-min-width: calc(5.5rem + 14px);
+  flex-grow: 1;
+}
+
 .kanban-detail-summary-group > :nth-child(3) {
-  --kanban-detail-field-min-width: calc(
-    var(--kanban-detail-summary-field-min-width) + var(--kanban-detail-summary-lane-extra)
-  );
+  --kanban-detail-field-min-width: calc(var(--kanban-detail-summary-field-min-width) + 2.5rem);
 }
 
 .kanban-detail-box-group dd {
@@ -474,12 +466,12 @@
   line-height: 1.38;
 }
 
-.kanban-detail-summary-group > :nth-child(-n + 3) dd {
+.kanban-detail-summary-group > :not(.kanban-detail-classification-field) dd {
   color: var(--text-heading);
   font-weight: 650;
 }
 
-.kanban-detail-summary-group > :nth-child(n + 4) dd {
+.kanban-detail-summary-group > .kanban-detail-classification-field dd {
   font-size: 11px;
   line-height: 1.38;
 }
@@ -727,7 +719,7 @@
 
 .kanban-task-brief .kanban-detail-summary-group {
   margin: 0;
-  gap: var(--kanban-detail-summary-column-gap);
+  gap: 4px;
 }
 
 .kanban-task-brief .kanban-detail-summary-group > .kanban-detail-field {
@@ -735,49 +727,34 @@
   gap: 2px;
 }
 
-.kanban-task-session-layout {
-  container: task-session-layout / inline-size;
-  display: flex;
-  flex-flow: row-reverse wrap;
-  justify-content: flex-end;
-  align-items: flex-start;
-  gap: 8px;
-  margin-block-start: 9px;
+.kanban-task-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 16px;
+  margin-bottom: 4px;
 }
 
-.kanban-task-session-layout > .kanban-task-sessions {
-  flex: 2 1 min-content;
-  max-width: fit-content;
+@container (min-width: 930px) {
+  .kanban-task-results:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+  }
 }
 
-.kanban-task-indicators {
-  display: flex;
-  flex: 1 1 min-content;
-  flex-wrap: wrap;
-  align-items: flex-start;
+.kanban-task-results-sessions {
+  container: task-sessions / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  max-width: 100%;
-  color: var(--text-main);
-  font-size: 12px;
 }
 
-.kanban-task-indicators > span:not(.kanban-ai-session-resume) {
-  white-space: nowrap;
+.kanban-task-ci-time {
+  color: var(--text-soft);
+  font-size: 11px;
 }
 
-.kanban-task-indicators .secondary-button {
-  max-width: 100%;
-  border-color: var(--text-muted);
-}
-
-.kanban-task-indicators .kanban-ai-session-resume {
-  align-items: flex-start;
-  flex-direction: column;
-}
-
-.kanban-task-indicators .secondary-button:focus-visible {
-  outline: 2px solid #8aa8d0;
-  outline-offset: 2px;
+.kanban-task-results > .pr-measurement-details .change-size-view {
+  max-width: none;
 }
 
 .kanban-task-indicator-warning {
@@ -789,9 +766,7 @@
 .kanban-task-sessions {
   display: grid;
   gap: 5px;
-  width: fit-content;
-  max-width: 100%;
-  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--border-subtle);
@@ -802,37 +777,27 @@
   overflow-wrap: anywhere;
 }
 
+.kanban-task-sessions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .kanban-task-sessions h4 {
   margin: 0;
 }
 
-.kanban-task-sessions-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin: 0;
-}
-
-.kanban-task-sessions-summary > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
-}
-
-.kanban-task-sessions-summary dd {
-  margin: 0;
-  color: var(--text-heading);
-  font-weight: 650;
-}
-
 .kanban-task-sessions ul {
   display: grid;
-  grid-template-columns: max-content minmax(0, max-content) repeat(3, max-content);
+  grid-template-columns: max-content minmax(min-content, 1fr) repeat(
+      3,
+      minmax(min-content, max-content)
+    );
   gap: 3px 4px;
   min-width: 0;
   margin: 0;
-  padding: 5px 0 0;
-  border-top: 1px solid var(--border-subtle);
+  padding: 0;
   list-style: none;
 }
 
@@ -844,35 +809,30 @@
   white-space: nowrap;
 }
 
-.kanban-task-sessions li > :nth-child(2) {
+.kanban-task-sessions li:not(.kanban-task-sessions-total) > :nth-child(2) {
   max-width: 30ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.kanban-task-sessions li > :nth-child(n + 3) {
+.kanban-task-sessions li.kanban-task-sessions-total {
+  padding-top: 5px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-heading);
+  font-weight: 650;
+  white-space: normal;
+}
+
+.kanban-task-sessions-total > :first-child {
+  grid-column: span 2;
+}
+
+.kanban-task-sessions li > :nth-last-child(-n + 3) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-@container task-session-layout (max-width: 620px) {
-  .kanban-task-indicators {
-    flex-grow: 0;
-  }
-
-  .kanban-task-indicators > .secondary-button {
-    white-space: nowrap;
-  }
-
-  .kanban-detail-content-kanban .kanban-task-indicators:has(> .secondary-button) {
-    flex-basis: 80px;
-  }
-
-  .kanban-detail-content-kanban .kanban-task-indicators > .secondary-button {
-    white-space: normal;
-    text-align: start;
-  }
-
+@container task-sessions (max-width: 620px) {
   .kanban-task-session-provider {
     position: absolute;
     width: 1px;
@@ -950,7 +910,7 @@
   container-type: inline-size;
 }
 
-.kanban-pr-ci-section h4 {
+.kanban-pr-ci-section > div:not(.kanban-task-results) h4 {
   margin: 10px 0 5px;
   color: var(--text-soft);
   font-size: 12px;
@@ -1577,8 +1537,8 @@ summary.kanban-completion-row:focus-visible {
     max-height: 240px;
   }
 
-  .task-cockpit-details-pane:has(.kanban-task-session-layout),
-  .task-cockpit-details-scroll:has(> .kanban-task-session-layout) {
+  .task-cockpit-details-pane,
+  .task-cockpit-details-scroll {
     max-height: none;
   }
 }

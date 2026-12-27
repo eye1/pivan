@@ -121,7 +121,7 @@ export function changeSizeChartHeight(rowCount: number): number {
   return rowCount * CHANGE_SIZE_CHART_ROW_HEIGHT + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
 }
 
-export function changeSizeTotalText(size: ChangeSizeBreakdown, metric: ChangeSizeMetric): string {
+function changeSizeTotalText(size: ChangeSizeBreakdown, metric: ChangeSizeMetric): string {
   const total = size.totals.headline;
   const delta =
     metric === "characters"

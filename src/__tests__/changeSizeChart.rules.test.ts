@@ -6,7 +6,6 @@ import {
   changeSizeChartHeight,
   changeSizeChartLabel,
   changeSizeChartRows,
-  changeSizeTotalText,
 } from "../shared/ui/changeSizeChartOption";
 
 const counts = (files: number, lines: [number, number], chars: [number, number]) => ({
@@ -190,8 +189,10 @@ describe("change-size chart option", () => {
   });
 
   it("states totals, height and an accessible summary per metric", () => {
-    expect(changeSizeTotalText(size, "characters")).toBe("Total · 3 files · +2.5k / −1.0k chars");
-    expect(changeSizeTotalText(size, "lines")).toBe("Total · 3 files · +60 / −20 lines");
+    const lines = changeSizeChartRows(size, "lines");
+    expect(changeSizeChartLabel("Change size for PR #7", size, "lines", lines)).toContain(
+      "Total · 3 files · +60 / −20 lines.",
+    );
     expect(changeSizeChartHeight(4)).toBeGreaterThan(changeSizeChartHeight(1));
     const rows = changeSizeChartRows(size, "characters");
     expect(changeSizeChartLabel("Change size for PR #7", size, "characters", rows)).toBe(

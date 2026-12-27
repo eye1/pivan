@@ -11,6 +11,8 @@ import {
   getKanbanLaneTitle,
   type KanbanCard,
 } from "./kanbanBoard";
+import { isCancelledTask } from "../../../parsers/status-helpers";
+import type { TaskSummary } from "../../../types";
 import type { TaskSessionDetails, TaskSessionKind } from "../../../shared/kanban";
 import type { KanbanBranchPrSnapshot } from "./kanbanBranchPr";
 import { formatTaskModel } from "./modelIdentity";
@@ -27,22 +29,64 @@ function metadataText(value: string | null | undefined, fallback = "—") {
   return value == null || value === "" ? fallback : String(value);
 }
 
-function projectTaskBrief({ task, metadata, laneId }: KanbanCard) {
+const verdictLabels = {
+  keep: "Keep",
+  followUp: "Follow up",
+  reconsider: "Reconsider",
+  recorded: "Reviewed",
+};
+
+type ReviewStatus = TaskSessionDetails["reviewed"];
+
+type BriefField = {
+  label: string;
+  value: string;
+  warning?: boolean;
+  classification?: boolean;
+};
+
+function reviewLabel(task: TaskSummary, reviewed: ReviewStatus | undefined) {
+  const verdict = task.reviewVerdict ?? (task.hasReview ? "recorded" : undefined);
+  if (verdict) return verdictLabels[verdict];
+  if (reviewed === "yes") return "Reviewed";
+  if (reviewed === "notNeeded") return "Not needed";
+  if (isCancelledTask(task)) return null;
+  if (reviewed === "unknown") return "Unknown";
+  return reviewed === "no" ? "Not reviewed" : null;
+}
+
+function taskIndicators(task: TaskSummary, reviewed: ReviewStatus | undefined): BriefField[] {
+  const fields: BriefField[] = [];
+  const review = reviewLabel(task, reviewed);
+  if (review) fields.push({ label: "Review", value: review });
+  const total = task.frictionCount ?? 0;
+  const unprocessed = task.unprocessedFrictionCount;
+  if (total > 0 && unprocessed != null) {
+    fields.push({
+      label: "Friction",
+      value: `${total - unprocessed} of ${total} processed`,
+      warning: unprocessed > 0,
+    });
+  }
+  return fields;
+}
+
+function projectTaskBrief({ task, metadata, laneId }: KanbanCard, reviewed?: ReviewStatus) {
   const classification = metadata?.classification;
   return {
     text: deriveTaskBrief(task, metadata),
-    classified: Boolean(classification),
     fields: [
       { label: "Status", value: metadataText(task.statusText, "unknown") },
       { label: "Progress", value: `${task.progressPercent ?? 0}%` },
       { label: "Lane", value: getKanbanLaneTitle(laneId) },
+      ...taskIndicators(task, reviewed),
       ...(classification
         ? [
-            { label: "Type", value: classification.workType },
-            { label: "Area", value: classification.area },
+            { label: "Type", value: classification.workType, classification: true },
+            { label: "Area", value: classification.area, classification: true },
           ]
         : []),
-    ],
+    ] satisfies BriefField[],
   };
 }
 
@@ -51,13 +95,6 @@ const sessionKindLabel: Record<TaskSessionKind, string> = {
   implementation: "Implementation",
   review: "Review",
   followUpFixes: "Follow-up",
-};
-
-const reviewedLabel: Record<TaskSessionDetails["reviewed"], string> = {
-  yes: "Yes",
-  no: "No",
-  notNeeded: "Not needed",
-  unknown: "Unknown",
 };
 
 function formatMeasurement(formatted: string | null, incomplete: boolean) {
@@ -102,7 +139,7 @@ function sumKnown(values: (number | null)[]) {
   );
 }
 
-export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionDetails) {
+export function projectTaskSessions({ rows }: TaskSessionDetails) {
   const totalTurns = formatTurns(sumKnown(rows.map(({ turns }) => turns)));
   return {
     totalTurns: rows.length
@@ -121,8 +158,6 @@ export function projectTaskSessions({ rows, reviewed, extraFixes }: TaskSessionD
       formatWorkingTime(sumKnown(rows.map(({ workingMs }) => workingMs))),
       rows.some(({ timeIncomplete }) => timeIncomplete),
     ),
-    reviewed: reviewedLabel[reviewed],
-    extraFixes: extraFixes ? "Yes" : "No",
     rows: rows.map(
       ({ kind, model, turns, knownCostUsd, incomplete, workingMs, timeIncomplete }) => ({
         kind: sessionKindLabel[kind],
@@ -145,11 +180,15 @@ function projectEvidence(evidence: string | null | undefined, outcome: string | 
     : { items: [outcome?.trim() || "No explicit evidence recorded yet."], muted: true };
 }
 
-export function projectTaskDetails(card: KanbanCard, traceabilityReason: string | null) {
+export function projectTaskDetails(
+  card: KanbanCard,
+  traceabilityReason: string | null,
+  reviewed?: ReviewStatus,
+) {
   const metadata = card.metadata;
   const scheduler = metadata?.scheduler;
   return {
-    brief: projectTaskBrief(card),
+    brief: projectTaskBrief(card, reviewed),
     general: {
       nextAction: metadata?.handoffNextAction ?? card.nextAction,
       lastOutcome: metadataText(scheduler?.lastOutcome),
@@ -176,10 +215,8 @@ export function projectTaskDetails(card: KanbanCard, traceabilityReason: string 
 }
 
 export function summarizeTaskPrMeasurements(
-  repositories: KanbanBranchPrSnapshot["repositoryRecords"],
+  prs: KanbanBranchPrSnapshot["repositoryRecords"][number]["pullRequests"],
 ) {
-  const prs = repositories.flatMap(({ pullRequests }) => pullRequests);
-  if (prs.length < 2) return null;
   const sizes = prs.flatMap(({ changeSize }) => (changeSize ? [changeSize] : []));
   const timings = prs.flatMap(({ ciTime }) => (ciTime ? [ciTime] : []));
   const runs = timings.flatMap(({ runs }) => runs);

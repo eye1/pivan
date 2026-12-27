@@ -33,5 +33,5 @@ export function demoTaskSessions(
       timeIncomplete: true,
     });
   }
-  return { rows, reviewed: "no", extraFixes: false };
+  return { rows, reviewed: "no" };
 }

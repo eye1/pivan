@@ -127,7 +127,6 @@ fn planner_uses_local_create_replies_and_falls_back_without_touching_review_fact
     let rows = || {
         let details = read_from(&root, &task, &sessions, &directory).unwrap();
         assert_eq!(details.reviewed, Reviewed::No);
-        assert!(!details.extra_fixes);
         details
             .rows
             .into_iter()

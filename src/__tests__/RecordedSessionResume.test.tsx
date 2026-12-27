@@ -314,9 +314,10 @@ it.each([false, true])(
   },
 );
 
-it("places the only finished Cockpit session Resume with the review action", () => {
+it("places the only finished Cockpit session Resume in the Sessions header", () => {
   renderWithProviders(ui(shellValue(), PATH, "cockpit", true), { store: makeStore() });
-  const indicators = within(screen.getByRole("region", { name: "Indicators" }));
-  expect(indicators.getByRole("button", { name: "Review: Keep" })).toBeVisible();
-  expect(indicators.getByRole("button", { name: "Resume" })).toBe(resumeButton());
+  const sessions = within(screen.getByRole("region", { name: "Task sessions" }));
+  expect(resumeButton().closest("header")).toBe(
+    sessions.getByRole("heading", { name: "Sessions" }).closest("header"),
+  );
 });

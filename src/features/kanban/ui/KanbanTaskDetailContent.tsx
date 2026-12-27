@@ -1,5 +1,5 @@
 import { useAppSelector } from "../../../store/hooks";
-import { isCancelledTask, isDoneTask } from "../../../parsers/status-helpers";
+import { isDoneTask } from "../../../parsers/status-helpers";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanCard } from "../model/kanbanBoard";
@@ -14,7 +14,6 @@ import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
 import { useTaskSessions } from "../hooks/useTaskSessions";
 import { TaskSessionSection } from "./TaskSessionSection";
-import { TaskDetailIndicators, type TaskIndicator } from "./TaskDetailIndicators";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { TaskBriefSection, TaskGeneralInfoSection } from "./TaskDetailOverviewSections";
 import { AiSessionResume } from "./KanbanAiSessionField";
@@ -32,7 +31,6 @@ type KanbanTaskDetailContentMode = "kanban" | "cockpit";
 export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
-  onOpenIndicator?: (indicator: TaskIndicator) => boolean;
   onResumeDispatcher?: ResumeDispatcherHandler;
   dispatcherSaving?: boolean;
   dispatcherError?: string | null;
@@ -46,7 +44,6 @@ export type KanbanTaskDetailContentProps = {
 export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
-  onOpenIndicator,
   onResumeDispatcher,
   dispatcherSaving = false,
   dispatcherError = null,
@@ -58,9 +55,7 @@ export function KanbanTaskDetailContent({
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
   const finished = isDoneTask(task);
-  const cancelled = isCancelledTask(task);
   const sessions = useTaskSessions(task.path);
-  const sessionSection = <TaskSessionSection result={sessions} showReviewed={!finished} />;
   const reviewed =
     sessions.status === "ready"
       ? sessions.facts.reviewed
@@ -83,9 +78,6 @@ export function KanbanTaskDetailContent({
     ...inventory,
     retainObserved: true,
   });
-  const hasRecordedPullRequests = branchPr.repositoryRecords.some(
-    (repo) => repo.pullRequests.length > 0,
-  );
   const autonomy = buildKanbanAutonomyPolicy({
     metadata,
     laneId: card.laneId,
@@ -108,7 +100,7 @@ export function KanbanTaskDetailContent({
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
-  const details = projectTaskDetails(card, traceability.reason);
+  const details = projectTaskDetails(card, traceability.reason, reviewed);
   const blockerPresentation = deriveKanbanBlockerPresentation({
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
@@ -154,33 +146,12 @@ export function KanbanTaskDetailContent({
       className={scrollClassName}
       aria-label={mode === "cockpit" ? "Cockpit task detail content" : "Kanban task detail content"}
     >
-      <TaskBriefSection card={card} brief={details.brief}>
-        {!finished && sessionSection}
-      </TaskBriefSection>
-      {finished && (
-        <div
-          className="kanban-task-session-layout"
-          role="group"
-          aria-label="Sessions and indicators"
-        >
-          <TaskDetailIndicators
-            task={task}
-            reviewed={reviewed}
-            cancelled={cancelled}
-            onOpen={(indicator) => {
-              if (!onOpenIndicator?.(indicator)) onOpenArtifact(task, `${indicator}.md`);
-            }}
-          >
-            {resumeSession}
-          </TaskDetailIndicators>
-          {sessionSection}
-        </div>
-      )}
+      <TaskBriefSection card={card} brief={details.brief} />
       <TaskDetailPullRequestCiSection
         key={`pr-ci:${task.path}`}
         taskId={task.id}
+        sessions={<TaskSessionSection result={sessions} headerAction={finished && resumeSession} />}
         repositoryRecords={branchPr.repositoryRecords}
-        hasRecordedPullRequests={hasRecordedPullRequests}
         ciMonitorRecord={ciMonitorRecord}
         prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
         remoteCi={metadata?.remoteCi}

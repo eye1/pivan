@@ -20,11 +20,12 @@ function project(
   kanban: KanbanMetadata | null,
   task: Partial<TaskSummary> = {},
   reason: string | null = null,
+  reviewed?: TaskSessionDetails["reviewed"],
 ) {
   const [card] = deriveKanbanCards(
     makePivanWorkspaceWithTasks([makeTaskSummary({ ...task, kanban })]).epics,
   );
-  return projectTaskDetails({ ...card, nextAction: "Card action." }, reason);
+  return projectTaskDetails({ ...card, nextAction: "Card action." }, reason, reviewed);
 }
 
 const longStatus = "🟡 In progress — inspecting a particularly long task status description";
@@ -50,19 +51,52 @@ describe("Task brief fields", () => {
     },
   ])("orders and populates the fields for $name", ({ kanban, task, expected }) => {
     const { brief } = project(kanban, task);
-    expect(brief.classified).toBe(Boolean(kanban));
     expect(brief.fields).toEqual([
       { label: "Status", value: expected.status },
       { label: "Progress", value: expected.progress },
       { label: "Lane", value: expected.lane },
       ...(kanban
         ? [
-            { label: "Type", value: "Fix · accessibility" },
-            { label: "Area", value: "Kanban & Cockpit" },
+            { label: "Type", value: "Fix · accessibility", classification: true },
+            { label: "Area", value: "Kanban & Cockpit", classification: true },
           ]
         : []),
     ]);
   });
+
+  it.each([
+    ["keep verdict", { reviewVerdict: "keep" }, "no", "Keep"],
+    ["follow-up verdict", { reviewVerdict: "followUp" }, "yes", "Follow up"],
+    ["reconsider verdict", { reviewVerdict: "reconsider" }, "yes", "Reconsider"],
+    ["review file", { hasReview: true }, "no", "Reviewed"],
+    ["review reply", {}, "yes", "Reviewed"],
+    ["review not needed", { statusText: "❌ Cancelled" }, "notNeeded", "Not needed"],
+    ["unavailable transcript", {}, "unknown", "Unknown"],
+    ["no review", {}, "no", "Not reviewed"],
+    ["cancelled, unavailable transcript", { statusText: "❌ Cancelled" }, "unknown", undefined],
+    ["cancelled, no review", { statusText: "❌ Cancelled" }, "no", undefined],
+    ["sessions loading", {}, undefined, undefined],
+  ] satisfies Array<
+    [string, Partial<TaskSummary>, TaskSessionDetails["reviewed"] | undefined, string | undefined]
+  >)("projects Review for %s", (_name, task, reviewed, expected) => {
+    expect(
+      project(null, task, null, reviewed).brief.fields.find(({ label }) => label === "Review")
+        ?.value,
+    ).toBe(expected);
+  });
+
+  it.each([
+    [3, 1, { label: "Friction", value: "2 of 3 processed", warning: true }],
+    [3, 0, { label: "Friction", value: "3 of 3 processed", warning: false }],
+    [3, undefined, undefined],
+    [0, 0, undefined],
+  ] as const)(
+    "projects Friction with %s recorded and %s unprocessed",
+    (total, pending, expected) => {
+      const { brief } = project(null, { frictionCount: total, unprocessedFrictionCount: pending });
+      expect(brief.fields.find(({ label }) => label === "Friction")).toEqual(expected);
+    },
+  );
 });
 
 function row(
@@ -89,9 +123,9 @@ describe("Task sessions", () => {
   const fixes = row("followUpFixes", "worker/terra", 0.4108894);
 
   it.each([
-    ["planned and built", [planning, build], "no", false, "$3.45", "No", "No"],
-    ["reviewed", [planning, build, review], "yes", false, "$3.86", "Yes", "No"],
-    ["reviewed and fixed", [planning, build, review, fixes], "yes", true, "$4.27", "Yes", "Yes"],
+    ["planned and built", [planning, build], "$3.45"],
+    ["reviewed", [planning, build, review], "$3.86"],
+    ["reviewed and fixed", [planning, build, review, fixes], "$4.27"],
     [
       "incomplete",
       [
@@ -99,24 +133,15 @@ describe("Task sessions", () => {
         row("implementation", "worker/sol", 1, true),
         row("review", "reviewer/sonnet", null),
       ],
-      "unknown",
-      false,
       "$1.00 + unknown",
-      "Unknown",
-      "No",
     ],
-    ["no sessions", [], "notNeeded", false, "—", "Not needed", "No"],
-  ] as const)(
-    "projects totals for %s",
-    (_label, rows, reviewed, extraFixes, total, reviewedLabel, fixesLabel) => {
-      expect(projectTaskSessions({ rows: [...rows], reviewed, extraFixes })).toMatchObject({
-        totalCost: total,
-        totalWorkingTime: rows.length ? "Unknown" : "—",
-        reviewed: reviewedLabel,
-        extraFixes: fixesLabel,
-      });
-    },
-  );
+    ["no sessions", [], "—"],
+  ] as const)("projects totals for %s", (_label, rows, total) => {
+    expect(projectTaskSessions({ rows: [...rows], reviewed: "no" })).toMatchObject({
+      totalCost: total,
+      totalWorkingTime: rows.length ? "Unknown" : "—",
+    });
+  });
 
   it.each([
     [[], [], "—"],
@@ -130,7 +155,6 @@ describe("Task sessions", () => {
     const details = projectTaskSessions({
       rows: counts.map((turns) => ({ ...build, turns })),
       reviewed: "no",
-      extraFixes: false,
     });
     expect(details.rows.map(({ turns }) => turns)).toEqual(expectedRows);
     expect(details.totalTurns).toBe(totalTurns);
@@ -149,7 +173,6 @@ describe("Task sessions", () => {
           row("review", "p/small", 0.004321),
         ],
         reviewed: "yes",
-        extraFixes: true,
       }).rows.map(({ kind, model, cost }) => ({ kind, model, cost })),
     ).toEqual([
       { kind: "Planning", model: "planner/sonnet", cost: "$0.80" },
@@ -170,7 +193,6 @@ describe("Task sessions", () => {
         row("review", "reviewer/sonnet", 0.1),
       ],
       reviewed: "yes",
-      extraFixes: false,
     });
     expect(details).toMatchObject({
       totalCost: "$1.10 + unknown",
@@ -216,11 +238,10 @@ describe("Task sessions", () => {
         row("planning", plannerModel ?? null, null),
         row("implementation", executionModel, null),
       ];
-      expect(
-        projectTaskSessions({ rows, reviewed: "no", extraFixes: false }).rows.map(
-          ({ model }) => model,
-        ),
-      ).toEqual([planner, execution]);
+      expect(projectTaskSessions({ rows, reviewed: "no" }).rows.map(({ model }) => model)).toEqual([
+        planner,
+        execution,
+      ]);
     },
   );
 });
