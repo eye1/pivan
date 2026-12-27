@@ -4,8 +4,6 @@ import json
 import sys
 
 from caller_paths import resolve_arg
-from task_ready import handoff
-from task_ready_policy import rejection
 from task_start import delegated_request, request
 from task_start_policy import SelectionCapabilityUnavailable, SelectionError, THINKING_LEVELS, parse_selection, read_review_request
 
@@ -17,8 +15,8 @@ RESUME_NEEDS_ASSISTANT = "Only an epic assistant can use `--resume`; otherwise u
 HELP = """Request a session or chain change. Only the Pivan app checks consent and launches.
 
 Modes (after the task path):
-  Start (no flag)        Epic assistant starts a created or watched task. Otherwise,
-                         only an opted-in guided Create can request early handoff, without choices.
+  Start (no flag)        Epic assistant starts a created or watched task. Duty may start
+                         an eligible Autostart task or one it reopened or repaired.
   --resume               Epic assistant opens the retained worker without sending a prompt.
                          Explicit choices need confirmation. Never start your own worker.
   --review --stdin       Review a Done task; pass the operator's original request (1–8192 bytes).
@@ -28,7 +26,8 @@ Modes (after the task path):
 
 Review and friction need an in-scope epic assistant, Duty or --operator-message.
 --operator-message latest (or a native message ID) must name the action and target.
-For chain changes an epic assistant may omit it only if all affected tasks are in scope.
+For chain changes an epic assistant needs all affected tasks in scope. Duty may approve,
+not revoke, a chain of eligible Autostart tasks.
 Model/thinking choices apply to session launch, not chains. Omitted choices use defaults;
 rejected choices stop before task input. A reopened task's idle worker isn't an owner.
 
@@ -73,16 +72,7 @@ def main():
             if result is None:
                 if args.resume:
                     raise SelectionError(RESUME_NEEDS_ASSISTANT)
-                if args.review or args.friction or selection:
-                    raise SelectionError(f"{NEEDS_ASSISTANT} No request was published.")
-                if action != "start":
-                    result = {"status": "rejected", "message": NEEDS_ASSISTANT}
-                else:
-                    try:
-                        result = handoff(args.task)
-                    except (OSError, ValueError, KeyError, TypeError) as error:
-                        result = rejection(error)
-                        result["message"] = f"{NEEDS_ASSISTANT} " + result.get("message", "")
+                raise SelectionError(f"{NEEDS_ASSISTANT} No request was published.")
         print(json.dumps(result))
         return 1 if result.get("status") == "rejected" else 0
     except SelectionError as error:

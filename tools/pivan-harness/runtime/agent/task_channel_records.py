@@ -41,10 +41,3 @@ def publish(path, context, *, limit=RECORD_LIMIT):
             os.close(directory)
     finally:
         os.unlink(temporary)
-
-
-def read_object(path):
-    record = json.loads(path.read_text())
-    if not isinstance(record, dict):
-        raise ValueError("not an object")
-    return record

@@ -63,7 +63,6 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
           startGuidedCreateTaskSession({
             intake,
             sessionOverrides: input.planningOverrides,
-            implementationOverrides: input.implementationOverrides,
             delegation: {
               claim,
               rpcSessionId: claimed.creatorSessionId,

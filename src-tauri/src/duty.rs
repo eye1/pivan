@@ -22,6 +22,10 @@ pub(crate) enum Trigger {
         workspace: PathBuf,
         path: PathBuf,
     },
+    CreatorSettled {
+        workspace: String,
+        transcript: String,
+    },
     RunsFailed {
         workspace: String,
         runs: BTreeSet<RunKey>,

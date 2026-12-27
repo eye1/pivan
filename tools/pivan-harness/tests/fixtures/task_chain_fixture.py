@@ -120,11 +120,7 @@ def create_chain(workspace, root, message):
             checklist.write_text(checklist.read_text().replace("## Status: 🟡 Not started", f"## Status: 🟡 Not started\nBlocked by: E9999/{tasks[index-1].name[:5]} — predecessor"))
         cli(workspace, root, task, "sync-progress", task.parent.name, task.name[:5])
     (root / "planner-tasks.json").write_text(json.dumps([str(task) for task in tasks]))
-    if "Autostart implementation — captured" in message:
-        result = cli(workspace, root, tasks[0], "task-start", str(tasks[0]))
-        append(root / "planner-handoff.jsonl", json.loads(result.stdout))
-    else:
-        append(root / "planner-handoff.jsonl", {"status": "opted-out"})
+    append(root / "creator-tickets.jsonl", {"taskPath": str(tasks[0]), "autostart": "Autostart implementation — captured" in message})
 
 
 def execute(workspace, root, session, message):

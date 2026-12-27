@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from duty_session_rpc_driver import Session as DutySession
 from task_created_rpc_driver import prepare, REPO
 from task_ready_fixture import finalize
 
@@ -64,7 +65,8 @@ def create_tickets(workspace, root, message):
             (root / "producer-error.log").write_text(result.stdout + result.stderr)
             raise RuntimeError("publication failed; see producer-error.log")
         channel = Path(os.environ["PIVAN_TASK_CREATED_CHANNEL"])
-        receipt = json.loads(sorted(channel.glob("receipt-*.json"))[-1].read_text())
+        receipt = max((json.loads(path.read_text()) for path in channel.glob("receipt-*.json")),
+                      key=lambda record: record["sequence"])
         task = workspace / receipt["taskPath"]
         checklist = task / "checklist.md"
         creator_metadata = [line for line in checklist.read_text().splitlines() if line.startswith(("**Created by:", "**Created at:"))]
@@ -93,18 +95,7 @@ def create_tickets(workspace, root, message):
             time.sleep(0.1)
         created.append(task)
     for task in created:
-        if enabled:
-            cli_handoff = "idle-only" not in idea
-            append(root / "creator-tickets.jsonl", {"taskPath": str(task), "cliHandoff": cli_handoff})
-            if not cli_handoff:
-                continue
-            command = [sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "task-start", str(task)]
-            result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
-            append(root / "handoff.jsonl", {"taskPath": str(task), **json.loads(result.stdout)})
-            replay = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
-            append(root / "replay.jsonl", {"taskPath": str(task), **json.loads(replay.stdout)})
-        else:
-            append(root / "opt-out.jsonl", {"taskPath": str(task), "status": "created-only"})
+        append(root / "creator-tickets.jsonl", {"taskPath": str(task), "autostart": enabled})
     return created
 
 
@@ -154,6 +145,7 @@ def run(prompt_handler=None):
     steering = []
     followups = []
     queue_lock = threading.Lock()
+    duty_session = None
 
     def emit(value):
         with output_lock:
@@ -178,12 +170,18 @@ def run(prompt_handler=None):
         append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": user})
 
     def deliver(message, initial_steer=None):
+        nonlocal duty_session
         try:
             if watch_smoke:
                 record_user(message)
                 if initial_steer is not None:
                     record_user(initial_steer)
-            if prompt_handler is not None:
+            if message.startswith("You are the duty session for"):
+                duty_session = DutySession(workspace, session)
+                duty_session.root = root
+            if duty_session is not None:
+                duty_session.report(duty_session.duty_round())
+            elif prompt_handler is not None:
                 prompt_handler(workspace, root, message, emit, session, model, thinking, steer_during_hold)
             elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
                 creator_prompt(workspace, root, session, message)

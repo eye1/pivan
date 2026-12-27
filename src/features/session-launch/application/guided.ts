@@ -43,9 +43,7 @@ export async function launchGuidedSession(
     try {
       await ports.configureAutostart();
     } catch {
-      warnings.push(
-        "Autostart unavailable: upgrade app/runtime together; created tickets require manual Kanban Start.",
-      );
+      warnings.push("Could not record Autostart. Created tasks require manual Start.");
     }
   }
   current();

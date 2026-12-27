@@ -65,7 +65,6 @@ def verify_pending(root, stage):
     assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
     task = workspace / retained["task_dir"]
     assert len(list(task.parent.glob("T*-smoke-created"))) == 1
-    assert not [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
     receipts = list(channel.glob("receipt-*.json"))
     if stage == "pending":
         assert not receipts
@@ -137,7 +136,6 @@ def rpc():
                     path = task / artifact
                     path.write_text(path.read_text() + "\nSafe preparation before publication.\n")
                 assert not list(channel.glob("receipt-*.json"))
-                assert not list(channel.glob("ready-*.json"))
             else:
                 hook = workspace / ".git/hooks/pre-push"
                 assert hook.read_text() == "#!/bin/sh\\necho 'pending smoke refusal' >&2\\nexit 1\\n".replace("\\n", "\n")
@@ -151,7 +149,6 @@ def rpc():
                 assert result.returncode == 0, result.stderr
                 assert json.loads(result.stdout)["commit"] == retained["commit"]
                 assert "Safe preparation before publication" in (task / "plan.md").read_text()
-                assert not list(channel.glob("ready-*.json"))
         elif message in {"finalize", "replay", "complete"}:
             receipt = json.loads(existing[-1].read_text())
             if message == "complete":
@@ -209,7 +206,6 @@ def rpc():
                 assert retained["publication"]["state"] == "pending"
                 (channel / "pending-smoke-result.json").write_text(json.dumps(retained))
                 assert not list(channel.glob("receipt-*.json"))
-                assert not list(channel.glob("ready-*.json"))
             elif result.returncode:
                 raise RuntimeError("Actual helper failed; see origin producer.log")
         emit({"type": "agent_end", "messages": []})

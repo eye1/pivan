@@ -11,7 +11,6 @@ import {
   processGuidedTaskCreationEvidence,
   reconcileTaskCreatedReceipts,
 } from "../../../store/thunks/harnessThunks";
-import { reconcileTaskReady } from "../../kanban/events/taskReadyThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { gitSyncDiagnosticCleared, gitSyncDiagnosticSet } from "../../git/state/gitSlice";
 import { flushPendingGitSync, loadAllGitStatus } from "../../git/commands";
@@ -61,8 +60,6 @@ export function createSessionEffects(
           excluded,
         }),
       ).unwrap(),
-    reconcileReady: (sessionId, excluded, onIdle) =>
-      dispatch(reconcileTaskReady({ rpcSessionId: sessionId, excluded, onIdle })).unwrap(),
     receiptUnavailable: (cockpitSessionId) => {
       dispatch(
         notificationPush({

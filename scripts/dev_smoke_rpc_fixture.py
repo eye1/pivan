@@ -11,7 +11,7 @@ RPC_FIXTURES = {
     "operator-messages": ("operator_messages_rpc_driver.py", "# Disposable operator-message count smoke\n"),
     "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
     "task-created": ("task_created_rpc_driver.py", TASK_MARKER),
-    "task-ready": ("task_ready_rpc_driver.py", TASK_MARKER),
+    "guided-creator": ("task_ready_rpc_driver.py", TASK_MARKER),
     "task-create-session": ("task_create_session_rpc_driver.py", TASK_MARKER),
     "remote-ci-repair": ("task_ready_rpc_driver.py", TASK_MARKER),
     "duty-failed-ci": ("duty_session_rpc_driver.py", TASK_MARKER),
@@ -20,7 +20,7 @@ RPC_FIXTURES = {
     "duty-session": ("duty_session_rpc_driver.py", "# Disposable duty-session smoke\n"),
 }
 REPAIR_PROVIDER_FIXTURES = {"remote-ci-repair": (), "duty-failed-ci": ("--live",)}
-GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "task-ready", "task-create-session"}) | set(REPAIR_PROVIDER_FIXTURES)
+GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "guided-creator", "task-create-session"}) | set(REPAIR_PROVIDER_FIXTURES)
 TASK_FINISHING_RPC_FIXTURES = frozenset({"simple-kanban", "task-created", "task-start-selection"})
 GIT_ADAPTER_WAIT = 5
 GIT_VERSION_TIMEOUT = 10

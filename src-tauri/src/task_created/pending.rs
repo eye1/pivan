@@ -5,7 +5,11 @@ use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task_authority::PendingPublicationRequest as Request;
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs, io::Read, path::Path};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +111,18 @@ fn validate_pending_entry(
     Ok(fact)
 }
 
+fn runtime() -> PathBuf {
+    std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            if cfg!(test) {
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime")
+            } else {
+                PathBuf::from(crate::harness_runtime::INSTALLED_HARNESS_RUNTIME)
+            }
+        })
+}
+
 impl Channel {
     pub(crate) fn reconcile_pending(
         &mut self,
@@ -117,7 +133,7 @@ impl Channel {
             return Ok(());
         }
         self.ensure_current_directory()?;
-        let descriptor = fs::read(super::ready::runtime().join("task-created-protocol.json"))
+        let descriptor = fs::read(runtime().join("task-created-protocol.json"))
             .ok()
             .filter(|raw| raw.len() <= 1024)
             .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());

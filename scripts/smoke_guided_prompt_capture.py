@@ -22,9 +22,8 @@ PNG = "iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABDElEQVR4nO3RsQmAMAAAwYzjY
 
 
 def assert_no_operational_effects(home, workspace):
-    forbidden = ("receipt-*.json", "ready-*.json", "request-*.json", "outcome-*.json", "kanban__*.jsonl")
-    found = [str(path) for pattern in forbidden for path in home.rglob(pattern)
-             if path.name != "ready-capability.json"]
+    forbidden = ("receipt-*.json", "request-*.json", "outcome-*.json", "kanban__*.jsonl")
+    found = [str(path) for pattern in forbidden for path in home.rglob(pattern)]
     assert not found, found
     assert not (workspace / ".pivan").exists()
 

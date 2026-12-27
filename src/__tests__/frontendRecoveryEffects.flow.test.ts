@@ -26,23 +26,12 @@ const snapshot = {
   ],
 };
 beforeEach(() => {
-  invoke.mockReset().mockImplementation(async (command: string) =>
-    command === "pi_rpc_task_created_snapshot"
-      ? snapshot
-      : [
-          {
-            eventId: "publication-one",
-            taskPath: "epics/E0001/T0001-test",
-            workspaceRoot: "/fixture",
-          },
-        ],
-  );
+  invoke.mockReset().mockResolvedValue(snapshot);
 });
 describe("read-only pre-reset receipt fence", () => {
   it("reads pending identities without acknowledging, claiming or configuring", async () => {
     expect(await captureRecoveryEffectsFence("survivor")).toEqual({
       publications: ["publication-one"],
-      ready: ["publication-one"],
     });
     expect(invoke.mock.calls).toEqual([
       [
@@ -54,7 +43,6 @@ describe("read-only pre-reset receipt fence", () => {
           inspectOnly: true,
         },
       ],
-      ["pi_rpc_task_ready", { sessionId: "survivor", operation: "pending" }],
     ]);
   });
   it("never assigns, renames, records cost or acknowledges an excluded pre-reset publication", async () => {

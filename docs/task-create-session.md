@@ -5,9 +5,7 @@ Non-Create GUI sessions delegate authorized new tickets to an attendable backgro
 selected; attend clarification by selecting the creator in **Sidebar → AI Sessions**.
 This launches a creator, not a finalized ticket or worker.
 Dedicated Create keeps the normal questionnaires, packet/specification, publication
-receipts, naming/association and verification. With autostart opted in, Pivan checks
-for that creator’s published, finalized tickets when the turn ends; the creator
-need not run a Start command. See [verified handoff](guided-publication-events.md#opt-in-verified-implementation-handoff).
+receipts, naming/association and verification. The planner never starts implementation. A watching epic assistant checks the plan and starts it under its normal authority; otherwise Autostart is evaluated by Duty. See [Autostart authority](guided-publication-events.md#autostart-authority).
 
 ## Launch questionnaire
 
@@ -15,32 +13,9 @@ need not run a Start command. See [verified handoff](guided-publication-events.m
 pivan-harness task-create-session --questionnaire --omit planning-model
 ```
 
-Before delegating from a GUI session, send the `--questionnaire` output as a fenced
-JSON block and wait for answers. Repeat `--omit planning-model`, `--omit implementation-model`
-or `--omit autostart` for choices the operator already stated. With all choices omitted,
-stdout is empty; otherwise it is a single `pivan-questionnaire` object. Implementation
-start and model are one choice, **Start implementation** (`implementation`), when neither
-is stated: **Don't start**, **App default**, currently selectable models from task planning and
-worker launches recorded in this workspace in the last 7 days (in catalog order),
-and **Other** for a full model ref. This uses Pivan's existing task-summary cache;
-it does not scan cards or chat transcripts for the questionnaire. Ordinary chats
-and later model switches not recorded on the card do not count.
-With no matches, App default and Other remain. If the task cache or live catalog
-is unavailable or incomplete, only confirmed choices appear and a brief diagnostic
-goes to stderr. Lookups run only when a shown question offers models; omitting the
-planning model and the implementation model skips them.
-This mode exits 0 and never submits; it cannot be combined with `--input`, `--observe`
-or `--request-id`.
+Send the helper's fenced JSON questionnaire and wait for answers. Repeat `--omit planning-model` and `--omit autostart` for choices already stated. It asks for the planning model and, when Duty is on or unknown, whether Autostart is allowed. No remaining choices means empty stdout. The planning row uses confirmed models from tasks used in this workspace in the last seven days, plus App default and Other. It uses the existing summary cache rather than scanning transcripts. Catalog or cache failures report a brief diagnostic on stderr and never guess a model.
 
-Map answers as follows. Planning App default omits the planning override; a planning ref
-is passed unchanged as `model`. For the combined start choice, **Don't start** sends
-`autostartImplementation: false` with no implementation override; **App default** sends
-`autostartImplementation: true` with no model override; a listed or valid typed ref sends
-`autostartImplementation: true` with that model. Partial answers keep the stated
-choice: a stated start with the model question alone keeps `true` and applies the selected
-model or App default; a stated model with the Yes/No question applies the model only for Yes,
-and No drops it. A stated **Don't start** omits both implementation fields. An invalid
-**Other** ref asks for a valid choice and never falls back silently.
+App default omits `planningOverrides.model`; a confirmed ref supplies it. Autostart **Yes** sends `autostartImplementation: true`; **No** or no choice sends false. Ask for a valid ref if Other is rejected. Questionnaire mode submits nothing and cannot be combined with `--input`, `--observe` or `--request-id`.
 
 ## Public helper
 
@@ -83,8 +58,7 @@ private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
 | `slug`                    | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
 | `taskType`                | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
 | `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                    |
-| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to guided autostart on creator idle; it grants no bypass of saved gates.                             |
-| `implementationOverrides` | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                        |
+| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to coordinator or Duty Start after plan review; it grants no bypass of saved gates.                  |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps
@@ -172,7 +146,7 @@ works without restarting the session. No old authority or request transfers. [Ep
 follows the resulting conversation's saved type. Failed, cancelled-before-success, superseded, duplicate or unconfirmed
 identity changes never renew. The caller's current Stop/Pause still binds launches.
 Reopening the same saved Create session is distinct from changing its conversation;
-[verified implementation handoff](guided-publication-events.md#opt-in-verified-implementation-handoff)
+[Autostart authority](guided-publication-events.md#autostart-authority)
 owns that session's autostart consent.
 
 Requests published before or racing the change stay in their **original** origin:
@@ -222,8 +196,7 @@ it and follow canonical formation/verification. This is guidance-only, not a new
 filesystem/publication sandbox. Standalone operator CLI behavior is unchanged.
 
 Existing read-only/no-task outcomes, existing-task authority, record-only friction
-sweeps and selected-entry approval-before-creation remain binding. Wrench approval
-precedes delegation, not merely publication. No request grants release, install,
+sweeps remain binding. No request grants release, install,
 merge, successor or implementation authority outside existing explicit consent.
 [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
@@ -241,7 +214,7 @@ trusted presets and unchanged manual Create. Disposable app smoke uses
 `task_create_session_rpc_driver.py --prepare <new-task-scratch-root>` and
 `launch_dev_smoke.sh ... --source-harness --rpc-fixture task-create-session`.
 Only Pi/provider transport is substituted: the actual helper, native channel,
-guided launch, questionnaire UI, canonical publication and verified autostart run
+guided launch, questionnaire UI, canonical publication and independent Start run
 normally against disposable Git/workspace roots. From the fixture caller, send
 `delegate brief` and `delegate no-brief` to exercise the same long, literal request
 with and without a short brief. Select each background Create tab to inspect its
@@ -249,10 +222,10 @@ collapsed and expanded request before assignment. For launch choices, run the fi
 script with `--prepare-catalog <ready-run-dir>` before opening the caller. This seeds
 the Node catalog probe beside the disposable Pi shim, without changing the app or using
 credentials. Once the caller is connected, send `launch questionnaire` and inspect
-both rows with no recent matches. Run the fixture script with
+the planning row with no recent matches. Run the fixture script with
 `--seed-task-models <ready-run-dir>`, wait for the fixture cards to appear, then
-request `launch questionnaire` again. Both rows should now offer `worker`, but not
-the old, unused or removed models. Select worker, App default and No,
+request `launch questionnaire` again. The planning row should now offer `worker`, but not
+the old, unused or removed models. Select worker and Autostart No,
 then confirm the fixture creator received provider `fixture`, model `worker` and no
 autostart. For session-watch scenarios, add `session-watch-smoke` at the prepared fixture root before launch. The caller can send `watch list`, `watch subscribe <task>` and `watch unsubscribe <task>`; the creator can send `watch settle <fixture reply>`. Against a watched live task, send `watch message <task>` from a plain caller and confirm `watch-commands.jsonl` records a refusal and the receiver gets no input. Send it again from an epic assistant caller that watches the task; confirm a queued receipt and the decision label in the receiver. Hold a receiver with `watch hold` and release it by creating `release-watch` at the fixture root. Check `watch-commands.jsonl` for the acceptance route. Before releasing a busy receiver, verify its message appears in `watch-steers.jsonl`, `watch-deliveries.jsonl` and the receiver's Session feed. An event to a held subscriber appears in `watch-followups.jsonl` but is delivered only after release. An idle message uses neither queue capture. Captures are inspected/local-only; this proves integration, not live-model compliance or installed adoption.
 

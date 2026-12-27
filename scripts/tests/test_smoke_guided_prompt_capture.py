@@ -51,9 +51,8 @@ class CaptureSmokeAssertions(unittest.TestCase):
             channel.mkdir(parents=True)
             workspace.mkdir()
             (channel / "context.json").write_text("{}")
-            (channel / "ready-capability.json").write_text("{}")
             smoke.assert_no_operational_effects(home, workspace)
-            for name in ("receipt-publication.json", "ready-publication.json", "request-start.json",
+            for name in ("receipt-publication.json", "request-start.json",
                          "outcome-start.json", "kanban__implementation.jsonl"):
                 with self.subTest(name=name):
                     path = channel / name

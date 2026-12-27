@@ -50,7 +50,7 @@ Judge difficulty at creation and name it in the run brief. Choose Normal if unsu
 - **Normal:** Ordinary feature, fix or refactor within one area.
 - **Hard:** Cross-cutting or native work, concurrency, security, data migration, an unfamiliar platform, or a task that already failed once.
 
-Delegate with `pivan-harness task-create-session --input <JSON-file>` and its live help. Supply the epic, agreed `planningOverrides` and `implementationOverrides`, autostart choice, short slug and outcome-focused brief. In `idea`, describe:
+Delegate with `pivan-harness task-create-session --input <JSON-file>` and its live help. Supply the epic, agreed `planningOverrides`, Autostart choice, slug and outcome brief. In `idea`, describe:
 
 - the goal, exclusions and that you can answer in-scope planner questions within your authority;
 - the desired behavior and evidence, plus sibling work and dependencies;
@@ -61,13 +61,13 @@ Read creator `session.idle` replies. Before publication use `pivan-harness task-
 
 Seek the highest-value outcome within the goal using the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none). Try no change, deletion or reuse first. Use code for procedures that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations and recommendations against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall the whole task.
 
-### Start a published task without autostart
+### Start a published task
 
-A settled planner can still own the published task's live session. Read its final reply and close it with `pivan-harness task-session-close <task> --role planning` before Start. If Start returned `live-session` naming the planner, no worker launched: resolve that planner first. Start only after closure is confirmed or no live planner remains, under normal scope and controls. Don't close a different live owner as a planner.
+Wait for the finalized plan and check it before Start. A settled planner may stay open; a busy one still blocks Start. Autostart allows Duty to take over if you leave, so pass false to hold it. Approve a declared chain separately before starting its root.
 
 ### Check the plan against the request
 
-Check the published plan against the operator's request before Start or as soon as it autostarts; after merge is too late. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../task/review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
+Check the published plan against the operator's request before Start. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../task/review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
 
 ## Watch, nudge and escalate
 

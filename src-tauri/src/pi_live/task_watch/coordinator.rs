@@ -87,12 +87,27 @@ impl StartWatch {
         let workspace = Path::new(&self.binding.workspace);
         let relative = task_reference(workspace, task, false).ok();
         let saved = recorded_worker_link(task);
+        let planning_origin = relative.as_ref().and_then(|task| {
+            store::read(&self.binding.store, &self.binding.workspace, |w| {
+                w.publication(task).map(|p| p.creator.clone())
+            })
+            .ok()
+            .flatten()
+        });
         self.sessions
             .iter()
-            .filter(|live| !live.role.is_side_session())
+            .filter(|live| {
+                !live.role.is_side_session() && !(live.role == Role::Planning && live.idle)
+            })
             .filter(move |live| {
                 relative.as_deref().is_some_and(|relative| {
                     live.is_on(workspace, relative)
+                        || (live.role == Role::Planning
+                            && live
+                                .transcript
+                                .as_ref()
+                                .zip(planning_origin.as_ref())
+                                .is_some_and(|(live, origin)| live == origin))
                         || saved.as_ref().is_some_and(|(rpc, transcript)| {
                             let same_transcript = transcript
                                 .as_ref()
@@ -141,7 +156,11 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
     }
 
     fn check_scope(&self, task: &str) -> Result<(), String> {
-        check_member_scope(&self.binding, task)
+        if let Some(duty) = &self.duty {
+            duty.check_autostart(task, super::starts::Admission::Member)
+        } else {
+            check_member_scope(&self.binding, task)
+        }
     }
 }
 

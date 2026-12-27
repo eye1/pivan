@@ -124,12 +124,11 @@ export function useEditorPiSessionLaunchActions({
   const startManualPiSession = useCallback(
     (input: NewPiSessionModeDialogStart) =>
       launchManualSession(input, {
-        startCreateTask: (intake, overrides, implementationOverrides) =>
+        startCreateTask: (intake, overrides) =>
           dispatch(
             startGuidedCreateTaskSession({
               intake,
               sessionOverrides: overrides,
-              implementationOverrides,
             }),
           ).unwrap(),
         isResumeOpen: (path) =>

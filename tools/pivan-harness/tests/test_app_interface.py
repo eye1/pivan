@@ -62,10 +62,8 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     task = epic / "T0001-demo"
     task.mkdir(parents=True)
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
-    if operation in ("task.ready-verify", "task.ready-inspect"):
+    if operation == "task.ready-verify":
         payload = {"taskPath": str(task)}
-    if operation == "task.ready-produce":
-        payload = {"taskPath": str(task), "channel": str(root / "channel"), "origin": "native-fixture", "eventId": "a" * 40}
     if operation == "task.publication-reconcile":
         payload = {"requestPath": str(root / "pending-request.json"), "origin": "native-fixture"}
     if operation == "remote-ci.repair-start":
@@ -226,34 +224,6 @@ def test_ready_digest_is_read_only(tmp_path):
     assert not rejected["ok"] and "locked" in rejected["error"]["message"]
 
 
-def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors(tmp_path):
-    root = workspace(tmp_path)
-    task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
-    def inspect(**extra):
-        return app.respond(request(root, "task.ready-inspect", {"taskPath": str(task), **extra}), "test")
-    before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-    assert inspect()["result"] == {"ready": True}
-    assert inspect(intent="idle-handoff")["result"] == {"ready": True}
-    assert not inspect(intent="unknown")["ok"]
-    assert before == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-    with (task / "checklist.md").open("a") as file:
-        file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
-    result = inspect()
-    assert result["ok"] and result["effects"] == [] and result["result"]["ready"]
-    (task.parent / "INDEX.md").write_text(task_ready_fixture.checklist_index_row(task) + "\n")
-    blocked_bytes = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-    assert inspect()["result"] == {"ready": True}
-    idle = inspect(intent="idle-handoff")
-    assert idle["ok"] and idle["effects"] == [] and not idle["result"]["ready"]
-    assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-    with patch.object(app, "load_domain") as load:
-        load.return_value.verify.side_effect = OSError("fixture disk failure")
-        result = inspect()
-        assert not result["ok"] and result["error"]["message"] == "fixture disk failure"
-    rejected = app.respond(request(root, "task.ready-inspect", {"taskPath": "/foreign/T0001-task"}), "test")
-    assert not rejected["ok"]
-
-
 def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_path):
     root = workspace(tmp_path)
     task = task_ready_fixture.finalize(root / "epics/E9999-demo/T0001-ready")
@@ -263,16 +233,15 @@ def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_
     (task / "checklist.md").write_text("## Status: 🔴 Blocked\n[missing spec](tech-spec.md)\nTechnical specification: required\n")
     (task.parent / "INDEX.md").write_text("| T001 | malformed stale generated summary |\n")
     before = {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    for operation in ("task.ready-verify", "task.ready-inspect"):
-        result = app.respond(request(root, operation, {"taskPath": str(task)}), "test")
-        assert result["ok"] and result["effects"] == []
-        assert result["result"] == ({"digest": first} if operation.endswith("verify") else {"ready": True})
+    result = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
+    assert result["ok"] and result["effects"] == []
+    assert result["result"] == {"digest": first}
     assert before == {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     (task / "kanban.json").write_text('{"schemaVersion":2}\n')
     incompatible = (task / "kanban.json").read_bytes()
-    result = app.respond(request(root, "task.ready-inspect", {"taskPath": str(task)}), "test")
-    assert result["ok"] and result["result"]["ready"] is False
-    assert "unsupported" in result["result"]["reason"]
+    result = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")
+    assert not result["ok"]
+    assert "unsupported" in str(result["error"])
     assert (task / "kanban.json").read_bytes() == incompatible
 
 

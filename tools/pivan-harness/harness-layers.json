@@ -454,7 +454,7 @@
     {"flag": "cliInside", "module": "worktree_paths", "reason": "The shell worktree allocator calls this path resolver directly; release verification checks it."}
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17763, "reason": "Declare the saved session copies operation, its payload limit and dispatch."},
+    {"module": "app_interface", "bytes": 16640, "reason": "Declare the saved session copies operation, its payload limit and dispatch."},
     {"module": "branch_health", "bytes": 7726, "reason": "Enrollment and report rules moved to domain; locked sequencing stays in application."},
     {"module": "branch_health_store", "bytes": 6282, "reason": "Store validation moved to domain; file and lock mechanics, including the typed busy refusal, stay in the adapter."},
     {"module": "cli", "bytes": 27272, "reason": "Register session-brief in command dispatch and help; validation stays in the app."},
@@ -489,7 +489,7 @@
     {"module": "rh-task-base-sync", "bytes": 2553, "reason": "Explain workspace history checks and display before/after heads and attempted effects even on refusal."},
     {"module": "rh-task-ci-wait", "bytes": 6026, "reason": "Document the optional workflow hint in help and append it to bounded stderr progress (T2211)."},
     {"module": "rh-task-create-name", "bytes": 3867, "reason": "Lease probes and writer exclusion use the shared adapter."},
-    {"module": "rh-task-create-session", "bytes": 5808, "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."},
+    {"module": "rh-task-create-session", "bytes": 5689, "reason": "Expose the delegated creator auto-subscription opt-out and keep it consistent during reconciliation."},
     {"module": "rh-task-creation-check", "bytes": 1480, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-task-finalize", "bytes": 5165, "reason": "Render the post-close LLM turn line at the existing caller-relative CLI boundary."},
     {"module": "rh-task-pr-brief", "bytes": 2296, "reason": "Read and stage the creation body or render a read-only preview; reference matching and composition live in the domain."},
@@ -502,7 +502,7 @@
     {"module": "rh-window-capture", "bytes": 1563, "reason": "Thin argument, output and exit-code shell over the window capture use case."},
     {"module": "rh-notify", "bytes": 2127, "reason": "Notification input and outcome shell; CLI help owns the speech-friendly reason guidance and example."},
     {"module": "rh-task-source-setup", "bytes": 4516, "reason": "Resolve caller paths and acquire Kanban before the task folder."},
-    {"module": "rh-task-start", "bytes": 6231, "reason": "Parse worker, chain and side-session modes and route them to the shared request transport."},
+    {"module": "rh-task-start", "bytes": 5690, "reason": "Parse worker, chain and side-session modes and route them to the shared request transport."},
     {"module": "rh-task-subscriptions", "bytes": 3088, "reason": "Accept explicit task roles as message targets."},
     {"module": "rh-trace", "bytes": 3172, "reason": "Apply the shared caller-relative path contract at the existing CLI boundary (T2200)."},
     {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},

@@ -71,7 +71,7 @@ For sweeps, cleanups, audits and migrations, scope by area and rule, never by a 
 
 ## Start configuration
 
-The finalized task stays `🟡 Not started` unless Start consent was captured. For new Kanban defaults, follow `task/task-create.md` → Create a new task.
+Publish and finalize as `🟡 Not started`. Never start implementation here. For new Kanban defaults, follow `task/task-create.md` → Create a new task.
 
 ## Operator override
 

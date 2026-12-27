@@ -5,7 +5,7 @@ import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { GlobalErrorBanners } from "../components/GlobalErrorBanners";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { kanbanStartClaim } from "../services/taskReady";
+import { kanbanStartClaim } from "../services/kanbanStartClaim";
 import { scanCurrentWorkspace } from "../services/workspace";
 import { piRpcResolveSessionPath } from "../services/piRpc";
 import type { TaskSummary } from "../types";
@@ -16,10 +16,7 @@ import {
 } from "./factories/index";
 import { createTestStore, renderWithProviders } from "./test-utils";
 
-vi.mock("../services/taskReady", async (load) => ({
-  ...(await load<typeof import("../services/taskReady")>()),
-  kanbanStartClaim: vi.fn(),
-}));
+vi.mock("../services/kanbanStartClaim", () => ({ kanbanStartClaim: vi.fn() }));
 vi.mock("../services/workspace", async (load) => ({
   ...(await load<typeof import("../services/workspace")>()),
   scanCurrentWorkspace: vi.fn(),

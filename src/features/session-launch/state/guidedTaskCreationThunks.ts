@@ -39,7 +39,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
 import { rememberAutomaticSessionName } from "../adapters/sessionNaming";
-import { configureTaskAutostart } from "../../../services/taskReady";
+import { recordCreatorAutostart } from "../../../services/creatorAutostart";
 import type { CreatorClaim } from "../../../services/taskCreateSession";
 
 async function retainSessionUnlessCloseConfirmed(sessionId: string): Promise<string | undefined> {
@@ -56,7 +56,6 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
   {
     intake: GuidedCreateTaskIntake;
     sessionOverrides?: PiSessionOverrides | null;
-    implementationOverrides?: PiSessionOverrides | null;
     delegation?: {
       claim: CreatorClaim;
       rpcSessionId: string;
@@ -66,10 +65,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
   }
 >(
   "guidedTaskCreation/startSession",
-  async (
-    { intake, sessionOverrides, implementationOverrides, delegation },
-    { dispatch, getState, rejectWithValue },
-  ) => {
+  async ({ intake, sessionOverrides, delegation }, { dispatch, getState, rejectWithValue }) => {
     let startedSessionId: string | undefined;
     let sendAttempted = false;
     try {
@@ -123,8 +119,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 },
               }
             : {}),
-          configureAutostart: () =>
-            configureTaskAutostart(rpcSessionId, true, implementationOverrides),
+          configureAutostart: () => recordCreatorAutostart(rpcSessionId),
           name: (name) =>
             piRpcSendRawAndWaitForResponse(
               rpcSessionId,

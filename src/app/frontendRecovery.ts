@@ -167,7 +167,7 @@ export function startFrontendRecovery(store: Store) {
             return;
           }
           markRecoveredSession(sessionId);
-          retainRecoveryEffectsFence(sessionId, { publications: [], ready: [], unavailable: true });
+          retainRecoveryEffectsFence(sessionId, { publications: [], unavailable: true });
           let resolve!: () => void;
           let reject!: (error: unknown) => void;
           const done = new Promise<void>((yes, no) => {
@@ -194,7 +194,7 @@ export function startFrontendRecovery(store: Store) {
               if (expired || !current() || !mounted())
                 throw new Error("Obsolete frontend attachment");
               const receiptFence = await captureRecoveryEffectsFence(sessionId).catch(
-                () => ({ publications: [], ready: [], unavailable: true }) as RecoveryEffectsFence,
+                () => ({ publications: [], unavailable: true }) as RecoveryEffectsFence,
               );
               if (
                 expired ||
@@ -205,16 +205,12 @@ export function startFrontendRecovery(store: Store) {
                 throw new Error("Obsolete frontend attachment");
               }
               retainRecoveryEffectsFence(sessionId, receiptFence);
-              if (
-                receiptFence.unavailable ||
-                receiptFence.ready.length > 0 ||
-                receiptFence.publications.length > 0
-              )
+              if (receiptFence.unavailable || receiptFence.publications.length > 0)
                 store.dispatch(
                   piRpcSlice.actions.sessionDiagnostic({
                     sessionId,
                     message:
-                      "Pre-reset publication and implementation handoffs were not replayed. Inspect the existing task before any explicit start.",
+                      "Pre-reset publications were not reassigned. Inspect the existing task before any explicit start.",
                   }),
                 );
               const runtime = attachment.runtime;

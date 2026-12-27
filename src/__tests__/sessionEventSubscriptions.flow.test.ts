@@ -22,7 +22,7 @@ describe("receipt and subscription lifecycle", () => {
       compacting: false,
       questionPending: true,
       executingTools: [],
-      receiptFence: { publications: ["old-publication"], ready: ["old-handoff"] },
+      receiptFence: { publications: ["old-publication"] },
       release: vi.fn(),
     };
     const hydration = deferred<typeof seed>();
@@ -48,7 +48,6 @@ describe("receipt and subscription lifecycle", () => {
     expect(f.effects.flushGitSync).not.toHaveBeenCalled();
     await f.clock.advance(1_000);
     expect(f.effects.reconcileReceipts).toHaveBeenCalledWith(24, "s1", ["old-publication"]);
-    expect(f.effects.reconcileReady).toHaveBeenCalledWith("s1", ["old-handoff"], false);
     workflow.dispose();
   });
 
@@ -64,12 +63,11 @@ describe("receipt and subscription lifecycle", () => {
       f.ready,
       f.errors,
       undefined,
-      { publications: [], ready: [], unavailable: true },
+      { publications: [], unavailable: true },
     );
     await workflow.ready;
     await f.clock.advance(2_000);
     expect(f.effects.reconcileReceipts).not.toHaveBeenCalled();
-    expect(f.effects.reconcileReady).not.toHaveBeenCalled();
     workflow.dispose();
   });
 
@@ -131,7 +129,6 @@ describe("receipt and subscription lifecycle", () => {
     await f.clock.advance(60_000);
     expect(reconcileReceipts).toHaveBeenCalledTimes(30);
     expect(f.effects.receiptUnavailable).toHaveBeenCalledWith(7);
-    expect(f.effects.reconcileReady).not.toHaveBeenCalled();
     f.workflow.dispose();
   });
 
@@ -143,7 +140,6 @@ describe("receipt and subscription lifecycle", () => {
     const f = await openSessionWorkflow({ reconcileReceipts }, 7);
     await f.clock.advance(5_000);
     expect(reconcileReceipts).toHaveBeenCalledTimes(2);
-    expect(f.effects.reconcileReady).toHaveBeenCalledTimes(1);
     f.workflow.dispose();
   });
 
@@ -153,7 +149,6 @@ describe("receipt and subscription lifecycle", () => {
     f.workflow.dispose();
     pending.resolve({ capable: true, outstanding: false });
     await settleWorkflowEffects();
-    expect(f.effects.reconcileReady).not.toHaveBeenCalled();
     expect(f.clock.jobs.size).toBe(0);
   });
 
@@ -186,7 +181,6 @@ describe("receipt and subscription lifecycle", () => {
     const workflow = f.start();
     await workflow.ready;
     await f.clock.advance(1000);
-    expect(f.effects.reconcileReady).toHaveBeenCalledTimes(1);
     f.handlers.handleAgentStart!({ sessionId: "s1" });
     await f.clock.advance(30_000);
     expect(f.effects.probeState).toHaveBeenCalledTimes(1);
@@ -220,7 +214,7 @@ describe("receipt and subscription lifecycle", () => {
     expect(f.observations.snapshot().some((cell) => cell.jobId === "session-receipts")).toBe(false);
   });
 
-  it("coalesces idle during a drain without losing permission to produce on the next pass", async () => {
+  it("coalesces idle during an in-flight receipt drain", async () => {
     const pending = deferred<{ capable: boolean; outstanding: boolean }>();
     const reconcileReceipts = vi
       .fn()
@@ -236,8 +230,6 @@ describe("receipt and subscription lifecycle", () => {
     await settleWorkflowEffects();
     await f.clock.advance(0);
     expect(reconcileReceipts).toHaveBeenCalledTimes(2);
-    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(1, "s1", undefined, false);
-    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(2, "s1", undefined, true);
     await f.clock.advance(5_000);
     expect(reconcileReceipts).toHaveBeenCalledTimes(2);
     f.workflow.dispose();
@@ -254,11 +246,9 @@ describe("receipt and subscription lifecycle", () => {
     f.handlers.handleDone!({ sessionId: "s1" });
     await f.clock.advance(60_000);
     expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(60);
-    expect(f.effects.reconcileReady).toHaveBeenNthCalledWith(31, "s1", undefined, true);
     f.handlers.handlePublicationAvailable!({ sessionId: "s1", available: true });
     await settleWorkflowEffects();
     expect(f.effects.reconcileReceipts).toHaveBeenCalledTimes(61);
-    expect(f.effects.reconcileReady).toHaveBeenLastCalledWith("s1", undefined, false);
     f.workflow.dispose();
   });
 

@@ -1,6 +1,6 @@
 use super::{
     current_workspace_root, installed_harness_python, shell_context::write_context_file,
-    task_sessions::is_earlier_worker, task_watch, PiRpcSessionHandle, PiRpcShellContextInput,
+    task_sessions::is_earlier_worker, PiRpcSessionHandle, PiRpcShellContextInput,
     APP_SUPPORT_HOME_ERROR,
 };
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
@@ -68,9 +68,6 @@ pub(crate) fn update_pi_rpc_shell_context(
             None
         };
         handle.task_path = new_task;
-        if let Err(error) = task_watch::bind_creator(handle) {
-            eprintln!("[task session subscription] {error}");
-        }
         if let Ok(mut recovery) = handle.recovery.lock() {
             recovery.update_grouping_context(context);
         }

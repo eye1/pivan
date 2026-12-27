@@ -6,7 +6,7 @@ export function DutySetting() {
     <SavedCheckboxSetting
       label="Duty"
       descriptionId="duty-description"
-      description="Starts short AI sessions by itself to handle reviews, friction and failed CI that no coordinator watches, in every epic."
+      description="Handles Autostart, reviews, friction and failed CI when no epic assistant is watching."
       loadError="Duty is off"
       saveError="Could not save Duty"
       read={readDuty}

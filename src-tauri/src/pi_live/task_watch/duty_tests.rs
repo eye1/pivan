@@ -12,6 +12,9 @@ use std::{
 };
 use tauri::test::{mock_builder, mock_context, noop_assets};
 
+#[path = "duty_autostart_tests.rs"]
+mod autostart;
+
 const EPIC: &str = "E0001";
 const TASK: &str = "epics/E0001-demo/T0001-one";
 
@@ -456,6 +459,7 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
             caller,
             task.to_str().unwrap(),
             super::super::Role::Review,
+            "new-reviewer",
         )
     };
     spawn("duty").unwrap();
@@ -924,9 +928,11 @@ fn case_table_duty() {
             "{worker}"
         );
         let refused = "A duty session may only inspect an open item or start a task it reopened";
-        for action in ["resume", "approve-chain"] {
-            assert_eq!(world.authorize(sid, action, task).unwrap_err(), refused);
-        }
+        assert_eq!(world.authorize(sid, "resume", task).unwrap_err(), refused);
+        assert!(world
+            .authorize(sid, "approve-chain", task)
+            .unwrap_err()
+            .contains("not eligible for Duty Autostart"));
         let review = if task == TASK {
             Ok(())
         } else {

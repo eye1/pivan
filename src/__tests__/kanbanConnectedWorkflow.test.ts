@@ -13,7 +13,7 @@ import {
   startKanbanSchedulerDispatcher,
   resumeKanbanSchedulerDispatcher,
 } from "../features/kanban/state/kanbanThunks";
-import { kanbanStartClaim } from "../services/taskReady";
+import { kanbanStartClaim } from "../services/kanbanStartClaim";
 import {
   piRpcSendInput,
   piRpcStartSession,
@@ -50,12 +50,11 @@ vi.mock("@tauri-apps/api/core", () => ({
     command === "get_about_info" ? { version: "2.7.0" } : null,
   ),
 }));
-vi.mock("../services/taskReady", () => ({
+vi.mock("../services/kanbanStartClaim", () => ({
   kanbanStartClaim: vi.fn(async (_path: string, token?: string) => {
     boundary.order.push(token ? "release" : "claim");
     return "claim-token";
   }),
-  taskReadyOperation: vi.fn(async () => ({ status: "claimed" })),
 }));
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: vi.fn(async () => {

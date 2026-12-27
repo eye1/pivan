@@ -4,7 +4,7 @@ fn request(input: Value) -> Result<Request, String> {
     Request::decode(serde_json::json!({"version":1,"id":"a".repeat(32),"input":input}))
 }
 #[test]
-fn defaults_and_independent_overrides_are_strict_data() {
+fn defaults_and_planning_overrides_are_strict_data() {
     let default =
         request(serde_json::json!({"epicId":"E0005","idea":"quotes `x` $()\nremain data"}))
             .unwrap();
@@ -12,12 +12,18 @@ fn defaults_and_independent_overrides_are_strict_data() {
     assert!(!default.input.autostart_implementation);
     assert_eq!(default.input.slug, None);
     assert_eq!(default.input.brief, None);
-    let input = serde_json::json!({"epicId":"E0005","idea":"idea","planningOverrides":{"thinkingLevel":"max"},"autostartImplementation":true,"implementationOverrides":{"model":{"provider":"openai","id":"gpt-6-sol"},"thinkingLevel":"off"}});
+    let input = serde_json::json!({"epicId":"E0005","idea":"idea","planningOverrides":{"thinkingLevel":"max"},"autostartImplementation":true});
     let explicit = request(input).unwrap();
     assert!(explicit.validate().is_ok());
-    assert_ne!(
-        explicit.input.planning_overrides,
-        explicit.input.implementation_overrides
+    assert!(explicit.input.autostart_implementation);
+    assert_eq!(
+        explicit
+            .input
+            .planning_overrides
+            .unwrap()
+            .thinking_level
+            .as_deref(),
+        Some("max")
     );
 }
 #[test]
@@ -129,7 +135,6 @@ fn rejects_invalid_schema_type_preset_and_implicit_execution() {
         serde_json::json!({"taskType":"unknown"}),
         serde_json::json!({"taskType":"increase-test-coverage"}),
         serde_json::json!({"taskType":"epic:E0006:foreign"}),
-        serde_json::json!({"implementationOverrides":{}}),
         serde_json::json!({"planningOverrides":{"model":{"provider":"bad space","id":"x"}}}),
     ] {
         let mut input = serde_json::json!({"epicId":"E0005","idea":"idea"});

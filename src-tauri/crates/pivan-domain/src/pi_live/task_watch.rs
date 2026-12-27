@@ -21,10 +21,31 @@ pub struct Watches {
     creator_request_ids: BTreeMap<String, String>,
     creators_without_watch: BTreeSet<String>,
     created_tasks: BTreeMap<String, (String, String)>,
+    creator_launches: BTreeMap<String, Option<i64>>,
+    publications: BTreeMap<String, Publication>,
     inbox: BTreeMap<String, Vec<IdleEvent>>,
 }
 
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Publication {
+    pub creator: String,
+    pub identity: String,
+    pub opted_in_at: Option<i64>,
+}
+
 impl Watches {
+    pub fn publication(&self, task: &str) -> Option<&Publication> {
+        self.publications.get(task)
+    }
+
+    pub fn autostarts(&self) -> impl Iterator<Item = (&str, &Publication)> {
+        self.publications
+            .iter()
+            .filter(|(_, value)| value.opted_in_at.is_some())
+            .map(|(task, value)| (task.as_str(), value))
+    }
+
     pub fn subscribe(&mut self, task: &str, subscriber: &str) -> Result<(), String> {
         if !self.contains(task, subscriber) {
             self.check_watch_capacity(subscriber)
@@ -125,7 +146,14 @@ impl Watches {
     }
 
     fn check_creator_capacity(&self) -> Result<(), Limit<'static>> {
-        if self.delegated_creators.len() >= MAX_LINKS {
+        if self
+            .delegated_creators
+            .keys()
+            .chain(self.creator_launches.keys())
+            .collect::<BTreeSet<_>>()
+            .len()
+            >= MAX_LINKS
+        {
             return Err(Limit::Creators);
         }
         Ok(())
@@ -141,12 +169,8 @@ impl Watches {
         ))
     }
 
-    pub fn needs_creator_binding(&self, creator: &str, task: &str, identity: &str) -> bool {
-        self.delegated_creators.contains_key(creator)
-            || self
-                .created_tasks
-                .get(task)
-                .is_none_or(|(_, original)| original != identity)
+    pub fn needs_creator_binding(&self, task: &str) -> bool {
+        !self.created_tasks.contains_key(task)
     }
 
     pub fn bind_creator(
@@ -155,7 +179,7 @@ impl Watches {
         task: &str,
         identity: &str,
     ) -> Result<(), String> {
-        if !self.needs_creator_binding(creator, task, identity) {
+        if !self.needs_creator_binding(task) {
             return Ok(());
         }
         self.check_created_capacity(task).map_err(Limit::message)?;
@@ -163,15 +187,25 @@ impl Watches {
             self.check_watch_capacity(subscriber)
                 .map_err(Limit::message)?;
         }
-        let watch = !self.creators_without_watch.contains(creator);
-        let owner = if let Some(subscriber) = self.remove_creator(creator) {
-            if watch {
-                self.insert_watch(task, &subscriber);
+        let owner = self
+            .delegated_creators
+            .get(creator)
+            .map_or(creator, String::as_str)
+            .to_owned();
+        if self.delegated_creators.contains_key(creator) {
+            self.finish_creator_request(creator, &owner);
+            if !self.creators_without_watch.contains(creator) {
+                self.insert_watch(task, &owner);
             }
-            subscriber
-        } else {
-            creator.into()
-        };
+        }
+        self.publications.insert(
+            task.into(),
+            Publication {
+                creator: creator.into(),
+                identity: identity.into(),
+                opted_in_at: self.creator_launches.get(creator).copied().flatten(),
+            },
+        );
         self.created_tasks
             .insert(task.into(), (owner, identity.into()));
         Ok(())
@@ -193,17 +227,22 @@ impl Watches {
     }
 
     fn remove_creator(&mut self, creator: &str) -> Option<String> {
-        let subscriber = self.delegated_creators.remove(creator)?;
+        self.creator_launches.remove(creator);
         self.creators_without_watch.remove(creator);
+        let subscriber = self.delegated_creators.remove(creator)?;
+        self.finish_creator_request(creator, &subscriber);
+        Some(subscriber)
+    }
+
+    fn finish_creator_request(&mut self, creator: &str, subscriber: &str) {
         if let Some(request) = self.creator_request_ids.remove(creator) {
-            if let Some(events) = self.inbox.get_mut(&subscriber) {
+            if let Some(events) = self.inbox.get_mut(subscriber) {
                 events.retain(|event| event.source.creator_request_id.as_ref() != Some(&request));
                 if events.is_empty() {
-                    self.inbox.remove(&subscriber);
+                    self.inbox.remove(subscriber);
                 }
             }
         }
-        Some(subscriber)
     }
 
     pub fn created(&self, task: &str, subscriber: &str, identity: &str) -> bool {

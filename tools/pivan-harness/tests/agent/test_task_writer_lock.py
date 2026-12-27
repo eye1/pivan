@@ -27,7 +27,7 @@ with locks.file_writer(Path(sys.argv[2]), locks.CREATOR_NAME, wait=locks.BACKGRO
             assert child.stdout.readline() == b'held\n'
             with locks.lease_probe(path) as (_, active):
                 assert active()
-                with pytest.raises(locks.WriterBusy), locks.file_writer(path, locks.READY, wait=locks.BACKGROUND):
+                with pytest.raises(locks.WriterBusy), locks.file_writer(path, locks.MODEL_CLIENT, wait=locks.BACKGROUND):
                     pytest.fail('competing creator admitted')
                 child.communicate(b'exit\n', timeout=60)
                 assert child.returncode == 23 and not active()
@@ -66,7 +66,7 @@ def test_nested_creator_budget_and_replacement(tmp_path, monkeypatch):
     path.touch()
     clock = FakeClock()
     monkeypatch.setattr(locks, 'time', clock)
-    with held_writer(path), locks.file_writer(tmp_path / 'outer', locks.READY, wait=locks.COMMAND):
+    with held_writer(path), locks.file_writer(tmp_path / 'outer', locks.MODEL_CLIENT, wait=locks.COMMAND):
         clock.sleep(4.95)
         with pytest.raises(locks.WriterBusy), locks.file_writer(path, locks.SEQUENCE, wait=locks.COMMAND):
             pytest.fail('competing sequence admitted')

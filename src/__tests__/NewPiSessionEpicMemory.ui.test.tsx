@@ -19,6 +19,11 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableModelsSnapshot: vi.fn().mockResolvedValue({ models: [] }),
 }));
 
+vi.mock("../services/duty", () => ({
+  readDuty: vi.fn(async () => true),
+  listenDutyChanged: vi.fn(async () => () => undefined),
+}));
+
 vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
   listEpicTaskTemplates: vi.fn().mockResolvedValue({ templates: [], diagnostics: [] }),
 }));
@@ -65,7 +70,7 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
-  it("opens on Epic assistant with no epic yet, in the agreed order, on every open", () => {
+  it("opens on Epic assistant with no epic yet, in the agreed order, on every open", async () => {
     const { dialog, onStart, rerender } = setup();
     const root = screen.getByRole("dialog", { name: "New AI Session" });
     const footer = root.lastElementChild!;
@@ -81,10 +86,9 @@ describe("New AI Session epic memory", () => {
     switchMode("Create task");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(footer).toHaveClass("new-pi-session-mode-actions");
+    const toggle = await screen.findByRole("button", { name: "Autostart implementation" });
     expect(footer.querySelectorAll("input, button")).toHaveLength(3);
-    expect(footer.firstElementChild).toContainElement(
-      screen.getByRole("button", { name: "Autostart implementation" }),
-    );
+    expect(footer.firstElementChild).toContainElement(toggle);
     for (const [label, mode] of [
       [/Resume existing session/, "resume"],
       [/Epic assistant/, "epic-assistant"],
@@ -307,10 +311,10 @@ describe("New AI Session epic memory", () => {
     await screen.findByText("No recent AI sessions are available to resume.");
   });
 
-  it("disables footer autostart without a workspace", () => {
+  it("hides footer autostart without a workspace", () => {
     setup(null);
     switchMode("Create task");
-    expect(screen.getByRole("button", { name: "Autostart implementation" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Autostart implementation" })).toBeNull();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
   });
 
@@ -327,7 +331,7 @@ describe("New AI Session epic memory", () => {
     );
     chooseEpic("E0001 — first");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Footer smoke" } });
-    const checkbox = screen.getByRole("button", { name: "Autostart implementation" });
+    const checkbox = await screen.findByRole("button", { name: "Autostart implementation" });
     const cancel = screen.getByRole("button", { name: "Cancel" });
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     expect(checkbox).toBeDisabled();
@@ -349,23 +353,23 @@ describe("New AI Session epic memory", () => {
   it("shares Create autostart globally, captures it, and restores it in a fresh store", async () => {
     const { rerender, dialog, onStart } = setup();
     switchMode("Create task");
-    const checkbox = () => screen.getByRole("button", { name: "Autostart implementation" });
-    expect(checkbox()).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(checkbox());
+    const toggle = () => screen.findByRole("button", { name: "Autostart implementation" });
+    expect(await toggle()).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(await toggle());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     rerender(dialog());
     switchMode("Create task");
-    expect(checkbox()).toHaveAttribute("aria-pressed", "true");
+    expect(await toggle()).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("pivan.guided-create-autostart")).toBe("true");
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
     expect(onStart).not.toHaveBeenCalled();
     rerender(dialog(workspaceB));
-    expect(checkbox()).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(checkbox());
+    expect(await toggle()).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(await toggle());
     rerender(dialog(workspaceA));
-    expect(checkbox()).toHaveAttribute("aria-pressed", "false");
+    expect(await toggle()).toHaveAttribute("aria-pressed", "false");
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(false);
-    fireEvent.click(checkbox());
+    fireEvent.click(await toggle());
     switchMode("Epic assistant");
     expect(screen.queryByRole("button", { name: "Autostart implementation" })).toBeNull();
     switchMode("Create task");
@@ -376,21 +380,23 @@ describe("New AI Session epic memory", () => {
     expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(true);
     expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
   });
-  it.each(["Cancel", "Escape"])("persists autostart immediately across %s dismissal", (close) => {
-    const { rerender, dialog, onStart } = setup();
-    switchMode("Create task");
-    fireEvent.click(screen.getByRole("button", { name: "Autostart implementation" }));
-    if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    else fireEvent.keyDown(window, { key: "Escape" });
-    rerender(dialog());
-    switchMode("Create task");
-    expect(screen.getByRole("button", { name: "Autostart implementation" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
-    expect(onStart).not.toHaveBeenCalled();
-  });
+  it.each(["Cancel", "Escape"])(
+    "persists autostart immediately across %s dismissal",
+    async (close) => {
+      const { rerender, dialog, onStart } = setup();
+      switchMode("Create task");
+      fireEvent.click(await screen.findByRole("button", { name: "Autostart implementation" }));
+      if (close === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      else fireEvent.keyDown(window, { key: "Escape" });
+      rerender(dialog());
+      switchMode("Create task");
+      expect(
+        await screen.findByRole("button", { name: "Autostart implementation" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(createTestStore().getState().uiPrefs.guidedCreateAutostart).toBe(true);
+      expect(onStart).not.toHaveBeenCalled();
+    },
+  );
 
   it("starts blank in both modes regardless of global selection and shares explicit choices", async () => {
     const { store, onStart } = setup();

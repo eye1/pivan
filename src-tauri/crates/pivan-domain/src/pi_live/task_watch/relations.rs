@@ -33,6 +33,7 @@ impl Watches {
             creators: self
                 .delegated_creators
                 .iter()
+                .filter(|(transcript, _)| self.creator_request_ids.contains_key(*transcript))
                 .map(|(transcript, coordinator)| CreatorRelation {
                     transcript: transcript.clone(),
                     coordinator: coordinator.clone(),

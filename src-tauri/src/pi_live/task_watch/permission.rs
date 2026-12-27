@@ -2,7 +2,8 @@ use super::{
     channel::on_task,
     close::Target,
     coordinator::StartWatch,
-    duty::{self, DutySession},
+    duty::DutySession,
+    starts::{self, Admission},
     store, task_reference, Binding, PiRpcSessionHandle, Role, WatchSession,
 };
 use crate::duty::work;
@@ -210,7 +211,14 @@ impl StartWatch {
             if request.coordinator_grant_id.as_ref() != Some(&duty.grant.grant_id) {
                 return Err("This duty grant is no longer current".into());
             }
-            duty.check_start(&request.action, &request.target)?;
+            if request.action == "approve-chain" {
+                duty.check_autostart(&request.target, Admission::Root)?;
+                for member in &request.snapshot {
+                    duty.check_autostart(&member.task_path, Admission::Member)?;
+                }
+            } else {
+                duty.check_start(&request.action, &request.target)?;
+            }
             return Ok(duty.grant.clone());
         }
         let grant = self.assistant.as_ref().ok_or_else(|| {
@@ -242,7 +250,7 @@ pub(super) struct Snapshot {
     epic: String,
     seen: BTreeSet<String>,
     repairs: BTreeSet<String>,
-    coordinators: BTreeSet<String>,
+    live: starts::Live,
     store: PathBuf,
 }
 
@@ -256,43 +264,74 @@ pub(super) fn snapshot(handles: &Handles, session_id: &str) -> Option<Snapshot> 
         epic: duty.epic().into(),
         seen: duty.seen.clone(),
         repairs: duty.repairs.clone(),
-        coordinators: duty::coordinators(handles, duty.workspace()),
+        live: starts::Live::observe(handles, duty.workspace()),
         store: handle.task_watch.binding()?.store.clone(),
     })
 }
 
 impl Snapshot {
-    pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
+    fn active_since(&self) -> Result<i64, String> {
         if !self.active {
             return Err("Duty is off or this session was stopped".into());
         }
+        crate::duty::on_since(&self.workspace).ok_or_else(|| "Duty is off".into())
+    }
+
+    pub(super) fn check_autostart(&self, task: &str, mode: Admission<'_>) -> Result<(), String> {
+        let workspace = Path::new(&self.workspace);
+        let task = task_reference(workspace, task, true)?;
+        let since = self.active_since()?;
+        if !matches!(mode, Admission::Member) && work::epic_of(&task) != Some(self.epic.as_str()) {
+            return Err(format!("Task {task} is outside this duty session's epic"));
+        }
+        let eligible = store::read(&self.store, &self.workspace, |watches| {
+            starts::eligible(workspace, watches, &self.live, &task, since, mode).is_some()
+        })?;
+        if eligible {
+            Ok(())
+        } else {
+            Err(format!("Task {task} is not eligible for Duty Autostart"))
+        }
+    }
+
+    pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
+        self.check_action(action, task, Admission::Root)
+    }
+
+    fn check_action(&self, action: &str, task: &str, mode: Admission<'_>) -> Result<(), String> {
+        let since = self.active_since()?;
         let workspace = Path::new(&self.workspace);
         let task = task_reference(workspace, task, true)?;
         if work::epic_of(&task) != Some(self.epic.as_str()) {
             return Err(format!("Task {task} is outside this duty session's epic"));
         }
-        let since = crate::duty::on_since(&self.workspace).ok_or("Duty is off")?;
+        let (coordinator_watched, autostart) =
+            store::read(&self.store, &self.workspace, |watches| {
+                (
+                    self.live.watched(watches, &task),
+                    action == "start"
+                        && starts::eligible(workspace, watches, &self.live, &task, since, mode)
+                            .is_some(),
+                )
+            })?;
+        if autostart {
+            return Ok(());
+        }
+        let not_started = work::is_not_started(workspace, &task);
         let item = if work::item(workspace, &task, since).is_some() {
             ItemState::Current
-        } else if self.seen.contains(&task) {
+        } else if self.seen.contains(&task) && !not_started {
             ItemState::Earlier
         } else {
             ItemState::Never
         };
-        let coordinator_watched = !self.coordinators.is_empty()
-            && store::read(&self.store, &self.workspace, |watches| {
-                watches
-                    .subscribers(&task)
-                    .any(|subscriber| self.coordinators.contains(subscriber))
-            })?;
         check_start(
             action,
             StartTarget {
                 item,
                 done: work::is_done(workspace, &task),
                 coordinator_watched,
-                unstarted_repair: self.repairs.contains(&task)
-                    && work::is_not_started(workspace, &task),
+                unstarted_repair: self.repairs.contains(&task) && not_started,
             },
         )
         .map_err(str::to_owned)
@@ -304,15 +343,17 @@ pub(crate) fn check_spawn(
     caller: &str,
     task: &str,
     role: Role,
+    rpc: &str,
 ) -> Result<(), String> {
     snapshot(handles, caller).map_or(Ok(()), |duty| {
-        duty.check_start(
+        duty.check_action(
             if role.is_side_session() {
                 role.label()
             } else {
                 "start"
             },
             task,
+            Admission::Spawn(rpc),
         )
     })
 }

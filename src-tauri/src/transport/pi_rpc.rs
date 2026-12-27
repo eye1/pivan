@@ -132,7 +132,7 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
                     }
                 });
                 if notification.is_err() {
-                    let mut snapshot = channel.snapshot(&workspace);
+                    let mut snapshot = channel.reconcile(&workspace, None, None, pi_rpc_ops::task_watch::bind_publications)?;
                     snapshot.diagnostics.push("publication-notification-unavailable: inspect the originating session; explicit reconnect may retry".into());
                     return Ok(snapshot);
                 }
@@ -143,6 +143,7 @@ pub(crate) async fn pi_rpc_task_created_snapshot(
                     &workspace,
                     acknowledged_origin.as_deref(),
                     acknowledged_event_id.as_deref(),
+                    pi_rpc_ops::task_watch::bind_publications,
                 )?
             }
             None => task_created::unsupported(),
@@ -181,15 +182,10 @@ pub(crate) async fn pi_rpc_task_created_acknowledge(
 }
 
 #[tauri::command]
-pub(crate) async fn pi_rpc_task_ready(
+pub(crate) async fn creator_autostart(
     session_id: String,
-    operation: String,
-    event_id: Option<String>,
-    enabled: Option<bool>,
-    outcome: Option<String>,
-    implementation_overrides: Option<serde_json::Value>,
     state: State<'_, RpcGlobalState>,
-) -> Result<serde_json::Value, String> {
+) -> Result<(), String> {
     let sessions = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = workspace_ops::current_workspace_root()?;
@@ -200,19 +196,9 @@ pub(crate) async fn pi_rpc_task_ready(
             .ok_or("session-unavailable")?
             .task_created_channel
             .clone()
-            .ok_or("task-ready capability unavailable")?;
+            .ok_or("Publication channel unavailable")?;
         let mut channel = channel.lock().map_err(|e| e.to_string())?;
-        let result = if operation == "configure" {
-            channel.configure_ready(&workspace, enabled, implementation_overrides)
-        } else {
-            channel.ready_operation(
-                &workspace,
-                &operation,
-                event_id.as_deref(),
-                outcome.as_deref(),
-            )
-        };
-        result
+        channel.record_autostart(&workspace, pi_rpc_ops::task_watch::record_creator_launch)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -1952,7 +1952,7 @@ if __name__ == "__main__":'''))
             ('operator-messages', 'operator_messages_rpc_driver.py', '# Disposable operator-message count smoke\n'),
             ('guided-prompt-capture', 'guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
             ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
-            ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+            ('guided-creator', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-start-selection', 'task_successor_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('questionnaire-link', 'questionnaire_link_rpc_driver.py', '# Disposable questionnaire-link smoke\n'),

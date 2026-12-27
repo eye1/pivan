@@ -97,11 +97,6 @@
       "reason": "Encoding the persisted root cache implements an outer on-disk format."
     },
     {
-      "flag": "useCaseInside",
-      "path": "src/task_created.rs",
-      "reason": "Publication provisioning sequences retention, claim and acknowledgment under a native channel lock; publication validation already lives in application."
-    },
-    {
       "flag": "transportInside",
       "path": "src/task_start_ops.rs",
       "reason": "Reviewed placement keeps starting and chaining commands with their native task authority adapters."
@@ -135,7 +130,7 @@
     },
     {
       "path": "src/app_operations.rs",
-      "bytes": 27399,
+      "bytes": 26178,
       "reason": "Declare the saved session copies operation, its effect, reply check and larger batch input."
     },
     {
@@ -222,11 +217,6 @@
       "path": "src/storage_usage/scan/incremental/roots/cache/codec.rs",
       "bytes": 14365,
       "reason": "Recognizes the three specific aggregate capacity refusal tags in the bounded persisted root cache."
-    },
-    {
-      "path": "src/task_created.rs",
-      "bytes": 20148,
-      "reason": "Share the existing publication inbox notification mechanism with the task session inbox."
     },
     {
       "path": "src/task_start_ops.rs",

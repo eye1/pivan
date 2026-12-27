@@ -105,6 +105,7 @@ impl Eviction {
                 }
                 Removal::Created(task) => {
                     watches.created_tasks.remove(&task);
+                    watches.publications.remove(&task);
                 }
                 Removal::Creator(creator) => {
                     watches.remove_creator(&creator);
@@ -151,7 +152,11 @@ impl Watches {
             let fact = task.map(|task| facts.task(task));
             let (rank, subject) = match (fact, task) {
                 (Some(TaskFact::Missing), Some(task)) => (Rank::Dead, Subject::Task(task)),
-                _ if missing_owner => (Rank::Dead, Subject::Conversation(owner)),
+                _ if missing_owner
+                    && !matches!(&entry, Entry::Created(task) if self.publication(task).is_some_and(|publication| publication.opted_in_at.is_some())) =>
+                {
+                    (Rank::Dead, Subject::Conversation(owner))
+                }
                 (Some(TaskFact::Closed(at)), Some(task)) => (
                     if with_events.contains(task) {
                         Rank::ClosedWithEvent(at)
@@ -181,7 +186,16 @@ impl Watches {
             for (task, (owner, _)) in &self.created_tasks {
                 consider(Entry::Created(task), Some(task.as_str()), owner);
             }
-            for (creator, owner) in &self.delegated_creators {
+            let creators: BTreeSet<_> = self
+                .delegated_creators
+                .keys()
+                .chain(self.creator_launches.keys())
+                .collect();
+            for creator in creators {
+                let owner = self
+                    .delegated_creators
+                    .get(creator)
+                    .map_or(creator.as_str(), String::as_str);
                 consider(Entry::Creator(creator), None, owner);
             }
         }
@@ -273,6 +287,29 @@ impl<'a, F: Facts> Edit<'a, F> {
             .delegate(creator, subscriber, request_id, subscribe)
     }
 
+    pub fn record_creator_launch(
+        &mut self,
+        creator: &str,
+        opted_in_at: Option<i64>,
+    ) -> Result<(), String> {
+        self.protected.creators.insert(creator.into());
+        if self.watches.creator_launches.contains_key(creator) {
+            return Err("The creation choice was already recorded".into());
+        }
+        if !self.watches.delegated_creators.contains_key(creator) {
+            if let Err(limit) = self.watches.check_creator_capacity() {
+                self.make_room(limit);
+                self.watches
+                    .check_creator_capacity()
+                    .map_err(Limit::message)?;
+            }
+        }
+        self.watches
+            .creator_launches
+            .insert(creator.into(), opted_in_at);
+        Ok(())
+    }
+
     pub fn bind_creator(
         &mut self,
         creator: &str,
@@ -282,7 +319,7 @@ impl<'a, F: Facts> Edit<'a, F> {
         self.protected.tasks.insert(task.into());
         self.protected.creators.insert(creator.into());
         self.protected.live.insert(creator.into());
-        if self.watches.needs_creator_binding(creator, task, identity) {
+        if self.watches.needs_creator_binding(task) {
             if let Err(limit) = self.watches.check_created_capacity(task) {
                 self.make_room(limit);
             }

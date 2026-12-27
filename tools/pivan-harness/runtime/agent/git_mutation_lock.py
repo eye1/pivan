@@ -16,7 +16,6 @@ CHECKLIST = "Checklist"
 CREATOR_NAME = "Creator name"
 RESERVATION = "Task ID reservation"
 SEQUENCE = "Publication receipt sequence"
-READY = "Ready request"
 MODEL_CLIENT = "Model discovery client"
 _local = threading.local()
 
@@ -29,7 +28,6 @@ BUSY = {
     CREATOR_NAME: "Creator name is being updated; retry if the new slug is still needed.",
     RESERVATION: "Task ID reservation is busy; no ID reserved. Recheck the epic before retrying.",
     SEQUENCE: "Publication receipt sequence is busy.",
-    READY: "Ready request writer is busy; inspect the originating session before recovery.",
     MODEL_CLIENT: "Model discovery is already in progress in this session.",
     MUTATION: "Another Pivan Git operation is running. Nothing was changed. " + GIT_MUTATION_RETRY,
     INDEX: "Git index writer is busy; reconcile the current operation, never remove its lock.",

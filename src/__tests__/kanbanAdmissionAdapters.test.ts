@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  configureTaskAutostart,
-  kanbanStartClaim,
-  taskReadyOperation,
-} from "../services/taskReady";
+import { kanbanStartClaim } from "../services/kanbanStartClaim";
 import { taskStartOperation } from "../services/taskStart";
 import { taskSuccessorOperation } from "../services/taskSuccessor";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -24,13 +20,6 @@ describe("production admission adapter compatibility (transport replaced)", () =
         operation: "verify",
         outcome: null,
       });
-      expect(await taskReadyOperation("origin", "event", "finish", "uncertain")).toBe(result);
-      expect(invoke).toHaveBeenLastCalledWith("pi_rpc_task_ready", {
-        sessionId: "origin",
-        eventId: "event",
-        operation: "finish",
-        outcome: "uncertain",
-      });
       expect(await taskSuccessorOperation("request", "begin")).toBe(result);
       expect(invoke).toHaveBeenLastCalledWith("task_successor_operation", {
         id: "request",
@@ -39,35 +28,6 @@ describe("production admission adapter compatibility (transport replaced)", () =
       });
     },
   );
-  it("carries implementation preferences only on opted-in configuration and native outcomes", async () => {
-    const implementationOverrides = {
-      model: { provider: "fixture", id: "worker" },
-      thinkingLevel: "adaptive",
-    };
-    await configureTaskAutostart("creator", true, implementationOverrides);
-    expect(invoke).toHaveBeenLastCalledWith("pi_rpc_task_ready", {
-      sessionId: "creator",
-      operation: "configure",
-      enabled: true,
-      implementationOverrides,
-    });
-    await configureTaskAutostart("creator", false, implementationOverrides);
-    expect(invoke).toHaveBeenLastCalledWith("pi_rpc_task_ready", {
-      sessionId: "creator",
-      operation: "configure",
-      enabled: false,
-    });
-    await configureTaskAutostart("legacy", true);
-    expect(invoke).toHaveBeenLastCalledWith("pi_rpc_task_ready", {
-      sessionId: "legacy",
-      operation: "configure",
-      enabled: true,
-    });
-    const result = { status: "claimed", implementationOverrides };
-    vi.mocked(invoke).mockResolvedValueOnce(result);
-    expect(await taskReadyOperation("creator", "event", "verify")).toBe(result);
-  });
-
   it("keeps exclusion token payload and rejection without inventing success", async () => {
     vi.mocked(invoke).mockResolvedValueOnce("token");
     expect(await kanbanStartClaim("/fixture/task")).toBe("token");

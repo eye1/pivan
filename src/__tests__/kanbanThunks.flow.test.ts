@@ -4,7 +4,7 @@ import { type TaskSummary } from "../types";
 import type { KanbanMetadata } from "../shared/kanban";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
-import { kanbanStartClaim, taskReadyOperation } from "../services/taskReady";
+import { kanbanStartClaim } from "../services/kanbanStartClaim";
 import { taskStartOperation } from "../services/taskStart";
 import {
   makeKanbanMetadata,
@@ -56,9 +56,8 @@ import {
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
 
-vi.mock("../services/taskReady", () => ({
+vi.mock("../services/kanbanStartClaim", () => ({
   kanbanStartClaim: vi.fn(async () => "claim-token"),
-  taskReadyOperation: vi.fn(async () => ({ status: "claimed" })),
 }));
 
 vi.mock("../services/taskStart", () => ({ taskStartOperation: vi.fn() }));
@@ -360,21 +359,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it.each([false, true])("verifies persisted launch evidence for guided=%s", async (guided) => {
+  it("verifies persisted launch evidence before releasing the startup claim", async () => {
     const store = createTestStore();
-    await store
-      .dispatch(
-        startKanbanSchedulerDispatcher({
-          task: task(),
-          ...(guided
-            ? {
-                guidedReady: { rpcSessionId: "creator", eventId: "published" },
-                navigation: { stayInKanban: true },
-              }
-            : {}),
-        }),
-      )
-      .unwrap();
+    await store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap();
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     expect(latestKanbanMetadata().transitions).toContainEqual(
       expect.objectContaining({ phase: "implementation" }),
@@ -642,55 +629,46 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it.each(["manual", "guided"])(
-    "applies the Implementation model before the initial %s Start prompt",
-    async (origin) => {
-      vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValueOnce({
-        models: [{ provider: "openai", id: "gpt-5" }],
-      });
-      const store = createTestStore();
-      store.dispatch(
-        aiSessionDefaultChanged({
-          role: "planner",
-          field: "model",
-          value: { provider: "openai", id: "planner" },
-        }),
-      );
-      store.dispatch(
-        aiSessionDefaultChanged({
-          role: "implementation",
-          field: "model",
-          value: { provider: "openai", id: "gpt-5" },
-        }),
-      );
-      if (origin === "guided")
-        vi.mocked(taskReadyOperation).mockResolvedValueOnce({ status: "claimed" });
+  it("applies the Implementation model before the initial Start prompt", async () => {
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValueOnce({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    const store = createTestStore();
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "planner",
+        field: "model",
+        value: { provider: "openai", id: "planner" },
+      }),
+    );
+    store.dispatch(
+      aiSessionDefaultChanged({
+        role: "implementation",
+        field: "model",
+        value: { provider: "openai", id: "gpt-5" },
+      }),
+    );
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
 
-      await (store.dispatch as AppDispatch)(
-        startKanbanSchedulerDispatcher({
-          task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
-          ...(origin === "guided"
-            ? { guidedReady: { rpcSessionId: "creator", eventId: "published" } }
-            : {}),
-        }),
-      ).unwrap();
-
-      const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
-      expect(piRpcSendRaw).toHaveBeenCalledWith(
-        sessionId,
-        JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
-      );
-      const modelCallOrder = vi
-        .mocked(piRpcSendRaw)
-        .mock.calls.findIndex(([, payload]) => payload.includes("set_model"));
-      expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
-        vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
-      );
-      expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
-        "openai/gpt-5 (App Settings default)",
-      );
-    },
-  );
+    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    const modelCallOrder = vi
+      .mocked(piRpcSendRaw)
+      .mock.calls.findIndex(([, payload]) => payload.includes("set_model"));
+    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
+      vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
+    );
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "openai/gpt-5 (App Settings default)",
+    );
+  });
 
   it("falls back to Pi default and records a warning when the saved default model is missing", async () => {
     const store = createTestStore();
@@ -800,58 +778,46 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(store.getState().uiPrefs.workspaceError).toContain("using Pi default");
   });
 
-  it.each(["manual", "guided"])(
-    "applies %s session overrides before the initial Kanban prompt",
-    async (origin) => {
-      const store = createTestStore();
-      const selection = { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" };
-      if (origin === "guided")
-        vi.mocked(taskReadyOperation).mockResolvedValueOnce({
-          status: "claimed",
-          implementationOverrides: selection,
-        });
+  it("applies explicit session overrides before the initial Kanban prompt", async () => {
+    const store = createTestStore();
+    const selection = { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" };
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        sessionOverrides: selection,
+      }),
+    ).unwrap();
 
-      await (store.dispatch as AppDispatch)(
-        startKanbanSchedulerDispatcher({
-          task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
-          ...(origin === "guided"
-            ? { guidedReady: { rpcSessionId: "creator", eventId: "published" } }
-            : { sessionOverrides: selection }),
-        }),
-      ).unwrap();
-
-      const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
-      expect(sessionId).toMatch(/^kanban-task-workflow-/);
-      expect(piRpcSendRaw).toHaveBeenCalledWith(
-        sessionId,
-        JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
-      );
-      expect(piRpcSendRaw).toHaveBeenCalledWith(
-        sessionId,
-        JSON.stringify({ type: "set_thinking_level", level: "high" }),
-      );
-      const modelIndex = vi
-        .mocked(piRpcSendRaw)
-        .mock.calls.findIndex(([, json]) => json.includes("set_model"));
-      const thinkingIndex = vi
-        .mocked(piRpcSendRaw)
-        .mock.calls.findIndex(([, json]) => json.includes("set_thinking_level"));
-      const capabilityOrder = vi.mocked(piRpcGetAvailableThinkingLevels).mock
-        .invocationCallOrder[0];
-      expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelIndex]).toBeLessThan(
-        capabilityOrder,
-      );
-      expect(capabilityOrder).toBeLessThan(
-        vi.mocked(piRpcSendRaw).mock.invocationCallOrder[thinkingIndex],
-      );
-      const rawOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
-      const inputOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
-      expect(Math.max(...rawOrder)).toBeLessThan(inputOrder[0]);
-      expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
-        "openai/gpt-5 (explicit Start override)",
-      );
-    },
-  );
+    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(sessionId).toMatch(/^kanban-task-workflow-/);
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const modelIndex = vi
+      .mocked(piRpcSendRaw)
+      .mock.calls.findIndex(([, json]) => json.includes("set_model"));
+    const thinkingIndex = vi
+      .mocked(piRpcSendRaw)
+      .mock.calls.findIndex(([, json]) => json.includes("set_thinking_level"));
+    const capabilityOrder = vi.mocked(piRpcGetAvailableThinkingLevels).mock.invocationCallOrder[0];
+    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelIndex]).toBeLessThan(
+      capabilityOrder,
+    );
+    expect(capabilityOrder).toBeLessThan(
+      vi.mocked(piRpcSendRaw).mock.invocationCallOrder[thinkingIndex],
+    );
+    const rawOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
+    const inputOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
+    expect(Math.max(...rawOrder)).toBeLessThan(inputOrder[0]);
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "openai/gpt-5 (explicit Start override)",
+    );
+  });
 
   it("continues with Pi defaults and records a warning when override application fails", async () => {
     vi.mocked(piRpcSendRaw).mockImplementation(async (_sessionId, payload) => {

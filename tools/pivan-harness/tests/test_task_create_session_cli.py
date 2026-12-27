@@ -159,63 +159,28 @@ def test_questionnaire_rejects_submission_and_observation_flags(extra, monkeypat
     assert capsys.readouterr().out == ""
 
 
-def test_questionnaire_falls_back_and_omits_stated_choices(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "autostart"])
+def test_questionnaire_falls_back_to_planning_default(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "autostart"])
     monkeypatch.setattr(creator, "discover", lambda **_: {"status": "unavailable", "message": "No live model catalog."})
     assert creator.main() == 0
     result = capsys.readouterr()
     assert result.err == "No live model catalog.\n"
-    questions = json.loads(result.out)["questions"]
-    assert [question["id"] for question in questions] == ["implementationModel"]
-    assert questions[0]["options"] == [{"value": "app-default", "label": "App default"}]
-    assert questions[0]["allowOther"] is True
+    row, = json.loads(result.out)["questions"]
+    assert row["id"] == "planningModel"
+    assert row["options"] == [{"value": "app-default", "label": "App default"}]
 
 
-@pytest.mark.parametrize("omit_autostart", [False, True])
-def test_skipping_both_model_questions_does_not_discover_or_read_history(monkeypatch, capsys, omit_autostart):
-    args = [str(MODULE), "--questionnaire", "--omit", "planning-model", "--omit", "implementation-model"]
-    if omit_autostart:
-        args += ["--omit", "autostart"]
-    monkeypatch.setattr(sys, "argv", args)
-    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("No catalog was needed"))
+@pytest.mark.parametrize("duty_on", [False, True])
+def test_skipping_planning_does_not_discover_models(monkeypatch, capsys, duty_on):
+    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model"])
+    monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("model discovery for an omitted choice"))
+    monkeypatch.setattr(creator, "duty_setting", lambda: duty_on)
     assert creator.main() == 0
     result = capsys.readouterr()
-    if omit_autostart:
-        assert result.out == ""
+    if duty_on:
+        assert [row["id"] for row in json.loads(result.out)["questions"]] == ["autostart"]
     else:
-        assert result.err == ""
-        assert [q["id"] for q in json.loads(result.out)["questions"]] == ["autostart"]
-
-
-def test_implementation_group_offers_dont_start_before_models(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
-    monkeypatch.setattr(creator, "discover", lambda **_: {"status": "ok", "models": [], "warnings": []})
-    assert creator.main() == 0
-    implementation = json.loads(capsys.readouterr().out)["questions"][1]
-    assert implementation["id"] == "implementation"
-    assert [option["value"] for option in implementation["options"]] == ["no-start", "app-default"]
-
-
-@pytest.mark.parametrize(("warning", "recent"), [(None, False), ("Some task records are refreshing.", True)])
-def test_questionnaire_requests_task_choices_once_for_both_rows(monkeypatch, capsys, warning, recent):
-    monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire"])
-    calls = []
-
-    def discover(*, recent_task_models):
-        calls.append(recent_task_models)
-        models = [{"provider": "fixture", "id": "worker", "ref": "fixture/worker"}] if recent else []
-        return {"status": "ok", "models": models, "warnings": [warning] if warning else []}
-
-    monkeypatch.setattr(creator, "discover", discover)
-    assert creator.main() == 0
-    assert calls == [True]
-    result = capsys.readouterr()
-    assert result.err == (f"{warning}\n" if warning else "")
-    expected = ["app-default"] + (["fixture/worker"] if recent else [])
-    planning, implementation = json.loads(result.out)["questions"]
-    assert [option["value"] for option in planning["options"]] == expected
-    assert [option["value"] for option in implementation["options"]] == ["no-start", *expected]
-    assert planning["allowOther"] and implementation["allowOther"]
+        assert not result.out and "No launch questions remain" in result.err
 
 
 @pytest.mark.parametrize("known", [True, False])

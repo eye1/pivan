@@ -1,4 +1,19 @@
 import os
+from pathlib import Path
+
+from task_channel_records import read_record
+
+
+def duty_setting():
+    try:
+        record = read_record(Path.home() / "Library/Application Support/com.pivan.app/duty.json")
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not isinstance(record, dict) or record.get("schemaVersion") != 1 or type(record.get("on")) is not bool:
+        return None
+    return record["on"]
 
 
 def channel_value(variable):
@@ -7,11 +22,6 @@ def channel_value(variable):
 
 def canonical_channel(channel):
     return channel.is_absolute() and channel.resolve(strict=True) == channel
-
-
-def ready_producer_lock(channel, *, idle):
-    from git_mutation_lock import BACKGROUND, COMMAND, READY, file_writer
-    return file_writer(channel / "ready-producer.lock", READY, wait=BACKGROUND if idle else COMMAND)
 
 
 def model_client_lock(channel):
