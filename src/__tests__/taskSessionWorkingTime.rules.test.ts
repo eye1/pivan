@@ -15,7 +15,6 @@ function workingTime(workingMs: number | null) {
       },
     ],
     reviewed: "no",
-    extraFixes: false,
   }).totalWorkingTime;
 }
 

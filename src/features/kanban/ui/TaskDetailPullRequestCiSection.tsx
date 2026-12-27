@@ -1,10 +1,15 @@
 import { useState, type ReactNode } from "react";
-import type { ChangeSize } from "../../../shared/changeSize";
+import type { ChangeSizeBreakdown } from "../../../shared/changeSize";
 import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
-import { formatCiMinutes, presentPrCiTime, type summarizeCiTime } from "../model/prCiTime";
+import {
+  formatCiMinutes,
+  formatTaskCiTime,
+  presentPrCiTime,
+  type summarizeCiTime,
+} from "../model/prCiTime";
 import {
   formatRecordedChangeSizeSummary,
   summarizeTaskPrMeasurements,
@@ -112,32 +117,35 @@ function PrMeasurement({
 
 function RecordedChangeSize({
   size,
-  label,
+  caption,
+  summaryLabel,
   initiallyOpen,
 }: {
-  size: ChangeSize;
-  label: string;
+  size: ChangeSizeBreakdown;
+  caption: string;
+  summaryLabel?: string;
   initiallyOpen: boolean;
 }) {
   return (
-    <PrMeasurement initiallyOpen={initiallyOpen} summary={formatRecordedChangeSizeSummary(size)}>
-      <ChangeSizeView size={size} caption={`Change size for ${label}`} />
+    <PrMeasurement
+      initiallyOpen={initiallyOpen}
+      summary={formatRecordedChangeSizeSummary(size, summaryLabel)}
+    >
+      <ChangeSizeView size={size} caption={caption} />
     </PrMeasurement>
   );
 }
 
-function RecordedCiTime({
-  timing,
-  initiallyOpen,
-}: {
-  timing: KanbanCiTime;
-  initiallyOpen: boolean;
-}) {
+function RecordedCiTime({ timing, compact = false }: { timing: KanbanCiTime; compact?: boolean }) {
   const { summary, rows, totals } = presentPrCiTime(timing);
   const multiple = totals.count > 1;
   return (
-    <PrMeasurement initiallyOpen={initiallyOpen} summary={summary} openSummary="CI time">
-      <CiTimeFigures totals={totals} />
+    <PrMeasurement
+      initiallyOpen={false}
+      summary={compact ? formatTaskCiTime(totals) : summary}
+      openSummary={compact ? undefined : "CI time"}
+    >
+      {!compact && <CiTimeFigures totals={totals} />}
       <ul className="pr-ci-time-runs" aria-label="CI run attempts">
         {rows.map((run) => (
           <li key={`${run.runId}:${run.attempt}`}>
@@ -181,31 +189,43 @@ function CiTimeFigures({ totals }: { totals: ReturnType<typeof summarizeCiTime> 
   );
 }
 
-function MergedPrMeasurements({
-  report: { prCount, size, ci },
+function TaskResults({
+  sessions,
+  repositoryRecords,
 }: {
-  report: NonNullable<ReturnType<typeof summarizeTaskPrMeasurements>>;
+  sessions: ReactNode;
+  repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
 }) {
+  const prs = repositoryRecords.flatMap(({ pullRequests }) => pullRequests);
+  const { prCount, size, ci } = summarizeTaskPrMeasurements(prs);
   const coverage = (covered: number) =>
     `${covered === prCount ? prCount : `${covered} of ${prCount}`} PRs`;
-  if (!size && !ci) return null;
+  const singlePr = prCount === 1 ? prs[0] : undefined;
+  const singleTiming = singlePr?.ciTime;
+  const changeSize = singlePr ? singlePr.changeSize : size?.breakdown;
   return (
-    <div className="pr-measurements" role="group" aria-label="Combined PR report">
-      {size && (
-        <PrMeasurement
+    <div className="kanban-task-results" role="group" aria-label="Task results">
+      <div className="kanban-task-results-sessions">
+        {sessions}
+        {singleTiming?.runs.length ? (
+          <RecordedCiTime timing={singleTiming} compact />
+        ) : !singlePr && ci ? (
+          <div className="kanban-task-ci-time">
+            {formatTaskCiTime(ci.totals, coverage(ci.covered))}
+          </div>
+        ) : null}
+      </div>
+      {changeSize && (
+        <RecordedChangeSize
+          size={changeSize}
+          caption={
+            singlePr ? `Change size for ${singlePr.correlationLabel}` : "Combined PR change size"
+          }
+          summaryLabel={
+            !singlePr && size ? `Change size · sum of ${coverage(size.covered)}` : undefined
+          }
           initiallyOpen
-          summary={formatRecordedChangeSizeSummary(
-            size.breakdown,
-            `Change size · sum of ${coverage(size.covered)}`,
-          )}
-        >
-          <ChangeSizeView size={size.breakdown} caption="Combined PR change size" />
-        </PrMeasurement>
-      )}
-      {ci && (
-        <PrMeasurement initiallyOpen summary={`CI time · ${coverage(ci.covered)}`}>
-          <CiTimeFigures totals={ci.totals} />
-        </PrMeasurement>
+        />
       )}
     </div>
   );
@@ -214,11 +234,11 @@ function MergedPrMeasurements({
 function PullRequestEvidenceList({
   repositoryRecords,
   prChecks,
-  initiallyOpen,
+  showMeasurements,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
   prChecks?: PullRequestStateChecks;
-  initiallyOpen: boolean;
+  showMeasurements: boolean;
 }) {
   return (
     <ul
@@ -258,18 +278,16 @@ function PullRequestEvidenceList({
                 hasReference={Boolean(pr.href?.trim()) || pr.numberLabel !== "—"}
               />
             ) : null}
-            {(pr.changeSize || Boolean(pr.ciTime?.runs.length)) && (
+            {showMeasurements && (pr.changeSize || Boolean(pr.ciTime?.runs.length)) && (
               <div className="pr-measurements">
                 {pr.changeSize && (
                   <RecordedChangeSize
                     size={pr.changeSize}
-                    label={`${repo.allocationLabel} ${pr.correlationLabel}`}
-                    initiallyOpen={initiallyOpen}
+                    caption={`Change size for ${repo.allocationLabel} ${pr.correlationLabel}`}
+                    initiallyOpen={false}
                   />
                 )}
-                {pr.ciTime && pr.ciTime.runs.length > 0 && (
-                  <RecordedCiTime timing={pr.ciTime} initiallyOpen={initiallyOpen} />
-                )}
+                {pr.ciTime && pr.ciTime.runs.length > 0 && <RecordedCiTime timing={pr.ciTime} />}
               </div>
             )}
           </li>
@@ -281,29 +299,29 @@ function PullRequestEvidenceList({
 
 export function TaskDetailPullRequestCiSection({
   taskId,
+  sessions,
   repositoryRecords,
-  hasRecordedPullRequests,
   ciMonitorRecord,
   prChecks,
   remoteCi,
 }: {
   taskId: string;
+  sessions: ReactNode;
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
-  hasRecordedPullRequests: boolean;
   ciMonitorRecord?: CiMonitorRecord;
   prChecks?: PullRequestStateChecks;
   remoteCi?: KanbanRemoteCi;
 }) {
-  const report = hasRecordedPullRequests ? summarizeTaskPrMeasurements(repositoryRecords) : null;
+  const prCount = repositoryRecords.reduce((count, repo) => count + repo.pullRequests.length, 0);
   return (
     <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
+      <TaskResults sessions={sessions} repositoryRecords={repositoryRecords} />
       <h3>PR/CI</h3>
-      {report && <MergedPrMeasurements report={report} />}
-      {hasRecordedPullRequests ? (
+      {prCount > 0 ? (
         <PullRequestEvidenceList
           repositoryRecords={repositoryRecords}
           prChecks={prChecks}
-          initiallyOpen={!report}
+          showMeasurements={prCount > 1}
         />
       ) : (
         <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>

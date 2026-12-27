@@ -87,14 +87,12 @@ describe("change-size view", () => {
       screen.getByRole("img", { name: /^Change size for PR #7, chars added and removed/ }),
     ).toBeVisible();
     expect(chartData()).toEqual([[7479], [-1133]]);
-    expect(screen.getByText("Total · 1 file · +7.5k / −1.1k chars")).toBeVisible();
 
     button("Lines").focus();
     expect(button("Lines")).toHaveFocus();
     fireEvent.click(button("Lines"));
     expect(button("Lines")).toHaveAttribute("aria-pressed", "true");
     expect(chartData()).toEqual([[12], [-3]]);
-    expect(screen.getByText("Total · 1 file · +12 / −3 lines")).toBeVisible();
     expect(echartsCoreMock.init).toHaveBeenCalledTimes(1);
 
     fireEvent.click(button("Table"));

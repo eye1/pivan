@@ -95,43 +95,51 @@ it.each([
   render(
     <TaskDetailPullRequestCiSection
       taskId="T0001"
+      sessions={<h4>Sessions</h4>}
       repositoryRecords={snapshot.repositoryRecords}
-      hasRecordedPullRequests
     />,
   );
   const list = screen.getByRole("list", { name: "Repository PR and CI evidence" });
-  const summary = within(list).getByText(/^CI time(?: ·|$)/);
-  const sizeSummary = within(list).getAllByText(/^Change size ·/)[0];
-  expect(summary.closest("details")?.open).toBe(count === 1);
-  expect(sizeSummary.closest("details")?.open).toBe(count === 1);
-  const report = screen.queryByRole("group", { name: "Combined PR report" });
+  const report = screen.getByRole("group", { name: "Task results" });
+  expect(report.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const results = within(report);
+  const ci = results.getByText(/^CI time ·/);
+  const size = results.getByText(/^Change size ·/);
+  expect(size.closest("details")?.open).toBe(true);
+  expect(results.queryByRole("list", { name: "CI run attempts" })).toBeNull();
   if (count > 1) {
-    expect(report?.nextElementSibling).toBe(list);
-    const combined = within(report!);
-    const mergedSize = combined.getByText(
-      count === 2 ? /^Change size · sum of 1 of 2 PRs/ : /^Change size · sum of 2 of 4 PRs/,
+    expect(size).toHaveTextContent(count === 2 ? "sum of 1 of 2 PRs" : "sum of 2 of 4 PRs");
+    expect(ci).toHaveTextContent(
+      count === 2
+        ? "CI time · 2 PRs · 2.0 min slowest result · 2.1 min used · 2 runs"
+        : "CI time · 2 of 4 PRs · 1.0 min to result · <0.1 min used · 1 run",
     );
-    const mergedCi = combined.getByText(count === 2 ? "CI time · 2 PRs" : "CI time · 2 of 4 PRs");
-    expect(mergedSize.closest("details")?.open).toBe(true);
-    expect(mergedCi.closest("details")?.open).toBe(true);
-    expect(combined.getByLabelText("CI time totals")).toBeVisible();
-    expect(combined.queryByRole("list", { name: "CI run attempts" })).toBeNull();
-    expect(within(list).queryByRole("list", { name: "CI run attempts" })).toBeNull();
-    fireEvent.click(mergedSize);
-    expect(mergedSize.closest("details")?.open).toBe(false);
-    fireEvent.click(summary);
+    expect(ci.closest("details")).toBeNull();
+    const perPr = within(list).getByText(/^CI time ·/);
+    expect(perPr.closest("details")?.open).toBe(false);
+    expect(
+      within(list)
+        .getAllByText(/^Change size ·/)[0]
+        .closest("details")?.open,
+    ).toBe(false);
+    fireEvent.click(perPr);
+    expect(perPr).toHaveTextContent(/^CI time$/);
+    const totals = within(list).getByLabelText("CI time totals");
+    expect(Array.from(totals.querySelectorAll("dd"), (value) => value.textContent)).toEqual(
+      measuredRuns === 2 ? ["2.0", "2.1", "2"] : ["1.0", "<0.1", "1"],
+    );
   } else {
-    expect(report).toBeNull();
+    expect(ci).toHaveTextContent(
+      measuredRuns
+        ? "1.0 min to result · <0.1 min used · 1 run"
+        : "result time unavailable · used time unavailable · 1 run",
+    );
+    expect(ci.closest("details")?.open).toBe(false);
+    expect(within(list).queryByText(/^CI time ·|^Change size ·/)).toBeNull();
+    fireEvent.click(ci);
+    expect(ci.closest("details")?.open).toBe(true);
+    expect(results.queryByLabelText("CI time totals")).toBeNull();
   }
-  expect(summary).toHaveTextContent(/^CI time$/);
-  const totals = within(list).getByLabelText("CI time totals");
-  expect(Array.from(totals.querySelectorAll("dd"), (value) => value.textContent)).toEqual(
-    measuredRuns === 2
-      ? ["2.0", "2.1", "2"]
-      : measuredRuns === 1
-        ? ["1.0", "<0.1", "1"]
-        : ["Unknown", "Unknown", "1"],
-  );
   const rows = within(screen.getByRole("list", { name: "CI run attempts" })).getAllByRole(
     "listitem",
   );
@@ -157,8 +165,8 @@ it("links pending checks with a web URL and shows the other checks as plain text
   render(
     <TaskDetailPullRequestCiSection
       taskId="T0001"
+      sessions={<h4>Sessions</h4>}
       repositoryRecords={[]}
-      hasRecordedPullRequests={false}
       ciMonitorRecord={makeCiMonitorRecord({
         summary: "3 pending checks",
         pendingChecks: [

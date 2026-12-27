@@ -71,50 +71,23 @@ it.each(["kanban", "cockpit"] as const)(
   },
 );
 
-it.each(["kanban", "cockpit"] as const)("opens the recorded indicators in %s", (mode) => {
-  const card = cardFor({
-    statusText: "✅ Done",
-    reviewVerdict: "followUp",
-    frictionCount: 2,
-    unprocessedFrictionCount: 1,
-  });
-  const onOpenArtifact = vi.fn();
-  const onOpenIndicator = mode === "cockpit" ? vi.fn(() => true) : undefined;
-  renderDetails({ card, mode, onOpenArtifact, onOpenIndicator });
-  const indicators = within(screen.getByRole("region", { name: "Indicators" }));
-  fireEvent.click(indicators.getByRole("button", { name: "Review: Follow up" }));
-  fireEvent.click(indicators.getByRole("button", { name: "Friction: 1 of 2 processed" }));
-  if (mode === "cockpit") {
-    expect(onOpenIndicator?.mock.calls).toEqual([["review"], ["friction"]]);
-    expect(onOpenArtifact).not.toHaveBeenCalled();
-  } else {
-    expect(onOpenArtifact.mock.calls).toEqual([
-      [card.task, "review.md"],
-      [card.task, "friction.md"],
-    ]);
-  }
-});
-
-it.each([
-  ["yes", "Reviewed"],
-  ["notNeeded", "Review: Not needed"],
-  ["unknown", "Review: Unknown"],
-  ["no", "Not reviewed"],
-] as const)("shows the %s review state without a file action", async (reviewed, label) => {
+it("puts the session review and recorded friction in the unfinished task summary", async () => {
   vi.mocked(invoke).mockImplementation(async (command) =>
-    command === "read_task_sessions"
-      ? {
-          rows: [],
-          reviewed,
-          extraFixes: false,
-        }
-      : null,
+    command === "read_task_sessions" ? { rows: [], reviewed: "yes" } : null,
   );
   try {
-    renderDetails({ card: cardFor({ statusText: "✅ Done" }) });
-    const indicators = within(await screen.findByRole("region", { name: "Indicators" }));
-    expect(indicators.getByText(label)).toBeVisible();
-    expect(indicators.queryByRole("button")).toBeNull();
+    renderDetails({
+      card: cardFor({
+        statusText: "🟡 In progress",
+        frictionCount: 2,
+        unprocessedFrictionCount: 1,
+      }),
+    });
+    const brief = within(section("Task brief"));
+    expect(await brief.findByText("Reviewed")).toBeVisible();
+    expect(brief.getByText("1 of 2 processed")).toBeVisible();
+    expect(field("Friction").querySelector("dd")).toHaveTextContent("!1 of 2 processed");
+    expect(brief.queryByRole("button")).toBeNull();
   } finally {
     vi.mocked(invoke).mockImplementation(async () => null);
   }
@@ -172,7 +145,7 @@ it("keeps the unfinished section order and field groups", () => {
   ]);
   expect(field("Task brief")).toHaveClass("kanban-detail-field", "kanban-detail-value");
   expect(field("Task brief").querySelector("dd")).toHaveTextContent(goal);
-  const summary = section("Task brief").querySelector("dl.kanban-detail-summary-classified")!;
+  const summary = section("Task brief").querySelector("dl.kanban-detail-summary-group")!;
   expect(summary.parentElement).toHaveClass("kanban-detail-box-scroller");
   expect(summary.parentElement?.previousElementSibling).toBe(field("Task brief"));
   expect(Array.from(summary.querySelectorAll("dt"), (title) => title.textContent)).toEqual([
@@ -182,9 +155,11 @@ it("keeps the unfinished section order and field groups", () => {
     "Type",
     "Area",
   ]);
-  expect(screen.getByRole("region", { name: "Task sessions" }).parentElement).toBe(
-    section("Task brief"),
-  );
+  expect(
+    within(screen.getByRole("group", { name: "Task results" })).getByRole("region", {
+      name: "Task sessions",
+    }),
+  ).toBeVisible();
 
   const general = section("General info");
   const box = general.querySelector("dl.kanban-detail-compact-group")!;
@@ -218,7 +193,6 @@ it("shows finished execution and lower sections in order, with warnings and note
       ? {
           rows: [],
           reviewed: "no",
-          extraFixes: false,
         }
       : null,
   );
@@ -245,7 +219,6 @@ it("shows finished execution and lower sections in order, with warnings and note
       ),
     ).toEqual([
       "Task brief",
-      "Sessions and indicators",
       "PR/CI",
       "General info",
       "Task resources",
@@ -254,9 +227,8 @@ it("shows finished execution and lower sections in order, with warnings and note
       "Evidence",
       "Raw transitions and warnings",
     ]);
-    const group = within(screen.getByRole("group", { name: "Sessions and indicators" }));
-    expect(group.getByRole("region", { name: "Task sessions" })).toBeVisible();
-    expect(group.getByRole("region", { name: "Indicators" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Task sessions" })).toBeVisible();
+    expect(within(section("Task brief")).getByText("Keep")).toBeVisible();
     const general = within(section("General info"));
     for (const text of ["Follow up on the pending check.", "Last run settled.", "Resume failed."]) {
       expect(general.getByText(text)).toBeVisible();

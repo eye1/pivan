@@ -27,11 +27,9 @@ function DetailField({
 export function TaskBriefSection({
   card,
   brief,
-  children,
 }: {
   card: KanbanCard;
   brief: ReturnType<typeof projectTaskDetails>["brief"];
-  children?: ReactNode;
 }) {
   return (
     <section className="kanban-detail-section kanban-task-brief" aria-label="Task brief">
@@ -43,21 +41,28 @@ export function TaskBriefSection({
           Historical proposed ticket: it cannot be started. New work uses ordinary task creation.
         </p>
       ) : null}
-      <DetailBoxGroup
-        label="Task summary fields"
-        className={
-          brief.classified
-            ? "kanban-detail-summary-group kanban-detail-summary-classified"
-            : "kanban-detail-summary-group"
-        }
-      >
-        {brief.fields.map(({ label, value }) => (
-          <DetailField key={label} label={label}>
+      <DetailBoxGroup label="Task summary fields" className="kanban-detail-summary-group">
+        {brief.fields.map(({ label, value, warning, classification }) => (
+          <DetailField
+            key={label}
+            label={label}
+            className={
+              classification
+                ? "kanban-detail-classification-field"
+                : label === "Friction"
+                  ? "kanban-detail-friction-field"
+                  : undefined
+            }
+          >
+            {warning && (
+              <span className="kanban-task-indicator-warning" aria-hidden="true">
+                !
+              </span>
+            )}
             {value}
           </DetailField>
         ))}
       </DetailBoxGroup>
-      {children}
     </section>
   );
 }

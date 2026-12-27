@@ -76,7 +76,6 @@ fn sums_all_pi_usage_by_model_and_splits_resumed_work_at_first_reopening() {
     add(&mut builder, true, vec![reply(16, "reviewer", usage(0.25))]);
     let details = builder.finish("### 2026-12-24 13:15 — Review decided");
     assert_eq!(details.reviewed, Reviewed::Yes);
-    assert!(details.extra_fixes);
     assert_eq!(
         details
             .rows
@@ -232,7 +231,6 @@ fn missing_usage_is_not_zero_and_model_changes_alone_do_not_count_as_reviews() {
     );
     let details = builder.finish("");
     assert_eq!(details.reviewed, Reviewed::No);
-    assert!(!details.extra_fixes);
     assert_eq!(details.rows.len(), 2);
     assert_eq!(details.rows[0].known_cost_usd, Some(0.25));
     assert!(details.rows[0].incomplete);

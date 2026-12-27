@@ -384,7 +384,7 @@
       "reason": "Mock the new lazy Monaco seam without changing restoration assertions."
     },
     "src/__tests__/RecordedSessionResume.test.tsx": {
-      "bytes": 12453,
+      "bytes": 12418,
       "reason": "Exercise the Kanban header and finished Cockpit placement through the real Resume control as well as the existing launch and refusal paths."
     },
     "src/__tests__/RemoteCiIndicator.component.test.tsx": 10765,

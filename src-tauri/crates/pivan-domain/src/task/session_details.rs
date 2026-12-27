@@ -65,7 +65,6 @@ impl SessionRole {
 pub struct TaskSessionDetails {
     pub rows: Vec<SessionRow>,
     pub reviewed: Reviewed,
-    pub extra_fixes: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -145,7 +144,6 @@ fn record_usage_cost(row: &mut SessionRow, usage: Option<&Value>) {
 pub struct SessionDetailsBuilder {
     rows: Vec<SessionRow>,
     reopened: Option<i64>,
-    extra_fixes: bool,
     review_found: bool,
     worker_missing: bool,
 }
@@ -175,7 +173,6 @@ impl SessionDetailsBuilder {
         Self {
             rows: planning.into_iter().collect(),
             reopened: reopen.and_then(|transition| timestamp(transition.at.as_deref()?)),
-            extra_fixes: reopen.is_some(),
             review_found: false,
             worker_missing: false,
         }
@@ -347,7 +344,6 @@ impl SessionDetailsBuilder {
             } else {
                 Reviewed::No
             },
-            extra_fixes: self.extra_fixes,
         }
     }
 }

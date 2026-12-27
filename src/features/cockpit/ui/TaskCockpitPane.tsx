@@ -439,11 +439,6 @@ export function TaskCockpitPane() {
               openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }),
             )
           }
-          onOpenIndicator={(indicator) => {
-            if (!tabAvailability[indicator]) return false;
-            dispatch(cockpitRailPanelSet(indicator));
-            return true;
-          }}
           onResumeDispatcher={resumeDetailsDispatcher}
           dispatcherSaving={dispatcherSaving}
           dispatcherError={dispatcherError}

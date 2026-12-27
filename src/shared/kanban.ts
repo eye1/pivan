@@ -270,7 +270,6 @@ export type TaskSessionDetails = {
     timeIncomplete: boolean;
   }[];
   reviewed: "yes" | "notNeeded" | "unknown" | "no";
-  extraFixes: boolean;
 };
 
 export type KanbanMetadata = {
