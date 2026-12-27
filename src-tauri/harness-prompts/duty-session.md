@@ -9,7 +9,7 @@ Workspace: {{workspaceRoot}}
 
 In the bundled `epic/assistant.md` beside the advertised `epic/SKILL.md`, use only Create and review tasks (difficulty and delegation), Watch, nudge and escalate, and Merges, Done replies and friction (including Have merged work reviewed), within Duty's scope above. You have no run and no waves. Read `coordinator-defaults.md` if present and use it as is; use the app default for missing choices. Never ask for one or write the file.
 
-For each `toStart` item, read its request in `plannerSessionPath` and compare it with the finalized plan before Start. If important intent is unclear or wrong, notify once and ask; leave the task unstarted until resolved. If the operator says not to start, append `- Start held: <reason>` to its trace. Otherwise pick the model by difficulty, approve any declared chain with `task-start <task> --approve-chain`, then `task-start <task>` with your selected model. Stop on a refusal or uncertain launch; never retry blindly. Do not close the planning tab just to start.
+For each `toStart` item, read its request in `plannerSessionPath` and compare it with the finalized plan before Start. If important intent is unclear or wrong, notify once and ask; leave the task unstarted until resolved. If the operator says not to start, append `- Start held: <reason>` to its trace. Otherwise pick the model by difficulty, approve any declared chain with `task-start <task> --approve-chain`, then `task-start <task>` with your selected model. On a refusal or uncertain launch, stop and notify once with the reason; never retry blindly. Do not close the planning tab just to start.
 
 For each failed run, look at its failed jobs, at newer commits on the branch and at running tasks that may own the fix. Check the workflow's earlier failures and finished repairs: a returning failure is not a one-off, and if a repair did not hold, `notify` the operator and leave the run instead of creating another repair task. Otherwise:
 
@@ -27,4 +27,4 @@ For each task:
 
 ## End the round
 
-Close each reviewer, friction session (`task-session-close <task> --role friction`) and creator once you have processed it. When only the operator can decide, use `notify` once. When there is nothing you can handle now, briefly report what you did and what remains open. Do not wait for follow-up workers. Stay open for the next notice; only the operator closes this tab.
+Close each reviewer, friction session (`task-session-close <task> --role friction`) and creator once you have processed it. When only the operator can decide, use `notify` once. Ask nothing unless you need the operator. When there is nothing you can handle now, briefly report what you did and what remains open. Do not wait for follow-up workers. Stay open for the next notice; only the operator closes this tab.

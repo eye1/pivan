@@ -63,7 +63,7 @@ Seek the highest-value outcome within the goal using the [lightest mechanism](..
 
 ### Start a published task
 
-Check the finalized plan before Start. A settled planner can stay open; a busy one blocks Start. For **Plan ready** from a dialog assignment, Autostart off waits for the operator. On allows you to start, or Duty to take over if you leave. Approve a declared chain before starting its root.
+Check the finalized plan before Start. A settled planner can stay open; a busy one blocks Start. For **Plan ready** from a dialog assignment, Autostart off waits for the operator. On means start it without asking once the plan is right; Duty takes over if you leave. To hold it, ask the operator to start it later and say so. Approve a declared chain before starting its root.
 
 ### Check the plan against the request
 
