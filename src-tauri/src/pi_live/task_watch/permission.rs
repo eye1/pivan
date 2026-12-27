@@ -74,7 +74,15 @@ impl<'a> Caller<'a> {
                 let task = task_reference(Path::new(&binding.workspace), task, true)?;
                 self.check_task(binding, &task)?;
                 let sid = on_task(handles, binding, &task, role, None, |id| self.reaches(id))?;
-
+                if handles
+                    .get(sid)
+                    .is_some_and(|handle| handle.watch_role() == Role::Planning)
+                    && store::read(&binding.store, &binding.workspace, |w| {
+                        w.waiting_for_plan(&task, &binding.transcript)
+                    })?
+                {
+                    return Err("The operator handles this planner until its plan is ready".into());
+                }
                 (sid, "task", task)
             }
             (None, Some(request)) => (

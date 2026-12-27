@@ -135,6 +135,7 @@ export function NewPiSessionCreateTaskFields({
   createTaskCategory,
   createTaskEpicId,
   createTaskIdea,
+  owner,
   roughIdeaOptional,
   createTaskIdeaRef,
   onCreateTaskPaste,
@@ -151,6 +152,10 @@ export function NewPiSessionCreateTaskFields({
   createTaskCategory: GuidedCreateTaskTemplateId;
   createTaskEpicId: string;
   createTaskIdea: string;
+  owner: Pick<
+    ReturnType<typeof import("../hooks/useCreateTaskOwner").useCreateTaskOwner>,
+    "options" | "selectedKey" | "select"
+  >;
   roughIdeaOptional: boolean;
   createTaskIdeaRef: RefObject<HTMLTextAreaElement | null>;
   onCreateTaskPaste?: ClipboardEventHandler<HTMLTextAreaElement>;
@@ -188,6 +193,20 @@ export function NewPiSessionCreateTaskFields({
         noMatchesText="No epics match the current filter."
         onOpenChange={onPickerOpenChange}
       />
+
+      {owner.options.length > 0 ? (
+        <FilterableSingleSelectField
+          label="Looked after by"
+          items={owner.options}
+          selectedKey={owner.selectedKey}
+          getKey={(item) => item.id}
+          getLabel={(item) => item.label}
+          getFilterText={(item) => item.label}
+          onChange={(item) => owner.select(item.id)}
+          disabled={starting}
+          onOpenChange={onPickerOpenChange}
+        />
+      ) : null}
 
       <FilterableSingleSelectField<TaskTypeOption>
         label="Task type"

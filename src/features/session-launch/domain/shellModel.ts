@@ -15,7 +15,7 @@ export interface PiSessionTabInfo {
   savedGrouping?: PiSessionSavedGrouping & { path: string };
 }
 
-interface DisplayedPiSessionTab extends PiSessionTabInfo {
+export interface DisplayedPiSessionTab extends PiSessionTabInfo {
   groupId?: string | null;
   displayRole?: PiSessionDisplayType;
 }

@@ -164,7 +164,7 @@
         "src/services/storageUsage.ts",
         "src/services/stateLog.ts",
         "src/services/taskCreated.ts",
-        "src/services/creatorAutostart.ts",
+        "src/services/creatorOptions.ts",
         "src/services/kanbanStartClaim.ts",
         "src/services/taskRetention.ts",
         "src/services/claudeCodeSubscription.ts",

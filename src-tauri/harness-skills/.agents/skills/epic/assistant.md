@@ -63,7 +63,7 @@ Seek the highest-value outcome within the goal using the [lightest mechanism](..
 
 ### Start a published task
 
-Wait for the finalized plan and check it before Start. A settled planner may stay open; a busy one still blocks Start. Autostart allows Duty to take over if you leave, so pass false to hold it. Approve a declared chain separately before starting its root.
+Check the finalized plan before Start. A settled planner can stay open; a busy one blocks Start. For **Plan ready** from a dialog assignment, Autostart off waits for the operator. On allows you to start, or Duty to take over if you leave. Approve a declared chain before starting its root.
 
 ### Check the plan against the request
 

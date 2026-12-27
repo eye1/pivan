@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod delivery;
 pub mod eviction;
+pub mod ready;
 pub mod relations;
 pub mod turn;
 
@@ -22,6 +23,7 @@ pub struct Watches {
     creators_without_watch: BTreeSet<String>,
     created_tasks: BTreeMap<String, (String, String)>,
     creator_launches: BTreeMap<String, Option<i64>>,
+    quiet_creators: BTreeMap<String, String>,
     publications: BTreeMap<String, Publication>,
     inbox: BTreeMap<String, Vec<IdleEvent>>,
 }
@@ -32,6 +34,8 @@ pub struct Publication {
     pub creator: String,
     pub identity: String,
     pub opted_in_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ready: Option<ready::Recipient>,
 }
 
 impl Watches {
@@ -132,6 +136,16 @@ impl Watches {
         request_id: String,
         subscribe: bool,
     ) -> Result<(), String> {
+        self.set_delegation(creator, subscriber, Some(request_id), subscribe)
+    }
+
+    fn set_delegation(
+        &mut self,
+        creator: String,
+        subscriber: String,
+        request_id: Option<String>,
+        subscribe: bool,
+    ) -> Result<(), String> {
         self.check_creator_capacity().map_err(Limit::message)?;
         if subscribe {
             self.check_watch_capacity(&subscriber)
@@ -140,7 +154,9 @@ impl Watches {
         } else {
             self.creators_without_watch.insert(creator.clone());
         }
-        self.creator_request_ids.insert(creator.clone(), request_id);
+        if let Some(request_id) = request_id {
+            self.creator_request_ids.insert(creator.clone(), request_id);
+        }
         self.delegated_creators.insert(creator, subscriber);
         Ok(())
     }
@@ -204,6 +220,13 @@ impl Watches {
                 creator: creator.into(),
                 identity: identity.into(),
                 opted_in_at: self.creator_launches.get(creator).copied().flatten(),
+                ready: self
+                    .quiet_creators
+                    .get(creator)
+                    .map(|rpc| ready::Recipient {
+                        assistant: owner.clone(),
+                        planner_session_id: rpc.clone(),
+                    }),
             },
         );
         self.created_tasks
@@ -228,6 +251,7 @@ impl Watches {
 
     fn remove_creator(&mut self, creator: &str) -> Option<String> {
         self.creator_launches.remove(creator);
+        self.quiet_creators.remove(creator);
         self.creators_without_watch.remove(creator);
         let subscriber = self.delegated_creators.remove(creator)?;
         self.finish_creator_request(creator, &subscriber);
@@ -267,7 +291,7 @@ impl Watches {
                 && prior.source.role == event.source.role
                 && prior.source.creator_request_id == event.source.creator_request_id
         }) {
-            if prior.time <= event.time {
+            if prior.time <= event.time && prior.payload.ended_with != ready::PLAN_READY {
                 *prior = event;
             }
         } else {

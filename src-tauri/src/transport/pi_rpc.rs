@@ -182,23 +182,23 @@ pub(crate) async fn pi_rpc_task_created_acknowledge(
 }
 
 #[tauri::command]
-pub(crate) async fn creator_autostart(
+pub(crate) async fn creator_options(
     session_id: String,
+    assistant_id: Option<String>,
+    autostart: bool,
     state: State<'_, RpcGlobalState>,
-) -> Result<(), String> {
+) -> Result<Option<&'static str>, String> {
     let sessions = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = workspace_ops::current_workspace_root()?;
-        let channel = sessions
-            .lock()
-            .map_err(|e| e.to_string())?
-            .get(&session_id)
-            .ok_or("session-unavailable")?
-            .task_created_channel
-            .clone()
-            .ok_or("Publication channel unavailable")?;
-        let mut channel = channel.lock().map_err(|e| e.to_string())?;
-        channel.record_autostart(&workspace, pi_rpc_ops::task_watch::record_creator_launch)
+        let handles = sessions.lock().map_err(|error| error.to_string())?;
+        pi_rpc_ops::task_watch::creator::configure(
+            &handles,
+            &workspace,
+            &session_id,
+            assistant_id.as_deref(),
+            autostart,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
