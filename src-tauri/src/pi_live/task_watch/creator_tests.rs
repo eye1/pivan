@@ -29,11 +29,11 @@ impl World {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().canonicalize().unwrap();
-        let _isolated = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
+        let isolated = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
         fs::create_dir_all(store::path().unwrap().parent().unwrap()).unwrap();
         Self {
             root,
-            _isolated,
+            _isolated: isolated,
             workspace,
             handles: Arc::new(Mutex::new(HashMap::new())),
             children: Vec::new(),
@@ -120,8 +120,8 @@ impl Drop for World {
             handles.clear();
         }
         for child in &mut self.children {
-            let _ = child.kill();
-            let _ = child.wait();
+            drop(child.kill());
+            drop(child.wait());
         }
     }
 }
