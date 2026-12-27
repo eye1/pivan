@@ -452,7 +452,8 @@ describe("Kanban board presentation", () => {
           const sessions = await detail.findByRole("list", {
             name: "Sessions by model, turns, working time and cost",
           });
-          expect(within(sessions).getByText("Unknown turns · Unknown · $1.21")).toBeVisible();
+          const row = within(sessions).getByRole("listitem");
+          expect(row).toHaveTextContent("Unknown turns Unknown $1.21");
           expect(readSessions).toHaveBeenCalledWith(task.path);
         }
         for (const region of [detail, card]) {
@@ -495,10 +496,11 @@ describe("Kanban board presentation", () => {
           name: "Sessions by model, turns, working time and cost",
         }),
       );
-      expect(sessions.getByText("1 turn · 1 min · $1.25")).toBeVisible();
+      expect(sessions.getByRole("listitem")).toHaveTextContent("1 turn 1 min $1.25");
       readSessions.mockResolvedValue(sessionDetails(2.5, 120_000, 42));
       act(() => listenDone.mock.calls[0][0]({ sessionId: "unrelated-session" }));
-      expect(await sessions.findByText("42 turns · 2 min · $2.50")).toBeVisible();
+      expect(await sessions.findByText("42 turns")).toBeVisible();
+      expect(sessions.getByRole("listitem")).toHaveTextContent("42 turns 2 min $2.50");
       expect(readSessions).toHaveBeenLastCalledWith(task.path);
     } finally {
       readSessions.mockRestore();

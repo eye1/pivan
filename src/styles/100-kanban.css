@@ -827,8 +827,8 @@
 
 .kanban-task-sessions ul {
   display: grid;
-  grid-template-columns: max-content minmax(0, max-content) max-content;
-  gap: 3px 8px;
+  grid-template-columns: max-content minmax(0, max-content) repeat(3, max-content);
+  gap: 3px 4px;
   min-width: 0;
   margin: 0;
   padding: 5px 0 0;
@@ -850,7 +850,7 @@
   text-overflow: ellipsis;
 }
 
-.kanban-task-sessions li > :last-child {
+.kanban-task-sessions li > :nth-child(n + 3) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -865,7 +865,7 @@
   }
 
   .kanban-detail-content-kanban .kanban-task-indicators:has(> .secondary-button) {
-    flex-basis: 105px;
+    flex-basis: 80px;
   }
 
   .kanban-detail-content-kanban .kanban-task-indicators > .secondary-button {
