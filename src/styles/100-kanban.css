@@ -946,6 +946,10 @@
   font-size: 11px;
 }
 
+.kanban-pr-ci-section {
+  container-type: inline-size;
+}
+
 .kanban-pr-ci-section h4 {
   margin: 10px 0 5px;
   color: var(--text-soft);

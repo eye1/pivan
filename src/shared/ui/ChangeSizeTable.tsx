@@ -4,7 +4,7 @@ import {
   formatCharacterDelta,
   formatCount,
   formatDeltaCompact,
-  type ChangeSize,
+  type ChangeSizeBreakdown,
   type ChangeSizeCounts,
 } from "../changeSize";
 
@@ -40,7 +40,7 @@ export function ChangeSizeTable({
   onToggleCategory,
   showLines = true,
 }: {
-  size: ChangeSize;
+  size: ChangeSizeBreakdown;
   caption: string;
   expandedCategories: ReadonlySet<string>;
   onToggleCategory: (id: string) => void;
@@ -48,7 +48,8 @@ export function ChangeSizeTable({
 }) {
   const headline = size.categories.filter((category) => category.headline);
   const excluded = size.categories.filter((category) => !category.headline);
-  const body = (category: ChangeSize["categories"][number]) => {
+  const note = changeSizeNote(size);
+  const body = (category: ChangeSizeBreakdown["categories"][number]) => {
     const expandable = category.languages.length > 1;
     const expanded = expandable && expandedCategories.has(category.id);
     const single = category.languages.length === 1 ? category.languages[0].language : null;
@@ -120,7 +121,7 @@ export function ChangeSizeTable({
           ) : null}
         </tbody>
       </table>
-      <p className="change-size-note">{changeSizeNote(size)}</p>
+      {note && <p className="change-size-note">{note}</p>}
     </div>
   );
 }

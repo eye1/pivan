@@ -3,7 +3,7 @@ import { BarChart } from "echarts/charts";
 import { GridComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
 import { init, use as registerEchartsModules, type ECharts } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
-import { changeSizeNote, type ChangeSize } from "../changeSize";
+import { changeSizeNote, type ChangeSizeBreakdown } from "../changeSize";
 import { ChangeSizeTable } from "./ChangeSizeTable";
 import {
   CHANGE_SIZE_CHART_GRID_TOP,
@@ -59,7 +59,7 @@ function ChangeSizeChart({
   expandedCategories,
   onToggleCategory,
 }: {
-  size: ChangeSize;
+  size: ChangeSizeBreakdown;
   metric: ChangeSizeMetric;
   caption: string;
   expandedCategories: ReadonlySet<string>;
@@ -148,7 +148,7 @@ function ChangeSizeChart({
   );
 }
 
-export function ChangeSizeView({ size, caption }: { size: ChangeSize; caption: string }) {
+export function ChangeSizeView({ size, caption }: { size: ChangeSizeBreakdown; caption: string }) {
   const [view, setView] = useState<ChangeSizeViewMode>("characters");
   const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -201,7 +201,7 @@ export function ChangeSizeView({ size, caption }: { size: ChangeSize; caption: s
             onToggleCategory={toggleCategory}
           />
           <p className="change-size-total-line">{changeSizeTotalText(size, view)}</p>
-          <p className="change-size-note">{note}</p>
+          {note && <p className="change-size-note">{note}</p>}
         </>
       )}
     </div>

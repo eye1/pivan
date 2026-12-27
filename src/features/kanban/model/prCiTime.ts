@@ -73,6 +73,21 @@ function resultSeconds(run: KanbanCiTimeRun): number | null {
   return (Date.parse(run.completedAt) - Date.parse(run.requestedAt)) / 1000;
 }
 
+export function summarizeCiTime(runs: readonly KanbanCiTimeRun[]) {
+  let used: number | null = null;
+  let slowest: number | null = null;
+  for (const run of runs) {
+    for (const runner of run.runners) used = (used ?? 0) + runner.seconds;
+    const response = resultSeconds(run);
+    if (response !== null) slowest = Math.max(slowest ?? 0, response);
+  }
+  return {
+    resultMinutes: slowest === null ? null : minuteValue(slowest),
+    usedMinutes: used === null ? null : minuteValue(used),
+    count: runs.length,
+  };
+}
+
 export function presentPrCiTime(record: KanbanCiTime) {
   const runs = [...record.runs].sort(
     (a, b) =>
@@ -80,33 +95,24 @@ export function presentPrCiTime(record: KanbanCiTime) {
       a.runId - b.runId ||
       a.attempt - b.attempt,
   );
-  let used = 0;
-  let slowest: number | null = null;
-  const rows = [];
-  for (const run of runs) {
-    used += run.runners.reduce((total, runner) => total + runner.seconds, 0);
+  const rows = runs.map((run) => {
     const response = resultSeconds(run);
-    if (response !== null) slowest = Math.max(slowest ?? 0, response);
-    rows.push({
+    return {
       ...run,
       href: `https://github.com/${record.headRepository}/actions/runs/${run.runId}/attempts/${run.attempt}`,
       result: response === null ? null : `result after ${formatCiMinutes(response)}`,
-    });
-  }
-  const count = runs.length;
-  const hasRunnerTime = runs.some((run) => run.runners.length > 0);
-  const usedSummary = hasRunnerTime ? `${formatCiMinutes(used)} used` : "used time unavailable";
+    };
+  });
+  const totals = summarizeCiTime(runs);
+  const { count, resultMinutes, usedMinutes } = totals;
+  const usedSummary = usedMinutes === null ? "used time unavailable" : `${usedMinutes} min used`;
   const summary = `CI time · ${count} ${count === 1 ? "run" : "runs"} · ${usedSummary}`;
   return {
     rows,
-    totals: {
-      resultMinutes: slowest === null ? null : minuteValue(slowest),
-      usedMinutes: hasRunnerTime ? minuteValue(used) : null,
-      count,
-    },
+    totals,
     summary:
-      slowest === null
+      resultMinutes === null
         ? summary
-        : `${summary} · ${count > 1 ? "slowest " : ""}result after ${formatCiMinutes(slowest)}`,
+        : `${summary} · ${count > 1 ? "slowest " : ""}result after ${resultMinutes} min`,
   };
 }

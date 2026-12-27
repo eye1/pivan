@@ -2,7 +2,8 @@ import {
   formatCharacterDelta,
   formatCount,
   formatDelta,
-  type ChangeSize,
+  sumChangeSizes,
+  type ChangeSizeBreakdown,
 } from "../../../shared/changeSize";
 import {
   deriveTaskBrief,
@@ -11,7 +12,9 @@ import {
   type KanbanCard,
 } from "./kanbanBoard";
 import type { TaskSessionDetails, TaskSessionKind } from "../../../shared/kanban";
+import type { KanbanBranchPrSnapshot } from "./kanbanBranchPr";
 import { formatTaskModel } from "./modelIdentity";
+import { summarizeCiTime } from "./prCiTime";
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
 
 export function gitContextFailure(inventory: GitStatusInventory) {
@@ -172,7 +175,25 @@ export function projectTaskDetails(card: KanbanCard, traceabilityReason: string 
   };
 }
 
-export function formatRecordedChangeSizeSummary(size: ChangeSize): string {
+export function summarizeTaskPrMeasurements(
+  repositories: KanbanBranchPrSnapshot["repositoryRecords"],
+) {
+  const prs = repositories.flatMap(({ pullRequests }) => pullRequests);
+  if (prs.length < 2) return null;
+  const sizes = prs.flatMap(({ changeSize }) => (changeSize ? [changeSize] : []));
+  const timings = prs.flatMap(({ ciTime }) => (ciTime ? [ciTime] : []));
+  const runs = timings.flatMap(({ runs }) => runs);
+  return {
+    prCount: prs.length,
+    size: sizes.length ? { covered: sizes.length, breakdown: sumChangeSizes(sizes) } : null,
+    ci: runs.length ? { covered: timings.length, totals: summarizeCiTime(runs) } : null,
+  };
+}
+
+export function formatRecordedChangeSizeSummary(
+  size: ChangeSizeBreakdown,
+  label = "Change size",
+): string {
   const total = size.totals.headline;
-  return `Change size · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatCharacterDelta(total)} chars`;
+  return `${label} · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatCharacterDelta(total)} chars`;
 }

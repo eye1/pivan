@@ -4,8 +4,11 @@ import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
-import { formatCiMinutes, presentPrCiTime } from "../model/prCiTime";
-import { formatRecordedChangeSizeSummary } from "../model/taskDetailPresentation";
+import { formatCiMinutes, presentPrCiTime, type summarizeCiTime } from "../model/prCiTime";
+import {
+  formatRecordedChangeSizeSummary,
+  summarizeTaskPrMeasurements,
+} from "../model/taskDetailPresentation";
 import {
   pullRequestProviderState,
   type PullRequestStateCheck,
@@ -134,20 +137,7 @@ function RecordedCiTime({
   const multiple = totals.count > 1;
   return (
     <PrMeasurement initiallyOpen={initiallyOpen} summary={summary} openSummary="CI time">
-      <dl className="pr-ci-time-totals" aria-label="CI time totals">
-        <div>
-          <dt>{multiple ? "Slowest result (min)" : "Result after (min)"}</dt>
-          <dd>{totals.resultMinutes ?? "Unknown"}</dd>
-        </div>
-        <div>
-          <dt>Used (min)</dt>
-          <dd>{totals.usedMinutes ?? "Unknown"}</dd>
-        </div>
-        <div>
-          <dt>Runs</dt>
-          <dd>{totals.count}</dd>
-        </div>
-      </dl>
+      <CiTimeFigures totals={totals} />
       <ul className="pr-ci-time-runs" aria-label="CI run attempts">
         {rows.map((run) => (
           <li key={`${run.runId}:${run.attempt}`}>
@@ -172,15 +162,64 @@ function RecordedCiTime({
   );
 }
 
+function CiTimeFigures({ totals }: { totals: ReturnType<typeof summarizeCiTime> }) {
+  return (
+    <dl className="pr-ci-time-totals" aria-label="CI time totals">
+      <div>
+        <dt>{totals.count > 1 ? "Slowest result (min)" : "Result after (min)"}</dt>
+        <dd>{totals.resultMinutes ?? "Unknown"}</dd>
+      </div>
+      <div>
+        <dt>Used (min)</dt>
+        <dd>{totals.usedMinutes ?? "Unknown"}</dd>
+      </div>
+      <div>
+        <dt>Runs</dt>
+        <dd>{totals.count}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function MergedPrMeasurements({
+  report: { prCount, size, ci },
+}: {
+  report: NonNullable<ReturnType<typeof summarizeTaskPrMeasurements>>;
+}) {
+  const coverage = (covered: number) =>
+    `${covered === prCount ? prCount : `${covered} of ${prCount}`} PRs`;
+  if (!size && !ci) return null;
+  return (
+    <div className="pr-measurements" role="group" aria-label="Combined PR report">
+      {size && (
+        <PrMeasurement
+          initiallyOpen
+          summary={formatRecordedChangeSizeSummary(
+            size.breakdown,
+            `Change size · sum of ${coverage(size.covered)}`,
+          )}
+        >
+          <ChangeSizeView size={size.breakdown} caption="Combined PR change size" />
+        </PrMeasurement>
+      )}
+      {ci && (
+        <PrMeasurement initiallyOpen summary={`CI time · ${coverage(ci.covered)}`}>
+          <CiTimeFigures totals={ci.totals} />
+        </PrMeasurement>
+      )}
+    </div>
+  );
+}
+
 function PullRequestEvidenceList({
   repositoryRecords,
   prChecks,
+  initiallyOpen,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
   prChecks?: PullRequestStateChecks;
+  initiallyOpen: boolean;
 }) {
-  const initiallyOpen =
-    repositoryRecords.reduce((count, repo) => count + repo.pullRequests.length, 0) < 3;
   return (
     <ul
       className="kanban-detail-list kanban-pr-ci-evidence-list"
@@ -255,11 +294,17 @@ export function TaskDetailPullRequestCiSection({
   prChecks?: PullRequestStateChecks;
   remoteCi?: KanbanRemoteCi;
 }) {
+  const report = hasRecordedPullRequests ? summarizeTaskPrMeasurements(repositoryRecords) : null;
   return (
     <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
       <h3>PR/CI</h3>
+      {report && <MergedPrMeasurements report={report} />}
       {hasRecordedPullRequests ? (
-        <PullRequestEvidenceList repositoryRecords={repositoryRecords} prChecks={prChecks} />
+        <PullRequestEvidenceList
+          repositoryRecords={repositoryRecords}
+          prChecks={prChecks}
+          initiallyOpen={!report}
+        />
       ) : (
         <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
       )}

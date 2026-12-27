@@ -1,14 +1,34 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { TaskDetailPullRequestCiSection } from "../features/kanban/ui/TaskDetailPullRequestCiSection";
 import { makeCiMonitorRecord } from "./factories/ci";
 import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
-import type { KanbanCiTime, KanbanPullRequest } from "../shared/kanban";
+import type { KanbanChangeSize, KanbanCiTime, KanbanPullRequest } from "../shared/kanban";
+
+vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
+
+const counts = { files: 1, linesAdded: 2, linesRemoved: 3, charsAdded: 40, charsRemoved: 90 };
+const changeSize: KanbanChangeSize = {
+  schemaVersion: 1,
+  baseCommit: "a".repeat(40),
+  mergeCommit: "b".repeat(40),
+  measuredAt: "2026-12-25T10:00:00Z",
+  fallback: { used: false, reason: null },
+  rulesSource: "default",
+  rulesVersion: "default-1",
+  truncated: false,
+  renameCount: 0,
+  binaryFiles: 0,
+  totals: { headline: counts, all: counts },
+  categories: [
+    { ...counts, id: "production", label: "Production code", headline: true, languages: [] },
+  ],
+};
 
 it.each([
   [1, 1],
   [2, 2],
-  [3, 1],
+  [4, 1],
   [1, 0],
 ])("presents CI time for %i PRs with %i measured runs", (count, measuredRuns) => {
   const recordedAt = "2026-12-25T10:00:00Z";
@@ -40,7 +60,7 @@ it.each([
   } else if (measuredRuns === 0) {
     record.runs = [{ ...run, completedAt: null, runners: [] }];
   }
-  const pullRequests: KanbanPullRequest[] = [record, { ...record, runs: [] }, undefined]
+  const pullRequests: KanbanPullRequest[] = [record, { ...record, runs: [] }, undefined, undefined]
     .slice(0, count)
     .map((ciTime, index) => ({
       number: index + 1,
@@ -49,6 +69,7 @@ it.each([
       ci: "success",
       taskLink: null,
       ciTime,
+      changeSize: index === 0 || index === 2 ? changeSize : undefined,
     }));
   const snapshot = buildKanbanBranchPrSnapshot(
     {
@@ -78,14 +99,32 @@ it.each([
       hasRecordedPullRequests
     />,
   );
-  const summary = screen.getByText(/^CI time(?: ·|$)/);
-  expect(summary.closest("details")?.open).toBe(count < 3);
-  if (count === 3) {
-    expect(summary).toHaveTextContent("1 run · <0.1 min used · result after 1.0 min");
+  const list = screen.getByRole("list", { name: "Repository PR and CI evidence" });
+  const summary = within(list).getByText(/^CI time(?: ·|$)/);
+  const sizeSummary = within(list).getAllByText(/^Change size ·/)[0];
+  expect(summary.closest("details")?.open).toBe(count === 1);
+  expect(sizeSummary.closest("details")?.open).toBe(count === 1);
+  const report = screen.queryByRole("group", { name: "Combined PR report" });
+  if (count > 1) {
+    expect(report?.nextElementSibling).toBe(list);
+    const combined = within(report!);
+    const mergedSize = combined.getByText(
+      count === 2 ? /^Change size · sum of 1 of 2 PRs/ : /^Change size · sum of 2 of 4 PRs/,
+    );
+    const mergedCi = combined.getByText(count === 2 ? "CI time · 2 PRs" : "CI time · 2 of 4 PRs");
+    expect(mergedSize.closest("details")?.open).toBe(true);
+    expect(mergedCi.closest("details")?.open).toBe(true);
+    expect(combined.getByLabelText("CI time totals")).toBeVisible();
+    expect(combined.queryByRole("list", { name: "CI run attempts" })).toBeNull();
+    expect(within(list).queryByRole("list", { name: "CI run attempts" })).toBeNull();
+    fireEvent.click(mergedSize);
+    expect(mergedSize.closest("details")?.open).toBe(false);
     fireEvent.click(summary);
+  } else {
+    expect(report).toBeNull();
   }
   expect(summary).toHaveTextContent(/^CI time$/);
-  const totals = screen.getByLabelText("CI time totals");
+  const totals = within(list).getByLabelText("CI time totals");
   expect(Array.from(totals.querySelectorAll("dd"), (value) => value.textContent)).toEqual(
     measuredRuns === 2
       ? ["2.0", "2.1", "2"]

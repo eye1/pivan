@@ -4,7 +4,7 @@ import {
   formatCompactCount,
   formatCount,
   formatDelta,
-  type ChangeSize,
+  type ChangeSizeBreakdown,
   type ChangeSizeCounts,
 } from "../changeSize";
 
@@ -72,11 +72,11 @@ function escapeHtml(text: string) {
 }
 
 export function changeSizeChartRows(
-  size: ChangeSize,
+  size: ChangeSizeBreakdown,
   metric: ChangeSizeMetric,
   expandedCategories?: ReadonlySet<string>,
 ): ChartRow[] {
-  const rowsForCategory = (category: ChangeSize["categories"][number]): ChartRow[] => {
+  const rowsForCategory = (category: ChangeSizeBreakdown["categories"][number]): ChartRow[] => {
     const single = category.languages.length === 1 ? category.languages[0].language : null;
     const expandable = category.languages.length > 1;
     const excluded = !category.headline;
@@ -121,7 +121,7 @@ export function changeSizeChartHeight(rowCount: number): number {
   return rowCount * CHANGE_SIZE_CHART_ROW_HEIGHT + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
 }
 
-export function changeSizeTotalText(size: ChangeSize, metric: ChangeSizeMetric): string {
+export function changeSizeTotalText(size: ChangeSizeBreakdown, metric: ChangeSizeMetric): string {
   const total = size.totals.headline;
   const delta =
     metric === "characters"
@@ -132,7 +132,7 @@ export function changeSizeTotalText(size: ChangeSize, metric: ChangeSizeMetric):
 
 export function changeSizeChartLabel(
   caption: string,
-  size: ChangeSize,
+  size: ChangeSizeBreakdown,
   metric: ChangeSizeMetric,
   rows: readonly ChartRow[],
 ): string {

@@ -469,15 +469,13 @@ it("expands change size on the PR that recorded it, not its older sibling", () =
   const [recorded, older] = evidence.getAllByRole("listitem");
   const summary = within(recorded).getByText(/^Change size ·/);
   const disclosure = summary.closest("details")!;
-  expect(disclosure.open).toBe(true);
+  expect(disclosure.open).toBe(false);
   expect(older.querySelector("details")).toBeNull();
   fireEvent.click(summary);
-  expect(disclosure.open).toBe(false);
+  expect(disclosure.open).toBe(true);
   rerender(
     <KanbanTaskDetailContent card={cardFor({ kanban: { ...kanban } })} onOpenArtifact={vi.fn()} />,
   );
-  expect(disclosure.open).toBe(false);
-  fireEvent.click(summary);
   expect(disclosure.open).toBe(true);
   const body = within(disclosure);
   expect(body.getByRole("img", { name: /^Change size for .* #7, chars/ })).toBeVisible();
