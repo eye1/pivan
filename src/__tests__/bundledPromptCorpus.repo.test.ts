@@ -179,7 +179,11 @@ describe("app-owned prompt corpus", () => {
     ).toContain('"sourcePath": "/fixture/image.png"');
     expect(invoke).toHaveBeenCalledTimes(3);
     expect(
-      await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: workspace.root }),
+      await buildWorkspaceEpicAssistantPrompt({
+        epic,
+        workspaceRoot: workspace.root,
+        assistantTemplate: "builtin:coordinator",
+      }),
     ).toContain(epic.path);
     expect(
       await buildWorkspaceHarnessSyncRepairPrompt({ workspaceRoot: workspace.root }),

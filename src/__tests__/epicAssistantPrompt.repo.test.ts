@@ -17,8 +17,12 @@ const epic = {
   statusText: "🟡 In progress",
 };
 
-function prompt() {
-  return buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
+function coordinatorPrompt(target?: typeof epic) {
+  return buildWorkspaceEpicAssistantPrompt({
+    epic: target,
+    workspaceRoot: "/ws",
+    assistantTemplate: "builtin:coordinator",
+  });
 }
 
 function setupQuestionnaire(content: string) {
@@ -32,7 +36,7 @@ function setupQuestionnaire(content: string) {
 
 describe("buildWorkspaceEpicAssistantPrompt", () => {
   it("renders the selected epic context", async () => {
-    const text = await prompt();
+    const text = await coordinatorPrompt(epic);
     const epicFiles = [
       ["epic.md", "An assistant can report against the wrong epic"],
       ["repos.json", "Source investigation loses the repository router"],
@@ -47,26 +51,10 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).not.toMatch(/{{|}}/);
   });
 
-  it("returns the composed prompt bytes when no template is selected", async () => {
-    const substitutions: Record<string, string> = {
-      epicId: epic.id,
-      epicSlug: epic.slug,
-      epicPath: epic.path,
-      epicStatus: epic.statusText,
-      workspaceRoot: "/ws",
-      reposPath: `${epic.path}/repos.json`,
-      focus: `${epic.id} — ${epic.slug}`,
-    };
-    const fill = (id: "epic-assistant" | "epic-assistant-epic-context") =>
-      bundledPrompt(id).content.replace(/{{(\w+)}}/g, (_, key: string) => substitutions[key]);
-    substitutions.epicContext = fill("epic-assistant-epic-context").trimEnd();
-    expect(await prompt()).toBe(fill("epic-assistant"));
-  });
-
-  it("shapes an idea without an epic and names the command that attaches one", async () => {
-    const text = await buildWorkspaceEpicAssistantPrompt({ workspaceRoot: "/ws" });
-    expect(text.startsWith("You are a long-lived Pivan epic assistant focused on ")).toBe(true);
-    expect(text).toContain("pivan-harness session-epic");
+  it("renders the no-epic Coordinator prompt with the epic attachment command", async () => {
+    const text = await coordinatorPrompt();
+    expect(text).toContain("pivan-harness session-epic <epic>");
+    expect(text).toContain("Template guidance: Coordinator (builtin:coordinator,");
     expect(text).toContain("/ws");
     expect(text).not.toMatch(/{{|}}|epics\/E\d{4}-repohub/);
   });
@@ -93,7 +81,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       workspaceRoot: workspace.root,
       assistantTemplate,
     });
-    expect(text.startsWith(await prompt())).toBe(true);
+    expect(text).toContain(epic.path);
+    expect(text.match(/^## Template guidance:/gm)).toHaveLength(1);
     expect(text).toContain(`Template guidance: Example (${assistantTemplate.id}, ${relativePath})`);
     expect(text).toContain(["`````text", guidance, "`````"].join("\n"));
     expect(
@@ -125,9 +114,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
         workspaceRoot: "/ws",
         assistantTemplate,
       });
-      const base = await prompt();
-      expect(text.startsWith(base)).toBe(true);
-      const added = text.slice(base.length);
+      const added = text.slice(text.indexOf("\n## Template guidance:"));
       expect(added).toContain(
         `Template guidance: ${name} (${assistantTemplate}, ${asset.relativePath})`,
       );

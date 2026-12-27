@@ -59,13 +59,12 @@ enter normal Guided Create. Launch and autostart choices do not approve follow-u
 
 ## Epic assistant templates
 
-In **New AI Session → Epic assistant**, choose an epic, then optionally choose a **Template** (**No epic yet** offers none):
+In **New AI Session → Epic assistant**, choose an existing epic to see its **Template** picker:
 
-- **None** starts the ordinary epic assistant.
-- **Coordinator** takes on a fixed idea or a written spec, helps you shape an idea, or handles day-to-day requests without a goal. Choose Other for a custom direction.
+- **Coordinator** is selected by default. It takes on a fixed idea or a written spec, helps you shape an idea, or handles day-to-day requests without a goal. Choose Other for a custom direction.
 - **Improvement coordinator** runs the built-in types you choose, with an **All types** shortcut and optional focus or exclusions. **Run directly** is the default; **Analyse first, then decide** shows one overview and creates tickets only for the findings you pick. Epic retrospective follow-ups still need your agreement.
 
-Both templates combine unanswered run questions with any missing [workspace defaults](../src-tauri/harness-skills/.agents/skills/epic/assistant.md#workspace-defaults) in one questionnaire. The defaults setup also works without a template when the operator delegates work.
+For an existing epic, both built-ins combine unanswered run questions with any missing [workspace defaults](../src-tauri/harness-skills/.agents/skills/epic/assistant.md#workspace-defaults) in one questionnaire. [**No epic yet**](features.md#epic-assistant) hides the picker and starts Coordinator without the opening questionnaire.
 
 Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. Built-ins list first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection grants nothing: every epic assistant already has the same [authority](session-event-workflows.md#epic-assistant-authority). Resume restores the session history without reapplying a template.
 

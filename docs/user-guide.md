@@ -70,7 +70,7 @@ A task needs an epic to live in, and an epic needs to know which repository it w
 3. Choose **Start epic assistant**.
 4. Say what the project is. Two or three sentences are enough. If the code already exists, say where its repository is.
 
-The assistant discusses the idea with you: its goal, what is in and out of scope, which repositories it uses and how work should be validated. Answer in plain words. When you agree, it creates the epic. The epic then appears in the **Epics** tab, and the same session moves under it and stays its assistant, so you can keep planning there.
+Coordinator discusses the idea with you: its goal, what is in and out of scope, which repositories it uses and how work should be validated. Answer in plain words. When you agree, it creates the epic. The epic then appears in the **Epics** tab, and the same session moves under it and stays its Coordinator, so you can keep planning there.
 
 **About the repository.** You do not have to set anything up beforehand. If a session needs a repository it will ask for it, here or when you create the first task, and set it up with you. Two things are worth knowing:
 
@@ -181,7 +181,7 @@ Once the first task has merged, the routine is short.
 
 - **Queue ideas as they come.** Create tasks whenever you think of something and leave them in Intake. Start them when you are ready.
 - **Run several at once.** Each task has its own worktree, so tasks in the same repository do not collide while they work. Two tasks that edit the same lines will still conflict when the second one merges.
-- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session for one epic, or with **No epic yet** to shape a new idea. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. Choose [Coordinator or Improvement coordinator](epic-task-templates.md#epic-assistant-templates) to run a goal or improve the epic, or leave **Template** on **None** for the usual assistant.
+- **Keep an epic assistant open.** ⌘⇧N → **Epic assistant** starts a long-lived session for one epic, or with **No epic yet** to shape a new idea. Use it to discuss a design, ask what is in flight, or shape an idea before it becomes a task. An existing epic starts with [Coordinator selected](epic-task-templates.md#epic-assistant-templates); you can choose Improvement coordinator or one of the epic's own templates instead.
 - **Come back to old conversations.** ⌘⇧N → **Resume existing session** lists past sessions and searches them.
 - **Use a plain session for anything else.** ⌘⇧N → **Plain session** is an agent with no task attached.
 

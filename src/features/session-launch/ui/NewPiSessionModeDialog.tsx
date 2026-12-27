@@ -27,12 +27,12 @@ import {
   newSessionEpicChosen,
 } from "../../../store/slices/uiPrefsSlice";
 import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
-import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/piRpc";
+import type { PiResumeEpicFilter } from "../../../types/piRpc";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
 import { GuidedTaskImages } from "./GuidedTaskImages";
 import { useEpicAssistantTemplate, useEpicTaskTemplates } from "../hooks/useEpicTemplates";
-import type { EpicAssistantTemplate } from "../domain/epicAssistantTemplates";
+import type { ManualLaunchInput } from "../application/editorSessionLaunch";
 import { EpicAssistantTemplateField, EpicTemplateFeedback } from "./EpicTemplateFields";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
@@ -50,15 +50,11 @@ import {
   type TaskTypeOption,
 } from "./NewPiSessionModeDialogParts";
 
-export type NewPiSessionModeDialogStart = {
-  mode: NewPiSessionMode;
-  sessionName?: string;
-  overrides?: PiSessionOverrides;
-  epic?: EpicSummary;
-  assistantTemplate?: EpicAssistantTemplate;
-  guidedCreateTaskIntake?: GuidedCreateTaskIntake;
-  resumeSession?: PiResumeSessionSummary;
-};
+export type NewPiSessionModeDialogStart = ManualLaunchInput<
+  GuidedCreateTaskIntake,
+  PiSessionOverrides,
+  EpicSummary
+>;
 
 const NO_OPEN_TABS: readonly PiSessionTabInfo[] = [];
 
@@ -333,12 +329,12 @@ export function NewPiSessionModeDialog({
         }
       }
       await onStart({
-        mode,
+        ...(mode === "epic-assistant"
+          ? { mode, assistantTemplate: assistantTemplates.selection }
+          : { mode }),
         sessionName: canNameSession ? sessionName : undefined,
         overrides: mode === "resume" ? undefined : overridesRef.current?.buildOverrides(),
         epic: mode === "epic-assistant" ? (assistantEpic ?? undefined) : undefined,
-        assistantTemplate:
-          mode === "epic-assistant" && assistantEpic ? assistantTemplates.selection : undefined,
         guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
         resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
       });
