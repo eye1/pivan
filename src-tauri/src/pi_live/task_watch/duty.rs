@@ -1,4 +1,5 @@
 use super::{
+    creator_ready::{self, Scope},
     facts, starts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
     WatchSession,
 };
@@ -584,10 +585,18 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             .ok()
             .and_then(|root| root.to_str().map(str::to_owned))
     };
+    let announce = |workspace: &str, scope| {
+        if current().as_deref() == Some(workspace) {
+            if let Err(error) = creator_ready::announce(app, state, workspace, scope) {
+                eprintln!("[creator ready] {error}");
+            }
+        }
+    };
     match trigger {
         Trigger::DecisionsChanged => decisions_changed(app),
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
+            announce(&workspace, Scope::Workspace);
             let Some(since) = duty::on_since(&workspace) else {
                 return;
             };
@@ -610,6 +619,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             else {
                 return;
             };
+            announce(workspace, Scope::Task(&task));
             let Some(epic) = work::epic_of(&task) else {
                 return;
             };
@@ -632,6 +642,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             workspace,
             transcript,
         } => {
+            announce(&workspace, Scope::Creator(&transcript));
             if current().as_deref() != Some(&workspace) || duty::on_since(&workspace).is_none() {
                 return;
             }

@@ -68,6 +68,7 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
 
 export type GuidedCreateTaskIntake = GuidedCreateTaskInput & {
   autostartImplementation?: boolean;
+  assistantId?: string;
 };
 
 function guidedCreateTaskCategorySpec(

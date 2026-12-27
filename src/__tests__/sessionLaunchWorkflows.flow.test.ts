@@ -205,8 +205,9 @@ function guided(overrides: Partial<GuidedLaunchCapabilities> = {}) {
       effects.push("start");
       return 42;
     },
-    configureAutostart: async () => {
+    configureCreator: async () => {
       effects.push("consent");
+      return null;
     },
     name: async () => {
       effects.push("name");
@@ -272,7 +273,7 @@ describe("guided launch is distinct from ordinary launch", () => {
   });
   it("retains manual recovery warning for failed consent and rejects name failures before landing", async () => {
     const { ports, effects } = guided({
-      configureAutostart: async () => {
+      configureCreator: async () => {
         throw new Error("unsupported");
       },
     });

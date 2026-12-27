@@ -384,7 +384,7 @@ impl Channel {
         Ok(())
     }
 
-    pub(crate) fn record_autostart(
+    pub(crate) fn record_launch(
         &mut self,
         workspace: &Path,
         record: impl FnOnce(&Path, &Path) -> Result<(), String>,

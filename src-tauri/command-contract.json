@@ -122,7 +122,7 @@
     "background"
   ],
   "pi_rpc_task_created_acknowledge": ["session_id", "origin", "event_id", "state"],
-  "creator_autostart": ["session_id", "state"],
+  "creator_options": ["session_id", "assistant_id", "autostart", "state"],
   "kanban_start_claim": ["task_path", "release_token"],
   "task_successor_operation": ["operation", "id", "outcome"],
   "remote_ci_repair_task": [

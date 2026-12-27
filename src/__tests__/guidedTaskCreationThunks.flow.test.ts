@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
-import { recordCreatorAutostart } from "../services/creatorAutostart";
+import { setCreatorOptions } from "../services/creatorOptions";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { startGuidedCreateTaskSession } from "../features/session-launch/state/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -45,8 +45,8 @@ const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../services/creatorAutostart", () => ({
-  recordCreatorAutostart: vi.fn(async () => undefined),
+vi.mock("../services/creatorOptions", () => ({
+  setCreatorOptions: vi.fn(async () => undefined),
 }));
 
 vi.mock("../services/promptTemplates", () => ({
@@ -140,7 +140,7 @@ describe("startGuidedCreateTaskSession", () => {
     const before = store.getState();
     pendingCreatorMock.mockResolvedValue([delegatedRequest]);
     await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
       "guided-create-task-request-abc",
       undefined,
@@ -268,7 +268,7 @@ describe("startGuidedCreateTaskSession", () => {
       expect(prompt).toContain(`Category-specific analysis: ${label}`);
       expect(prompt).toContain(delegatedRequest.input.idea);
       expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
-      expect(recordCreatorAutostart).not.toHaveBeenCalled();
+      expect(setCreatorOptions).not.toHaveBeenCalled();
       expect(creatorOperationMock).toHaveBeenLastCalledWith(
         { sessionId: "caller", requestId: request.id },
         "started",
@@ -338,7 +338,11 @@ describe("startGuidedCreateTaskSession", () => {
       },
     ]);
     await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(recordCreatorAutostart).toHaveBeenCalledWith("guided-create-task-request-abc");
+    expect(setCreatorOptions).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      true,
+      undefined,
+    );
     expect(
       piRpcSendRawMock.mock.calls.some(([, raw]) => String(raw).includes('"modelId":"planning"')),
     ).toBe(true);
@@ -558,7 +562,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(result.prompt).toContain(staged.tempPath);
     expect(result.prompt).not.toContain(image.tempPath);
     expect(result.prompt).toContain("`task/task-create.md` → Create a new task");
-    expect(recordCreatorAutostart).toHaveBeenCalledWith(result.rpcSessionId);
+    expect(setCreatorOptions).toHaveBeenCalledWith(result.rpcSessionId, true, undefined);
     expect(closeSessionMock).not.toHaveBeenCalled();
   });
   it.each(["guided-create-image-retention", "guided-create-autostart-handoff"] as const)(
@@ -576,7 +580,7 @@ describe("startGuidedCreateTaskSession", () => {
         expect(piRpcStartSessionMock).not.toHaveBeenCalled();
         expect(prepareImagesMock).not.toHaveBeenCalled();
         expect(piRpcSendInputMock).not.toHaveBeenCalled();
-        expect(recordCreatorAutostart).not.toHaveBeenCalled();
+        expect(setCreatorOptions).not.toHaveBeenCalled();
       } finally {
         vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => bundledPrompt(id));
       }
@@ -595,7 +599,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(JSON.stringify(result.payload)).not.toContain("private image bytes");
     expect(closeSessionMock).toHaveBeenCalledOnce();
     expect(piRpcSendInputMock).not.toHaveBeenCalled();
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
   });
   it("preserves uncertain send and reports non-retryable launch identity", async () => {
     prepareImagesMock.mockResolvedValueOnce([staged]);
@@ -613,7 +617,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBe(
       "guided-create-task-20260615-230000Z",
     );
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
   });
   it("dispatches the pilot snapshot and custom session label without authorizing autostart", async () => {
     const store = createTestStore();
@@ -640,7 +644,7 @@ describe("startGuidedCreateTaskSession", () => {
       }),
       ["set_session_name"],
     );
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
     expect(payload.prompt).not.toContain("pivan-harness task-start");
   });
   it("dispatches type guidance for a blank built-in idea without images or autostart", async () => {
@@ -662,7 +666,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(payload.prompt).not.toContain("Inspect the attached screenshots");
     expect(piRpcSendInputMock).toHaveBeenCalledWith(payload.rpcSessionId, payload.prompt);
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
   });
   it("rejects a foreign pilot before creating a session or configuring consent", async () => {
     const store = createTestStore();
@@ -683,7 +687,7 @@ describe("startGuidedCreateTaskSession", () => {
         .unwrap(),
     ).rejects.toBeTruthy();
     expect(piRpcStartSessionMock).not.toHaveBeenCalled();
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
     expect(piRpcSendInputMock).not.toHaveBeenCalled();
   });
   it("captures session consent before the prompt, independently of later global preferences", async () => {
@@ -694,19 +698,40 @@ describe("startGuidedCreateTaskSession", () => {
         startGuidedCreateTaskSession({ intake: { ...intake, autostartImplementation: true } }),
       )
       .unwrap();
-    expect(recordCreatorAutostart).toHaveBeenCalledWith(payload.rpcSessionId);
-    expect(vi.mocked(recordCreatorAutostart).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(setCreatorOptions).toHaveBeenCalledWith(payload.rpcSessionId, true, undefined);
+    expect(vi.mocked(setCreatorOptions).mock.invocationCallOrder[0]).toBeLessThan(
       piRpcSendInputMock.mock.invocationCallOrder[0],
     );
     store.dispatch(guidedCreateAutostartChosen(false));
-    expect(recordCreatorAutostart).toHaveBeenCalledTimes(1);
+    expect(setCreatorOptions).toHaveBeenCalledTimes(1);
     expect(payload.prompt).not.toContain("pivan-harness task-start");
     expect(payload.prompt).toContain("after your turn ends");
     expect(payload.prompt).toContain("Never write that ticket again");
   });
 
+  it("sends the chosen assistant before the first prompt even without Autostart and preserves fallback warning", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const warning =
+      "That epic assistant is no longer available. Duty will look after the task if it is on.";
+    vi.mocked(setCreatorOptions).mockResolvedValueOnce(warning);
+    const payload = await store
+      .dispatch(
+        startGuidedCreateTaskSession({
+          intake: { ...intake, assistantId: "chosen-assistant", autostartImplementation: false },
+        }),
+      )
+      .unwrap();
+    expect(setCreatorOptions).toHaveBeenCalledWith(payload.rpcSessionId, false, "chosen-assistant");
+    expect(vi.mocked(setCreatorOptions).mock.invocationCallOrder[0]).toBeLessThan(
+      piRpcSendInputMock.mock.invocationCallOrder[0],
+    );
+    expect(payload.prompt).not.toContain("chosen-assistant");
+    expect(store.getState().uiPrefs.workspaceError).toContain(warning);
+  });
+
   it("preserves ticket creation and exposes manual recovery on incompatible app/runtime", async () => {
-    vi.mocked(recordCreatorAutostart).mockRejectedValueOnce(new Error("unsupported"));
+    vi.mocked(setCreatorOptions).mockRejectedValueOnce(new Error("unsupported"));
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     await store
@@ -732,7 +757,7 @@ describe("startGuidedCreateTaskSession", () => {
     });
     expect(payload.prompt).toContain("Task template: Improve architectural guardrails");
     expect(payload.prompt).not.toContain("pivan-harness task-start");
-    expect(recordCreatorAutostart).not.toHaveBeenCalled();
+    expect(setCreatorOptions).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
@@ -819,7 +844,7 @@ describe("startGuidedCreateTaskSession", () => {
       store.dispatch(userTabActivated(file));
       return 42;
     });
-    vi.mocked(recordCreatorAutostart).mockRejectedValueOnce(new Error("unsupported"));
+    vi.mocked(setCreatorOptions).mockRejectedValueOnce(new Error("unsupported"));
 
     const result = await store
       .dispatch(

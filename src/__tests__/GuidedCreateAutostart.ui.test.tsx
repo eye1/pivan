@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DisplayedPiSessionTab } from "../features/session-launch/domain/shellModel";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { listenDutyChanged, readDuty } from "../services/duty";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
@@ -34,13 +35,18 @@ beforeEach(() => {
     models: [{ provider: "fixture", id: "planner", thinkingLevels: ["low", "high"] }],
   });
 });
-function setup(remembered = false) {
+function setup(remembered = false, openTabs?: DisplayedPiSessionTab[]) {
   const store = createTestStore();
   store.dispatch(guidedCreateAutostartChosen(remembered));
   const onStart = vi.fn();
   const onCancel = vi.fn();
   renderWithProviders(
-    <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={onCancel} />,
+    <NewPiSessionModeDialog
+      workspace={workspace}
+      openTabs={openTabs}
+      onStart={onStart}
+      onCancel={onCancel}
+    />,
     { store },
   );
   fireEvent.click(screen.getByRole("radio", { name: /Create task/ }));
@@ -88,6 +94,51 @@ describe("guided Create launch choices", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
     expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(false);
     expect(store.getState().uiPrefs.guidedCreateAutostart).toBe(true);
+  });
+
+  it("offers only open assistants of the selected epic and enables Autostart for one with Duty off", async () => {
+    vi.mocked(readDuty).mockResolvedValue(false);
+    const assistant = {
+      sessionId: "assistant",
+      cockpitSessionId: 1,
+      displayRole: "epic",
+      groupId: "E0005",
+      label: "Release assistant",
+    } as const;
+    const { onStart } = setup(true, [
+      assistant,
+      {
+        ...assistant,
+        sessionId: "other",
+        cockpitSessionId: 2,
+        groupId: "E0006",
+        label: "Other assistant",
+      },
+      { ...assistant, sessionId: "pending", cockpitSessionId: null, label: "Pending assistant" },
+      {
+        ...assistant,
+        sessionId: "duty",
+        cockpitSessionId: 3,
+        displayRole: "duty",
+        label: "Duty session",
+      },
+    ]);
+    const picker = screen.getByRole("combobox", { name: "Looked after by" });
+    expect(picker).toHaveValue("Duty (off)");
+    expect(screen.queryByRole("button", autostart)).toBeNull();
+    fireEvent.click(picker);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Duty (off)",
+      "Release assistant",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: "Release assistant" }));
+    expect(await screen.findByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(onStart.mock.calls[0][0].guidedCreateTaskIntake).toMatchObject({
+      assistantId: assistant.sessionId,
+      autostartImplementation: true,
+    });
   });
 
   it("Escape dismisses the planning picker before the parent dialog", async () => {

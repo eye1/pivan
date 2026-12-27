@@ -287,6 +287,31 @@ impl<'a, F: Facts> Edit<'a, F> {
             .delegate(creator, subscriber, request_id, subscribe)
     }
 
+    pub fn assign_creator(
+        &mut self,
+        creator: &str,
+        assistant: &str,
+        planner_session_id: &str,
+    ) -> Result<(), String> {
+        self.protected.creators.insert(creator.into());
+        self.protected.live.insert(assistant.into());
+        if let Err(limit) = self.watches.check_creator_capacity() {
+            self.make_room(limit);
+        }
+        self.make_watch_room(assistant);
+        self.watches
+            .set_delegation(creator.into(), assistant.into(), None, true)?;
+        self.watches
+            .quiet_creators
+            .insert(creator.into(), planner_session_id.into());
+        Ok(())
+    }
+
+    pub fn finish_ready(&mut self, task: &str, identity: &str, event: IdleEvent) -> Option<String> {
+        self.protected.tasks.insert(task.into());
+        self.watches.finish_ready(task, identity, event)
+    }
+
     pub fn record_creator_launch(
         &mut self,
         creator: &str,

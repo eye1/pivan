@@ -160,7 +160,7 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
         transport::read_session_timing, transport::write_session_timing,
         pi_rpc::pi_rpc_update_session_shell_context, pi_rpc::pi_rpc_task_created_snapshot,
-        pi_rpc::pi_rpc_task_created_acknowledge, pi_rpc::creator_autostart,
+        pi_rpc::pi_rpc_task_created_acknowledge, pi_rpc::creator_options,
         transport::kanban_start_claim, transport::task_successor_operation, ci_monitor::remote_ci_repair_task,
         task_start_ops::task_start_pending, task_start_ops::task_create_session_pending,
         task_start_ops::task_create_session_operation, task_start_ops::task_start_operation,

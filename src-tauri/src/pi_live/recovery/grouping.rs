@@ -23,6 +23,10 @@ impl LiveRecovery {
         self.publish_grouping();
     }
 
+    pub(crate) fn epic_for(&self, workspace: &str, role: PiSessionDisplayType) -> Option<String> {
+        self.grouping.recovery_grouping().epic_for(workspace, role)
+    }
+
     pub(crate) fn publish_grouping(&mut self) {
         if !self.flags.timing_closed {
             if let Some(workspace) = &self.workspace {
@@ -54,17 +58,19 @@ pub(super) struct RecoveryGrouping {
 
 impl RecoveryGrouping {
     pub(super) fn epic_assistant(self, workspace: &str) -> Option<String> {
-        let epic_role = Some(PiSessionDisplayType::Epic);
-        if self.display_type.is_some() && self.display_type != epic_role || self.epic == Some(None)
-        {
+        self.epic_for(workspace, PiSessionDisplayType::Epic)
+    }
+
+    fn epic_for(self, workspace: &str, role: PiSessionDisplayType) -> Option<String> {
+        if self.display_type.is_some_and(|kind| kind != role) || self.epic == Some(None) {
             return None;
         }
-        if let (Some(PiSessionDisplayType::Epic), Some(epic)) = (self.display_type, &self.epic) {
+        if let (Some(_), Some(epic)) = (self.display_type, &self.epic) {
             return epic.clone();
         }
         let saved =
             saved_grouping(Path::new(self.path.as_deref()?), Path::new(workspace)).ok()??;
-        (self.display_type.or(saved.display_type) == epic_role)
+        (self.display_type.or(saved.display_type) == Some(role))
             .then(|| self.epic.unwrap_or(saved.epic_id))
             .flatten()
     }

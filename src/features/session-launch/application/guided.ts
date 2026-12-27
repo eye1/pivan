@@ -3,6 +3,7 @@ export interface GuidedLaunchRequest {
   prompt: string;
   sessionName: string;
   autostart: boolean;
+  assistantId?: string;
 }
 
 export interface GuidedLaunchCapabilities {
@@ -10,7 +11,7 @@ export interface GuidedLaunchCapabilities {
   connecting(): void;
   start(): Promise<number>;
   preparePrompt?(): Promise<string>;
-  configureAutostart(): Promise<unknown>;
+  configureCreator(): Promise<string | null | undefined>;
   name(name: string): Promise<void>;
   rememberName(name: string): Promise<void>;
   configure(): Promise<string[]>;
@@ -39,11 +40,14 @@ export async function launchGuidedSession(
   const prompt = ports.preparePrompt ? await ports.preparePrompt() : request.prompt;
   current();
   const warnings: string[] = [];
-  if (request.autostart) {
+  if (request.autostart || request.assistantId) {
     try {
-      await ports.configureAutostart();
+      const warning = await ports.configureCreator();
+      if (warning) warnings.push(warning);
     } catch {
-      warnings.push("Could not record Autostart. Created tasks require manual Start.");
+      warnings.push(
+        "Could not save the assistant or Autostart choice. Created tasks require manual Start.",
+      );
     }
   }
   current();

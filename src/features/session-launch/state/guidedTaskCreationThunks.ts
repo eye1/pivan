@@ -39,7 +39,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
 import { rememberAutomaticSessionName } from "../adapters/sessionNaming";
-import { recordCreatorAutostart } from "../../../services/creatorAutostart";
+import { setCreatorOptions } from "../../../services/creatorOptions";
 import type { CreatorClaim } from "../../../services/taskCreateSession";
 
 async function retainSessionUnlessCloseConfirmed(sessionId: string): Promise<string | undefined> {
@@ -90,8 +90,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         : `Create task · ${taskTypeLabel}`;
       let sessionImages = intake.images;
 
+      const autostart = Boolean(intake.autostartImplementation);
+      const assistantId = delegation ? undefined : intake.assistantId;
       return await launchGuidedSession(
-        { rpcSessionId, prompt, sessionName, autostart: Boolean(intake.autostartImplementation) },
+        { rpcSessionId, prompt, sessionName, autostart, assistantId },
         {
           ...(delegation
             ? {
@@ -119,7 +121,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 },
               }
             : {}),
-          configureAutostart: () => recordCreatorAutostart(rpcSessionId),
+          configureCreator: () => setCreatorOptions(rpcSessionId, autostart, assistantId),
           name: (name) =>
             piRpcSendRawAndWaitForResponse(
               rpcSessionId,

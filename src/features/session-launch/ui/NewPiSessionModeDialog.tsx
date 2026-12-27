@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useDutyEnabled } from "../hooks/useDutyEnabled";
+import { useCreateTaskOwner } from "../hooks/useCreateTaskOwner";
 import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
-import type { PiSessionTabInfo } from "../domain/shellModel";
+import type { DisplayedPiSessionTab, PiSessionTabInfo } from "../domain/shellModel";
 import {
   roughIdeaOptional,
   validateGuidedCreateTaskIntake,
@@ -83,7 +83,7 @@ export function NewPiSessionModeDialog({
   onStart,
 }: {
   workspace: WorkspaceSummary | null;
-  openTabs?: readonly PiSessionTabInfo[];
+  openTabs?: readonly DisplayedPiSessionTab[];
   onCancel: () => void;
   onStart: (request: NewPiSessionModeDialogStart) => void | Promise<void>;
 }) {
@@ -198,32 +198,22 @@ export function NewPiSessionModeDialog({
     description: "The selected template is no longer loaded for this target.",
     filterText: "unavailable",
   };
-  const dutyOn = useDutyEnabled(mode === "create-task" && Boolean(workspace));
+  const owner = useCreateTaskOwner(mode === "create-task", workspaceRoot, existingEpicId, openTabs);
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
   const assistantEpic = assistantWithoutEpic ? null : selectedEpic;
   const assistantTemplates = useEpicAssistantTemplate(
     workspaceRoot,
     mode === "epic-assistant" ? assistantEpic?.id : undefined,
   );
-  const createTaskIntake: GuidedCreateTaskIntake = useMemo(
-    () => ({
-      idea: createTaskIdea,
-      images: images.images.length ? images.images : undefined,
-      autostartImplementation: dutyOn && autostartImplementation,
-      category: createTaskCategory,
-      epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
-      epicId: existingEpicId,
-    }),
-    [
-      autostartImplementation,
-      dutyOn,
-      activeTemplate,
-      createTaskCategory,
-      existingEpicId,
-      createTaskIdea,
-      images.images,
-    ],
-  );
+  const createTaskIntake: GuidedCreateTaskIntake = {
+    idea: createTaskIdea,
+    images: images.images.length ? images.images : undefined,
+    autostartImplementation: owner.autostartAvailable && autostartImplementation,
+    assistantId: owner.assistantId,
+    category: createTaskCategory,
+    epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
+    epicId: existingEpicId,
+  };
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
   const modeValidationErrors =
     mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
@@ -422,6 +412,7 @@ export function NewPiSessionModeDialog({
             createTaskCategory={createTaskCategory}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
+            owner={owner}
             roughIdeaOptional={roughIdeaOptional(createTaskIntake, workspace)}
             createTaskIdeaRef={createTaskIdeaRef}
             onCreateTaskPaste={starting ? undefined : images.paste}
@@ -527,7 +518,7 @@ export function NewPiSessionModeDialog({
         ) : null}
 
         <div className="modal-actions new-pi-session-mode-actions">
-          {mode === "create-task" && dutyOn ? (
+          {mode === "create-task" && owner.autostartAvailable ? (
             <button
               type="button"
               className="session-state-control"

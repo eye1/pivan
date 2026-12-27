@@ -24,6 +24,10 @@ mod channel;
 pub(crate) mod close;
 #[path = "task_watch/coordinator.rs"]
 pub(crate) mod coordinator;
+#[path = "task_watch/creator.rs"]
+pub(crate) mod creator;
+#[path = "task_watch/creator_ready.rs"]
+mod creator_ready;
 #[path = "task_watch/delivery.rs"]
 mod delivery;
 #[path = "task_watch/duty.rs"]
@@ -491,14 +495,6 @@ pub(crate) fn start_outcome<R: Runtime>(
     }
 }
 
-pub(crate) fn record_creator_launch(workspace: &Path, creator: &Path) -> Result<(), String> {
-    let workspace = workspace.to_str().ok_or("Invalid creation workspace")?;
-    let creator = creator.to_str().ok_or("Invalid creation transcript")?;
-    store::update(&store::path()?, workspace, |w| {
-        w.record_creator_launch(creator, Some(chrono::Utc::now().timestamp_millis()))
-    })
-}
-
 pub(crate) fn bind_publications(
     workspace: &Path,
     creator: &Path,
@@ -553,7 +549,12 @@ fn idle_audience(
     if let Some(task) = handle.task_path.as_deref() {
         let task = task_reference(Path::new(&binding.workspace), task, true)?;
         let subscribers = store::read(&binding.store, &binding.workspace, |w| {
-            w.subscribers(&task).cloned().collect::<Vec<_>>()
+            w.subscribers(&task)
+                .filter(|subscriber| {
+                    role != Role::Planning || !w.waiting_for_plan(&task, subscriber)
+                })
+                .cloned()
+                .collect::<Vec<_>>()
         })?;
         return Ok(Some(IdleAudience {
             task,
