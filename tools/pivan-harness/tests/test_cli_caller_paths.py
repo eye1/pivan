@@ -164,7 +164,7 @@ def test_first_epic_trace_append_uses_existing_caller_parent(world):
     (("repo-catalog", "verify", "repos.json"), ""),
     (("kanban-json-validate", "T0001-fixture/kanban.json"), "files: 1"),
     (("task-scratch", "path", "T0001-fixture"), "scratch.noindex/E0005/T0001"),
-    (("task-start", "T0001-fixture"), "origin-channel-missing"),
+    (("task-start", "T0001-fixture"), "No request was published"),
     (("task-finalize", "T0001-fixture", "--dry-run"), "RESULT: needs-operator"),
     (("task-reopen", "T0001-fixture", "--dry-run", "--reason", "fixture", "--item", "fixture"), "In-progress task"),
     (("task-source-setup", "T0001-fixture", "--repo-path", "."), "requires explicit --repo"),
