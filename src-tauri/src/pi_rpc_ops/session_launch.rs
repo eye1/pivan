@@ -110,17 +110,23 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         }
         if let LaunchOrigin::TaskStart(claim) = origin {
             let sessions = state.lock().map_err(|e| e.to_string())?;
-            task_watch::permission::check_spawn(&sessions, &claim.session_id, task, role)?;
+            task_watch::permission::check_spawn(
+                &sessions,
+                &claim.session_id,
+                task,
+                role,
+                session_id,
+            )
+            .map_err(|message| pre_spawn_rejection(session_id, message))?;
         }
     }
     let duty = duty_epic_id
         .map(|epic| admit_duty(origin, session_file_path, &workspace_root, epic))
         .transpose()?;
-    let display_type = if duty.is_some() {
-        Some(PiSessionDisplayType::Duty)
-    } else {
-        display_type
-    };
+    let display_type = duty
+        .as_ref()
+        .map(|_| PiSessionDisplayType::Duty)
+        .or(display_type);
 
     pi_live::start(&mut NativeStartup {
         session_id,

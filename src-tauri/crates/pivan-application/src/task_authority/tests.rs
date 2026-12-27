@@ -1,12 +1,11 @@
 use super::{
     publication::{self, Origin, PublicationRead},
-    ready::{self, PlannerEvidence},
     start::{self, StartEvidence},
     successor::{self, ChainRead, SuccessorEvidence},
 };
 use pivan_domain::task_authority::{
     successor::{Binding, Edge, Ledger, Run},
-    ChainNode, CoordinatorGrant, ReadyRequest, Receipt, ResumeBinding, StartAttempt, StartRequest,
+    ChainNode, CoordinatorGrant, Receipt, ResumeBinding, StartAttempt, StartRequest,
 };
 use serde_json::Value;
 use std::cell::RefCell;
@@ -560,33 +559,6 @@ fn read_only_chain_discovery_never_claims_or_approves() {
         .contains("cycle"));
     assert_eq!(*e.calls.borrow(), ["node", "node"]);
 }
-impl PlannerEvidence for Evidence {
-    fn revalidate_publication(&self, _: &Receipt, _: &Path) -> Result<(), String> {
-        self.observe("publication")
-    }
-    fn verified_digest(&self, _: &Path, _: &Path) -> Result<String, String> {
-        self.observe("digest")?;
-        Ok("digest".into())
-    }
-    fn chain_snapshot(&self, _: &Path, _: &str) -> Result<Vec<ChainNode>, String> {
-        self.observe("chain")?;
-        Ok(vec![
-            ChainNode {
-                task_path: "first".into(),
-                identity: "1".into(),
-                successor: Some("second".into()),
-            },
-            ChainNode {
-                task_path: "second".into(),
-                identity: "2".into(),
-                successor: None,
-            },
-        ])
-    }
-    fn approve_chain(&self, _: &Path, _: &[ChainNode]) -> Result<(), String> {
-        self.observe("approve")
-    }
-}
 fn receipt() -> Receipt {
     Receipt {
         schema_version: 1,
@@ -600,36 +572,6 @@ fn receipt() -> Receipt {
         sequence: 1,
         published_at: 100,
     }
-}
-#[test]
-fn ready_digest_and_snapshot_rechecks_precede_any_approval() {
-    let e = Evidence::default();
-    let r = receipt();
-    let mut request = ReadyRequest {
-        schema_version: 1,
-        publication_id: r.event_id.clone(),
-        task_path: r.task_path.clone(),
-        digest: "changed".into(),
-        chain_snapshot: None,
-    };
-    assert!(
-        ready::verify(&e, Path::new("/fixture"), &r.event_id, &r, &request)
-            .unwrap_err()
-            .contains("target binding changed")
-    );
-    assert_eq!(*e.calls.borrow(), ["publication", "digest"]);
-    request.digest = "digest".into();
-    e.calls.borrow_mut().clear();
-    assert!(ready::verify(&e, Path::new("/fixture"), &r.event_id, &r, &request).is_err());
-    assert_eq!(*e.calls.borrow(), ["publication", "digest", "chain"]);
-    request.chain_snapshot =
-        Some(PlannerEvidence::chain_snapshot(&e, Path::new("/fixture"), "first").unwrap());
-    e.calls.borrow_mut().clear();
-    ready::verify(&e, Path::new("/fixture"), &r.event_id, &r, &request).unwrap();
-    assert_eq!(
-        *e.calls.borrow(),
-        ["publication", "digest", "chain", "approve"]
-    );
 }
 impl PublicationRead for Evidence {
     fn observed_seconds(&self) -> u64 {

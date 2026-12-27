@@ -347,7 +347,9 @@ fn delegated_watch_binds_to_the_published_task_without_watching_other_creators()
     watches.retain("/caller", question);
     assert!(watches.pending("/stranger").is_empty());
     assert_eq!(watches.pending("/caller").len(), 1);
-    watches.bind_creator("/other", task, "identity").unwrap();
+    watches
+        .bind_creator("/other", "epics/E0001-demo/T0099-other", "identity")
+        .unwrap();
     assert!(!watches.contains(task, "/caller"));
     watches.bind_creator("/creator", task, "identity").unwrap();
     assert!(watches.creator_watch("/creator").is_none());

@@ -166,7 +166,7 @@ boundaries; no fixture result proves real GitHub, trusted input or installed ado
 ## Deterministic owning Remote CI Repair
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
-It requires the same exact disposable marker as task-ready and substitutes only
+It requires the same exact disposable marker as the guided creator and substitutes only
 provider query/Pi transport. It seeds a receipt-less protected scheduled failure
 beside passed push CI on the same main SHA, with a separate repository observation
 reference containing no failed-run receipt. Actual monitor/store/native/helper/catalog

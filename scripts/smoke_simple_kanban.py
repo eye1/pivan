@@ -125,12 +125,12 @@ def main():
         index.unlink()
         snapshot = {str(p): p.read_bytes() for p in workspace.rglob("*") if p.is_file() and ".git" not in p.parts}
         observations = []
-        for operation in ("task.ready-verify", "task.ready-inspect"):
+        for operation in ("task.ready-verify",):
             request = {"version": 1, "id": "disposable-mechanical-readiness", "operation": operation, "workspace": str(workspace), "payload": {"taskPath": str(task)}}
             result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "app"], input=json.dumps(request), capture_output=True, text=True, check=True, timeout=30)
             response = json.loads(result.stdout)
             assert response["ok"] and response["effects"] == []
-            assert response["result"] == ({"digest": before_digest} if operation.endswith("verify") else {"ready": True})
+            assert response["result"] == {"digest": before_digest}
             observations.append(response)
         assert snapshot == {str(p): p.read_bytes() for p in workspace.rglob("*") if p.is_file() and ".git" not in p.parts}
         (root / "mechanical-readiness.json").write_text(json.dumps({"observations": observations, "bytesPreserved": True, "optionalInputsAbsent": True}, indent=2) + "\n")

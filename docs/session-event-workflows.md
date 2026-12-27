@@ -115,15 +115,12 @@ availability only), never receipts or Start permission. The listener is installe
 the initial drain; native installs its watcher before authoritative reconciliation. One
 drain runs at a time, with one dirty latch for intervening hints. Accepted facts explicitly
 persist acknowledgment via `pi_rpc_task_created_acknowledge`, without admitting another
-pending Git effect or waiting for a future notification. Existing pending/ready owners
-retain all admission, consent and at-most-once claim controls.
+pending Git effect or waiting for a future notification. The pending publication owner retains admission and at-most-once effects.
 
 A recovery episode permits at most 30 drains, with one-second retries only while reads
 fail or known work remains (validation, task visibility or pending publication). Exhaustion
 is an originating-session warning. New relevant native hints, idle settlement or explicit
-reattachment can re-arm; ordinary Pi activity and statistics cannot. Only a settled idle
-requests [ready production](guided-publication-events.md#opt-in-verified-implementation-handoff);
-an idle during a drain latches production for one follow-up. There is no periodic work
+reattachment can re-arm; ordinary Pi activity and statistics cannot. A hint or settlement during a drain latches one follow-up. There is no periodic work
 while a session stays idle. Notification failure requests a bounded authoritative rescan; failed
 setup is unavailable, never unsupported success or a permanent fallback poll. macOS watches
 one directory vnode, no ancestor/recursive watch; portable notification is nonrecursive.
@@ -263,29 +260,27 @@ Native gives each confirmed conversation one grant ID and records it with that c
 
 ## Duty
 
-A duty session handles the reviews and friction of finished tasks that no live epic assistant watches, and failed CI runs on protected branches, in every epic. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator changes it there; no command or session can.
+A duty session handles eligible Autostart and finished tasks that no live epic assistant watches, and failed CI runs on protected branches. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator changes it there; no command or session can.
 
-**Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; nothing finished or failed before it is picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
+**Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; older finishes, failures and Autostart choices are not picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant.
 
+**To start.** `toStart` lists tasks with native Autostart recorded after the cut-off, finalized and Not started, without a blocker, prior worker, busy planner, or live epic assistant watch. A `- Start held:` trace entry suppresses the item. The planner transcript path lets Duty compare the request and plan before deciding. Stopping Duty or switching it off never grants a replacement Start.
+
 **Failed runs.** A run item is a run that [Remote CI](monitoring-workflows.md) currently shows as failed on a protected branch. A newer run or attempt of the same workflow and branch replaces it; a refused or missing read keeps it, in memory only. It belongs to one epic: the one with the most task folders among the unfinished epics (`epic.md` not Done or Cancelled) whose `repos.json` lists the repository under `repositories`, the lowest ID on a tie. An unreadable catalog of an epic ahead of that one leaves the run without an owner until it can be read. It counts only when the run was updated after the cut-off. It stops being an item once it is declined for that attempt, or once a repair task exists for the run and has started (checklist no longer Not started, or its board card records an implementation start).
 
-**Starting.** A finished task, a newly failed run or attempt, an epic assistant closing or leaving its conversation, a watch ending, and app start or workspace selection make the app look again. If the app cannot read the run facts, the next check tries again. A run left open does not start a session at the next check. With items and no duty session for the epic it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It stays open and idles between rounds until the operator closes its tab. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
+**Starting.** Task changes and creator settlement or close can reveal new eligible tasks. A finished task, a newly failed run or attempt, an epic assistant closing or leaving its conversation, a watch ending, and app start or workspace selection make the app look again. If the app cannot read the run facts, the next check tries again. A run left open does not start a session at the next check. With items and no duty session for the epic it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one duty session per epic exists. It stays open and idles between rounds until the operator closes its tab. It is never restored or pinned; a resumed, forked, cloned or new conversation is not on duty.
 
 **Permission** holds only in that session, while Duty is on and until **Stop**; its header then says **Duty off** or **Duty stopped**. Claim and spawn both refuse a task a live epic assistant now watches.
 
-| Command               | Allowed target                                                                                                                                                                    |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task-start --review` or `--friction` | A current item.                                                                                                                                                                   |
-| `task-start`          | A task it reopened: an earlier item that is unfinished and has no live owner but an idle original worker, which [stays open](task-successors.md#a-second-worker-after-reopening). |
-| `task-start`          | The not-started repair task of a run item this session has seen.                                                                                                                  |
-| `duty repair`         | A current run item of this epic.                                                                                                                                                  |
-| `duty decline`        | A current run item of this epic without a repair task.                                                                                                                            |
-| `task-message`        | Reviewers, workers, friction sessions and creators it started.                                                                                                                                       |
-| `task-session-close`  | Reviewers, friction sessions and creators it started. Never a worker.                                                                                                                                |
+- `task-start --review` or `--friction`: a current finished item.
+- `task-start`: eligible Autostart tasks, a not-started repair for a run this session saw, or a task it reopened with no live owner except its [settled original worker](task-successors.md#a-second-worker-after-reopening).
+- `task-start --approve-chain`: a root in this epic, with finalized, opted-in, unstarted, unwatched members. Downstream dependencies can remain.
+- `duty repair` or `decline`: a current run item of this epic. Decline requires no existing repair task.
+- `task-message`: reviewers, workers, friction sessions and creators it started. `task-session-close` reaches the same helpers except workers.
 
-Resume, chains and merge approval stay outside it. A message reads **Decision from duty session S** and its Start records name that session.
+Resume, revocation and merge approval stay outside Duty. Messages and starts attribute the Duty session.
 
 ```bash
 pivan-harness duty list
@@ -293,7 +288,7 @@ pivan-harness duty repair <run-id>
 pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>"
 ```
 
-`list` returns open task items with their live sessions and the same `recordedFacts` summary as an idle notice, the open `failedRuns` (with any repair task created but not started) and live task creators in the epic with their briefs. `repair` creates the run's one repair task in the session's epic through the [Repair path](app-operations.md#deterministic-owning-remote-ci-repair) without starting a worker, and says whether it already existed. It can take minutes; after an unknown outcome check `list`, and repeating it is safe. `decline` saves the reason in the [repair records](app-operations.md#deterministic-owning-remote-ci-repair), and Remote CI shows it at the run. Duty commands need matching app and runtime versions.
+`list` returns `toStart` tasks, open finished task items with their live sessions and the same `recordedFacts` summary as an idle notice, the open `failedRuns` (with any repair task created but not started) and live task creators in the epic with their briefs. `repair` creates the run's one repair task in the session's epic through the [Repair path](app-operations.md#deterministic-owning-remote-ci-repair) without starting a worker, and says whether it already existed. It can take minutes; after an unknown outcome check `list`, and repeating it is safe. `decline` saves the reason in the [repair records](app-operations.md#deterministic-owning-remote-ci-repair), and Remote CI shows it at the run. Duty commands need matching app and runtime versions.
 
 ## Close a helper tab
 

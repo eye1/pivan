@@ -4,7 +4,7 @@ import type { RecoveryAttachment, RecoveryBootstrap } from "../services/frontend
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../services/frontendRecovery", () => ({
   beginFrontendRecovery: vi.fn(),
-  captureRecoveryEffectsFence: vi.fn().mockResolvedValue({ publications: [], ready: [] }),
+  captureRecoveryEffectsFence: vi.fn().mockResolvedValue({ publications: [] }),
   listFrontendRecovery: vi.fn(),
   attachFrontendRecovery: vi.fn(),
   saveFrontendRecovery: vi.fn().mockResolvedValue(undefined),

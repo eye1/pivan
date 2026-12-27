@@ -85,6 +85,14 @@ class Session:
         listed = json.loads(self.harness("duty", "list"))
         self.failed_runs(listed["failedRuns"])
         summaries = []
+        for item in listed["toStart"]:
+            task = Path(item["path"])
+            if json.loads((task / "kanban.json").read_text()).get("successor"):
+                approval = json.loads(self.harness("task-start", str(task), "--approve-chain"))
+                if approval["status"] != "applied":
+                    raise ValueError(f"Chain approval refused: {approval}")
+            outcome = json.loads(self.harness("task-start", str(task), "--model", "fixture/worker", timeout=120))
+            summaries.append(f"Autostart {task.name}: {outcome['status']}.")
         for item in listed["items"]:
             path = Path(item["path"])
             if any(session["role"] == "review" for session in item["sessions"]):

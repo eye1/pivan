@@ -4,8 +4,8 @@ import re
 LIMIT = 32768
 EPIC_ERROR = "epicId must identify an existing, unambiguous epic by ID (e.g. E0005) or exact folder name (e.g. E0005-pivan)"
 BRIEF_ERROR = "brief must be nonblank, on one line without control characters, and at most 320 UTF-8 bytes"
-FIELDS = {"epicId", "idea", "brief", "slug", "taskType", "planningOverrides", "autostartImplementation", "implementationOverrides"}
-OVERRIDES = ("planningOverrides", "implementationOverrides")
+FIELDS = {"epicId", "idea", "brief", "slug", "taskType", "planningOverrides", "autostartImplementation"}
+OVERRIDES = ("planningOverrides",)
 
 
 class LocalError(ValueError):
@@ -85,8 +85,6 @@ def validate(value, *, valid_slug, slug_error):
         level = selection.get("thinkingLevel")
         if level is not None and (not isinstance(level, str) or not re.fullmatch(r"[A-Za-z0-9._\-/:@+]{1,64}", level)):
             raise ValueError(f"Invalid {key} thinkingLevel")
-    if value.get("implementationOverrides") is not None and value.get("autostartImplementation") is not True:
-        raise ValueError("implementationOverrides requires explicit autostartImplementation: true")
     return {**value, "epicId": selected}
 
 

@@ -227,7 +227,7 @@ it("shows Duty on by default, saves the choice and says why an unreadable settin
   await renderSettings(createTestStore());
   const duty = () => aiSessions().getByRole("checkbox", { name: "Duty" });
   await waitFor(() => expect(duty()).toBeChecked());
-  expect(duty()).toHaveAccessibleDescription(/Starts short AI sessions by itself/);
+  expect(duty()).toHaveAccessibleDescription(/Autostart/);
   fireEvent.click(duty());
   await waitFor(() => expect(duty()).not.toBeChecked());
   expect(duty()).toBeEnabled();

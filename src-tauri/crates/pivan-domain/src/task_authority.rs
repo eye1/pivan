@@ -62,17 +62,6 @@ impl PendingPublicationRequest {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReadyRequest {
-    pub schema_version: u8,
-    pub publication_id: String,
-    pub task_path: String,
-    pub digest: String,
-    #[serde(default)]
-    pub chain_snapshot: Option<Vec<ChainNode>>,
-}
-
 fn present_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,

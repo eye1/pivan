@@ -63,7 +63,6 @@ def test_epic_selector_normalizes_without_mutating_input(epic):
     ({**VALUE, "idea": " "}, "idea must be nonblank"),
     ({**VALUE, "idea": "é" * 12001}, "24000 UTF-8 bytes"),
     ({**VALUE, "autostartImplementation": 1}, "must be Boolean"),
-    ({**VALUE, "implementationOverrides": {}}, "requires explicit autostartImplementation"),
     ({**VALUE, "planningOverrides": {"unknown": SECRET}}, "Invalid planningOverrides shape"),
     ({**VALUE, "idea": "\ud800"}, "text must be valid UTF-8"),
 ])
@@ -78,7 +77,7 @@ def test_invalid_semantic_fields_do_not_echo_input(value, expected):
 @pytest.mark.parametrize("extra", [
     {"idea": " "}, {"epicId": "E0005-"}, {"epicId": "E0005-pivan/.."},
     {"epicId": "E0005-pivan\n"}, {"epicId": 5}, {"unknown": True},
-    {"autostartImplementation": 1}, {"implementationOverrides": {}},
+    {"autostartImplementation": 1}, {"unknownChoice": {}},
     {"planningOverrides": {"arbitrary": True}},
     {"planningOverrides": {"model": {"provider": "bad value", "id": "x"}}},
     {"planningOverrides": {"thinkingLevel": []}},
@@ -110,13 +109,6 @@ def test_invalid_brief_is_rejected_without_echoing_input(brief):
     with pytest.raises(LocalError) as error:
         validated({**VALUE, "brief": brief})
     assert SECRET not in str(error.value)
-
-
-def test_independent_planning_and_implementation_choices():
-    value = {"epicId": "E0005", "idea": "idea", "planningOverrides": {"thinkingLevel": "max"},
-             "autostartImplementation": True, "implementationOverrides": {"model": {"provider": "openai", "id": "gpt-6-sol"}, "thinkingLevel": "off"}}
-    assert validated(value) == value
-    assert value["planningOverrides"] != value["implementationOverrides"]
 
 
 def test_bom_and_envelope_size_are_independent():

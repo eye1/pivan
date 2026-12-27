@@ -22,7 +22,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   } = files;
   const {
     claim: kanbanStartClaim,
-    ready: taskReadyOperation,
     successor: taskSuccessorOperation,
     start: taskStartOperation,
   } = admission;
@@ -247,7 +246,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     hitlGates,
     sessionOverrides,
     navigation,
-    guidedReady,
     successorRequestId,
     taskStartClaim,
     repairStartKey,
@@ -263,24 +261,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         .find((candidate) => candidate.path === task.path);
       if (!fresh) throw new Error("Task no longer exists in the selected workspace.");
       task = fresh;
-      const eligibility = deriveSingleCardDispatcherEligibility(
-        task,
-        Boolean(guidedReady || successorRequestId),
-      );
+      const eligibility = deriveSingleCardDispatcherEligibility(task, Boolean(successorRequestId));
       if (!eligibility.eligible) {
         throw new Error(eligibility.reasons.join(" "));
       }
 
-      if (guidedReady) {
-        const ready = await taskReadyOperation(
-          guidedReady.rpcSessionId,
-          guidedReady.eventId,
-          "verify",
-        );
-        if (ready.status !== "claimed")
-          throw new Error(ready.message ?? "Readiness changed before launch.");
-        sessionOverrides = ready.implementationOverrides;
-      }
       const automaticOrigin = taskStartClaim ?? successorRequestId;
       let strictSelection = false;
       if (automaticOrigin) {
@@ -526,13 +511,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         await taskStartOperation(taskStartClaim, "finish", "skipped").catch(
           preserveOriginalLaunchError,
         );
-      if (guidedReady)
-        await taskReadyOperation(
-          guidedReady.rpcSessionId,
-          guidedReady.eventId,
-          "finish",
-          launchAttempted ? "uncertain" : "skipped",
-        ).catch(preserveOriginalLaunchError);
       if (successorRequestId)
         await taskSuccessorOperation(
           successorRequestId,

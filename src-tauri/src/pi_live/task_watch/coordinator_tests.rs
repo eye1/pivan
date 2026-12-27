@@ -65,7 +65,7 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
             task: task.map(str::to_owned),
             transcript: Some(transcript.into()),
             role,
-            idle: true,
+            idle: role != Role::Planning,
         }];
         let id = token.repeat(64);
         let request = json!({"taskStart":1,"id":id,"coordinatorGrantId":grant.grant_id,"target":target,
@@ -98,6 +98,12 @@ fn coordinator_start_and_resume_report_live_owners_without_claiming_a_launch() -
             outcome
         );
     }
+    watch.sessions[0].role = Role::Planning;
+    watch.sessions[0].task = Some(target.into());
+    watch.sessions[0].idle = true;
+    assert!(crate::task_start::CoordinatorAuthority::live_owner(&watch, target).is_none());
+    watch.sessions[0].role = Role::Implementation;
+    watch.sessions[0].task = None;
     watch.sessions[0].id = "old".into();
     watch.sessions[0].transcript = Some("/different.jsonl".into());
     assert!(crate::task_start::CoordinatorAuthority::live_owner(&watch, target).is_none());
@@ -405,7 +411,12 @@ fn only_a_lone_idle_worker_of_a_reopened_task_can_be_replaced() -> Result<(), St
     };
     assert_eq!(replaced(vec![busy]), None);
     let planner = session_on(&task, "planner", Role::Planning);
-    assert_eq!(replaced(vec![worker(), planner]), None);
+    assert_eq!(replaced(vec![worker(), planner]).as_deref(), Some("worker"));
+    let busy_planner = LiveSession {
+        idle: false,
+        ..session_on(&task, "planner", Role::Planning)
+    };
+    assert_eq!(replaced(vec![worker(), busy_planner]), None);
     let planner = session_on(&task, "planner", Role::Planning);
     assert_eq!(replaced(vec![planner]), None);
     for (substate, run_state) in [("Running", "running"), ("Failed", "failed")] {

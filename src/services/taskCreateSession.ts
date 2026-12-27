@@ -10,7 +10,6 @@ type CreatorInput = {
   taskType?: string | null;
   planningOverrides?: PiSessionOverrides | null;
   autostartImplementation?: boolean;
-  implementationOverrides?: PiSessionOverrides | null;
 };
 export type CreatorRequest = {
   id: string;

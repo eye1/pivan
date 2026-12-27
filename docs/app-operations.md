@@ -13,8 +13,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair` | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native.  | Native Check tests; generated-progress repair and validator tests |
 | `remote_ci_ops` observation                                 | `remote-ci.observe`          | GitHub reads, Git-private branch-health writes and merged-PR measurements; no alarm reconciliation, notifications, merge, dispatch, finalize or cleanup.  | Remote CI tests, observation-no-mutation contract                 |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`       | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                             | Native sync conflict tests; sync-progress tests                   |
-| `task_created::ready::verified_digest`                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation. | Shared verifier/legacy parity and guided-create claim tests       |
-| `task_created::ready`                                       | `task.ready-produce`         | Generated summaries and one exclusive ready request bound to the exact live origin and receipt; never claims or launches a worker.                        | Shared producer and native idle claim tests                       |
+| `task_start::evidence`                                      | `task.ready-verify`          | Read minimal consumed target files and return a directory-binding SHA-256 digest; no quality certificate, publication, consent, claim or launch mutation. | Shared verifier and Start tests                                   |
 | `pi_rpc_ops::task_sessions::save`                           | `task.session-copies-save`   | Add or replace [saved session copies](kanban-workflows.md#saved-session-copies) in finished tasks' `kanban.json`; no Git, resource or lifecycle effect.   | Native saver and helper merge tests                               |
 | `dev_process_ops`                                           | `processes.cleanup-safe`     | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.     | Cleanup parser, safe-only and app contract tests                  |
 | `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated            | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                      | Existing managed-tool/runtime tests                               |
@@ -60,7 +59,7 @@ its single-flight/time bounds. Compatible source/native/helper
 adoption is required; old participants reject the new field without fallback.
 
 `task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
-legacy task-ready verifier without publishing or authorizing a launch. The digest
+shared task readiness verifier without publishing or authorizing a launch. The digest
 binds canonical directory path/device/inode, not packet prose. A bounded regular
 UTF-8 checklist and supported optional Kanban JSON are consumed; active creation,
 explicit Proposed/Done/Cancelled and task lock remain exclusions. Missing/empty
@@ -98,16 +97,6 @@ for historical records, foreground delivery and how to reconcile unknown effects
 ## Saved session copies
 
 `task.session-copies-save` (effect `task-session-copies`) takes string `batch`, at most 512 KiB: `{tasks: [{taskPath, sessions}]}`, where each session is a [saved copy](kanban-workflows.md#saved-session-copies) computed by the app. Per task it takes the Kanban writer without waiting, checks that the task is still finished, merges entries by `file` into the bytes it read and writes only if they are unchanged. It returns `{written, skipped: [{taskPath, reason}]}`; a skipped task does not stop the batch. It does not bump the resource generation, because no resource is admitted and a bump after closing would block worktree settlement.
-
-## Guided ready production
-
-`task.ready-inspect` accepts `taskPath` and optional `intent: "idle-handoff"`. It reuses the target verifier without scanning unrelated tickets or generated INDEX. It returns `{ready: true}` or `{ready: false, reason}` for a completed check; IO, capability or transport failures remain envelope errors. The idle intent requires explicit finalization and excludes dependent tickets, just as idle production does. Native successor inspection checks canonical same-workspace paths and unattempted ownership without opening the ledger; frontend dispatcher prefiltering and serialized, debounced, short-circuit probes limit work. Inspection returns no digest, consent or claim.
-
-`task.ready-produce` accepts only `taskPath`, `channel`, `origin` and `eventId`.
-The native caller checks live consent and the selected workspace before invoking it
-for a validated receipt. The shared creator producer returns `retained`, `skipped`,
-`sync-failed` or `unavailable`; only native claim can consume a written request.
-See [guided autostart](guided-publication-events.md#opt-in-verified-implementation-handoff).
 
 ## Deterministic owning Remote CI Repair
 

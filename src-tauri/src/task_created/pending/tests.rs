@@ -175,17 +175,6 @@ fn check_pending_helper_publication(
         .directory
         .join(format!("pending-claim-{commit}.json"))
         .exists());
-    channel
-        .configure_ready(workspace, Some(true), None)
-        .unwrap();
-    let ready = channel
-        .ready_operation(workspace, "pending", None, None)
-        .unwrap();
-    assert_eq!(
-        ready.as_array().unwrap().len(),
-        0,
-        "Publication must not create Start authority/request"
-    );
     channel.reconcile_pending(workspace, execute).unwrap();
     assert_eq!(channel.snapshot(workspace).receipts.len(), 1);
     let session = channel.session_path.clone();

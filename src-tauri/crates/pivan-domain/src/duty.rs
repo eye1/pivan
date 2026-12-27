@@ -2,8 +2,8 @@ use crate::session_idle::Role;
 use crate::task::{
     friction::count_unprocessed_entries,
     metadata::{
-        checklist_lifecycle, is_successful_done_status, is_terminal_task_status, parse_task_status,
-        ChecklistLifecycle,
+        checklist_lifecycle, is_successful_done_status, is_terminal_task_status,
+        parse_task_creation_state_marker, parse_task_status, ChecklistLifecycle,
     },
     review_decision::review_decided_since_reopen,
 };
@@ -28,6 +28,19 @@ pub fn epic_finished(epic: &str) -> bool {
 
 pub fn is_not_started(checklist: &str) -> bool {
     parse_task_status(checklist).0.as_deref() == Some("🟡 Not started")
+}
+
+pub fn autostart_packet(checklist: &str, allow_dependencies: bool) -> bool {
+    is_not_started(checklist)
+        && parse_task_creation_state_marker(checklist).as_deref() == Some("finalized")
+        && (allow_dependencies
+            || !checklist
+                .lines()
+                .any(|line| line.trim_start().starts_with("Blocked by:")))
+}
+
+pub fn start_held(trace: &str) -> bool {
+    trace.lines().any(|line| line.starts_with("- Start held:"))
 }
 
 pub fn finished_since(checklist: &str, since_ms: i64) -> Option<i64> {

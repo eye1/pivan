@@ -3,18 +3,18 @@
 
 Pass JSON via --input FILE or --input - (stdin): epicId, detailed idea,
 optional slug, taskType (general), planningOverrides,
-autostartImplementation (false), implementationOverrides and optional brief
+autostartImplementation (false) and optional brief
 (one short Cockpit outcome sentence, not creator context; maximum 320 UTF-8 bytes).
 Pass a proposed slug to name the tab from launch (1–64 lowercase letters or digits, optional single
 hyphens between words); guided Create can refine it. Overrides use
 {model: "provider/id", thinkingLevel} or {model: {provider, id}, thinkingLevel};
-string refs must match the live catalog. Implementation overrides require explicit
-autostart true. No ticket is published.
+string refs must match the live catalog. No ticket is published.
 
---questionnaire prints launch questions; repeat --omit for stated choices (empty
-stdout if all omitted). Start implementation: Don't start -> autostartImplementation
-false, no implementation override; App default or a ref -> true (ref becomes
-implementationOverrides.model). App default planning omits planningOverrides.model.
+--questionnaire prints unstated planning model and Autostart choices. Use --omit
+for each stated choice. When asked, Yes sets autostartImplementation true;
+otherwise omit it or send false. App default omits planningOverrides.model.
+
+
 If a ref from Other is rejected, ask for a listed ref instead of guessing.
 For epicId, use an existing epic ID (E0005) or exact folder name (E0005-pivan).
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
@@ -39,7 +39,8 @@ import uuid
 from model_discovery import discover
 from caller_paths import resolve_arg
 from task_create_input import LIMIT, LocalError, decode_input
-from task_create_questionnaire import CHOICES, IMPLEMENTATION_MODEL, PLANNING_MODEL, build_questionnaire
+from task_create_questionnaire import AUTOSTART, CHOICES, PLANNING_MODEL, build_questionnaire
+from task_channel_io import duty_setting
 from task_create_session import request
 
 
@@ -58,7 +59,7 @@ def read_input(source):
 
 def print_questionnaire(omitted):
     models = []
-    if not {PLANNING_MODEL, IMPLEMENTATION_MODEL}.issubset(omitted):
+    if PLANNING_MODEL not in omitted:
         catalog = discover(recent_task_models=True)
         if catalog["status"] == "ok":
             models = catalog["models"]
@@ -67,7 +68,7 @@ def print_questionnaire(omitted):
             diagnostics = [catalog["message"]]
         if diagnostics:
             print(" ".join(" ".join(diagnostics).split()), file=sys.stderr)
-    block = build_questionnaire(models, omitted)
+    block = build_questionnaire(models, omitted, duty_on=None if AUTOSTART in omitted else duty_setting())
     if block is None:
         print("No launch questions remain.", file=sys.stderr)
     else:

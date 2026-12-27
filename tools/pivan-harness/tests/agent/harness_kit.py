@@ -347,30 +347,8 @@ def channel(root, ws, origin, name="channel"):
     return path
 
 
-def ready_capability(channel, *, enabled=True):
-    return write_raw(channel / "ready-capability.json", json.dumps({"taskReady": 1, "enabled": enabled}))
-
-
 def pending_capability(channel):
     return write_raw(channel / "pending-capability.json", json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
-
-
-def handoff_requests(channel):
-    return [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
-
-
-def start_outcome(channel, publication_id):
-    outcome = {"status": "started", "message": "fixture transport acknowledgment only"}
-    write_raw(channel / f"outcome-{publication_id}.json", json.dumps(outcome))
-    return outcome
-
-
-def finalize_stub_checklist(task):
-    path = task / "checklist.md"
-    text = path.read_text()
-    marker = "**Task creation state:** creating"
-    assert marker in text
-    return write_raw(path, text.replace(marker, "**Task creation state:** finalized", 1))
 
 
 def publication_cli(workspace, env, *args):

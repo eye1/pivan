@@ -175,7 +175,6 @@ export function sessionWorkflowFixture(
     probeState: vi.fn(() => ({ requestId: `probe-${++probeSequence}`, sent: Promise.resolve() })),
     processGuidedTaskCreationEvidence: vi.fn(),
     reconcileReceipts: vi.fn(async () => ({ capable: false, outstanding: false })),
-    reconcileReady: vi.fn(async () => {}),
     receiptUnavailable: vi.fn(),
     gitEnabled: () => true,
     startGitSync: vi.fn(async () => "clean"),

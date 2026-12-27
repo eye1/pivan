@@ -65,7 +65,6 @@ async function open(cockpitSessionId: number | null = 7) {
     probeState: vi.fn(() => ({ requestId: `probe-${++probe}`, sent: Promise.resolve() })),
     processGuidedTaskCreationEvidence: vi.fn(),
     reconcileReceipts: vi.fn(async () => ({ capable: false, outstanding: false })),
-    reconcileReady: vi.fn(async () => {}),
     receiptUnavailable: vi.fn(),
     flushGitSync: vi.fn(),
   } satisfies SessionEffects;

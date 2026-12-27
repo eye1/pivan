@@ -44,8 +44,7 @@ The dialog opens on **Epic assistant** every time. New sessions can take a model
 - **Rough idea.** Optional for built-in types and epic templates. For General task, enter an idea or paste a screenshot.
 - **Screenshots.** Paste up to eight images (PNG, JPEG, GIF or WebP, 50 MiB each) into the same box. They are kept locally with the task's temporary files and are not uploaded to GitHub.
 - **Planning session overrides.** Model and thinking level for the session that plans the task.
-- **Implementation autostart overrides.** Model and thinking level for the session that builds it, used when autostart is on.
-- **Autostart implementation.** Starts the task as soon as it has been written, without a stop in Intake. The choice is remembered.
+- **Autostart implementation.** With Duty on, let Duty check the plan and start the task for you. The choice is remembered. The Create session only plans and publishes.
 
 The session asks its questions before it creates anything. An [Epic retrospective](epic-task-templates.md#epic-retrospective) starts with a review and can end without a ticket.
 

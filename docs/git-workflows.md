@@ -283,13 +283,6 @@ permission. Errors and replacement are not contention. Never unlink to recover.
   already-pushed ticket its only notification. It never acquires Git or spans
   network work. A failure is a warning, not a failed publication. Inspect the
   original session and ticket; reconcile a retained request, never create again.
-- **Handoff:** separately take `ready-producer.lock` per origin, immediately on
-  idle or within the command deadline for early handoff. Keep the duplicate
-  check, local progress sync, target and chain recheck and exclusive request
-  together to avoid duplicate sync or stale requests. The admission budget
-  does not replace the sync timeout. Release before observing the outcome.
-  Another producer may still succeed; inspect the session and Kanban rather
-  than inferring Start or retrying an unknown effect.
 
 ## Worker and startup coordination
 

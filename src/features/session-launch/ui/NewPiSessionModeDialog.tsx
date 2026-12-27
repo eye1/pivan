@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDutyEnabled } from "../hooks/useDutyEnabled";
 import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
@@ -53,7 +54,6 @@ export type NewPiSessionModeDialogStart = {
   mode: NewPiSessionMode;
   sessionName?: string;
   overrides?: PiSessionOverrides;
-  implementationOverrides?: PiSessionOverrides;
   epic?: EpicSummary;
   assistantTemplate?: EpicAssistantTemplate;
   guidedCreateTaskIntake?: GuidedCreateTaskIntake;
@@ -158,17 +158,12 @@ export function NewPiSessionModeDialog({
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
-  const implementationOverridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
   const [planningPickerOpen, setPlanningPickerOpen] = useState(false);
-  const [implementationPickerOpen, setImplementationPickerOpen] = useState(false);
   const handleFilterablePickerOpenChange = useCallback((open: boolean) => {
     setFilterablePickerOpen(open);
   }, []);
 
-  useModalEscapeClose(
-    onCancel,
-    !filterablePickerOpen && !planningPickerOpen && !implementationPickerOpen && !starting,
-  );
+  useModalEscapeClose(onCancel, !filterablePickerOpen && !planningPickerOpen && !starting);
 
   useEffect(
     () => () => {
@@ -203,6 +198,7 @@ export function NewPiSessionModeDialog({
     description: "The selected template is no longer loaded for this target.",
     filterText: "unavailable",
   };
+  const dutyOn = useDutyEnabled(mode === "create-task" && Boolean(workspace));
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
   const assistantEpic = assistantWithoutEpic ? null : selectedEpic;
   const assistantTemplates = useEpicAssistantTemplate(
@@ -213,13 +209,14 @@ export function NewPiSessionModeDialog({
     () => ({
       idea: createTaskIdea,
       images: images.images.length ? images.images : undefined,
-      autostartImplementation,
+      autostartImplementation: dutyOn && autostartImplementation,
       category: createTaskCategory,
       epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
       epicId: existingEpicId,
     }),
     [
       autostartImplementation,
+      dutyOn,
       activeTemplate,
       createTaskCategory,
       existingEpicId,
@@ -349,10 +346,6 @@ export function NewPiSessionModeDialog({
         mode,
         sessionName: canNameSession ? sessionName : undefined,
         overrides: mode === "resume" ? undefined : overridesRef.current?.buildOverrides(),
-        implementationOverrides:
-          mode === "create-task" && autostartImplementation
-            ? implementationOverridesRef.current?.buildOverrides()
-            : undefined,
         epic: mode === "epic-assistant" ? (assistantEpic ?? undefined) : undefined,
         assistantTemplate:
           mode === "epic-assistant" && assistantEpic ? assistantTemplates.selection : undefined,
@@ -520,18 +513,6 @@ export function NewPiSessionModeDialog({
           </>
         )}
 
-        {mode === "create-task" ? (
-          <PiSessionOverridesFieldset
-            ref={implementationOverridesRef}
-            disabled={starting || !workspace || !autostartImplementation}
-            legend="Implementation autostart overrides"
-            modelPickerTitle="Choose implementation model"
-            thinkingPickerTitle="Choose implementation thinking"
-            onPickerOpenChange={setImplementationPickerOpen}
-            className="manual-pi-session-overrides"
-          />
-        ) : null}
-
         {modeValidationErrors.length > 0 ? (
           <ul className="modal-error-list" role="alert">
             {modeValidationErrors.map((validationError) => (
@@ -546,7 +527,7 @@ export function NewPiSessionModeDialog({
         ) : null}
 
         <div className="modal-actions new-pi-session-mode-actions">
-          {mode === "create-task" ? (
+          {mode === "create-task" && dutyOn ? (
             <button
               type="button"
               className="session-state-control"

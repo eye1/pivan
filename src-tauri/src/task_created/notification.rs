@@ -91,7 +91,7 @@ impl Notification {
                 name == super::creator_name::RECORD
                     || (name.ends_with(".json")
                         && !name.ends_with("capability.json")
-                        && ["receipt-", "pending-", "ready-", "outcome-"]
+                        && ["receipt-", "pending-"]
                             .iter()
                             .any(|prefix| name.starts_with(prefix)))
             },

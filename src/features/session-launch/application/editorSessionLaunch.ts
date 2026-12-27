@@ -21,7 +21,6 @@ interface ManualLaunchInput<Intake, Overrides, Epic> {
   mode: NewPiSessionMode;
   sessionName?: string;
   overrides?: Overrides;
-  implementationOverrides?: Overrides;
   epic?: Epic;
   assistantTemplate?: EpicAssistantTemplate;
   guidedCreateTaskIntake?: Intake;
@@ -29,11 +28,7 @@ interface ManualLaunchInput<Intake, Overrides, Epic> {
 }
 
 interface ManualLaunchPorts<Intake, Overrides, Epic> {
-  startCreateTask(
-    intake: Intake,
-    overrides?: Overrides,
-    implementationOverrides?: Overrides,
-  ): Promise<unknown>;
+  startCreateTask(intake: Intake, overrides?: Overrides): Promise<unknown>;
   isResumeOpen(path: string): boolean;
   captureFocus(): () => boolean;
   buildEpicPrompt(epic?: Epic, template?: EpicAssistantTemplate): Promise<string>;
@@ -52,7 +47,6 @@ export async function launchManualSession<Intake, Overrides, Epic>(
     mode,
     sessionName,
     overrides,
-    implementationOverrides,
     epic,
     assistantTemplate,
     guidedCreateTaskIntake,
@@ -62,7 +56,7 @@ export async function launchManualSession<Intake, Overrides, Epic>(
 ): Promise<void> {
   if (mode === "create-task") {
     if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
-    await ports.startCreateTask(guidedCreateTaskIntake, overrides, implementationOverrides);
+    await ports.startCreateTask(guidedCreateTaskIntake, overrides);
     ports.close();
     return;
   }

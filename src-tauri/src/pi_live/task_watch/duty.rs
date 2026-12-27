@@ -1,5 +1,5 @@
 use super::{
-    facts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
+    facts, starts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
     WatchSession,
 };
 use crate::duty::{self, runs, work, Lease, Trigger};
@@ -26,6 +26,7 @@ pub(crate) struct DutySession {
     stopped: AtomicBool,
     started: BTreeSet<String>,
     pub(super) seen: BTreeSet<String>,
+    seen_starts: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
     seen_runs: BTreeSet<RunKey>,
     pub(super) repairs: BTreeSet<String>,
@@ -47,6 +48,7 @@ impl DutySession {
             stopped: AtomicBool::new(false),
             started: BTreeSet::new(),
             seen: BTreeSet::new(),
+            seen_starts: BTreeSet::new(),
             told: BTreeSet::new(),
             seen_runs: BTreeSet::new(),
             repairs: BTreeSet::new(),
@@ -179,6 +181,9 @@ pub(super) fn evaluate(
 ) -> Reconsidered {
     let Work { items, runs } = work;
     let items = unwatched(handles, store, workspace, items);
+    let to_start = duty::on_since(workspace).map_or_else(Vec::new, |since| {
+        starts::candidates(handles, store, workspace, epic, since)
+    });
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
             .task_watch
@@ -192,9 +197,21 @@ pub(super) fn evaluate(
         if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
             let new = duty.observe(&items);
             let tasks = (!new.is_empty()).then(|| notice(epic, &new));
+            let ready: Vec<_> = to_start
+                .iter()
+                .filter(|item| duty.seen_starts.insert(item.task.clone()))
+                .filter_map(|item| item.task.rsplit('/').next())
+                .collect();
+            let opening = (!ready.is_empty()).then(|| {
+                format!(
+                    "New tasks to start in {epic}: {}. Run `pivan-harness duty list`.",
+                    ready.join(", ")
+                )
+            });
             let failed = duty.observe_runs(&runs);
             let notices = tasks
                 .into_iter()
+                .chain(opening)
                 .chain(failed.iter().map(|item| run_notice(epic, item)));
             for text in notices {
                 notified |= handle.task_watch.enqueue(Queued::Notice(text));
@@ -205,7 +222,9 @@ pub(super) fn evaluate(
             notified,
         };
     }
-    if (!items.is_empty() || !runs.is_empty()) && slots.request(workspace, epic) {
+    if (!items.is_empty() || !to_start.is_empty() || !runs.is_empty())
+        && slots.request(workspace, epic)
+    {
         Reconsidered::Requested
     } else {
         Reconsidered::Nothing
@@ -282,16 +301,20 @@ pub(super) fn list(
         .iter()
         .map(|item| task_item(handles, &workspace, item))
         .collect();
+    let to_start = since.filter(|_| on).map_or_else(Vec::new, |since| {
+        starts::candidates(handles, store, &workspace, &epic, since)
+    });
     let runs = if on { runs } else { Vec::new() };
     if let Some(duty) = handles
         .get_mut(sid)
         .and_then(|handle| handle.task_watch.duty.as_mut())
     {
         duty.observe(&found);
+        duty.seen_starts
+            .extend(to_start.iter().map(|item| item.task.clone()));
         duty.observe_runs(&runs);
     }
-    let mut receipt =
-        json!({"status":"ok", "epic":epic, "on":on, "items":items, "failedRuns":runs});
+    let mut receipt = json!({"status":"ok", "epic":epic, "on":on, "items":items, "toStart":to_start, "failedRuns":runs});
     if let Some((error, fields)) = runs_error.zip(receipt.as_object_mut()) {
         fields.insert("failedRunsError".into(), error.into());
     }
@@ -590,10 +613,43 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             let Some(epic) = work::epic_of(&task) else {
                 return;
             };
-            if duty::on_since(workspace)
-                .is_some_and(|since| work::item(Path::new(workspace), &task, since).is_some())
-            {
+            if duty::on_since(workspace).is_some_and(|since| {
+                work::item(Path::new(workspace), &task, since).is_some()
+                    || store::path()
+                        .and_then(|path| {
+                            store::read(&path, workspace, |w| {
+                                w.publication(&task)
+                                    .and_then(|p| p.opted_in_at)
+                                    .is_some_and(|at| at > since)
+                            })
+                        })
+                        .unwrap_or(false)
+            }) {
                 run(workspace, epic, runs::items_or_report(workspace, epic));
+            }
+        }
+        Trigger::CreatorSettled {
+            workspace,
+            transcript,
+        } => {
+            if current().as_deref() != Some(&workspace) || duty::on_since(&workspace).is_none() {
+                return;
+            }
+            let epics = store::path().and_then(|path| {
+                store::read(&path, &workspace, |w| {
+                    w.autostarts()
+                        .filter(|(_, p)| p.creator == transcript)
+                        .filter_map(|(task, _)| work::epic_of(task).map(str::to_owned))
+                        .collect::<BTreeSet<_>>()
+                })
+            });
+            match epics {
+                Ok(epics) => {
+                    for epic in epics {
+                        run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
+                    }
+                }
+                Err(error) => eprintln!("[duty] {error}"),
             }
         }
         Trigger::RunsFailed {

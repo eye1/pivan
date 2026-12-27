@@ -5,7 +5,6 @@ import type { PiTimingBaseline } from "../shared/piSessionTiming";
 import type { PiResponseMeasurement } from "../shared/piResponseMeasurement";
 import type { CockpitRailPanel, FilesSubtab, SidebarView } from "../shared/recoveryTabs";
 import { taskCreatedSnapshot } from "./taskCreated";
-import { pendingTaskReady } from "./taskReady";
 
 import type { RecoveryEffectsFence } from "../shared/piRecovery";
 export type { RecoveryEffectsFence } from "../shared/piRecovery";
@@ -13,10 +12,8 @@ export async function captureRecoveryEffectsFence(
   sessionId: string,
 ): Promise<RecoveryEffectsFence> {
   const publications = await taskCreatedSnapshot(sessionId, undefined, true);
-  const ready = publications.capable ? await pendingTaskReady(sessionId) : [];
   return {
     publications: publications.receipts.map((receipt) => receipt.eventId),
-    ready: ready.map((request) => request.eventId),
   };
 }
 

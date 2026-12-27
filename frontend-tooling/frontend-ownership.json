@@ -164,7 +164,8 @@
         "src/services/storageUsage.ts",
         "src/services/stateLog.ts",
         "src/services/taskCreated.ts",
-        "src/services/taskReady.ts",
+        "src/services/creatorAutostart.ts",
+        "src/services/kanbanStartClaim.ts",
         "src/services/taskRetention.ts",
         "src/services/claudeCodeSubscription.ts",
         "src/services/taskStart.ts",
@@ -291,7 +292,6 @@
   "publicEntrypoints": {
     "kanban": [
       "src/features/kanban/domain/startIntent.ts",
-      "src/features/kanban/events/taskReadyThunks.ts",
       "src/features/kanban/events/useTaskSuccessors.ts",
       "src/features/kanban/hooks/useClosedTaskPullRequests.ts",
       "src/features/kanban/model/kanbanBoard.ts",
@@ -450,7 +450,7 @@
     "editor": [],
     "session-launch": ["session-interaction", "editor", "monitoring"],
     "onboarding": ["session-interaction"],
-    "session-events": ["kanban", "session-interaction", "git"],
+    "session-events": ["session-interaction", "git"],
     "workspace": ["editor", "session-launch"],
     "git": ["workspace", "editor"],
     "monitoring": ["session-interaction"]

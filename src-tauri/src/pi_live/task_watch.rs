@@ -40,6 +40,8 @@ pub(crate) mod relations;
 mod selection;
 #[path = "task_watch/session_epic.rs"]
 mod session_epic;
+#[path = "task_watch/starts.rs"]
+mod starts;
 #[path = "task_watch/store.rs"]
 mod store;
 
@@ -215,8 +217,20 @@ impl Drop for WatchSession {
         if self.display_type == Some(PiSessionDisplayType::Epic) {
             crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }
+        if self.display_type == Some(PiSessionDisplayType::Creator) {
+            if let Some(binding) = self.binding() {
+                creator_settled(binding);
+            }
+        }
         self.retain_undelivered();
     }
+}
+
+fn creator_settled(binding: &Binding) {
+    crate::duty::trigger(crate::duty::Trigger::CreatorSettled {
+        workspace: binding.workspace.clone(),
+        transcript: binding.transcript.clone(),
+    });
 }
 
 impl PiRpcSessionHandle {
@@ -477,31 +491,52 @@ pub(crate) fn start_outcome<R: Runtime>(
     }
 }
 
-pub(super) fn bind_creator(handle: &PiRpcSessionHandle) -> Result<(), String> {
-    let Some((binding, task)) = handle.task_watch.binding().zip(handle.task_path.as_deref()) else {
-        return Ok(());
-    };
-    if handle.watch_role() != Role::Planning {
-        return Ok(());
-    }
-    let workspace = Path::new(&binding.workspace);
-    let relative = task_reference(workspace, task, true)?;
-    if !handle.task_created_channel.as_ref().is_some_and(|channel| {
-        channel
-            .lock()
-            .is_ok_and(|channel| channel.published_task(workspace, &relative))
-    }) {
-        return Ok(());
-    }
-    let identity = crate::task_successor::directory_identity(&workspace.join(&relative))?;
-    if !store::read(&binding.store, &binding.workspace, |w| {
-        w.needs_creator_binding(&binding.transcript, &relative, &identity)
-    })? {
-        return Ok(());
-    }
-    store::update(&binding.store, &binding.workspace, |w| {
-        w.bind_creator(&binding.transcript, &relative, &identity)
+pub(crate) fn record_creator_launch(workspace: &Path, creator: &Path) -> Result<(), String> {
+    let workspace = workspace.to_str().ok_or("Invalid creation workspace")?;
+    let creator = creator.to_str().ok_or("Invalid creation transcript")?;
+    store::update(&store::path()?, workspace, |w| {
+        w.record_creator_launch(creator, Some(chrono::Utc::now().timestamp_millis()))
     })
+}
+
+pub(crate) fn bind_publications(
+    workspace: &Path,
+    creator: &Path,
+    receipts: &[pivan_domain::task_authority::Receipt],
+    acknowledged: u64,
+) -> Result<(), String> {
+    let mut publications = receipts
+        .iter()
+        .filter(|receipt| receipt.sequence > acknowledged)
+        .map(|receipt| {
+            let task = task_reference(workspace, &receipt.task_path, true)?;
+            let identity = crate::task_successor::directory_identity(&workspace.join(&task))?;
+            Ok::<_, String>((task, identity))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if publications.is_empty() {
+        return Ok(());
+    }
+    let root = workspace;
+    let workspace = root.to_str().ok_or("Invalid creation workspace")?;
+    let creator = creator.to_str().ok_or("Invalid creation transcript")?;
+    let store = store::path()?;
+    store::read(&store, workspace, |w| {
+        publications.retain(|(task, _)| w.needs_creator_binding(task));
+    })?;
+    if publications.is_empty() {
+        return Ok(());
+    }
+    store::update(&store, workspace, |w| {
+        for (task, identity) in &publications {
+            w.bind_creator(creator, task, identity)?;
+        }
+        Ok(())
+    })?;
+    for (task, _) in publications {
+        crate::duty::note_change(root, &root.join(task));
+    }
+    Ok(())
 }
 
 struct IdleAudience {
@@ -517,7 +552,6 @@ fn idle_audience(
 ) -> Result<Option<IdleAudience>, String> {
     if let Some(task) = handle.task_path.as_deref() {
         let task = task_reference(Path::new(&binding.workspace), task, true)?;
-        bind_creator(handle)?;
         let subscribers = store::read(&binding.store, &binding.workspace, |w| {
             w.subscribers(&task).cloned().collect::<Vec<_>>()
         })?;
@@ -580,6 +614,9 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
             return Ok(());
         };
         let role = handle.watch_role();
+        if role == Role::Planning {
+            creator_settled(&binding);
+        }
         let Some(IdleAudience {
             task,
             creator_request_id,

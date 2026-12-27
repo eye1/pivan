@@ -146,7 +146,7 @@ def test_ambiguous_or_non_directory_epics_publish_nothing(channel, workspace, ep
     assert not list(channel.glob("create-request-*"))
 
 
-def test_two_refs_use_one_catalog_and_the_longest_exact_provider(channel, monkeypatch):
+def test_planning_ref_uses_one_catalog_and_the_longest_exact_provider(channel, monkeypatch):
     calls = []
 
     def discover():
@@ -159,10 +159,8 @@ def test_two_refs_use_one_catalog_and_the_longest_exact_provider(channel, monkey
 
     monkeypatch.setattr(creator, "discover", discover)
     value = {**VALUE, "autostartImplementation": True,
-             "planningOverrides": {"model": "vendor/sub/planner", "thinkingLevel": "high"},
-             "implementationOverrides": {"model": "vendor/worker"}}
-    expected = {**value, "planningOverrides": {"model": {"provider": "vendor/sub", "id": "planner"}, "thinkingLevel": "high"},
-                "implementationOverrides": {"model": {"provider": "vendor", "id": "worker"}}}
+             "planningOverrides": {"model": "vendor/sub/planner", "thinkingLevel": "high"}}
+    expected = {**value, "planningOverrides": {"model": {"provider": "vendor/sub", "id": "planner"}, "thinkingLevel": "high"}}
     result = creator.request(value, REQUEST_ID, wait=0)
     assert result["status"] == "unknown"
     path = channel / f"create-request-{REQUEST_ID}.json"

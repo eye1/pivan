@@ -540,7 +540,7 @@ describe("real-config resolved feature boundaries", () => {
       "import type { RootState } from '../../../store/store';",
       "export * from '../state/kanbanThunks';",
       "export type { KanbanCard } from '../model/kanbanBoard';",
-      "import { kanbanStartClaim } from '../../../services/taskReady';",
+      "import { kanbanStartClaim } from '../../../services/kanbanStartClaim';",
       "import React from 'react';",
     ])
       expect(await messages(code, application)).toHaveLength(1);
@@ -570,12 +570,7 @@ describe("real-config resolved feature boundaries", () => {
         "no-raw-tauri-invoke/no-raw-tauri-invoke",
       ),
     ).toHaveLength(1);
-    for (const name of [
-      "taskReadyThunks",
-      "taskStartThunks",
-      "taskSuccessorThunks",
-      "useTaskSuccessors",
-    ]) {
+    for (const name of ["taskStartThunks", "taskSuccessorThunks", "useTaskSuccessors"]) {
       const file = `src/features/kanban/events/${name}.ts`;
       expect(
         await messages(

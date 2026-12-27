@@ -16,7 +16,6 @@ export type KanbanStartRequest = {
   hitlGates?: Partial<KanbanStartHitlGates> | null;
   sessionOverrides?: KanbanStartSessionOverrides | null;
   navigation?: KanbanStartNavigationOptions;
-  guidedReady?: { rpcSessionId: string; eventId: string };
   successorRequestId?: string;
   repairStartKey?: string;
   taskStartClaim?: TaskStartClaim;
@@ -60,12 +59,6 @@ export type KanbanRunCapabilities = {
   };
   admission: {
     claim(taskPath: string, releaseToken?: string): Promise<string>;
-    ready(
-      sessionId: string,
-      eventId: string,
-      operation: "verify" | "finish",
-      outcome?: string,
-    ): Promise<AdmissionResult & { implementationOverrides?: KanbanStartSessionOverrides }>;
     successor(
       id: string,
       operation: "verify" | "begin" | "finish",

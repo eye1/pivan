@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
-import { configureTaskAutostart } from "../services/taskReady";
+import { recordCreatorAutostart } from "../services/creatorAutostart";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { startGuidedCreateTaskSession } from "../features/session-launch/state/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -45,8 +45,8 @@ const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../services/taskReady", () => ({
-  configureTaskAutostart: vi.fn(async () => ({ status: "configured" })),
+vi.mock("../services/creatorAutostart", () => ({
+  recordCreatorAutostart: vi.fn(async () => undefined),
 }));
 
 vi.mock("../services/promptTemplates", () => ({
@@ -140,7 +140,7 @@ describe("startGuidedCreateTaskSession", () => {
     const before = store.getState();
     pendingCreatorMock.mockResolvedValue([delegatedRequest]);
     await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
       "guided-create-task-request-abc",
       undefined,
@@ -268,7 +268,7 @@ describe("startGuidedCreateTaskSession", () => {
       expect(prompt).toContain(`Category-specific analysis: ${label}`);
       expect(prompt).toContain(delegatedRequest.input.idea);
       expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
-      expect(configureTaskAutostart).not.toHaveBeenCalled();
+      expect(recordCreatorAutostart).not.toHaveBeenCalled();
       expect(creatorOperationMock).toHaveBeenLastCalledWith(
         { sessionId: "caller", requestId: request.id },
         "started",
@@ -322,15 +322,11 @@ describe("startGuidedCreateTaskSession", () => {
     );
   });
 
-  it("captures independent delegated planning/implementation choices without writing global defaults", async () => {
+  it("captures delegated planning preferences and Autostart without writing global defaults", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     const prefs = store.getState().uiPrefs;
     const planning = { model: { provider: "openai", id: "planning" }, thinkingLevel: "high" };
-    const implementation = {
-      model: { provider: "other", id: "implementation" },
-      thinkingLevel: "off",
-    };
     pendingCreatorMock.mockResolvedValue([
       {
         ...delegatedRequest,
@@ -338,16 +334,11 @@ describe("startGuidedCreateTaskSession", () => {
           ...delegatedRequest.input,
           autostartImplementation: true,
           planningOverrides: planning,
-          implementationOverrides: implementation,
         },
       },
     ]);
     await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(configureTaskAutostart).toHaveBeenCalledWith(
-      "guided-create-task-request-abc",
-      true,
-      implementation,
-    );
+    expect(recordCreatorAutostart).toHaveBeenCalledWith("guided-create-task-request-abc");
     expect(
       piRpcSendRawMock.mock.calls.some(([, raw]) => String(raw).includes('"modelId":"planning"')),
     ).toBe(true);
@@ -567,7 +558,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(result.prompt).toContain(staged.tempPath);
     expect(result.prompt).not.toContain(image.tempPath);
     expect(result.prompt).toContain("`task/task-create.md` → Create a new task");
-    expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true, undefined);
+    expect(recordCreatorAutostart).toHaveBeenCalledWith(result.rpcSessionId);
     expect(closeSessionMock).not.toHaveBeenCalled();
   });
   it.each(["guided-create-image-retention", "guided-create-autostart-handoff"] as const)(
@@ -585,7 +576,7 @@ describe("startGuidedCreateTaskSession", () => {
         expect(piRpcStartSessionMock).not.toHaveBeenCalled();
         expect(prepareImagesMock).not.toHaveBeenCalled();
         expect(piRpcSendInputMock).not.toHaveBeenCalled();
-        expect(configureTaskAutostart).not.toHaveBeenCalled();
+        expect(recordCreatorAutostart).not.toHaveBeenCalled();
       } finally {
         vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => bundledPrompt(id));
       }
@@ -604,7 +595,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(JSON.stringify(result.payload)).not.toContain("private image bytes");
     expect(closeSessionMock).toHaveBeenCalledOnce();
     expect(piRpcSendInputMock).not.toHaveBeenCalled();
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
   });
   it("preserves uncertain send and reports non-retryable launch identity", async () => {
     prepareImagesMock.mockResolvedValueOnce([staged]);
@@ -622,7 +613,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBe(
       "guided-create-task-20260615-230000Z",
     );
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
   });
   it("dispatches the pilot snapshot and custom session label without authorizing autostart", async () => {
     const store = createTestStore();
@@ -649,7 +640,7 @@ describe("startGuidedCreateTaskSession", () => {
       }),
       ["set_session_name"],
     );
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).not.toContain("pivan-harness task-start");
   });
   it("dispatches type guidance for a blank built-in idea without images or autostart", async () => {
@@ -671,7 +662,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(payload.prompt).not.toContain("Inspect the attached screenshots");
     expect(piRpcSendInputMock).toHaveBeenCalledWith(payload.rpcSessionId, payload.prompt);
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
   });
   it("rejects a foreign pilot before creating a session or configuring consent", async () => {
     const store = createTestStore();
@@ -692,7 +683,7 @@ describe("startGuidedCreateTaskSession", () => {
         .unwrap(),
     ).rejects.toBeTruthy();
     expect(piRpcStartSessionMock).not.toHaveBeenCalled();
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
     expect(piRpcSendInputMock).not.toHaveBeenCalled();
   });
   it("captures session consent before the prompt, independently of later global preferences", async () => {
@@ -703,64 +694,19 @@ describe("startGuidedCreateTaskSession", () => {
         startGuidedCreateTaskSession({ intake: { ...intake, autostartImplementation: true } }),
       )
       .unwrap();
-    expect(configureTaskAutostart).toHaveBeenCalledWith(payload.rpcSessionId, true, undefined);
-    expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(recordCreatorAutostart).toHaveBeenCalledWith(payload.rpcSessionId);
+    expect(vi.mocked(recordCreatorAutostart).mock.invocationCallOrder[0]).toBeLessThan(
       piRpcSendInputMock.mock.invocationCallOrder[0],
     );
     store.dispatch(guidedCreateAutostartChosen(false));
-    expect(configureTaskAutostart).toHaveBeenCalledTimes(1);
+    expect(recordCreatorAutostart).toHaveBeenCalledTimes(1);
     expect(payload.prompt).not.toContain("pivan-harness task-start");
     expect(payload.prompt).toContain("after your turn ends");
     expect(payload.prompt).toContain("Never write that ticket again");
   });
 
-  it.each([true, false])(
-    "keeps planning and implementation selections independent (autostart=%s)",
-    async (autostartImplementation) => {
-      const store = createTestStore();
-      store.dispatch(workspaceLoaded(workspace));
-      piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({
-        models: [
-          { provider: "planning", id: "plan" },
-          { provider: "implementation", id: "worker" },
-        ],
-      });
-      const implementationOverrides = {
-        model: { provider: "implementation", id: "worker" },
-        thinkingLevel: "high",
-      };
-      const payload = await store
-        .dispatch(
-          startGuidedCreateTaskSession({
-            intake: { ...intake, autostartImplementation },
-            sessionOverrides: { model: { provider: "planning", id: "plan" }, thinkingLevel: "low" },
-            implementationOverrides,
-          }),
-        )
-        .unwrap();
-      if (autostartImplementation) {
-        expect(configureTaskAutostart).toHaveBeenCalledWith(
-          payload.rpcSessionId,
-          true,
-          implementationOverrides,
-        );
-        expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
-          piRpcSendRawMock.mock.invocationCallOrder[0],
-        );
-      } else expect(configureTaskAutostart).not.toHaveBeenCalled();
-      const commands = piRpcSendRawMock.mock.calls.map((call) => JSON.parse(call[1]));
-      expect(commands).toContainEqual({ type: "set_model", provider: "planning", modelId: "plan" });
-      expect(commands).toContainEqual({ type: "set_thinking_level", level: "low" });
-      expect(
-        commands.some((command) => command.modelId === "worker" || command.level === "high"),
-      ).toBe(false);
-      expect(payload.prompt).not.toContain("implementation/worker");
-      expect(store.getState().uiPrefs.aiSessionDefaults.implementation.model).toBeNull();
-    },
-  );
-
   it("preserves ticket creation and exposes manual recovery on incompatible app/runtime", async () => {
-    vi.mocked(configureTaskAutostart).mockRejectedValueOnce(new Error("unsupported"));
+    vi.mocked(recordCreatorAutostart).mockRejectedValueOnce(new Error("unsupported"));
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     await store
@@ -769,7 +715,7 @@ describe("startGuidedCreateTaskSession", () => {
       )
       .unwrap();
     expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
-    expect(store.getState().uiPrefs.workspaceError).toContain("manual Kanban Start");
+    expect(store.getState().uiPrefs.workspaceError).toContain("manual Start");
   });
 
   it("starts a Pi RPC session, registers it, names it, and selects the live session", async () => {
@@ -786,7 +732,7 @@ describe("startGuidedCreateTaskSession", () => {
     });
     expect(payload.prompt).toContain("Task template: Improve architectural guardrails");
     expect(payload.prompt).not.toContain("pivan-harness task-start");
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(recordCreatorAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(
@@ -873,7 +819,7 @@ describe("startGuidedCreateTaskSession", () => {
       store.dispatch(userTabActivated(file));
       return 42;
     });
-    vi.mocked(configureTaskAutostart).mockRejectedValueOnce(new Error("unsupported"));
+    vi.mocked(recordCreatorAutostart).mockRejectedValueOnce(new Error("unsupported"));
 
     const result = await store
       .dispatch(
@@ -891,7 +837,7 @@ describe("startGuidedCreateTaskSession", () => {
       sidebarView: "project",
       activeCockpitRailPanel: "trace",
       cockpitVisible: false,
-      workspaceError: expect.stringContaining("manual Kanban Start"),
+      workspaceError: expect.stringContaining("manual Start"),
     });
     expect(state.piRpc.sessions[result.rpcSessionId].status).toBe("running");
     expect(state.piRpc.sessions[result.rpcSessionId].activityLog).toContainEqual(

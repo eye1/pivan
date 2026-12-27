@@ -84,7 +84,6 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/source_browser_ops.rs": "source_browser_ops::",
     "src-tauri/src/storage_usage/scan.rs": "storage_usage::scan",
     "src-tauri/src/task_created/notification.rs": "task_created::",
-    "src-tauri/src/task_created/ready.rs": "task_created::",
     "src-tauri/src/task_retention_ops/tests.rs": "task_retention_ops::",
     "src-tauri/src/web_inspector_ops.rs": "web_inspector_ops::",
     "src-tauri/src/workspace_ops/adapters.rs": "workspace_ops::adapters",

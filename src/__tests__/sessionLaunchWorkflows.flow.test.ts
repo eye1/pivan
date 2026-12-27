@@ -277,7 +277,7 @@ describe("guided launch is distinct from ordinary launch", () => {
       },
     });
     await launchGuidedSession(guidedRequest, ports);
-    expect(effects[effects.length - 1]).toContain("manual Kanban Start");
+    expect(effects[effects.length - 1]).toContain("manual Start");
     const failed = guided({
       name: async () => {
         throw new Error("name failed");

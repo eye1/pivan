@@ -17,7 +17,6 @@ function deferred<T>() {
 const epic = { id: "E0001" };
 const intake = { idea: "Investigate restore" };
 const overrides = { model: { provider: "fixture", id: "planner" }, thinkingLevel: "off" };
-const implementationOverrides = { thinkingLevel: "high" };
 const resumeSession = { id: "saved", path: "/history/saved.jsonl", label: "Saved", timestamp: "" };
 
 function manual() {
@@ -48,13 +47,8 @@ describe("manual editor launch", () => {
       sessionName: "Unrelated draft",
       guidedCreateTaskIntake: intake,
       overrides,
-      implementationOverrides,
     });
-    expect(ports.startCreateTask).toHaveBeenCalledExactlyOnceWith(
-      intake,
-      overrides,
-      implementationOverrides,
-    );
+    expect(ports.startCreateTask).toHaveBeenCalledExactlyOnceWith(intake, overrides);
     expect(ports.close).not.toHaveBeenCalled();
     launch.resolve();
     await pending;

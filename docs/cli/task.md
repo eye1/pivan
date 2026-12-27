@@ -86,7 +86,7 @@ progress drift remains warning-only unless `--strict-active-progress` is selecte
 Use disposable fixtures for repair smoke; source validation does not update
 installed tooling or authorize broad live repair.
 
-## Summary synchronization and guided handoff
+## Summary synchronization
 
 `sync-progress <task-directory>` verifies the selected root `checklist.md` before
 updating the task INDEX row, epic README row and epic status. Pass the exact task
@@ -100,16 +100,6 @@ for verification without summary writes.
 The legacy two-selector form `sync-progress <epic-slug> <task-id>` still syncs
 without schema verification. Summaries are written once in either form; storage
 failures and partial effects propagate without replay, contention recovery or a new lock.
-
-Opted-in guided Create hands finalized tickets to the app when the creator goes idle.
-[Creator coordination](../git-workflows.md#creator-coordination) defines admission and recovery.
-`handoff-busy` means this call did not submit a request, not that another producer stopped.
-Creator `task-start <task>` is optional early handoff; both paths use the same
-[verified producer](../guided-publication-events.md#opt-in-verified-implementation-handoff).
-Its sync subprocess has a 30-second timeout and verifies the bound target before writes;
-the producer compares target and chain again before publishing the immutable request.
-Once a request exists, `task-start` only observes its outcome: no more sync, publication
-or launch retry. Unknown or claimed is not started.
 
 Older installed workspace-overlap participants may still perform their narrowly classified
 admission recovery; [installed-helper compatibility](runtime.md#installed-helper-compatibility)
@@ -147,8 +137,7 @@ requests an attendable background creator from a supported live GUI session, wit
 publishing a ticket or changing selection. Required input: existing `epicId` and
 nonblank `idea`. Include an optional proposed `slug` when possible so the tab is
 recognizable from launch. Other optional inputs include `taskType`,
-and independent planning and implementation overrides; autostart defaults off, implementation overrides require
-explicit autostart true. See the [complete input/result/lifetime contract](../task-create-session.md).
+and planning overrides. Autostart defaults off. See the [complete input/result/lifetime contract](../task-create-session.md).
 Exact-ID replay reconciles retained status; claimed/unknown is not started. Missing
 capability requires matching app/runtime or manual New AI Session → Create task,
 never an alternate launch API. Malformed caller JSON instead reports a safe reason,
@@ -426,31 +415,7 @@ commit/files. Unrelated edits are preserved; overlapping changes refuse recovery
 This is failed-push recovery within one invocation, not cross-invocation request
 deduplication. Normal installed delivery requires a later compatible installer.
 
-A verified recovered receipt can feed [opted-in guided handoff](../guided-publication-events.md#opt-in-verified-implementation-handoff)
-with its original publication ID; recovery itself grants no launch consent.
-A manually/externally persisted ticket without that same-origin receipt is refused
-as `publication-missing`, not adopted or republished. Inspect recorded Kanban/session
-evidence, Resume a preserved session, or use normal Kanban Start only after proving
-no worker started. Never copy receipts, clear claims, or blindly retry an uncertain
-launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
-(or supported manual recovery), not another launch API.
-
-A creator may use
-`task-start <task>` for optional early handoff, not to enable autostart. The app’s
-handoff and its read-only `task.ready-verify` operation retain the shared verifier.
-`origin-channel-missing` means the creator
-handoff channel is missing, not that an existing worker lacks authorization. Preserve
-the refusal and reconcile the exact recorded session and current controls; manual
-Kanban Start is only for established absence of a worker. Never fabricate channel
-evidence, clear claims or relaunch to reauthorize an already-started session.
-
-Guided `task-start` helper refusals preserve `status` and
-`message`, adding fixed `reason`, `stage`, and `recovery` strings. Stages are `origin`,
-`capability`, `publication`, `target`, `sync`, or `handoff`; recovery is `inspect-kanban`,
-`upgrade-app-runtime`, or `inspect-session`. These are safe diagnostics, not consent
-or incident-root-cause proof. Unknown internal/malformed failures use a sanitized
-fallback; native outcome objects and operator-message authority remain unchanged.
-Expected rejection remains nonzero at task-start, while unknown remains unknown.
+A verified recovered receipt uses its original publication ID and follows [Autostart authority](../guided-publication-events.md#autostart-authority). Recovery itself grants no permission to launch. Check Kanban and retained worker evidence before normal Start or Resume. Never copy receipts, clear claims or blindly retry an uncertain launch.
 
 ## Trace append
 

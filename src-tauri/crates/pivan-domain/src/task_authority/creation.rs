@@ -32,7 +32,6 @@ pub struct Input {
     pub planning_overrides: Option<Overrides>,
     #[serde(default)]
     pub autostart_implementation: bool,
-    pub implementation_overrides: Option<Overrides>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -138,15 +137,7 @@ impl Request {
                 "Unsupported taskType; choose an existing creator type or epic preset".into(),
             );
         }
-        if input.implementation_overrides.is_some() && !input.autostart_implementation {
-            return Err(
-                "implementationOverrides requires explicit autostartImplementation: true".into(),
-            );
-        }
-        for selection in [&input.planning_overrides, &input.implementation_overrides]
-            .into_iter()
-            .flatten()
-        {
+        if let Some(selection) = &input.planning_overrides {
             if selection
                 .model
                 .as_ref()

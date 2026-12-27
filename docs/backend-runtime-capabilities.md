@@ -189,7 +189,7 @@ the focused registry. `NativeAuthStream` feeds decoded records to application `r
 ## Task publication, start and continuation authority
 
 `lib.rs` / `task_start_ops.rs` wire native channels and ledger
-transactions → application `task_authority::{publication, ready, start, successor}`.
+transactions → application `task_authority::{publication, start, successor}`.
 Domain `task_authority` owns the strict serde wire evidence values; native channels
 own their private binding and outcome records.
 
@@ -199,18 +199,7 @@ own their private binding and outcome records.
   exposes observations only. Native code owns receipt reads, kernel origin
   ownership, retention, acknowledgment and projection cache. Historical projection
   does not rewrite the receipt or its original Git object path.
-- **Readiness:** only the live consent-gated creation channel calls `ready::verify`.
-  It revalidates immutable publication, helper directory-binding digest and chain
-  snapshot before approval. Readiness checks target/file safety, not packet quality
-  or generated progress: optional plan/trace/spec/INDEX are not consumed or hashed. Safe
-  checklist/optional supported Kanban, active creator/lifecycle/lock exclusions
-  are mechanical inputs. Launch consumers share this verifier; editorial lint is
-  separate.
-  `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
-  [launch consent](guided-publication-events.md#opt-in-verified-implementation-handoff)
-  lives in an app-owned store outside the creator's channel. The channel mutex spans
-  verification and outcome persistence. Finishing planner v1 is not confirmation
-  that a session started.
+- **Readiness:** `task.ready-verify` checks the minimal target files and canonical directory identity for ordinary Start, Repair and continuation. Optional plan/trace/spec/INDEX are not consumed or hashed. Guided creation records [Autostart](guided-publication-events.md#autostart-authority) in the native watch store, not in a helper-writable request. It does not launch a worker.
 - **Start/Resume:** `Channel` bounds native chat references and owns attempts.
   The Pi registry lends coordinator scope without giving this adapter control of the permission.
   Application validates provenance and fresh directory identity, applies the

@@ -17,13 +17,6 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) enum Operation<'a> {
     Validate,
     VerifyTaskReady(&'a Path),
-    InspectIdleTaskReady(&'a Path),
-    ProduceTaskReady {
-        task: &'a Path,
-        channel: &'a Path,
-        origin: &'a str,
-        event_id: &'a str,
-    },
     ReconcilePublication {
         request: &'a Path,
         origin: &'a str,
@@ -66,21 +59,6 @@ impl Operation<'_> {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
-            Self::InspectIdleTaskReady(task) => (
-                "task.ready-inspect",
-                json!({"taskPath": task, "intent": "idle-handoff"}),
-                10,
-            ),
-            Self::ProduceTaskReady {
-                task,
-                channel,
-                origin,
-                event_id,
-            } => (
-                "task.ready-produce",
-                json!({"taskPath": task, "channel": channel, "origin": origin, "eventId": event_id}),
-                40,
-            ),
             Self::ReconcilePublication { request, origin } => (
                 "task.publication-reconcile",
                 json!({"requestPath": request, "origin": origin}),
@@ -235,7 +213,6 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
     let expected_effects: &[&str] = match operation {
         "workspace.validate"
         | "task.ready-verify"
-        | "task.ready-inspect"
         | "retention.inspect"
         | "remote-ci.repair-inspect"
         | "remote-ci.run-facts"
@@ -259,7 +236,6 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         ],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         "task.session-copies-save" => &["task-session-copies"],
-        "task.ready-produce" => &["generated-summaries", "guided-ready-request"],
         _ => return Err("Unknown native app operation".to_string()),
     };
     if response.ok && response.effects != expected_effects {
@@ -383,15 +359,6 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     && value.get("taskPath").and_then(Value::as_str).is_some()))
                 && value.get("nextAction").and_then(Value::as_str).is_some()
         }
-        "task.ready-inspect" => match value.get("ready").and_then(Value::as_bool) {
-            Some(true) => true,
-            Some(false) => value.get("reason").and_then(Value::as_str).is_some(),
-            None => false,
-        },
-        "task.ready-produce" => matches!(
-            value.get("status").and_then(Value::as_str),
-            Some("retained" | "skipped" | "sync-failed" | "unavailable")
-        ),
         "task.ready-verify" => value
             .get("digest")
             .and_then(Value::as_str)

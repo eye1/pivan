@@ -1,10 +1,5 @@
 import os
-from pathlib import Path
 import stat
-import subprocess
-import sys
-
-AGENT = Path(__file__).resolve().parent
 
 
 def consumed_text(path):
@@ -27,7 +22,3 @@ def lock_present(task):
 
 def kanban_present(path):
     return os.path.lexists(path)
-
-
-def sync_creator_progress(task, workspace, initial_digest):
-    subprocess.run([sys.executable, str(AGENT / "rh-sync-progress.py"), task.parent.name, task.name.split("-", 1)[0], "--handoff-digest", initial_digest], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)})

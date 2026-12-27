@@ -137,16 +137,9 @@ original-entry reply is capped at 32 MiB. Invalid/unavailable/oversized state,
 listener failure or buffer overflow produces a diagnostic, never an automatic
 restart or inferred successful Idle. Closed or foreign sessions are not attached.
 
-## Existing handoff authority
+## Pre-reset publication facts
 
-Before releasing attachment, inspection-only native snapshots identify pre-existing
-publication and ready receipts. Publication inspection explicitly skips the ordinary
-snapshot's pending Git reconciliation and notification attachment; it cannot acknowledge. This document excludes those IDs from subsequent
-assignment/naming/cost/start effects, including panel remounts. It neither
-acknowledges them nor claims a worker. Unavailable inspection stays fail-closed;
-a diagnostic asks the operator to inspect the existing task before explicit
-start. Future new receipts still use the existing native consent and exclusive
-claim path. Recovery grants no new approval or successor authority.
+Inspection-only native snapshots identify existing publications without pending Git reconciliation, notification attachment or acknowledgment. Attachment excludes those IDs from reassignment, naming and cost, including panel remounts. Unavailable inspection fails closed and asks the operator to inspect the existing task. The reset grants no Start, chain or successor authority.
 
 Unnamed recovered sessions retain a presentation fallback without automatically
 persisting a new name. Explicit later naming remains an ordinary user operation.

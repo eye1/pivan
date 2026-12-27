@@ -197,14 +197,6 @@ fn repair_destinations_require_verified_agreement_and_separate_bounded_diagnosti
 
 #[test]
 fn rejects_skew_malformed_and_uncorrelated_responses() {
-    assert!(validate_result("task.ready-inspect", &json!({"ready": true})).is_ok());
-    assert!(validate_result(
-        "task.ready-inspect",
-        &json!({"ready": false, "reason": "blocked"})
-    )
-    .is_ok());
-    assert!(validate_result("task.ready-inspect", &json!({"ready": false})).is_err());
-    assert!(validate_result("task.ready-inspect", &json!({"ready": "yes"})).is_err());
     assert!(validate_result("task.ready-verify", &json!({"digest": "invalid"})).is_err());
     assert!(validate_result("task.ready-verify", &json!({"digest": "a".repeat(64)})).is_ok());
     assert!(decode(b"legacy CLI output", "x", "workspace.validate").is_err());

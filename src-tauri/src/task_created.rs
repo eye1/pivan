@@ -14,13 +14,11 @@ use std::process::Command;
 mod context_files;
 use context_files::{bind_planner_history, write_context_file};
 mod creator_name;
-mod launch_consent;
 pub(crate) mod notification;
 mod pending;
 mod producer_compat;
 mod publication;
 pub(crate) use producer_compat::should_attempt_receipt_channel;
-mod ready;
 
 use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
@@ -62,7 +60,7 @@ pub(crate) struct Channel {
     directory_identity: notification::Identity,
     notification: Option<notification::Notification>,
     creator_name_lease: Option<creator_name::Lease>,
-    ready_consent: launch_consent::Consent,
+    fresh: bool,
 }
 
 fn now() -> u64 {
@@ -118,9 +116,6 @@ fn scan_channels(
                     && fs::remove_dir_all(&directory).is_ok()
                 {
                     retained -= 1;
-                    if launch_consent::remove(&directory).is_err() {
-                        eprintln!("task-ready: could not remove expired launch consent");
-                    }
                 }
             }
             continue;
@@ -154,7 +149,6 @@ fn scan_channels(
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
                 Err(e) => return Err(format!("task-created acknowledgment unavailable: {e}")),
             };
-            let ready_consent = launch_consent::restore(&directory, &context, &directory_identity);
             bind_planner_history(&directory, &context);
             return Ok((
                 Some(Channel {
@@ -170,7 +164,7 @@ fn scan_channels(
                     attempts: Default::default(),
                     acknowledged_sequence,
                     invalidated: false,
-                    ready_consent,
+                    fresh: false,
                 }),
                 retained,
             ));
@@ -252,7 +246,7 @@ impl Channel {
             attempts: Default::default(),
             acknowledged_sequence: 0,
             invalidated: false,
-            ready_consent: launch_consent::Consent::Fresh,
+            fresh: true,
         }))
     }
 
@@ -266,7 +260,6 @@ impl Channel {
     fn ensure_directory_binding(&self) -> Result<(), String> {
         let identity = notification::identity(&self.directory).ok();
         if identity.as_ref() != Some(&self.directory_identity) {
-            launch_consent::discard_replaced(&self.directory);
             return Err("publication origin unavailable or replaced".into());
         }
         if self
@@ -338,8 +331,17 @@ impl Channel {
         workspace: &Path,
         acknowledged_origin: Option<&str>,
         acknowledged_event_id: Option<&str>,
+        bind: impl FnOnce(&Path, &Path, &[Receipt], u64) -> Result<(), String>,
     ) -> Result<Snapshot, String> {
         let mut snapshot = self.snapshot(workspace);
+        if self.ensure_current_directory().is_ok() && workspace == self.context.workspace_root {
+            bind(
+                workspace,
+                &self.session_path,
+                &snapshot.receipts,
+                self.acknowledged_sequence,
+            )?;
+        }
         if !self.invalidated && acknowledged_origin == Some(self.context.origin.as_str()) {
             if let Some(event_id) = acknowledged_event_id {
                 self.acknowledge(event_id)?;
@@ -368,9 +370,6 @@ impl Channel {
             .persist(self.directory.join("acknowledged"))
             .map_err(|e| e.to_string())?;
         self.acknowledged_sequence = sequence;
-        if self.expects_autostart() {
-            return Ok(());
-        }
         let older: Vec<_> = self
             .accepted
             .iter()
@@ -385,30 +384,36 @@ impl Channel {
         Ok(())
     }
 
+    pub(crate) fn record_autostart(
+        &mut self,
+        workspace: &Path,
+        record: impl FnOnce(&Path, &Path) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.ensure_current_directory()?;
+        if workspace != self.context.workspace_root || !self.fresh || !self.accepted.is_empty() {
+            return Err(
+                "The creation choice can only be recorded on a fresh planner before publication"
+                    .into(),
+            );
+        }
+        record(workspace, &self.session_path)?;
+        self.fresh = false;
+        Ok(())
+    }
+
     pub(crate) fn is_live_planner(&self) -> bool {
         !self.invalidated
     }
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
-        self.ready_consent =
-            launch_consent::Consent::Unavailable(self.ready_consent.launch_choice());
         self.creator_name_lease = None;
         self.notification = None;
         let identity = notification::identity(&self.directory).ok();
         if identity.as_ref() != Some(&self.directory_identity) {
-            launch_consent::discard_replaced(&self.directory);
             return Ok(());
         }
         self.owner.verify(&self.directory.join("owner.lock"))?;
-        launch_consent::remove(&self.directory)
-            .inspect_err(|e| {
-                eprintln!(
-                    "[task-created] remove launch consent: {}",
-                    sanitize_diagnostic(&e.to_string())
-                )
-            })
-            .map_err(|_e| "launch consent could not be invalidated")?;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

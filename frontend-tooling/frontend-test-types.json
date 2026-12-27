@@ -39,7 +39,6 @@
     "src/__tests__/GeneralToolInspection.test.tsx": "dom",
     "src/__tests__/GitImagePreview.test.tsx": "dom",
     "src/__tests__/GlobalErrorBanners.test.tsx": "dom",
-    "src/__tests__/GuidedImplementationOverrides.test.tsx": "dom",
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": "dom",
     "src/__tests__/KanbanBoardClickAway.test.tsx": "dom",
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": "dom",
@@ -312,10 +311,6 @@
     },
     "src/__tests__/GitImagePreview.test.tsx": 2333,
     "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
-    "src/__tests__/GuidedImplementationOverrides.test.tsx": {
-      "bytes": 9649,
-      "reason": "Verify that one-off guided overrides leave all three default pairs unchanged."
-    },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6446,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,
@@ -327,7 +322,7 @@
     "src/__tests__/KanbanQaBadge.test.tsx": 4431,
     "src/__tests__/KanbanSessionNavigation.test.tsx": 6381,
     "src/__tests__/KanbanStageFilters.test.tsx": 2019,
-    "src/__tests__/KanbanStartFailure.test.tsx": 7919,
+    "src/__tests__/KanbanStartFailure.test.tsx": 7859,
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9540,
     "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 18464,
@@ -494,7 +489,7 @@
     },
     "src/__tests__/historicalKanban.test.tsx": 3869,
     "src/__tests__/kanbanCardReuse.test.tsx": 15965,
-    "src/__tests__/kanbanConnectedWorkflow.test.ts": 25065,
+    "src/__tests__/kanbanConnectedWorkflow.test.ts": 25013,
     "src/__tests__/kanbanDetailNavigation.test.tsx": 6987,
     "src/__tests__/manualDiagnosticBackground.test.tsx": 4805,
     "src/__tests__/memoryObservations.test.tsx": 6009,
@@ -623,7 +618,7 @@
     "src/__tests__/epicTaskTemplateService.test.ts": 971,
     "src/__tests__/frontendTestDiscovery.test.ts": 10108,
     "src/__tests__/gitComparisonTransport.test.ts": 1774,
-    "src/__tests__/kanbanAdmissionAdapters.test.ts": 3531,
+    "src/__tests__/kanbanAdmissionAdapters.test.ts": 2057,
     "src/__tests__/kanbanScheduler.test.ts": 42376,
     "src/__tests__/kanbanSessionOperations.test.ts": 12691,
     "src/__tests__/kanbanStages.test.ts": 6272,
@@ -707,7 +702,7 @@
       "reason": "Shares the exact protected-run locator across the repair rule, flow and connected suites."
     },
     "src/__tests__/factories/scenario.ts": 6450,
-    "src/__tests__/factories/sessionEventAdapterHarness.ts": 7961,
+    "src/__tests__/factories/sessionEventAdapterHarness.ts": 7918,
     "src/__tests__/factories/settingsNative.ts": {
       "bytes": 1792,
       "reason": "Adds the Duty setting read the Settings modal now issues on open. The Claude Code snapshot fixture carries the web search switch."

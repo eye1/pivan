@@ -267,18 +267,12 @@ Explicit per-launch choices win field by field. Otherwise, plain sessions, guide
 Create (foreground or delegated), and side sessions such as template review and stand-alone
 repair use **Planner**. All new epic assistants use **Epic assistant**, regardless of
 template or whether an epic is selected. Kanban workers use **Implementation** for
-manual and automatic Start, including guided autostart, successors and Remote CI Repair
+manual and automatic Start, including assistant/Duty starts, successors and Remote CI Repair
 that creates and starts a task. An unset field leaves Pi's choice in effect, not another
 role's default. See [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults)
 for persistence.
 
-Create task keeps planning and implementation override controls independent. Optional
-implementation selections are captured once
-with autostart consent in the live native origin before the planning prompt, then used
-only by its [verified background handoff on creator idle](guided-publication-events.md#opt-in-verified-implementation-handoff).
-Fresh dialogs reset both selections; only the existing autostart Boolean is remembered. Opt-out omits implementation choices.
-Failed model discovery/configuration does not block default-only planning; existing
-warnings and fallback remain authoritative.
+Create task offers overrides for planning only; the worker's starter chooses its model. [Autostart authority](guided-publication-events.md#autostart-authority) owns the remembered preference and launch choice. Failed model discovery remains nonblocking for default-only planning.
 
 The shared pre-launch fieldset prefers exact per-model thinking lists (including
 additive values), or `off` only for explicitly non-reasoning models. Selected models
@@ -432,7 +426,7 @@ session before preferences, consent or prompt transport. A duplicate preparation
 request is refused. Staging failure closes only that newly owned session; uncertain
 send/close returns its identity and disables duplicate launch. Composer cleanup
 cannot remove session copies; closing the creator removes those copies, not retained
-task scratch. Existing opt-in autostart behavior is unchanged.
+task scratch.
 
 Native storage resolves the selected OS temporary base (including launch-controlled
 TMPDIR aliases) before establishing the fixed app-owned child with no-follow,

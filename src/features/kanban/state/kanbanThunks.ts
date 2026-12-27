@@ -3,7 +3,7 @@ import { getAboutInfo } from "../../../services/about";
 import { kanbanRunCodecs } from "../adapters/runCodecs";
 import { kanbanSessionOperations } from "../adapters/sessionOperations";
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { kanbanStartClaim, taskReadyOperation } from "../../../services/taskReady";
+import { kanbanStartClaim } from "../../../services/kanbanStartClaim";
 import { taskSuccessorOperation } from "../../../services/taskSuccessor";
 import { taskStartOperation, type TaskStartClaim } from "../../../services/taskStart";
 import { type TaskSummary } from "../../../types";
@@ -99,7 +99,6 @@ function createRunCapabilities(
     },
     admission: {
       claim: kanbanStartClaim,
-      ready: taskReadyOperation,
       successor: taskSuccessorOperation,
       start: taskStartOperation,
     },
