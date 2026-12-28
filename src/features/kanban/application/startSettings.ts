@@ -52,7 +52,11 @@ export async function applyStartSettings(
       await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
       executionModel = `${overrideLabel} (explicit Start override)`;
     } catch (error) {
-      throw new StartModelError(formatError(error, `set requested model ${overrideLabel}`));
+      throw new StartModelError(
+        error instanceof Error && error.message.includes(overrideLabel)
+          ? error.message
+          : formatError(error, `set requested model ${overrideLabel}`),
+      );
     }
   } else {
     const defaultModel = preferences.defaultModel();

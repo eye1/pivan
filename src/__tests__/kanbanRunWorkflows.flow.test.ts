@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ExplicitModelSelectionError } from "../features/session-launch/application/explicitModel";
 import { createKanbanRunWorkflows } from "../features/kanban/application/runWorkflows";
 import type { KanbanRunCapabilities } from "../features/kanban/application/runCapabilities";
 import { kanbanRunCodecs } from "../features/kanban/adapters/runCodecs";
@@ -204,6 +205,23 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it("reports a refused model and Pi reason once on board Start", async () => {
+    const f = fixture();
+    f.ports.sessions.setExplicitModel = async () => {
+      throw new ExplicitModelSelectionError(
+        "Could not set fixture/model after two attempts. No prompt was sent. Pi: Model not found",
+      );
+    };
+    await expect(
+      f.workflow.start({
+        task: f.task,
+        sessionOverrides: { model: { provider: "fixture", id: "model" } },
+      }),
+    ).rejects.toBe(
+      "Could not set fixture/model after two attempts. No prompt was sent. Pi: Model not found",
+    );
+    expect(f.events).not.toContain("input");
+  });
   it.each([undefined, "setExplicitModel:1"])(
     "sends a review request only after the chosen model is confirmed (failure: %s)",
     async (failure) => {
