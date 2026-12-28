@@ -28,6 +28,24 @@ def redact(text: str, max_chars: int = 200) -> str:
     return snippet
 
 
+_COMMAND_CREDENTIAL = re.compile(
+    r"(?:\b\w*(?:TOKEN|PASSWORD|PASSWD|SECRET|API_?KEY|CREDENTIAL)\w*=|"
+    r"--(?:token|password|secret|api-key|credential)(?:=|\s+))"
+    r"(?:'[^']*(?:'|$)|\"(?:[^\"\\]|\\.)*(?:\"|$)|[^\s]+)", re.IGNORECASE,
+)
+_URL_CREDENTIAL = re.compile(r"(?<=://)[^\s/@]+@")
+_LINE_BREAK = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def redact_input_hint(text: str, max_chars: int) -> str:
+    end = _LINE_BREAK.search(text)
+    first = text[:end.start()] if end else text
+    line = "".join(" " if c.isspace() else c for c in first if c.isprintable() or c.isspace())
+    line = _COMMAND_CREDENTIAL.sub("[redacted]", line)
+    line = _URL_CREDENTIAL.sub("[redacted]@", line)
+    return redact(line, len(line))[:max(0, max_chars)].rstrip()
+
+
 def _valid_liked_excerpt(value: object) -> bool:
     return (isinstance(value, str) and 0 < len(value) <= 160
             and value == value.strip(" ") and "  " not in value
