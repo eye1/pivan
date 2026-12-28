@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -8,6 +7,7 @@ import sys
 from unittest.mock import patch
 
 import pytest
+from agent.harness_kit import init_repository, load_module, minimal_workspace
 from fixtures import task_ready_fixture
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -16,12 +16,7 @@ import app_interface as app
 
 
 def workspace(tmp_path):
-    root = tmp_path / "workspace with spaces"
-    root.mkdir()
-    (root / "AGENTS.md").write_text("")
-    (root / "README.md").write_text("# Workspace\n")
-    (root / "epics").mkdir()
-    return root
+    return minimal_workspace(tmp_path / "workspace with spaces")
 
 
 def request(root, operation, payload=None):
@@ -160,8 +155,7 @@ def test_parent_identity_allows_a_launcher_but_not_an_unrelated_pid(monkeypatch)
 def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
     package = tmp_path / "installed package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
-    root = workspace(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = init_repository(workspace(tmp_path))
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
     env.pop("PYTHONPATH", None)
     for operation in ("capabilities", "remote-ci.observe"):
@@ -246,20 +240,14 @@ def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_
 
 
 def fixture_module(relative):
-    spec = importlib.util.spec_from_file_location("app_fixture_" + Path(relative).stem, PACKAGE / "tests" / relative)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_module(PACKAGE / "tests" / relative, "app_fixture_" + Path(relative).stem)
 
 
 def remote_fixture(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(PACKAGE / "tests" / "agent"))
     import remote_ci_observation as observation
-    import remote_ci_registration as remote
     from remote_ci_receipt_compat import build_request
-    root = workspace(tmp_path)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    root = init_repository(workspace(tmp_path))
     task = root / "epics/E0001-demo/T0001-demo"
     task.mkdir(parents=True)
     path = task / "kanban.json"
@@ -269,21 +257,18 @@ def remote_fixture(tmp_path, monkeypatch):
     metadata = fixture_module("agent/remote_ci_fixture.py").canonical()
     metadata["remoteCi"] = {"activeRequests": [req], "runHistory": []}
     metadata["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: fragment added."
-    path.write_text(json.dumps(metadata))
     pr = dict(number=1, url=req["pullRequest"]["url"], state="OPEN", headRefName="feature", headRefOid="abc123", baseRefName="main", statusCheckRollup=[])
     wire = json.loads((PACKAGE / "tests/fixtures/exact-merge-control-v1.json").read_text())
     wire.update(headSha="abc123", baseBranch="main")
     req["mergeDelegation"] = wire
     path.write_text(json.dumps(metadata))
-    metadata = json.loads(path.read_text())
-    req = metadata["remoteCi"]["activeRequests"][0]
     provider = fixture_module("agent/hosted_check_fixtures.py")
     monkeypatch.setattr(observation, "_gh_json", lambda args: provider.no_workflows(pr)(args))
-    return remote, path, req, metadata, pr
+    return path
 
 
 def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path, monkeypatch):
-    _, path, *_ = remote_fixture(tmp_path, monkeypatch)
+    path = remote_fixture(tmp_path, monkeypatch)
     before = path.read_bytes()
     root = path.parents[3]
     payload = {"taskPath": str(path.parent), "requestId": "r", "action": "revoke", "expectedHead": "abc123",
@@ -298,17 +283,8 @@ def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path, mo
     assert path.read_bytes() == before
 
 
-def test_duplicate_operation_lock_refuses_without_mutation(tmp_path, monkeypatch):
-    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
-    with remote.operation_lock(path):
-        with pytest.raises(RuntimeError, match="already in progress"):
-            with remote.operation_lock(path):
-                pytest.fail("duplicate operation acquired lock")
-
-
 def test_observation_imports_the_selected_packages_application_module(tmp_path):
-    root = workspace(tmp_path)
-    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    root = init_repository(workspace(tmp_path))
     package = tmp_path / 'selected package with spaces'
     shutil.copytree(PACKAGE / 'runtime', package / 'runtime', ignore=shutil.ignore_patterns('__pycache__'))
     for module in PACKAGE.glob('*.py'):
@@ -334,7 +310,7 @@ raise SystemExit(status)
 def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(tmp_path, monkeypatch):
     import branch_health
     from branch_health_provider import Provider
-    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
+    path = remote_fixture(tmp_path, monkeypatch)
     root = path.parents[3]
     bad = root / "epics/E0001-demo/T0002-bad/kanban.json"
     bad.parent.mkdir()

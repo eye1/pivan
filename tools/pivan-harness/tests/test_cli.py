@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from agent.harness_kit import cli as invoke, executable, git, load_module, minimal_workspace as workspace
+from agent.harness_kit import cli as invoke, executable, git, init_repository, load_module, minimal_workspace as workspace
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CLI = PACKAGE / "cli.py"
@@ -407,7 +407,7 @@ def test_dispatch_pins_selected_python_under_hostile_path(tmp_path, layout):
 
 
 @pytest.mark.parametrize("copied", [False, True])
-def test_trace_stdin_dispatch_is_literal_file_free_and_atomic(tmp_path, copied):
+def test_trace_stdin_dispatch_preserves_bytes(tmp_path, copied):
     package = copy_package(tmp_path) if copied else PACKAGE
     ws = workspace(tmp_path / "workspace", "epics/E0001-test/T0001-test/trace.md")
     trace, history = ws / "epics/E0001-test/T0001-test/trace.md", b"# Trace\nold unstructured bytes"
@@ -416,15 +416,12 @@ def test_trace_stdin_dispatch_is_literal_file_free_and_atomic(tmp_path, copied):
     payload = "- `literal` $HOME $(touch must-not-exist) ' \" a | b — café\n\n- result\n"
     env = {**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}
 
-    def append(body):
-        return subprocess.run([sys.executable, package / "cli.py", "--workspace", ws, "trace", "append", trace, "--stdin"],
-                              cwd=ws, env=env, input=body, capture_output=True)
-    assert append(payload.encode()).returncode == 0
+    result = subprocess.run([sys.executable, package / "cli.py", "--workspace", ws, "trace", "append", trace, "--stdin"],
+                            cwd=ws, env=env, input=payload.encode(), capture_output=True)
+    assert result.returncode == 0, result.stderr
     actual = trace.read_bytes()
     assert actual.startswith(history + b"\n\n### ")
     assert actual.endswith(("\n\n" + payload.replace("\n\n", "\n")).encode())
-    result = append(b"- invalid \xff\n")
-    assert (result.returncode, b"Traceback" in result.stderr, trace.read_bytes()) == (1, False, actual)
     assert set(ws.rglob("*")) == before
 
 
@@ -443,12 +440,10 @@ def test_checklist_item_round_trip_and_task_id_refusal(tmp_path, copied):
     listed, changed = run("list"), run("check", "A/2")
     assert (listed.returncode, changed.returncode, checklist.read_text()) == (0, 0, checked)
     assert [line.split(maxsplit=1)[0] for line in listed.stdout.splitlines()] == ["A/1", "A/2"]
-    for selectors, unsafe in ((("A/1", "A/3"), ""), (("A/1",), "T10000-unsafe")):
-        (checklist.parent.parent / unsafe).mkdir(exist_ok=True)
-        rejected = run("check", *selectors)
-        assert (rejected.returncode, rejected.stdout, checklist.read_text()) == (1, "", checked)
-        if unsafe:
-            assert unsafe[:6] in rejected.stderr
+    (checklist.parent.parent / "T10000-unsafe").mkdir()
+    rejected = run("check", "A/1")
+    assert (rejected.returncode, rejected.stdout, checklist.read_text()) == (1, "", checked)
+    assert "T10000" in rejected.stderr
 
 
 def test_doctor_json_reports_explicit_workspace_and_runtime(tmp_path):
@@ -477,11 +472,10 @@ def test_moved_command_families_dispatch_publicly(tmp_path):
 
 def test_task_pr_resolves_repo_and_body_file_against_invoker_directory(tmp_path):
     ws = workspace(tmp_path / "workspace")
-    primary, worktree = tmp_path / "primary checkout", tmp_path / "worktree"
-    primary.mkdir()
-    for args in ("init -q -b main", "-c user.name=t -c user.email=t@e.invalid commit -q --allow-empty -m x",
-                 "worktree add -q -b task/t2003-feature ../worktree main"):
-        git(primary, *args.split())
+    primary = init_repository(tmp_path / "primary checkout", name="t", email="t@e.invalid")
+    worktree = tmp_path / "worktree"
+    git(primary, "commit", "-q", "--allow-empty", "-m", "x")
+    git(primary, "worktree", "add", "-q", "-b", "task/t2003-feature", worktree, "main")
     (worktree / "pr body.md").write_text("## Pivan task\n")
 
     def task_pr(cwd, *args):

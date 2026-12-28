@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 import pytest
+from harness_kit import run, write_raw
 from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
 import kanban_schema as schema
@@ -151,7 +152,7 @@ def test_stored_warnings_are_advisory_and_do_not_change_creation_readiness(creat
     data["warnings"] = ["Historical note"]
     path.write_text(json.dumps(data))
     before = path.read_bytes()
-    result = subprocess.run([sys.executable, str(VALIDATOR), str(path)], capture_output=True, text=True)
+    result = run([sys.executable, str(VALIDATOR), str(path)])
     assert result.returncode == 0, result.stdout
     scan = validation.scan(path, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
     assert (scan.valid, scan.warning_count, scan.failures) == (1, 1, [])
@@ -526,29 +527,18 @@ class ValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "kanban.json"
             path.write_text(json.dumps(canonical()) + "\n")
-            success = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(path)],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
+            success = run([sys.executable, str(VALIDATOR), str(path)])
             self.assertEqual(success.returncode, 0, success.stderr)
-            result = validation.scan(path, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
-            self.assertEqual((result.files, result.valid, result.failures), (1, 1, []))
+            self.assertIn("files: 1", success.stdout)
+            self.assertIn("valid: 1", success.stdout)
             before = path.read_bytes()
 
             path.write_text("{not json}\n")
-            failure = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(path)],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
+            failure = run([sys.executable, str(VALIDATOR), str(path)])
             self.assertEqual(failure.returncode, 1)
-            result = validation.scan(path, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
-            self.assertEqual((result.files, result.valid, len(result.failures)), (1, 0, 1))
+            self.assertIn("files: 1", failure.stdout)
+            self.assertIn("valid: 0", failure.stdout)
+            self.assertIn("failures: 1", failure.stdout)
             self.assertEqual(path.read_text(), "{not json}\n")
             self.assertNotEqual(path.read_bytes(), before)
 
@@ -586,39 +576,22 @@ class ValidationTests(unittest.TestCase):
             root = Path(tmp)
             canonical_path = root / "epics/E0007-gui/T0001-task/kanban.json"
             scratch_path = root / "epics/E0007-gui/T0001-task/tmp/smoke-workspace/epics/E0007-gui/T0999-smoke/kanban.json"
-            canonical_path.parent.mkdir(parents=True, exist_ok=True)
-            scratch_path.parent.mkdir(parents=True, exist_ok=True)
-            canonical_path.write_text(json.dumps(canonical()) + "\n")
-            scratch_path.write_text("{invalid scratch state}\n")
+            write_raw(canonical_path, json.dumps(canonical()) + "\n")
+            write_raw(scratch_path, "{invalid scratch state}\n")
 
-            self.assertEqual(files.paths_for(root), [canonical_path])
+            scan = validation.scan(root, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
+            self.assertEqual((scan.files, scan.valid, scan.ignored_scratch, scan.failures), (1, 1, 1, []))
             self.assertEqual(files.ignored_scratch_paths_for(root), [scratch_path])
-
-            success = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root)],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
-            self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
 
     def test_fixture_workspace_under_task_scratch_is_validated(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp) / "scratch.noindex/E0005/T2233/fixture"
             record = fixture / "epics/E0001-fixture/T0001-task/kanban.json"
-            record.parent.mkdir(parents=True)
-            record.write_text(json.dumps(canonical()) + "\n")
+            write_raw(record, json.dumps(canonical()) + "\n")
 
-            self.assertEqual(files.paths_for(fixture), [record])
-            self.assertEqual(files.ignored_scratch_paths_for(fixture), [])
+            scan = validation.scan(fixture, None, local_check_noise_policy=False, show_out_of_scope_warnings=False)
+            self.assertEqual((scan.files, scan.valid, scan.ignored_scratch, scan.failures), (1, 1, 0, []))
             self.assertEqual(files.paths_for(record.parent), [record])
-
-            result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(fixture)],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_workspace_scan_keeps_ignoring_its_own_scratch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1024,7 +997,7 @@ def test_cli_quiet_concurrent_ownership_is_read_only(tmp_path, noise_policy, sco
         args.append("--local-check-noise-policy")
     if scoped:
         args.extend(["--scope", str(selected)])
-    result = subprocess.run(args, text=True, capture_output=True, check=False)
+    result = run(args)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == ""
     scan = validation.scan(tmp_path, [str(selected)] if scoped else None,

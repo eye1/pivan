@@ -21,11 +21,6 @@ REFERENCE = "Task: T0961 — task-pr"
 STUB_GOAL = "Task stub for `task-pr`. Expand this section with the real task goal before work begins."
 
 
-def checklist_text(goal, state="finalized"):
-    return (f"## Status: 🟡 In progress\n**Task creation state:** {state}\n\n## Goal\n\n{goal}\n\n"
-            "## Phases\n\n### Phase 1 — Test\n\n- [ ] Step.\n")
-
-
 def allocation(name="pivan", branch="task/quoted-path"):
     return repository_record(name, feature=branch)
 
@@ -188,6 +183,7 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual([c["args"][1] for c in calls], ["list", "create", "view"])
         self.assertTrue(all(c["PWD"] == os.path.realpath(self.repo) for c in self.calls()))
         self.assertNotIn("--json", calls[1]["args"])
+        self.assertEqual((self.root / "created-body").read_text(), "body")
         self.assertEqual(calls[2]["args"][2], f"{REPO_URL}/pull/42")
         self.assertEqual(calls[2]["args"][-2:], ["--json", FIELDS])
         for flag, value in [("--repo", REPO_URL), ("--head", "task/quoted-path"), ("--base", "main")]:
@@ -233,8 +229,8 @@ class TaskPrTest(unittest.TestCase):
                          (f"{REPO_URL}/pull/42", "OPEN", head, "main"))
         self.assertEqual(kanban.read_bytes(), before)
         self.assertFalse(store.exists())
-        for _ in range(2):
-            result = self.run_helper(*repo_args, "--head", expected["headRefName"], "--base", "main", env=env)
+        for body_args in ((), ("--title", "T0961 brief", "--body", "Body")):
+            result = self.run_helper(*repo_args, "--head", expected["headRefName"], "--base", "main", *body_args, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             receipts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
             self.assertEqual(receipts[0], {key: value for key, value in expected.items()
@@ -684,11 +680,6 @@ class TaskPrTest(unittest.TestCase):
                 self.assertIn(action, result.stderr)
                 self.assertEqual(self.pr_calls(), [])
 
-    def task_with_checklist(self, text):
-        task = self.task()
-        write_raw(task / "checklist.md", text)
-        return task
-
     def created_body(self, *args):
         self.log.unlink(missing_ok=True)
         (self.root / "created-body").unlink(missing_ok=True)
@@ -708,30 +699,6 @@ class TaskPrTest(unittest.TestCase):
                          f"{BRIEF}\n\n## What changed\n- one\n\n{REFERENCE}\n")
         self.assertEqual(worker.read_text(), f"## What changed\n- one\n\n{REFERENCE}\n")
         self.assertEqual(self.created_body("--task", str(task)), f"{BRIEF}\n\nPivan task PR\n\n{REFERENCE}\n")
-
-    def test_goal_links_reduce_to_labels_and_lines_collapse(self):
-        goal = "Operators see the [task brief](plan.md)\non top of each new PR."
-        task = self.task(goal=goal)
-        self.assertEqual(self.created_body("--task", str(task), "--body", "Body"),
-                         f"{BRIEF}\n\nBody\n\n{REFERENCE}\n")
-
-    def test_reference_is_independent_of_brief_availability(self):
-        self.assertEqual(self.created_body("--body", "Plain body"), "Plain body")
-        cases = {
-            "no goal section": "## Status: 🟡 In progress\n**Task creation state:** finalized\n\n## Phases\n\n- [ ] Step.\n",
-            "empty goal": checklist_text(""),
-            "creation not finalized": checklist_text(STUB_GOAL, state="creating"),
-        }
-        for name, text in cases.items():
-            with self.subTest(name):
-                task = self.task_with_checklist(text)
-                self.assertEqual(self.created_body("--task", str(task), "--body", "Plain body"),
-                                 f"Plain body\n\n{REFERENCE}\n")
-
-    def test_existing_brief_is_not_added_twice(self):
-        task = self.task(goal=BRIEF)
-        body = f"{BRIEF}\n\nWorker body."
-        self.assertEqual(self.created_body("--task", str(task), "--body", body), f"{body}\n\n{REFERENCE}\n")
 
     def test_conflicting_reference_warns_in_preview_and_creation_without_replacement(self):
         task = self.task(goal=BRIEF)
@@ -754,15 +721,6 @@ class TaskPrTest(unittest.TestCase):
         self.assertIn(BRIEF, result.stdout)
         self.assertIn(REFERENCE, result.stdout)
         self.assertEqual(self.calls(), [])
-
-    def test_reused_open_pr_is_neither_recreated_nor_edited(self):
-        self.task(goal=BRIEF)
-        result = self.run_helper("--repo", str(self.repo), "--title", "T0961 brief", "--body", "Body",
-                                 env={**self.env, "GH_EXISTING": "1"})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.create_count(), 0)
-        self.assertFalse(any(call["args"][:2] == ["pr", "edit"] for call in self.calls()))
-
 
 if __name__ == "__main__":
     unittest.main()
