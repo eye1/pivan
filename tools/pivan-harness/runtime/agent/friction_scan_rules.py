@@ -548,7 +548,6 @@ class AggregateSummary:
     total_corrections: int
     calls_by_tool: dict[str, int]
     top_reads: list[ReadHotspot]
-    read_coverage: str
     tool_output_shares: dict[str, dict[str, int | float]]
     failures_by_category: dict[str, int]
     sessions: list[dict[str, Any]]
@@ -682,7 +681,6 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         total_corrections=total_corrections,
         calls_by_tool=dict(calls_total),
         top_reads=rank_read_hotspots(read_metrics, read_roots, top_reads),
-        read_coverage=READ_COVERAGE,
         tool_output_shares=tool_output_shares(read_metrics),
         failures_by_category=dict(failures_total),
         sessions=[session_public_dict(s) for s in eligible],
@@ -699,6 +697,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
 
 def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
     data = asdict(summary)
+    data["read_coverage"] = READ_COVERAGE
     data.pop("recent_requested")
     for optional in ("thinking_signals", "friction_types", "friction_layers", "recent_friction_entries"):
         if not data.get(optional):

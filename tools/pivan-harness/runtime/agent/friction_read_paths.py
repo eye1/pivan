@@ -99,12 +99,12 @@ class ReadMetrics:
     def record_read(self, call_id: str | None, raw_path: str) -> None:
         path = normalize_read_path(raw_path, self.roots) if self.roots else raw_path
         self.calls[path] += 1
-        if call_id:
+        if isinstance(call_id, str) and call_id:
             self.pending[call_id] = path
 
     def record_result(self, tool: str | None, call_id: str | None, is_error: bool | None, chars: int) -> None:
         group = "command output" if tool == "bash" else "other tool output"
-        if tool == "read" and call_id:
+        if tool == "read" and isinstance(call_id, str):
             path = self.pending.pop(call_id, None)
             if path is not None and not is_error:
                 self.returned_chars[path] += chars
