@@ -165,6 +165,12 @@ Use `pivan-harness <command> --help` for options.
 | `worktree-audit`           | Report task worktrees and why each is kept or removable (read-only).  |
 | `pi-session-friction-scan` | Scan bounded Pi-session and task-friction evidence.                   |
 
+## Read hotspots
+
+`pi-session-friction-scan` ranks normalized paths by returned characters, not file size. The aggregate `top_reads` JSON rows contain `path`, `reads` (attempts), `returned_chars` and `sessions` (distinct sessions with a matched, successful result). Partial reads count the text actually returned; failed or unmatched results add no per-path characters. The per-session `top_reads` shortlist still reports call counts.
+
+Output shares use all recorded tool-result text in the included sessions, including command output without file attribution. Images and context loaded at session start are not measured. The hotspot figures contain no returned text.
+
 ## Built-in commands
 
 | Command          | What it does                                              |

@@ -55,7 +55,7 @@ The same command enforces the [shared file-locking boundary](git-workflows.md#lo
 
 The manifest baseline names existing violations by rule, source and target, with a reason for each. The check fails for a violation not in the baseline or for a baseline row that no longer matches. Fixes remove their rows in the same PR; new code follows the rules rather than expanding the baseline.
 
-The manifest's byte-size records cover every shell module, including the two entry points, and a fixed cohort of application and adapter modules with domain code inside. The check requires a record for each shell (including new commands) and rejects records for removed or uncovered modules. A covered file must match its recorded size on disk exactly. Lower the record in the same PR that shrinks the file; remove it if the file leaves coverage. An application or adapter record can retire when its rule extraction is complete; do not extend that cohort. Any increase requires a reviewed manifest edit and a new reason explaining why the file must grow.
+The manifest's byte-size records cover every shell module, including the two entry points, and a fixed cohort of application and adapter modules with domain code inside. The check requires a record for each shell (including new commands) and rejects records for removed or uncovered modules. Byte records follow the [shrink allowance](quality-guardrails.md#suppressions-and-ratchets). An application or adapter record can retire when its rule extraction is complete; do not extend that cohort. Any increase requires a reviewed manifest edit and a new reason explaining why the file must grow.
 
 The default check also enforces three syntax-based layer flags:
 

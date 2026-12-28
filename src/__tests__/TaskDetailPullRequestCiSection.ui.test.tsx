@@ -114,8 +114,11 @@ it.each([
         ? ["2.0 min", "2.1 min", "2"]
         : ["1.0 min", "<0.1 min", "1"],
   );
-  const size = results.getByText(/^Change size ·/);
+  const size = report.querySelector<HTMLElement>(".kanban-task-results > details > summary")!;
   expect(size.closest("details")?.open).toBe(true);
+  expect(Array.from(size.querySelectorAll("strong"), (element) => element.textContent)).toEqual(
+    count === 4 ? ["2", "+4 / −6", "+80 / −180"] : ["1", "+2 / −3", "+40 / −90"],
+  );
   expect(results.queryByRole("list", { name: "CI run attempts" })).toBeNull();
   if (count > 1) {
     expect(size).toHaveTextContent(count === 2 ? "sum of 1 of 2 PRs" : "sum of 2 of 4 PRs");

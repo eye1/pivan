@@ -226,7 +226,7 @@ describe("historical Session disclosure with real load/compaction and hydration 
       store.dispatch(activityLoaded({ sessionId: "history", entries: [compact, ...history(55)] })),
     );
     await waitFor(() => expect(row.open).toBe(false));
-    expect(row.querySelector(".pi-compact-hydration-body")).toBeNull();
+    await waitFor(() => expect(row.querySelector(".pi-compact-hydration-body")).toBeNull());
     await waitFor(() => expect(release).toHaveBeenCalledWith("recent-body"));
     expect(firstCompact(store).hydratedEntry).toBeUndefined();
   });
