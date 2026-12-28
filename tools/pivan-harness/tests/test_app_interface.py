@@ -7,7 +7,9 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from agent.harness_kit import init_repository, load_module, minimal_workspace
+from agent.harness_kit import (
+    executable, init_repository, isolated_env, load_module, minimal_workspace, pull_request_record, repository_record, run,
+)
 from fixtures import task_ready_fixture
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -156,12 +158,11 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
     package = tmp_path / "installed package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     root = init_repository(workspace(tmp_path))
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_")}
+    env = isolated_env()
     env.pop("PYTHONPATH", None)
+    command = [sys.executable, package / "cli.py"]
     for operation in ("capabilities", "remote-ci.observe"):
-        result = subprocess.run([sys.executable, str(package / "cli.py"), "app"],
-                                input=json.dumps(request(root, operation)), text=True,
-                                capture_output=True, cwd=root, env=env, timeout=20)
+        result = run([*command, "app"], input=json.dumps(request(root, operation)), cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["ok"]
     epic = root / "epics/E9999-demo"
@@ -172,15 +173,13 @@ def test_packaged_app_and_legacy_cli_without_source_checkout(tmp_path):
         ("T0002", {"exitCode": 1, "stdout": "", "stderr": f"Error: No folder matching T0002-* in {epic}\n"}),
     ):
         req = request(root, "summaries.regenerate", {"epic": epic.name, "task": task_id})
-        result = subprocess.run([sys.executable, str(package / "cli.py"), "app"],
-                                input=json.dumps(req), text=True, capture_output=True, cwd=root, env=env, timeout=20)
+        result = run([*command, "app"], input=json.dumps(req), cwd=root, env=env, timeout=20)
         assert result.returncode == 0, result.stderr
         envelope = json.loads(result.stdout)
         assert envelope["ok"] and envelope["result"] == expected
         assert envelope["effects"] == ["generated-summaries"]
-    for args in (["--version"],):
-        result = subprocess.run([sys.executable, str(package / "cli.py"), *args], capture_output=True, text=True, cwd=root, env=env, timeout=20)
-        assert result.returncode == 0, result.stderr
+    version = run([*command, "--version"], cwd=root, env=env, timeout=20)
+    assert version.returncode == 0, version.stderr
 
 
 def test_branch_observation_without_git_identity_returns_structured_refusal(tmp_path):
@@ -300,8 +299,8 @@ selected = sys.modules['remote_ci_registration']
 assert Path(selected.__file__).resolve().parent == app_interface.RUNTIME_ROOT / 'agent'
 raise SystemExit(status)
 '''
-    result = subprocess.run([sys.executable, '-I', '-c', code, str(package)], cwd=root, text=True,
-                            input=json.dumps(request(root, 'remote-ci.observe')), capture_output=True, check=False)
+    result = run([sys.executable, '-I', '-c', code, package], cwd=root,
+                 input=json.dumps(request(root, 'remote-ci.observe')), timeout=20)
     assert result.returncode == 0, result.stderr
     response = json.loads(result.stdout)
     assert response['ok'] and response['result']['summary']['enrolledRepositories'] == 0
@@ -375,17 +374,15 @@ def pr_bearing_check_workspace(tmp_path):
     path = task / "kanban.json"
     value = json.loads(path.read_text())
     value["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: not required — fixture."
-    value["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
-                              "deployTarget": None, "pullRequests": [{"number": 12,
-                              "url": "https://github.com/example/fixture/pull/12", "state": "merged",
-                              "ci": "passed", "taskLink": "present"}]}]
+    pr = pull_request_record("https://github.com/example/fixture/pull/12", state="merged", ci="passed", task="present")
+    value["repositories"] = [repository_record("fixture", feature="feature", pull_requests=[pr])]
     path.write_text(json.dumps(value))
     (task / ".lock").write_text(json.dumps({"owner": "Fixture", "started": "2026-07-16T13:45:00Z"}))
     return root
 
 
 @pytest.mark.parametrize("copied", [False, True])
-def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, monkeypatch, copied):
+def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, copied):
     root = pr_bearing_check_workspace(tmp_path)
     package = PACKAGE
     if copied:
@@ -393,20 +390,15 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
         shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
         (package / "VERSION").write_text("9.9.9\n")
     poison = tmp_path / "project bin"
-    poison.mkdir()
     marker = poison / "ambient-called"
-    (poison / "python3").write_text(f'#!/bin/sh\n: > "{marker}"\necho ambient-python >&2\nexit 91\n')
-    (poison / "python3").chmod(0o755)
-    monkeypatch.setenv("PATH", str(poison) + os.pathsep + os.environ["PATH"])
-    monkeypatch.setenv("VIRTUAL_ENV", str(poison))
-    env = os.environ.copy()
+    executable(poison / "python3", f': > "{marker}"\necho ambient-python >&2\nexit 91\n')
+    env = isolated_env({"VIRTUAL_ENV": str(poison)}, bin_dir=poison)
     before = {path: path.read_bytes() for path in root.rglob("*")
               if path.is_file() and ".git" not in path.parts and path.name not in {"README.md", "INDEX.md", "epic.md"}}
 
     def check():
-        completed = subprocess.run([sys.executable, str(package / "cli.py"), "app"],
-                                   input=json.dumps(request(root, "workspace.check-and-repair")),
-                                   env=env, capture_output=True, text=True, timeout=30)
+        completed = run([sys.executable, package / "cli.py", "app"],
+                        input=json.dumps(request(root, "workspace.check-and-repair")), env=env, timeout=30)
         assert completed.returncode == 0, completed.stderr
         response = json.loads(completed.stdout)
         assert response["ok"], response

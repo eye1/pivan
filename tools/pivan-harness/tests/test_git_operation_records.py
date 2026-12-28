@@ -1,5 +1,4 @@
 import errno
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,18 +11,16 @@ import sys
 
 import pytest
 
-PACKAGE = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("record_tools", PACKAGE / "managed_tools.py")
-tools = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tools)
+from agent.harness_kit import HARNESS_ROOT as PACKAGE, cli, executable, isolated_env, load_module, run, workspace_markers
+
+tools = load_module(PACKAGE / "managed_tools.py", "record_tools")
 
 
 def environment(root):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_")) and k not in ("BASH_ENV", "ENV")}
-    env.update(PIVAN_WORKSPACE_ROOT=str(root), HOME=str(root), GIT_CONFIG_NOSYSTEM="1",
-               GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.test",
-               GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.test")
-    return env
+    return isolated_env(dict(PIVAN_WORKSPACE_ROOT=str(root), HOME=str(root), GIT_CONFIG_NOSYSTEM="1",
+                             GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.test",
+                             GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.test"),
+                        drop_prefixes=("GIT_",))
 
 
 def snapshots(root):
@@ -509,7 +506,7 @@ def test_copied_standalone_and_native_embedded_source_layouts(tmp_path):
     shutil.copy2(PACKAGE / "managed_tools.py", module)
     for command in ([sys.executable, "-I", "-B", str(module), "run", "git", "--", "--version"],
                     [sys.executable, "-I", "-B", "-c", module.read_text(), "run", "git", "--", "--version"]):
-        result = subprocess.run(command, env=env, cwd=tmp_path, capture_output=True, text=True, timeout=20)
+        result = run(command, env=env, cwd=tmp_path, timeout=20)
         assert result.returncode == 0, result.stderr
         assert result.stdout.startswith("git version ") and not result.stderr
     records = snapshots(tmp_path)
@@ -519,18 +516,14 @@ def test_copied_standalone_and_native_embedded_source_layouts(tmp_path):
 def test_gh_nested_bash_and_hook_children_are_actual_distinct_git_records(tmp_path):
     env = adapters(tmp_path, environment(tmp_path))
     backing = tmp_path / "backing"
-    backing.mkdir()
-    gh = backing / "gh"
-    gh.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "gh version 2.98.0"; else exec /bin/bash -c \'git -C "$1" diff --quiet\' fixture "$1"; fi\n')
-    gh.chmod(0o755)
+    executable(backing / "gh", 'if [ "$1" = --version ]; then echo "gh version 2.98.0"; else exec /bin/bash -c \'git -C "$1" diff --quiet\' fixture "$1"; fi\n')
     env["PATH"] = str(tmp_path / "adapters") + os.pathsep + str(backing) + os.pathsep + env["PATH"]
     repo = tmp_path / "checkout"
     assert git(env, "init", str(repo)).returncode == 0
     (repo / "file").write_text("fixture")
     assert git(env, "-C", str(repo), "add", "file").returncode == 0
-    hook = repo / ".git/hooks/pre-commit"
-    hook.write_text('#!/bin/sh\nexport PATH=' + shlex.quote(str(tmp_path / "adapters")) + ':"$PATH"\ngit status --porcelain >/dev/null\n')
-    hook.chmod(0o755)
+    executable(repo / ".git/hooks/pre-commit", 'export PATH=' + shlex.quote(str(tmp_path / "adapters"))
+               + ':"$PATH"\ngit status --porcelain >/dev/null\n')
     assert git(env, "-C", str(repo), "commit", "-m", "fixture").returncode == 0
     result = subprocess.run(["gh", str(repo)], env=env, capture_output=True, timeout=20)
     assert result.returncode == 0 and result.stdout == b"", result.stderr
@@ -641,27 +634,27 @@ def test_group_cancellation_and_child_signal_passthrough(tmp_path):
 
 def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
     env = environment(tmp_path)
-    (tmp_path / "AGENTS.md").write_text("# Fixture")
-    (tmp_path / "README.md").write_text("# Fixture")
-    (tmp_path / "epics").mkdir()
+    workspace_markers(tmp_path, agents="# Fixture", readme="# Fixture")
     store = tools.OperationStore(env)
     writer = store.begin("status", {}, {}, None)
     writer.update(returncode=0)
     operation_id = writer.record["operationId"]
     writer.close(); store.close()
-    command = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(tmp_path), "git-record"]
-    found = subprocess.run([*command, operation_id], env=env, capture_output=True, text=True, timeout=20)
-    assert found.returncode == 0 and json.loads(found.stdout)["record"]["operationId"] == operation_id
-    missing = subprocess.run([*command, "f" * 32], env=env, capture_output=True, text=True, timeout=20)
-    assert missing.returncode == 1 and json.loads(missing.stdout)["availability"] == "unavailable"
-    invalid = subprocess.run([*command, "../escape"], env=env, capture_output=True, text=True, timeout=20)
+    def lookup(*args):
+        return cli(PACKAGE / "cli.py", "--workspace", tmp_path, "git-record", *args, env=env, timeout=20)
+
+    found = lookup(operation_id)
+    assert found.returncode == 0 and found.json["record"]["operationId"] == operation_id
+    missing = lookup("f" * 32)
+    assert missing.returncode == 1 and missing.json["availability"] == "unavailable"
+    invalid = lookup("../escape")
     assert invalid.returncode != 0 and not invalid.stdout
     assert found.stdout.count("\n") == 1
-    pretty = subprocess.run([*command, "--pretty", operation_id], env=env, capture_output=True, text=True, timeout=20)
+    pretty = lookup("--pretty", operation_id)
     assert pretty.returncode == 0 and pretty.stdout.count("\n") > 5
-    assert json.loads(pretty.stdout) == json.loads(found.stdout)
+    assert pretty.json == found.json
     for args in (["--pretty"], ["--pretty", operation_id, "extra"], ["--json", operation_id]):
-        refused = subprocess.run([*command, *args], env=env, capture_output=True, text=True, timeout=20)
+        refused = lookup(*args)
         assert refused.returncode != 0 and not refused.stdout and "help git-record" in refused.stderr
 
 

@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from agent.harness_kit import cli as invoke, executable, git, init_repository, load_module, minimal_workspace as workspace
+from agent.harness_kit import (
+    cli as invoke, executable, git, init_repository, isolated_env, load_module, minimal_workspace as workspace,
+)
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CLI = PACKAGE / "cli.py"
@@ -232,8 +234,7 @@ def test_doctor_lists_actionable_problems_only(case):
 
 @pytest.mark.parametrize("case", ["missing", "ignored", "unignored", "symlink"])
 def test_doctor_reports_workspace_layout_read_only(tmp_path, case):
-    ws = workspace(tmp_path / "workspace", ".gitignore")
-    git(ws, "init", "-q")
+    ws = init_repository(workspace(tmp_path / "workspace", ".gitignore"))
     (ws / ".gitignore").write_text("" if case == "unignored" else "/.tools/\n")
     if case in ("ignored", "unignored"):
         (ws / ".tools").mkdir()
@@ -249,8 +250,7 @@ def test_doctor_reports_workspace_layout_read_only(tmp_path, case):
 
 @pytest.mark.parametrize("case", ["create-ignored", "existing-unignored", "symlink"])
 def test_bootstrap_creates_tools_root_without_editing_gitignore(tmp_path, case):
-    ws = workspace(tmp_path / "workspace", ".gitignore")
-    git(ws, "init", "-q")
+    ws = init_repository(workspace(tmp_path / "workspace", ".gitignore"))
     ignore = "" if case == "existing-unignored" else "/.tools/\n"
     (ws / ".gitignore").write_text(ignore)
     if case == "existing-unignored":
@@ -259,8 +259,8 @@ def test_bootstrap_creates_tools_root_without_editing_gitignore(tmp_path, case):
         (tmp_path / "outside").mkdir()
         (ws / ".tools").symlink_to(tmp_path / "outside")
     bin_dir = executable(tmp_path / "bin/pi", "echo pi 1\n").parent
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "PIVAN_GUI_PATH": str(tmp_path / "gui"),
-           "PIVAN_PROD_APP_PATH": str(tmp_path / "Pivan.app")}
+    env = isolated_env({"PIVAN_GUI_PATH": str(tmp_path / "gui"), "PIVAN_PROD_APP_PATH": str(tmp_path / "Pivan.app")},
+                       bin_dir=bin_dir)
     result = invoke(CLI, "--workspace", ws, "bootstrap", env=env)
     assert (ws / ".gitignore").read_text() == ignore
     if case == "symlink":
@@ -352,7 +352,7 @@ HELP_FLAGS = {"workspace-publish": "--observe --resume", "task-pr-merge": "--ski
 def test_every_named_command_help_works_anywhere_and_names_the_public_command(tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env = isolated_env({"PYTHONDONTWRITEBYTECODE": "1"})
     for name in sorted(cli.COMMANDS):
         result = invoke(CLI, name, "--help", cwd=outside, env=env)
         head = "\n".join(result.stdout.strip().splitlines()[:3])
@@ -396,8 +396,7 @@ def test_dispatch_pins_selected_python_under_hostile_path(tmp_path, layout):
     (package / "cli.py").write_text((package / "cli.py").read_text().replace(
         "COMMANDS = {\n", "COMMANDS = {'fixture-python': 'agent/p.py', 'fixture-shell': 'agent/p.sh',\n", 1))
     poison = executable(tmp_path / "ambient bin/python3", f": > {shlex.quote(str(tmp_path / 'called'))}\nexit 91\n").parent
-    env = dict(os.environ, PATH=f"{poison}{os.pathsep}{os.environ['PATH']}", VIRTUAL_ENV=str(poison),
-               PIVAN_HARNESS_PYTHON="/ignored-caller-selection")
+    env = isolated_env({"VIRTUAL_ENV": str(poison), "PIVAN_HARNESS_PYTHON": "/ignored-caller-selection"}, bin_dir=poison)
     ws = workspace(tmp_path / "workspace")
     args = ["space value", "quotes'\"", "", "$HOME; $(false)"]
     for command, code in (("fixture-python", 0), ("fixture-shell", 17)):
@@ -414,7 +413,7 @@ def test_trace_stdin_dispatch_preserves_bytes(tmp_path, copied):
     trace.write_bytes(history)
     before = set(ws.rglob("*"))
     payload = "- `literal` $HOME $(touch must-not-exist) ' \" a | b — café\n\n- result\n"
-    env = {**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}
+    env = isolated_env({"PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"})
 
     result = subprocess.run([sys.executable, package / "cli.py", "--workspace", ws, "trace", "append", trace, "--stdin"],
                             cwd=ws, env=env, input=payload.encode(), capture_output=True)
@@ -448,7 +447,7 @@ def test_checklist_item_round_trip_and_task_id_refusal(tmp_path, copied):
 
 def test_doctor_json_reports_explicit_workspace_and_runtime(tmp_path):
     ws = workspace(tmp_path / "explicit")
-    result = invoke(CLI, "--workspace", ws, "doctor", "--json", env=dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path)))
+    result = invoke(CLI, "--workspace", ws, "doctor", "--json", workspace=tmp_path)
     report = result.json
     assert result.returncode == (1 if cli.doctor_problems(report) else 0), result.stderr
     assert (report["workspace"], report["python"], report["pythonMinimum"]) == (str(ws), sys.executable, "3.9")
