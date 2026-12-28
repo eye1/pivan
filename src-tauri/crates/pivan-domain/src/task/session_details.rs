@@ -5,12 +5,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod daily;
 mod saved;
 mod sources;
+mod spend;
+pub use daily::{
+    calendar_day, cost_header, cost_source, recorded_reopening, CostCache, CostHeader, CostSource,
+    CostType, DailyCostRow, DayCost, SessionCost, COST_CACHE_VERSION,
+};
 pub use saved::{closed_for_saving, copy_state, saved_sessions, CopyState, SavedSession};
 pub use sources::{
     planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,
 };
+pub use spend::SpendState;
+use spend::{priced_usd, EntryFacts};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,8 +142,8 @@ fn record_working_time(row: &mut SessionRow, start: Option<i64>, end: Option<i64
     }
 }
 
-fn record_usage_cost(row: &mut SessionRow, usage: Option<&Value>) {
-    match cost(usage.and_then(|usage| usage.get("cost")?.get("total")?.as_f64())) {
+fn record_usage_cost(row: &mut SessionRow, amount: Option<f64>) {
+    match amount {
         Some(amount) => row.known_cost_usd = Some(row.known_cost_usd.unwrap_or(0.0) + amount),
         None => row.incomplete = true,
     }
@@ -166,13 +174,9 @@ impl SessionDetailsBuilder {
                 time_incomplete: true,
                 started: None,
             });
-        let reopen = metadata.transitions.iter().find(|transition| {
-            transition.from_lane.as_deref() == Some("Done")
-                && transition.to_lane.as_deref() == Some("Coding")
-        });
         Self {
             rows: planning.into_iter().collect(),
-            reopened: reopen.and_then(|transition| timestamp(transition.at.as_deref()?)),
+            reopened: daily::first_reopening(&metadata.transitions),
             review_found: false,
             worker_missing: false,
         }
@@ -229,8 +233,7 @@ impl SessionDetailsBuilder {
     ) -> Result<Vec<SessionRow>, E> {
         let mut rows = BTreeMap::<_, SessionRow>::new();
         let mut current_model = None;
-        let mut model_reply = false;
-        let mut last_time = None;
+        let mut spend = SpendState::default();
         let mut session_start = None;
         let mut previous_entry_time = None;
         let mut last_reply = None;
@@ -240,18 +243,14 @@ impl SessionDetailsBuilder {
             let message = entry.get("message").unwrap_or(&Value::Null);
             let entry_type = entry.get("type").and_then(Value::as_str);
             let message_role = message.get("role").and_then(Value::as_str);
-            let assistant = entry_type == Some("message") && message_role == Some("assistant");
             let tool_result = entry_type == Some("message") && message_role == Some("toolResult");
-            let entry_time = entry
-                .get("timestamp")
-                .and_then(Value::as_str)
-                .and_then(timestamp);
+            let EntryFacts {
+                time,
+                entry_time,
+                assistant,
+                priced,
+            } = spend.read(&entry);
             let previous = std::mem::replace(&mut previous_entry_time, entry_time);
-            let time = (entry_type == Some("message"))
-                .then(|| message.get("timestamp")?.as_i64())
-                .flatten()
-                .or(entry_time)
-                .or(last_time);
             if tool_result
                 || (turn_open && matches!(entry_type, Some("compaction" | "branch_summary")))
             {
@@ -267,22 +266,16 @@ impl SessionDetailsBuilder {
                 last_reply = None;
                 turn_open = false;
             }
-            last_time = time;
             session_start = session_start.or(time);
             if entry_type == Some("model_change") {
                 current_model = model(&entry, "modelId");
             } else if assistant {
                 if let Some(reply_model) = model(message, "model") {
                     current_model = Some(reply_model);
-                    model_reply = true;
                 }
             }
-            let owner = match (entry_type, message_role) {
-                (Some("message"), Some("assistant")) => message,
-                (Some("message"), Some("toolResult")) if has_usage(message) => message,
-                (Some("usage"), _) => &entry,
-                (Some("compaction" | "branch_summary"), _) if has_usage(&entry) => &entry,
-                _ => continue,
+            let Some(owner) = priced else {
+                continue;
             };
             let usage = owner.get("usage");
             let kind = role.kind_at(time, self.reopened);
@@ -311,9 +304,9 @@ impl SessionDetailsBuilder {
                 last_reply = Some(key);
                 turn_open = message.get("stopReason").and_then(Value::as_str) == Some("toolUse");
             }
-            record_usage_cost(row, usage);
+            record_usage_cost(row, priced_usd(owner));
         }
-        if !model_reply {
+        if !spend.has_model_reply() {
             return Ok(Vec::new());
         }
         Ok(rows

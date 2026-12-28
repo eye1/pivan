@@ -1,0 +1,166 @@
+use super::reader::{Listed, Outcome, Reader};
+use super::store::Store;
+use super::Target;
+use pivan_domain::pi_history::PiSessionDisplayType as Role;
+use pivan_domain::task::session_details::{calendar_day, CostCache, DailyCostRow};
+use std::cmp::Reverse;
+use std::collections::VecDeque;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+const REPORT_EVERY: Duration = Duration::from_secs(1);
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Progress {
+    pub(super) rows: Vec<DailyCostRow>,
+    pub(super) files_left: usize,
+    pub(super) complete_from: Option<String>,
+    pub(super) failed_files: usize,
+    pub(super) error: Option<String>,
+}
+
+impl Progress {
+    pub(super) fn of(cache: &CostCache) -> Self {
+        Self {
+            rows: cache.daily_rows(),
+            complete_from: cache.complete_from(),
+            ..Self::default()
+        }
+    }
+
+    fn failed(cache: &CostCache, error: String) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::of(cache)
+        }
+    }
+}
+
+fn list(directory: &Path, sessions_root: &Path) -> Result<Vec<Listed>, String> {
+    let paths = super::super::list_session_files(directory, sessions_root)?;
+    Ok(paths
+        .into_iter()
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?.to_owned();
+            let metadata = fs::symlink_metadata(&path).ok()?;
+            (name.ends_with(".jsonl") && metadata.is_file()).then(|| Listed {
+                name,
+                size: metadata.len(),
+                modified_ns: metadata
+                    .mtime()
+                    .saturating_mul(1_000_000_000)
+                    .saturating_add(metadata.mtime_nsec()),
+                path,
+            })
+        })
+        .collect())
+}
+
+fn modified_day(listed: &Listed) -> Option<String> {
+    calendar_day(&chrono::Local, listed.modified_ns / 1_000_000).map(|day| day.to_string())
+}
+
+pub(super) fn run(
+    target: &Target,
+    role: &dyn Fn(&Path) -> Option<Role>,
+    stop: &mut dyn FnMut() -> bool,
+    report: &mut dyn FnMut(Progress),
+) -> Progress {
+    let store = Store::new(&target.store_directory, &target.workspace);
+    let _lease = match store.lease() {
+        Ok(Some(lease)) => lease,
+        Ok(None) => return Progress::of(&store.peek()),
+        Err(error) => return Progress::failed(&store.peek(), error),
+    };
+    let mut cache = match store.open() {
+        Ok(cache) => cache,
+        Err(error) => return Progress::failed(&CostCache::empty(), error),
+    };
+    let mut due = match list(&target.directory, &target.sessions_root) {
+        Ok(listed) => listed,
+        Err(error) => return Progress::failed(&cache, error),
+    };
+    due.retain(|file| !cache.is_unchanged(&file.name, file.size, file.modified_ns));
+    due.sort_by_key(|file| (Reverse(file.modified_ns), file.name.clone()));
+
+    let mut unread: VecDeque<(usize, Option<String>)> = due
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| !cache.files.contains_key(&file.name))
+        .map(|(index, file)| (index, modified_day(file)))
+        .collect();
+    let pending = unread.front().and_then(|(_, day)| day.clone());
+    let mut dirty = cache.pending_through != pending;
+    cache.pending_through = pending;
+
+    let started = Instant::now();
+    let (mut reported, mut saved) = (started, started);
+    let mut reader = Reader {
+        workspace: &target.workspace,
+        sessions_root: &target.sessions_root,
+        role,
+        bytes_read: 0,
+    };
+    let (mut read, mut failed, mut error) = (0, 0, None);
+    for (index, file) in due.iter().enumerate() {
+        if stop() {
+            break;
+        }
+        match reader.read(file, cache.files.get(&file.name), stop) {
+            Ok(Outcome::Updated(record)) => {
+                cache.files.insert(file.name.clone(), *record);
+                dirty = true;
+                read += 1;
+            }
+            Ok(Outcome::Nothing) => {}
+            Ok(Outcome::Stopped) => break,
+            Err(problem) => {
+                failed += 1;
+                eprintln!("Session cost: cannot read {}: {problem}", file.name);
+            }
+        }
+        while unread.front().is_some_and(|(unread, _)| *unread <= index) {
+            unread.pop_front();
+        }
+        let pending = unread.front().and_then(|(_, day)| day.clone());
+        dirty |= cache.pending_through != pending;
+        cache.pending_through = pending;
+        if dirty && saved.elapsed() >= SAVE_EVERY {
+            match store.save(&cache) {
+                Ok(()) => dirty = false,
+                Err(problem) => {
+                    error = Some(problem);
+                    break;
+                }
+            }
+            saved = Instant::now();
+        }
+        if reported.elapsed() >= REPORT_EVERY {
+            report(Progress {
+                files_left: due.len() - index - 1,
+                failed_files: failed,
+                ..Progress::of(&cache)
+            });
+            reported = Instant::now();
+        }
+    }
+    if dirty && error.is_none() {
+        error = store.save(&cache).err();
+    }
+    if read > 0 || failed > 0 {
+        eprintln!(
+            "Session cost: {read} of {} changed files read, {failed} failed, {} bytes in {:.1}s",
+            due.len(),
+            reader.bytes_read,
+            started.elapsed().as_secs_f64()
+        );
+    }
+    Progress {
+        failed_files: failed,
+        error,
+        ..Progress::of(&cache)
+    }
+}

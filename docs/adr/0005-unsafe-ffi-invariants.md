@@ -28,6 +28,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - **Inherited lock descriptors** (`fcntl` inside `Command::pre_exec`):
   - The closure runs in the forked child before `exec`. It only calls `fcntl` and reads `errno` through `io::Error::last_os_error`, which allocates nothing, so it is async-signal-safe.
   - The descriptors belong to lock files that the parent keeps open until the spawn returns: the worker ownership map only grows and lives with the session, and a task-start lease holds its `File`.
+- **Thread priority** (`pthread_set_qos_class_self_np`): takes only integers, changes only the calling thread, which Pivan spawned for the cost update, and its result is checked.
 - **Process identity** (`getuid`, `geteuid`, `getppid`): these take no arguments and cannot fail.
 - **Signals** (`kill`): the call takes only integers, so it cannot break memory safety; what must hold is its target.
   - Children signalled as a group are spawned with `process_group(0)`, so the negative ID names the child's own group. The Pi worker's ID is the PID of the child that its session started.
@@ -126,6 +127,7 @@ can reap it, then only waits. It neither signals nor reaps by PID.
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
 - `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
 - `src-tauri/src/pi_rpc_ops/live_process.rs` — `kill`
+- `src-tauri/src/pi_rpc_ops/task_sessions/daily_cost.rs` — `pthread_set_qos_class_self_np`
 - `src-tauri/src/pi_rpc_ops/worker_exit.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/quit_confirmation.rs` — `pivan_quit_install`
 - `src-tauri/src/screenshot_ops/native.rs` — `from_ptr`, `from_raw`, `from_raw_parts`, `into_raw`, `new`, `pivan_webkit_snapshot`, `*context`, `extern "C"`

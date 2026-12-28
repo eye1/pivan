@@ -568,6 +568,10 @@
       "pi_rpc_ops": "Read the managed session registry that holds the live duty session.",
       "workspace_ops": "Fresh selected-root observation before acting on a duty trigger."
     },
+    "src/transport/session_cost.rs": {
+      "pi_rpc_ops": "Delegate the daily cost read and hourly start to the native owner that reads transcripts.",
+      "workspace_ops": "Resolve the selected workspace and stop its cost update after a switch."
+    },
     "src/transport/duty_switch.rs": {
       "workspace_ops": "Require the caller's workspace to still be selected."
     },
@@ -696,6 +700,9 @@
     }
   },
   "capabilityEdges": {
+    "domain:task": {
+      "domain:pi_history": "The saved session role names a session's cost type; no history access."
+    },
     "domain:duty": {
       "domain:task": "Lifecycle, friction and fence rules that define open duty work.",
       "domain:session_idle": "Session roles in the Duty helper-close rule.",

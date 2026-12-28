@@ -97,12 +97,12 @@ const sessionKindLabel: Record<TaskSessionKind, string> = {
   followUpFixes: "Follow-up",
 };
 
-function formatMeasurement(formatted: string | null, incomplete: boolean) {
+export function formatMeasurement(formatted: string | null, incomplete: boolean) {
   if (formatted === null) return incomplete ? "Unknown" : "—";
   return incomplete ? `${formatted} + unknown` : formatted;
 }
 
-function formatSessionCost(known: number | null) {
+export function formatSessionCost(known: number | null) {
   if (known === null) return null;
   const small = known > 0 && known < 0.01;
   const cost = new Intl.NumberFormat("en-US", {
