@@ -95,7 +95,7 @@ it.each([null, 0])("displays cost %s without inventing timing or context", (cost
   expect(row.querySelector(".cockpit-timing-slice")).toBeNull();
 });
 
-it("shows the current model and thinking verbatim, including an unshortened long name", () => {
+it("shows model provider and name separately while retaining the full tooltip", () => {
   const context = deriveAiSessionContext([]);
   const widgets = (currentModel: string | null, currentThinkingLevel: string | null) => (
     <CockpitGeneralWidgets
@@ -117,14 +117,30 @@ it("shows the current model and thinking verbatim, including an unshortened long
   expect(value("Model")).toHaveTextContent(/^—$/);
   expect(value("Thinking")).toHaveTextContent(/^—$/);
 
-  rerender(widgets("openai-codex/gpt-6.2-sol", "off"));
-  expect(value("Model")).toHaveTextContent(/^openai-codex\/gpt-6\.2-sol$/);
-  expect(value("Thinking")).toHaveTextContent(/^off$/);
+  for (const unsplit of ["model-only", "/model", "provider/"]) {
+    rerender(widgets(unsplit, "off"));
+    expect(value("Model")).toHaveTextContent(unsplit);
+    expect(value("Model")?.children).toHaveLength(0);
+  }
 
-  const longModel = "some-provider/a-very-long-model-name-with-a-version-and-an-extended-suffix";
-  rerender(widgets(longModel, "xhigh"));
-  expect(value("Model")?.textContent).toBe(longModel);
-  expect(value("Model")).toBeVisible();
+  for (const [full, provider, name] of [
+    ["openai-codex/gpt-6.1-terra", "openai-codex", "gpt-6.1-terra"],
+    ["provider/family/model", "provider", "family/model"],
+    [
+      "some-provider/a-very-long-model-name-with-a-version-and-an-extended-suffix",
+      "some-provider",
+      "a-very-long-model-name-with-a-version-and-an-extended-suffix",
+    ],
+  ]) {
+    rerender(widgets(full, "xhigh"));
+    const model = value("Model");
+    expect(model).toHaveTextContent(`${provider} ${name}`);
+    expect(model).toHaveAttribute("title", full);
+    expect(model?.children).toHaveLength(2);
+    expect(model?.children[0]).toHaveTextContent(provider);
+    expect(model?.children[1]).toHaveTextContent(name);
+    expect(model).toBeVisible();
+  }
   expect(value("Thinking")).toHaveTextContent(/^xhigh$/);
 });
 
