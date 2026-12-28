@@ -43,7 +43,7 @@ Pick the one or two promises that would hurt him most if broken: something hidde
 Report what the operator would want to know or change. Leave out wording preferences, rare edge cases and anything a check already covers.
 
 - **Worth fixing now:** reopening the task is justified by this point alone. That includes a defect he would really meet, such as lost data, a stuck run or a wrong number. When real data can show how often it happens, look before you report it.
-- **Small improvements:** things he would notice but nobody would reopen a task for. They are collected and fixed together, so do not hold them back and do not let them change the verdict.
+- **Small improvements:** things he would notice but nobody would reopen a task for. Report them without changing the verdict.
 
 At most three of each, most valuable first. Say what he experiences, then what you would do instead. "None" is a good answer.
 
@@ -75,12 +75,14 @@ Append the Markdown below with `pivan-harness trace append <task>/review.md --no
 
 ## Afterwards
 
-Whoever decides on the review appends a bullet to the task's trace: kept, rejected and why, no review needed and why, or a follow-up judged from its handoff.
+Whoever decides on the review records the outcome and reasons in the task's trace. Name each **small improvement** the operator would want within the original request in the same entry.
 
 ```bash
 pivan-harness trace append <task>/trace.md --note "Review decided" --stdin
 ```
 
-Keep the note exact: Duty reads the heading alone. If the task reopens, `task-reopen` records the decision instead; judge it again when it finishes.
+Keep the note exact: Duty reads the heading alone. When reopening, save any wanted small improvements in this entry before `task-reopen` resets the decision. Judge the fix when it finishes.
+
+Before your round, wave or session ends, gather unbatched items from these entries, including any left by an interrupted round. Check for an existing batch task or live creator before delegating one task for the items not already covered. Confirm publication and link the batch in the source traces. If publication is blocked, report what still needs a task.
 
 The [session handling follow-up](../epic/assistant.md#have-merged-work-reviewed) handles findings and closes the reviewer. Ask the operator before reopening work they asked to have reviewed or changing the goal. A fresh worker makes the fix; if the code disproves a finding, the worker shows the evidence and stops. Review the fix again only if it is large or risky.
