@@ -750,7 +750,22 @@
 
 .kanban-task-ci-time {
   color: var(--text-soft);
-  font-size: 11px;
+}
+
+.kanban-task-ci-time,
+.kanban-task-results-sessions > .pr-measurement-details > summary {
+  font-size: 12px;
+}
+
+.kanban-task-ci-time strong,
+.kanban-task-results-sessions > .pr-measurement-details > summary strong {
+  color: var(--text-heading);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.kanban-task-ci-unit {
+  white-space: nowrap;
 }
 
 .kanban-task-results > .pr-measurement-details .change-size-view {
