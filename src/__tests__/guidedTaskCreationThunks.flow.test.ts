@@ -316,23 +316,39 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().selection).toEqual(before.selection);
     expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
   });
-  it("rejects a delegated retrospective if its epic has disappeared before dispatch", async () => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    pendingCreatorMock.mockResolvedValue([
-      {
-        ...delegatedRequest,
-        input: { ...delegatedRequest.input, epicId: "E9999", taskType: "epic-retrospective" },
-      },
-    ]);
-    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
-    expect(piRpcSendInputMock).not.toHaveBeenCalled();
-    expect(creatorOperationMock).toHaveBeenLastCalledWith(
-      { sessionId: "caller", requestId: delegatedRequest.id },
-      "rejected",
-    );
-  });
+  it.each([
+    ["timely refusal", true, false, 0],
+    ["late or untimed refusal", undefined, false, 1],
+    ["unrecorded outcome", undefined, true, 1],
+  ] as const)(
+    "handles a prelaunch %s",
+    async (_label, refusedDuringHelperWait, writeFailed, warnings) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      pendingCreatorMock.mockResolvedValue([
+        {
+          ...delegatedRequest,
+          input: { ...delegatedRequest.input, epicId: "E9999", taskType: "epic-retrospective" },
+        },
+      ]);
+      creatorOperationMock.mockImplementation(async ({ requestId }, operation) => {
+        if (operation === "rejected" && writeFailed) throw new Error("Outcome not recorded");
+        return {
+          status: operation === "claim" ? "claimed" : "rejected",
+          creatorSessionId: `creator-${requestId}`,
+          refusedDuringHelperWait,
+        };
+      });
+      await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+      expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+      expect(piRpcSendInputMock).not.toHaveBeenCalled();
+      expect(creatorOperationMock).toHaveBeenLastCalledWith(
+        { sessionId: "caller", requestId: delegatedRequest.id },
+        "rejected",
+      );
+      expect(store.getState().uiPrefs.notifications).toHaveLength(warnings);
+    },
+  );
 
   it("captures delegated planning preferences and Autostart without writing global defaults", async () => {
     const store = createTestStore();

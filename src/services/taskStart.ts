@@ -4,6 +4,7 @@ export type ChainNode = { taskPath: string; identity: string; successor: string 
 export type TaskStartClaim = { sessionId: string; requestId: string };
 export type TaskStartResult = {
   status: string;
+  refusedDuringHelperWait?: boolean;
   taskPath?: string;
   sessionId?: string;
   role?: "planning" | "implementation" | "review" | "friction";

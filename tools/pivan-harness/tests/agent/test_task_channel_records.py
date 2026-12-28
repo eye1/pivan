@@ -1,7 +1,20 @@
+from inspect import signature
 import json
+from pathlib import Path
+import re
 
 import pytest
 import task_channel_records as records
+import task_create_session
+import task_start
+
+
+def test_refusal_timing_matches_the_public_helpers_default_wait():
+    source = Path(__file__).resolve().parents[4] / "src-tauri/src/task_start/refusal_timing.rs"
+    threshold = re.search(r"^const HELPER_WAIT_SECS: u64 = (\d+);$", source.read_text(), re.MULTILINE)
+    assert threshold, "Find the native helper-wait threshold used for quiet refusals"
+    for helper in (task_start.request, task_start.delegated_request, task_create_session.request):
+        assert signature(helper).parameters["wait"].default == int(threshold[1]), helper.__module__
 
 
 @pytest.mark.parametrize("limit", [16384, 262144, 1048576])

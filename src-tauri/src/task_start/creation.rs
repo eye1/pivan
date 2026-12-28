@@ -1,10 +1,10 @@
 #[cfg(test)]
 mod tests;
-use super::{read, write, Channel};
+use super::{read, refusal_timing::with_refusal_timing, write, Channel};
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::task_authority::creation::{valid_id, Request, CAPACITY, RECORD_LIMIT as LIMIT};
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path, time::SystemTime};
 
 const REVOKED: &str = "create-revoked.json";
 const REVOKED_MESSAGE: &str = "Creator origin revoked by a conversation identity change (fork/new/switch) before any claim; no creator was launched for this request. Request retained; do not resubmit this ID from another conversation.";
@@ -180,12 +180,17 @@ impl Channel {
             "creatorSessionId": format!("guided-create-task-request-{}", request.id),
             "message": message,
         });
-        write(
+        let outcome = self
+            .directory
+            .join(format!("create-outcome-{}.json", request.id));
+        write(&outcome, &result)?;
+        let result = with_refusal_timing(
+            result,
             &self
                 .directory
-                .join(format!("create-outcome-{}.json", request.id)),
-            &result,
-        )?;
+                .join(format!("create-request-{}.json", request.id)),
+            SystemTime::now(),
+        );
         self.creation
             .attempts
             .insert(request.id.clone(), (request, result.clone()));

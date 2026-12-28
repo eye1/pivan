@@ -19,6 +19,7 @@ export type CreatorRequest = {
 };
 export type CreatorResult = {
   status: string;
+  refusedDuringHelperWait?: boolean;
   requestId: string;
   creatorSessionId?: string;
   message?: string;

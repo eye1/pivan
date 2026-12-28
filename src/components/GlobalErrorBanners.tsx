@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { observeWindowFullscreen } from "../services/window";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { selectWorkspaceError } from "../store/selectors/uiPrefsSelectors";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
@@ -11,6 +12,8 @@ export function GlobalErrorBanners() {
   const workspaceError = useAppSelector(selectWorkspaceError);
   const notifications = useAppSelector((state) => state.uiPrefs.notifications);
   const fallbackRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => observeWindowFullscreen(setFullscreen), []);
   const [selected, setSelected] = useState<{
     message: string;
     trigger: HTMLButtonElement;
@@ -20,7 +23,12 @@ export function GlobalErrorBanners() {
 
   return (
     <>
-      <div ref={fallbackRef} className="global-error-banners" tabIndex={-1}>
+      <div
+        ref={fallbackRef}
+        className="global-error-banners"
+        data-fullscreen={fullscreen}
+        tabIndex={-1}
+      >
         {workspaceError ? (
           <div className="error-banner">
             <ErrorMessagePreview
