@@ -39,6 +39,9 @@ export function buildSessionCostChartOption(
       trigger: "axis",
       axisPointer: { type: "shadow" },
       confine: true,
+      backgroundColor: "var(--bg-panel)",
+      borderColor: "var(--border-strong)",
+      textStyle: { color: "var(--text-soft)" },
       formatter: (params: unknown) => tooltip(model, params),
     },
     xAxis: {
@@ -54,6 +57,7 @@ export function buildSessionCostChartOption(
     },
     yAxis: {
       type: "value",
+      splitLine: { lineStyle: { color: "var(--border-strong)", opacity: 0.6 } },
       axisLabel: {
         color: AXIS_TEXT_COLOR,
         formatter: (value: number) => AXIS_AMOUNT.format(value),
