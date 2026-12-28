@@ -178,18 +178,15 @@ fn admit_friction(
     session_file: Option<&str>,
     workspace: &Path,
 ) -> Result<(), String> {
-    match origin {
-        LaunchOrigin::TaskStart(_) => Ok(()),
-        LaunchOrigin::Ordinary
-            if session_file.is_some_and(|path| {
+    let allowed = matches!(origin, LaunchOrigin::TaskStart(_))
+        || (matches!(origin, LaunchOrigin::Ordinary)
+            && session_file.is_some_and(|path| {
                 crate::pi_session_grouping::saved_display_type(Path::new(path), workspace)
                     == Some(PiSessionDisplayType::Friction)
-            }) =>
-        {
-            Ok(())
-        }
-        _ => Err("Friction needs a task-start claim or a saved friction session".into()),
-    }
+            }));
+    allowed
+        .then_some(())
+        .ok_or_else(|| "Friction needs a task-start claim or a saved friction session".into())
 }
 
 fn launch_display_type(
