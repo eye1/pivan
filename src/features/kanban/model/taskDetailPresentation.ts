@@ -184,24 +184,27 @@ export function projectTaskDetails(
   card: KanbanCard,
   traceabilityReason: string | null,
   reviewed?: ReviewStatus,
+  hasResumeSession = false,
 ) {
   const metadata = card.metadata;
   const scheduler = metadata?.scheduler;
+  const value = (text: string | null | undefined) => text?.trim() || null;
+  const aiSession = value(scheduler?.piSession) ?? value(traceabilityReason);
   return {
     brief: projectTaskBrief(card, reviewed),
     general: {
       nextAction: metadata?.handoffNextAction ?? card.nextAction,
-      lastOutcome: metadataText(scheduler?.lastOutcome),
-      aiSession: metadataText(scheduler?.piSession ?? traceabilityReason),
+      lastOutcome: value(scheduler?.lastOutcome),
+      aiSession: aiSession || hasResumeSession ? { value: aiSession } : null,
       runFields: [
-        { label: "Last updated", value: metadataText(metadata?.lastUpdated) },
-        { label: "Run ID", value: metadataText(scheduler?.runId) },
-        { label: "Created with Pivan", value: metadata?.createdWithPivanVersion || "Unknown" },
+        { label: "Last updated", value: value(metadata?.lastUpdated) },
+        { label: "Run ID", value: value(scheduler?.runId) },
+        { label: "Created with Pivan", value: value(metadata?.createdWithPivanVersion) },
         {
           label: "Implemented with Pivan",
-          value: metadata?.firstImplementationPivanVersion || "Unknown",
+          value: value(metadata?.firstImplementationPivanVersion),
         },
-      ],
+      ].filter((field): field is { label: string; value: string } => field.value !== null),
       observations: (metadata?.guardrails ?? []).map((guardrail, index) => {
         const { label, reason, evidence } = guardrail;
         return {

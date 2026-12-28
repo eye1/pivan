@@ -78,28 +78,36 @@ function TaskExecutionFields({
 }) {
   return (
     <>
-      <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-        <DetailField label="Last outcome" className="kanban-detail-field-wide">
-          {general.lastOutcome}
-        </DetailField>
-        <DetailField label="AI session" className="kanban-detail-field-wide">
-          <span className="kanban-ai-session-value">
-            <span>{general.aiSession}</span>
-            {resumeSession}
-          </span>
-        </DetailField>
-      </dl>
-      <DetailBoxGroup label="Run and version fields" className="kanban-detail-compact-group">
-        {general.runFields.map(({ label, value }) => (
-          <DetailField
-            key={label}
-            label={label}
-            className={label === "Run ID" ? "kanban-detail-field-noisy" : undefined}
-          >
-            {value}
-          </DetailField>
-        ))}
-      </DetailBoxGroup>
+      {general.lastOutcome || general.aiSession ? (
+        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+          {general.lastOutcome ? (
+            <DetailField label="Last outcome" className="kanban-detail-field-wide">
+              {general.lastOutcome}
+            </DetailField>
+          ) : null}
+          {general.aiSession ? (
+            <DetailField label="AI session" className="kanban-detail-field-wide">
+              <span className="kanban-ai-session-value">
+                {general.aiSession.value ? <span>{general.aiSession.value}</span> : null}
+                {resumeSession}
+              </span>
+            </DetailField>
+          ) : null}
+        </dl>
+      ) : null}
+      {general.runFields.length > 0 ? (
+        <DetailBoxGroup label="Run and version fields" className="kanban-detail-compact-group">
+          {general.runFields.map(({ label, value }) => (
+            <DetailField
+              key={label}
+              label={label}
+              className={label === "Run ID" ? "kanban-detail-field-noisy" : undefined}
+            >
+              {value}
+            </DetailField>
+          ))}
+        </DetailBoxGroup>
+      ) : null}
     </>
   );
 }
@@ -136,9 +144,7 @@ export function TaskGeneralInfoSection({
             <li key={reason}>{reason}</li>
           ))}
         </ul>
-      ) : (
-        <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
-      )}
+      ) : null}
       {general.observations.length > 0 ? (
         <div>
           <p>
