@@ -60,19 +60,24 @@ selection stay where the user left them.
 ## Check the rendered result
 
 Before handing work back, look at the actual rendered changed and adjacent
-surfaces (a screenshot or the native view), not just string presence or a clean
-build. Check for:
+surfaces, not just string presence or a clean build. Check for broken, missing
+or misplaced widgets and rendering glitches, and verify contrast: at least
+4.5:1 for text and 3:1 for control edges and focus indicators. For layout
+changes, check the narrowest supported size and the largest size people use,
+with realistic long values.
 
-- clarity, clutter, text length, duplication and usability;
-- broken, missing or misplaced widgets and rendering glitches, including a view
-  that fails to render at all;
-- for layout changes, check the narrowest supported size and a maximized window
-  or the largest size people really use, with realistic long values to see whether
-  names remain distinguishable and new elements sit beside what they belong with;
-- colour contrast: at least 4.5:1 for text, and 3:1 for control edges and focus
-  indicators.
+Name what could not be checked visually in the final report.
+[Smoke testing](../smoke-testing/SKILL.md#assert-behavior-inspect-evidence-report-limits)
+owns what counts as evidence and how to record it.
 
-The final report names what could not be checked visually, such as a state that
-could not be reached or a platform that could not be run. What counts as
-evidence and how to record it belongs to
-[smoke-testing](../smoke-testing/SKILL.md#assert-behavior-inspect-evidence-report-limits).
+### What users notice
+
+Before handing UI work back, check each point on every screen in your own
+captures. Correct is not the same as good.
+
+- **Emphasis follows importance.** The figures and names users came for are the strongest thing on screen: size, weight, brightness or colour. Something important in small grey text is a flaw, and so is a side detail that shouts.
+- **What waits for the user looks like it.** A button or question stands out, is easy to read and says its choice in a few words. What is finished looks finished.
+- **Same kind, same look.** Labels, values and boxes of one kind share a style.
+- **Text stays whole.** Names and labels do not break in the middle, get cut off or wrap while there is room beside them.
+- **Space is used.** No large empty area beside something cramped.
+- **Every element says something.** What repeats another element, states the default or answers a question nobody asks should go.

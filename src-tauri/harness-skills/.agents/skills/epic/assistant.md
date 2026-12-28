@@ -67,7 +67,7 @@ Check the finalized plan before Start. A settled planner can stay open; a busy o
 
 ### Check the plan against the request
 
-Check the published plan against the operator's request before Start. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../task/review.md#1-deterministic-code-or-ai-judgment-is-it-the-right-one). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
+Check the published plan against the operator's request before Start. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
 
 ## Watch, nudge and escalate
 
@@ -95,13 +95,15 @@ For finished tasks you own, read the handoff and `recordedFacts` (Duty: list ite
 
 Apply review coverage from `coordinator-defaults.md` when set; otherwise judge whether the finished work warrants an independent look. Record the decision, including no review needed, as described under [`Review decided`](../task/review.md#afterwards).
 
-Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`. Pass the operator's original request and the review model explicitly. Use the configured model when set, but never the build model.
+Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`. Pass the request in the operator's own words, without hinting at suspected findings. Pass the review model explicitly: use the configured model when set, never the build model.
 
-For accepted findings, reopen the task with the findings and start a fresh worker, leaving the original open. Record why you reject a finding in the task trace. Collect missing guardrails and deliver them together. For **Reconsider**, decide within the agreed goal; ask the operator if the decision would change that goal. Once you've processed the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only if the fix is large or risky. Before a release, list unreviewed merged work; it doesn't block release.
+Only accepted **Worth fixing now** findings justify reopening. Reopen with those findings and start a fresh worker; leave the original open. Record rejected findings and reasons in the task trace. **Small improvements** never reopen the task: collect the ones the operator would want and deliver several together in one task. For either kind, act within the original request; ask before going beyond it, including on **Reconsider**.
+
+After processing the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
 
 ## Reviews on request
 
-When the operator asks to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the task's original request. Pass the reviewer model from `coordinator-defaults.md` when named. Ignore coverage policy: review even a trivial task if asked. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
+When the operator asks to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Ignore coverage policy: review even a trivial task if asked. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
 
 When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded input. The output is candidates, not findings: verify each candidate before treating it as a finding. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 

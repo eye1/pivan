@@ -672,12 +672,6 @@
   min-width: 0;
 }
 
-.kanban-detail-header p {
-  margin: 4px 0 0;
-  color: var(--text-soft);
-  font-size: 12px;
-}
-
 .kanban-detail-scroll {
   min-height: 0;
   flex: 1 1 auto;
@@ -1589,14 +1583,6 @@ summary.kanban-completion-row:focus-visible {
   .kanban-filter-panel,
   .kanban-board-workspace {
     grid-template-columns: 1fr;
-  }
-
-  .kanban-detail-rail {
-    max-height: 300px;
-  }
-
-  .kanban-detail-scroll {
-    max-height: 240px;
   }
 
   .task-cockpit-details-pane,
