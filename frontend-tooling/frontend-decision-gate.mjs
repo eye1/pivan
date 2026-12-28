@@ -3,6 +3,7 @@ import { isTestFile } from "./frontend-test-types.mjs";
 
 export const decisionManifestPath = "frontend-tooling/frontend-decisions.json";
 export const productionSizesPath = "scripts/production-file-sizes.json";
+const shrinkAllowance = 512;
 const flags = ["rulesInside", "workflowInside"];
 const thresholdKeys = [
   "minDecisionUnitBytes",
@@ -160,7 +161,7 @@ export function decisionViolations(modules, { allowances, sizes }, sharedSizes) 
   for (const path of covered) {
     if (!sizes.has(path)) {
       problems.push(
-        `${path}: missing sizes row in ${decisionManifestPath}; record the exact on-disk bytes with the reviewed allowance`,
+        `${path}: missing sizes row in ${decisionManifestPath}; record the current byte size with the reviewed allowance`,
       );
     }
   }
@@ -174,7 +175,7 @@ export function decisionViolations(modules, { allowances, sizes }, sharedSizes) 
       problems.push(
         `${path}: grew from ${bytes} to ${actual} bytes; move the added decision code out or raise the record in ${decisionManifestPath} with a reviewed reason`,
       );
-    } else if (actual < bytes) {
+    } else if (actual < bytes - shrinkAllowance) {
       problems.push(
         `${path}: shrank from ${bytes} to ${actual} bytes; lower the record in ${decisionManifestPath}`,
       );
@@ -182,7 +183,7 @@ export function decisionViolations(modules, { allowances, sizes }, sharedSizes) 
     const shared = sharedSizes.get(path);
     if (shared !== undefined && shared !== bytes) {
       problems.push(
-        `${path}: ${decisionManifestPath} records ${bytes} bytes but ${productionSizesPath} records ${shared}; make both records agree with the on-disk size`,
+        `${path}: ${decisionManifestPath} records ${bytes} bytes but ${productionSizesPath} records ${shared}; use the same byte count in both records`,
       );
     }
   }

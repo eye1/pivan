@@ -256,16 +256,26 @@ describe("frontend decision gate", () => {
     ["missing size", { sizes: [] }, moduleSource, "missing sizes row"],
     ["stale size", { flagAllowlist: [] }, " ".repeat(bytes), "stale sizes row"],
     ["growth", {}, `${moduleSource} `, `grew from ${bytes} to ${bytes + 1} bytes`],
-    ["shrinkage", {}, moduleSource.slice(0, -1), `shrank from ${bytes} to ${bytes - 1} bytes`],
+    [
+      "shrinkage beyond the allowance",
+      { sizes: [{ ...size, bytes: bytes + 513 }] },
+      moduleSource,
+      `shrank from ${bytes + 513} to ${bytes} bytes`,
+    ],
   ] as const)("rejects %s", (_name, overrides, source, problem) => {
     const problems = checkFixture(overrides, source);
     expect(problems).toEqual([expect.stringContaining(`${ui}: ${problem}`)]);
     expect(problems[0]).toContain(decisionsPath);
   });
 
-  it("rejects disagreement with the shared size even when the cohort size is exact", () => {
+  it("accepts a 512-byte shrink when both records agree", () => {
+    const record = { ...size, bytes: bytes + 512 };
+    expect(checkFixture({ sizes: [record] }, moduleSource, [record])).toEqual([]);
+  });
+
+  it("rejects disagreement even when both records are within the allowance", () => {
     expect(checkFixture({}, moduleSource, [{ ...size, bytes: bytes + 1 }])).toEqual([
-      `${ui}: ${decisionsPath} records ${bytes} bytes but ${productionSizesPath} records ${bytes + 1}; make both records agree with the on-disk size`,
+      `${ui}: ${decisionsPath} records ${bytes} bytes but ${productionSizesPath} records ${bytes + 1}; use the same byte count in both records`,
     ]);
   });
 });

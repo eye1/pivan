@@ -142,7 +142,7 @@ forcing a rewrite. Details: [frontend](frontend-lint-enforcement.md),
 Pivan uses the same ratchet for file sizes, dead code, layers and documentation.
 What makes it work:
 
-- **The count is usually exact.** Fixing something without lowering the record also fails, except for the documentation budget's 512-byte shrink allowance.
+- **Byte-size records allow small shrinks.** A file may be up to 512 bytes smaller than its record. Lower the record for a larger shrink and remove it when the file is no longer covered. Counts such as lint findings still require exact matches.
 - **Every record has its own reason.** Most checks reject an empty one; the frontend decision check also rejects generic and very short reasons.
 - **Growth is visible.** Raising a record is a reviewed edit in the PR, not a silent default.
 

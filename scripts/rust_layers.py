@@ -40,6 +40,7 @@ USE_CASE_MIN_BYTES = 8000
 FLAGS = ('domainInside', 'useCaseInside', 'transportInside')
 LAYERS = ('domain', 'application', 'outer', 'test')
 MANIFEST = 'src-tauri/rust-layers.json'
+SHRINK_ALLOWANCE = 512
 
 
 def groups(tokens):
@@ -490,7 +491,7 @@ def check(root, placement, inventory, unit_of, test_attribute):
     )
     covered = {path for _, path in allowances}
     violations.extend(
-        f'{path}: missing sizes row in {MANIFEST}; record the exact on-disk bytes with the reviewed allowance'
+        f'{path}: missing sizes row in {MANIFEST}; record the current byte size with the reviewed allowance'
         for path in sorted(covered - sizes.keys())
     )
     for path, recorded in sorted(sizes.items()):
@@ -502,12 +503,12 @@ def check(root, placement, inventory, unit_of, test_attribute):
             if actual > recorded:
                 violations.append(f'{path}: grew from {recorded} to {actual} bytes; move the added code inward or '
                                   f'raise the record in {MANIFEST} with a reviewed reason')
-            elif actual < recorded:
+            elif actual < recorded - SHRINK_ALLOWANCE:
                 violations.append(f'{path}: shrank from {recorded} to {actual} bytes; lower the record in {MANIFEST}')
         shared = shared_sizes.get(f'src-tauri/{path}')
         if shared is not None and shared != recorded:
             violations.append(f'{path}: {MANIFEST} records {recorded} bytes but {PRODUCTION_SIZES} records {shared}; '
-                              'make both records agree with the on-disk size')
+                              'use the same byte count in both records')
     return violations
 
 

@@ -182,8 +182,7 @@ it("reports render growth, and requires a reason even when the new size is recor
 it("flags a stale size until the recorded limit is lowered", () => {
   withTestTypeFixture(({ write, current, previous, check }) => {
     const bytes = Buffer.byteLength(renderSource);
-    current.renderBytes[renderFile] = bytes + 1;
-    previous.renderBytes[renderFile] = bytes + 1;
+    current.renderBytes[renderFile] = previous.renderBytes[renderFile] = bytes + 513;
     write(renderFile, renderSource);
     expect(check()).toEqual([expect.stringContaining(`${renderFile}: stale render byte record`)]);
     current.renderBytes[renderFile] = bytes;
