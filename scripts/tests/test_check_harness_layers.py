@@ -55,11 +55,7 @@ class TestHarnessLayers(unittest.TestCase):
         path.write_bytes(dedent(content).encode("utf-8"))
         return path
 
-    def declare(self, *families, baseline=(), allowlist=(), sizes=None):
-        if sizes is None:
-            shell = {stem for item in families if item["layer"] == "shell" for stem in item["modules"]}
-            sizes = [size_record(path.stem, path.stat().st_size) for path in layers.python_paths(self.harness)
-                     if path.stem in shell]
+    def declare(self, *families, baseline=(), allowlist=(), sizes=()):
         self.manifest.write_text(json.dumps({"schemaVersion": 3, "families": families, "baseline": baseline,
                                              "flagAllowlist": allowlist, "sizes": sizes}), encoding="utf-8")
 
@@ -275,18 +271,30 @@ class TestHarnessLayers(unittest.TestCase):
         (self.harness / "core.py").write_bytes(b"\xff")
         self.check(2, "core.py")
 
-    def test_sizes_compare_disk_bytes_and_refuse_missing_shell_records(self):
-        self.source("cli", "VALUE = 'é'\r\n")
-        self.source("new_command")
-        cli_family = family("shell", "cli", entry=True)
-        command_family = family("shell", "new_command")
-        self.declare(cli_family, command_family, sizes=[size_record("cli", 14)])
+    def test_sizes_require_records_only_above_shell_threshold(self):
+        command = family("shell", "new_command")
+        content = "VALUE = 'é" + "x" * 9_986 + "'\r\n"
+        self.source("new_command", content)
+        self.declare(command)
+        self.check(0)
+        self.declare(command, sizes=[size_record("new_command", 10_001)])
+        self.check(1, "stale size record: new_command is at or below 10000 bytes; remove the record")
+
+        self.source("new_command", content + "\n")
+        self.declare(command)
         self.check(1, "missing size record: new_command")
-        for size, diagnostic in [(13, "size growth: cli is 14 bytes, above 13"), (14, ""),
-                                 (526, ""), (527, "stale size record: cli is 14 bytes, below 527")]:
+        self.declare(command, sizes=[size_record("new_command", 10_001)])
+        self.check(0)
+
+    def test_sizes_ratchet_large_shell_entry_points(self):
+        self.source("cli", "\n" * 10_001)
+        cli = family("shell", "cli", entry=True)
+        self.declare(cli)
+        self.check(1, "missing size record: cli")
+        for size, diagnostic in [(10_000, "size growth: cli is 10001 bytes, above 10000"), (10_001, ""),
+                                 (10_513, ""), (10_514, "stale size record: cli is 10001 bytes, below 10514")]:
             with self.subTest(size=size):
-                self.declare(cli_family, command_family,
-                             sizes=[size_record("cli", size), size_record("new_command", 0)])
+                self.declare(cli, sizes=[size_record("cli", size)])
                 if diagnostic:
                     self.check(1, diagnostic)
                 else:

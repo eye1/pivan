@@ -23,6 +23,7 @@ from scripts.python_ast_paths import (
 HARNESS = Path("tools/pivan-harness")
 MANIFEST = HARNESS / "harness-layers.json"
 SHRINK_ALLOWANCE = 512
+SHELL_RECORD_THRESHOLD = 10_000
 ENTRY_POINTS = {"cli", "app_interface"}
 ALLOWED = {
     "domain": {"domain"},
@@ -353,6 +354,10 @@ def size_violations(modules, layers, sizes):
     for stem in sorted(modules.keys() | sizes.keys()):
         layer = layers.get(stem)
         expected = sizes.get(stem)
+        if layer == "shell" and stem in modules and modules[stem].size <= SHELL_RECORD_THRESHOLD:
+            if expected is not None:
+                yield f"stale size record: {stem} is at or below {SHELL_RECORD_THRESHOLD} bytes; remove the record"
+            continue
         if expected is None:
             if layer == "shell":
                 yield f"missing size record: {stem}; record the script's byte size with a reason"
