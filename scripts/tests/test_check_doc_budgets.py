@@ -190,6 +190,20 @@ class TestDocBudgets(unittest.TestCase):
         (self.root / GUIDE).unlink()
         self.assert_failure(GUIDE, HEADING, "stale exception", "file or section not measured", "remove")
 
+    def test_over_default_prompt_refusal_explains_procedure_budget(self):
+        self.write_size(PLAIN_PROMPT, None, 4097)
+        self.assert_failure(PLAIN_PROMPT, "new violation", "multi-step procedure prompt",
+                            "procedurePrompts", budgets.MANIFEST, "8 KiB")
+        self.manifest(procedures=[row(PROCEDURE), row(PLAIN_PROMPT)])
+        self.assertEqual(budgets.check(self.root), [])
+
+        self.write_size(PLAIN_PROMPT, None, 8193)
+        skill = f"{budgets.SKILLS}/task/SKILL.md"
+        self.write_size(skill, None, 12_289)
+        failures = budgets.check(self.root)
+        self.assertEqual(len(failures), 2, failures)
+        self.assertTrue(all("procedurePrompts" not in failure for failure in failures), failures)
+
     def test_procedure_is_stale_at_default_budget_or_when_missing(self):
         self.write_size(PROCEDURE, None, 4096)
         self.assert_failure(PROCEDURE, "stale procedure prompt", "4,096 bytes", "remove the procedure entry")
