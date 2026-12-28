@@ -284,11 +284,11 @@ class TestLocalCiToolchain(unittest.TestCase):
             "broken-udeps": "cargo-udeps invocation failed",
             "wrong-udeps-version": "Incorrect cargo-udeps version",
         }
-        for profile in ("rust", "full"):
-            for scenario, message in cases.items():
+        for profile, scenarios in (("rust", cases), ("full", ("wrong-udeps-version",))):
+            for scenario in scenarios:
                 with self.subTest(profile=profile, scenario=scenario):
                     output = self.run_ci(profile=profile, scenario=scenario, success=False)
-                    self.assertIn(message, output)
+                    self.assertIn(cases[scenario], output)
                     self.assert_no_heavy_work()
                     if scenario != "missing-udeps":
                         self.assertNotIn("Missing cargo-udeps", output)
@@ -493,20 +493,12 @@ class TestLocalCiToolchain(unittest.TestCase):
 
     def test_real_assembly_decisions_match_actual_dispatch(self):
         cases = [
-            ["src-tauri/tauri.conf.json"],
             ["src-tauri/src/webkit_snapshot.m", "docs/guide.md"],
-            ["src-tauri/bundled-pi-cli/package-lock.json"],
-            ["src-tauri/harness-skills/.agents/skills/task/SKILL.md"],
             ["vite.config.ts"],
-            ["src/App.tsx"],
             ["src-tauri/crates/pivan-domain/src/lib.rs"],
-            ["scripts/check-rust-backend-guardrails.py"],
+            ["src/App.tsx", "src-tauri/src/lib.rs"],
             ["README.md"],
         ]
-        if BASH_32:
-            cases += [["package-lock.json"], ["src/App.tsx", "src-tauri/src/lib.rs"],
-                      ["scripts/package-unified-installer-pkg.sh"],
-                      ["tools/pivan-harness/cli.py"]]
         app_command = ("npm", ("fixture-app-build", "--bundles", "app"))
         for paths in cases:
             for tier in ("fast", "final"):

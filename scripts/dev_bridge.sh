@@ -738,7 +738,7 @@ wait_health() {
       exit 1
     fi
 
-    sleep 1
+    sleep 0.2
   done
 }
 
