@@ -16,7 +16,6 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Progress {
     pub(super) rows: Vec<DailyCostRow>,
-    pub(super) files_left: usize,
     pub(super) complete_from: Option<String>,
     pub(super) failed_files: usize,
     pub(super) error: Option<String>,
@@ -140,7 +139,6 @@ pub(super) fn run(
         }
         if reported.elapsed() >= REPORT_EVERY {
             report(Progress {
-                files_left: due.len() - index - 1,
                 failed_files: failed,
                 ..Progress::of(&cache)
             });

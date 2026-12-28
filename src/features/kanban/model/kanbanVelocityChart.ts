@@ -140,6 +140,9 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       trigger: "axis",
       axisPointer: { type: "shadow" },
       confine: true,
+      backgroundColor: "var(--bg-panel)",
+      borderColor: "var(--border-strong)",
+      textStyle: { color: "var(--text-soft)" },
       formatter: formatKanbanVelocityTooltip,
     },
     xAxis: {
