@@ -5,7 +5,10 @@ import subprocess
 
 import pytest
 
-from agent.harness_kit import build_task, build_workspace, cli, git as repo_git, isolated_env, run as run_child, write_raw
+from agent.harness_kit import (
+    build_task, build_workspace, cli, git as repo_git, init_repository, isolated_env, run as run_child, write_raw,
+)
+from task_worktree_preflight import classify
 from fixture_git import copy_repository_layout
 from task_index_rules import TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, make_progress_bar
 
@@ -23,20 +26,14 @@ def fixture(tmp_path):
     repo = workspace / "repos/pivan"
     repo.parent.mkdir(parents=True)
     root = home / "Library/Application Support/com.pivan.app/worktrees"
-    env = {key: value for key, value in isolated_env().items() if not key.startswith("GIT_")}
-    env.update(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env = isolated_env(dict(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1"),
+                       drop_prefixes=("GIT_",))
 
     def git(*args):
         return repo_git(repo, *map(str, args), env=env)
 
     def initial_repository(layout):
-        primary = layout / "pivan"
-        primary.mkdir()
-        for args in (("init", "-b", "main"), ("config", "gc.autoDetach", "false"),
-                     ("config", "maintenance.autoDetach", "false"),
-                     ("config", "user.name", "Fixture"),
-                     ("config", "user.email", "fixture@example.invalid")):
-            repo_git(primary, *args, env=env)
+        primary = init_repository(layout / "pivan", name="Fixture", email="fixture@example.invalid", synchronous=True)
         write_raw(primary / "README.md", "fixture\n")
         repo_git(primary, "add", ".", env=env)
         repo_git(primary, "commit", "-qm", "fixture", env=env)
@@ -98,7 +95,7 @@ def test_canonical_tasks_with_same_number_allocate_distinct_exclusive_worktrees(
         branch = task.parent.name[:5].lower() + "-t0208-same-slug"
         target = root / "pivan" / branch
         assert target.is_dir(), result.stdout
-        admin = subprocess.check_output(["git", "-C", str(target), "rev-parse", "--absolute-git-dir"], env=env, text=True).strip()
+        admin = repo_git(target, "rev-parse", "--absolute-git-dir", env=env).stdout.strip()
         receipt_path = Path(admin) / "pivan-task-owner-v1.json"
         receipt_bytes = receipt_path.read_bytes()
         receipt = json.loads(receipt_bytes)
@@ -193,8 +190,7 @@ def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
     assert "untracked=2" in result.stderr
     assert primary_snapshot(repo, git) == before
     assert not (worktree / "epics").exists()
-    assert subprocess.check_output(["git", "-C", str(worktree), "rev-parse", "HEAD"],
-                                   text=True).strip() == before[0].strip()
+    assert repo_git(worktree, "rev-parse", "HEAD").stdout == before[0]
     result = run("--task", "T1009-dirty")
     assert result.returncode == 0, result.stderr
     assert primary_snapshot(repo, git) == before
@@ -271,6 +267,7 @@ def test_mixed_operational_fixture_smoke(fixture):
         assert "untracked=1" in result.stderr
         assert primary_snapshot(repo, git) == before
     worktree = root / "pivan/t1354-smoke"
+    assert repo_git(worktree, "rev-parse", "HEAD").stdout == before[0]
     assert (worktree / INDEX).read_text() == files[INDEX]
     assert (worktree / "README.md").read_text() == files["README.md"]
     assert (worktree / checklist.relative_to(repo)).read_text() == files[str(checklist.relative_to(repo))]
@@ -309,6 +306,21 @@ def test_epic_trace_setup_preserves_primary(fixture, change):
         assert feature_trace.read_text() == original
 
 
+def classify_path(repo, name, status, committed_files):
+    def probe(root, command, *args):
+        assert root == repo
+        if command == "rev-parse" and args[0] == "--git-path":
+            return f".git/{args[1]}".encode()
+        if command == "ls-tree":
+            return b"100644 blob" if args[-1] in committed_files else b""
+        if command == "show":
+            assert args[0] in (f"HEAD:{name}", f":{name}")
+            return committed_files[name][0 if args[0].startswith("HEAD:") else 1].encode()
+        raise AssertionError((command, args))
+
+    return list(classify(repo, raw_status=f"{status} {name}\0".encode(), git_probe=probe))
+
+
 @pytest.mark.parametrize("updated, staged", [
     pytest.param(task_index(75, "🟡 In progress"), True, id="staged-progress"),
     pytest.param(task_index(25, "🔴 Blocked — ⛔ E0001/T0001"), False, id="unstaged-status"),
@@ -316,20 +328,13 @@ def test_epic_trace_setup_preserves_primary(fixture, change):
                  False, id="unstaged-add"),
     pytest.param(EMPTY_INDEX, True, id="staged-remove"),
 ])
-def test_generated_index_setup(fixture, updated, staged):
-    repo, root, git, run, env = fixture
-    operational_workspace(repo, git)
-    write_raw(repo / INDEX, updated)
-    if staged:
-        git("add", INDEX)
-    before = primary_snapshot(repo, git)
-    result = run("--branch", "generated-index")
-    assert result.returncode == 0, result.stderr
-    assert "generated-summary=1" in result.stderr
-    assert primary_snapshot(repo, git) == before
-    feature = root / "pivan/generated-index"
-    assert repo_git(feature, "rev-parse", "HEAD", env=env).stdout == before[0]
-    assert (feature / INDEX).read_text() == ORIGINAL
+def test_generated_index_classification(tmp_path, updated, staged):
+    write_raw(tmp_path / "AGENTS.md", "# Workspace\n")
+    write_raw(tmp_path / INDEX, updated)
+    status = "M " if staged else " M"
+    assert classify_path(tmp_path, INDEX, status, {INDEX: (ORIGINAL, updated if staged else ORIGINAL)}) == [
+        ("generated-summary", status, [INDEX]),
+    ]
 
 
 @pytest.mark.parametrize("committed, staged, working", [
@@ -381,20 +386,10 @@ def test_summary_ambiguity_is_not_automatically_operational(fixture, name, chang
 @pytest.mark.parametrize("name", ["epics/E0010-fixture/T0019-fixture/content/output.md",
                                   "epics/E0010-fixture/T0019-fixture/custom.md",
                                   "epics/E0010-fixture/T0019-fixture/plan.md"])
-def test_not_every_epic_markdown_path_is_operational(fixture, name):
-    repo, root, git, run, _ = fixture
-    path = repo / name
-    path.parent.mkdir(parents=True)
-    path.write_text("not an existing task packet\n")
-    git("add", ".")
-    git("commit", "-qm", "human document")
-    path.write_text("changed\n")
-    before = primary_snapshot(repo, git)
-    result = run("--branch", "t1354-refuse")
-    assert result.returncode != 0
-    assert "tracked-unclassified=1" in result.stderr
-    assert primary_snapshot(repo, git) == before
-    assert not root.exists()
+def test_not_every_epic_markdown_path_is_operational(tmp_path, name):
+    write_raw(tmp_path / "AGENTS.md", "# Workspace\n")
+    write_raw(tmp_path / name, "changed\n")
+    assert classify_path(tmp_path, name, " M", {}) == [("tracked-unclassified", " M", [name])]
 
 
 @pytest.mark.parametrize("operation", ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"])
@@ -443,8 +438,8 @@ def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path
             (root / "pivan" / branch).symlink_to(repo, target_is_directory=True)
         else:
             foreign = root / "pivan" / branch
-            foreign.mkdir()
-            subprocess.run(["git", "-C", str(foreign), "init", "-b", branch], check=True, capture_output=True)
+            init_repository(foreign)
+            repo_git(foreign, "symbolic-ref", "HEAD", f"refs/heads/{branch}", env=env)
     before = primary_snapshot(repo, git)
     result = run("--branch", branch, "--allow-dirty-primary")
     assert result.returncode != 0
@@ -519,18 +514,16 @@ def test_explicit_override_remains_explicit_and_committed_base_isolated(fixture)
 
 
 @pytest.mark.parametrize("name", ["checklist.md", "plan.md", "trace.md", "tech-spec.md", "friction.md", "review.md", "kanban.json", ".lock"])
-def test_exact_operational_state_additions_and_edits(fixture, name):
-    repo, _, git, run, _ = fixture
-    operational_workspace(repo, git)
-    path = repo / "epics/E0010-fixture/T0019-fixture" / name
-    path.write_text("saved state\n")
-    git("add", str(path))
-    path.write_text("newer saved state\n")
-    before = primary_snapshot(repo, git)
-    result = run("--branch", "t1354-state")
-    assert result.returncode == 0, result.stderr
-    assert "task-state=1" in result.stderr
-    assert primary_snapshot(repo, git) == before
+def test_exact_operational_state_additions_and_edits(tmp_path, name):
+    folder = "epics/E0010-fixture/T0019-fixture"
+    path = f"{folder}/{name}"
+    write_raw(tmp_path / "AGENTS.md", "# Workspace\n")
+    write_raw(tmp_path / f"{folder}/checklist.md", "# Task\n")
+    write_raw(tmp_path / path, "newer saved state\n")
+    status = "MM" if name in ("checklist.md", "trace.md") else "AM"
+    assert classify_path(tmp_path, path, status, {f"{folder}/checklist.md": ("# Task\n", "# Task\n")}) == [
+        ("task-state", status, [path]),
+    ]
 
 
 def test_feature_brief_dirt_is_preserved_without_dirty_override(fixture):

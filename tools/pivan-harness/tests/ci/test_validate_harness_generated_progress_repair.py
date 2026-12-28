@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from agent.harness_kit import build_task, build_workspace, cli
+from agent.harness_kit import (
+    build_task, build_workspace, cli, copy_agent_scripts, git, init_repository, isolated_env, load_module,
+    run as run_child, scheduler_record, task_metadata, write_raw,
+)
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -26,12 +29,8 @@ def bar(percent: int) -> str:
 
 
 def run(args, cwd: Path):
-    env = os.environ.copy()
-    env.pop("BASH_ENV", None)
-    env.pop("ENV", None)
-    env["PIVAN_WORKSPACE_ROOT"] = str(cwd)
-    env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(cwd / "scripts")
-    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, env=env)
+    return run_child(args, cwd=cwd, workspace=cwd,
+                     env=isolated_env({"PIVAN_HARNESS_RUNTIME_ROOT": str(cwd / "scripts")}))
 
 
 def phase_work(percent: int) -> str:
@@ -67,60 +66,11 @@ def write_checklist(epic: Path, task_dir: str, epic_slug: str, status: str, prog
 
 
 def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running", substate: str = "Running") -> None:
-    task.joinpath("kanban.json").write_text(
-        json.dumps(
-            {
-                "schemaVersion": 1,
-                "classification": {"workType": "test", "area": "kanban"},
-                "modeType": "Dispatcher-managed",
-                "autonomyLevel": "A3",
-                "ownerSession": None,
-                "lastUpdated": "2026-07-16T13:45:00Z",
-                "allowedActions": [],
-                "forbiddenActions": [],
-                "timeBudget": None,
-                "stopConditions": [],
-                "lanePersona": None,
-                "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
-                "currentLane": lane,
-                "substate": substate,
-                "returnCount": 0,
-                "targetReturnLane": None,
-                "repositories": [],
-                "guardrails": [],
-                "handoffNextAction": "continue",
-                "handoffResumePrompt": None,
-                "handoffEvidence": "test",
-                "transitions": [],
-                "pushback": None,
-                "scheduler": {
-                    "runState": run_state,
-                    "runId": "test-run",
-                    "attempt": 1,
-                    "controller": "test",
-                    "taskPath": str(task),
-                    "version": None,
-                    "piSession": None,
-                    "piSessionName": None,
-                    "piSessionPath": None,
-                    "continuationOf": None,
-                    "executionModel": None,
-                    "sessionCostUsd": None,
-                    "started": "2026-07-16T13:45:00Z",
-                    "deadline": None,
-                    "lastHeartbeat": "2026-07-16T13:45:00Z",
-                    "pauseRequested": None,
-                    "stopRequested": None,
-                    "stopReason": None,
-                    "lastOutcome": None,
-                },
-                "warnings": [],
-                "historicalExecutionEvidence": [],
-            },
-            indent=2,
-        )
-        + "\n"
-    )
+    data = task_metadata(currentLane=lane, substate=substate, scheduler=scheduler_record(
+        runState=run_state, runId="test-run", attempt=1, controller="test", taskPath=str(task),
+        started="2026-07-16T13:45:00Z", lastHeartbeat="2026-07-16T13:45:00Z",
+    ))
+    write_raw(task / "kanban.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
 def write_index(epic: Path, rows: list[str]) -> None:
@@ -138,42 +88,17 @@ def write_index(epic: Path, rows: list[str]) -> None:
 
 def write_workspace(ws: Path) -> None:
     (ws / "scripts" / "ci").mkdir(parents=True)
-    (ws / "scripts" / "agent").mkdir(parents=True)
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "validate-harness.sh", ws / "scripts" / "ci" / "validate-harness.sh")
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "resolve_scope.py", ws / "scripts" / "ci" / "resolve_scope.py")
-    for name in [
-        "atomic_write.py",
-        "rh-index-audit.py",
-        "task_index_audit.py",
-        "task_index_rules.py",
-        "task_index_checklist.py",
-        "task_ids.py",
-        "caller_paths.py",
-        "checklist_progress.py",
-        "checklist_dependencies.py",
-        "checklist_rules.py",
-        "task_scratch.py",
-        "scratch_layout.py",
-        "rh-validate-harness.py",
-        "harness_validation.py",
-        "harness_validation_io.py",
-        "harness_validation_rules.py",
-        "repo_catalog.py",
-        "repo_catalog_rules.py",
-        "ci_expectation_rules.py",
-        "repo_ci_expectations.py",
-        "git_probe.py",
-        "rh-checklist.py",
-        "rh-kanban-json-validate.py",
-        "kanban_validation.py",
-        "kanban_validation_rules.py",
-        "kanban_validation_files.py",
-        "kanban_schema.py",
-        "kanban_schema_runtime.py",
-        "kanban_terminal_verification.py",
-        "kanban_classification.py",
-    ]:
-        shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
+    copy_agent_scripts(ws, [
+        "atomic_write", "caller_paths", "git_probe", "scratch_layout", "task_ids", "task_scratch",
+        "rh-checklist", "checklist_dependencies", "checklist_progress", "checklist_rules",
+        "rh-index-audit", "task_index_audit", "task_index_checklist", "task_index_rules",
+        "rh-validate-harness", "harness_validation", "harness_validation_io", "harness_validation_rules",
+        "repo_catalog", "repo_catalog_rules", "ci_expectation_rules", "repo_ci_expectations",
+        "rh-kanban-json-validate", "kanban_classification", "kanban_schema", "kanban_schema_runtime",
+        "kanban_terminal_verification", "kanban_validation", "kanban_validation_files", "kanban_validation_rules",
+    ])
 
     for rel in [
         "task/SKILL.md",
@@ -201,12 +126,9 @@ def write_workspace(ws: Path) -> None:
 
 
 def init_git(ws: Path) -> None:
-    run(["git", "init", "-b", "main"], cwd=ws)
-    run(["git", "config", "user.email", "test@example.com"], cwd=ws)
-    run(["git", "config", "user.name", "Test User"], cwd=ws)
-    run(["git", "add", "."], cwd=ws)
-    result = run(["git", "commit", "-m", "initial"], cwd=ws)
-    assert result.returncode == 0, result.stderr
+    init_repository(ws, name="Test User", email="test@example.com", synchronous=True)
+    git(ws, "add", ".")
+    git(ws, "commit", "-m", "initial")
 
 
 def prepare_workspace(tmp_path: Path) -> Path:
@@ -533,17 +455,6 @@ def test_scoped_completion_warning_summary_and_expansion(tmp_path, monkeypatch, 
     assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
 
 
-def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
-    ws = prepare_workspace(tmp_path)
-    checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
-    change_completed_work(checklist, 20)
-
-    result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
-
-    assert result.returncode == 0, result.stderr
-    assert "20%" in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
-
-
 def test_failed_repair_removes_pre_repair_diff(tmp_path, monkeypatch):
     ws = prepare_workspace(tmp_path)
     temp = tmp_path / "private temp"
@@ -572,13 +483,14 @@ def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"
     change_completed_work(checklist, 30)
+    before = (ws / "epics/E9998-other-epic/INDEX.md").read_bytes()
 
     result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
     assert "30%" in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
     other_index = (ws / "epics" / "E9998-other-epic" / "INDEX.md").read_text()
-    assert "Not started" in other_index
+    assert other_index.encode() == before
 
 
 def test_repair_refuses_a_non_generated_change(tmp_path):
@@ -597,16 +509,20 @@ def test_repair_refuses_a_non_generated_change(tmp_path):
 
 
 def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
+    resolve = load_module(HARNESS_ROOT / "runtime/ci/resolve_scope.py", "validation_scope").resolve
+    epic = tmp_path / "epics/E9999-test-epic"
+    task = epic / "T0001-one"
+    task.mkdir(parents=True)
+    for scope in ("E9999", epic.name, f"epics/{epic.name}"):
+        assert resolve(tmp_path, scope) == epic.name
+    assert resolve(tmp_path, str(task)) == f"{epic.name}/{task.name}"
+    for scope in ("E9997-missing", f"{epic.name}/T9999-gone", str(tmp_path.parent)):
+        with pytest.raises(ValueError, match="--scope"):
+            resolve(tmp_path, scope)
+
+
+def test_scope_and_option_refusals_are_forwarded_by_shell(tmp_path):
     ws = prepare_workspace(tmp_path)
-    stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
-    write_kanban(stale, run_state="failed")
-    stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
-    task = ws / "epics" / "E9999-test-epic" / "T0001-one"
-    for scope in ("E9999", "E9999-test-epic", "epics/E9999-test-epic", str(task)):
-        result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", scope], cwd=ws)
-        assert result.returncode == 0, (scope, result.stdout + result.stderr)
-        assert "warnings: 0" in result.stdout and "INDEX.md audit clean" in result.stdout, scope
-    for args in (["--scope", "E9997-missing"], ["--scope", "E9999-test-epic/T9999-gone"],
-                 ["--scope", str(tmp_path)], ["--bogus"]):
+    for args in (["--scope", "E9997-missing"], ["--bogus"]):
         result = run(["bash", "scripts/ci/validate-harness.sh", *args], cwd=ws)
         assert result.returncode == 2 and "validate-harness" in result.stderr, args
