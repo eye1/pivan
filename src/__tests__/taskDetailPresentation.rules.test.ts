@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
-  formatRecordedChangeSizeSummary,
+  recordedChangeSizeSummaryParts,
   projectTaskDetails,
   projectTaskSessions,
 } from "../features/kanban/model/taskDetailPresentation";
@@ -412,6 +412,9 @@ it.each([
       renameCount: 0,
       binaryFiles: 0,
     };
-    expect(formatRecordedChangeSizeSummary(size)).toBe(`Change size · ${expected}`);
+    const summary = recordedChangeSizeSummaryParts(size)
+      .map((part) => `${part.figure ?? ""}${part.text}`)
+      .join("");
+    expect(summary).toBe(`Change size · ${expected}`);
   },
 );

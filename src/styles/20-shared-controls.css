@@ -955,6 +955,12 @@
   font-weight: 400;
 }
 
+.change-size-table tbody .change-size-production th,
+.change-size-chart-label.change-size-production {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
 .change-size-language th:first-child {
   padding-left: 26px;
   color: var(--text-soft);
@@ -1048,6 +1054,10 @@
 
 .change-size-chart-label-category > span {
   padding-left: 12px;
+}
+
+.change-size-chart-label-category > .change-size-category-toggle {
+  width: 100%;
 }
 
 .change-size-chart-label-language {

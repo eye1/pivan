@@ -71,7 +71,7 @@ export function ChangeSizeTable({
           label={label}
           counts={category}
           showLines={showLines}
-          className="change-size-category"
+          className={`change-size-category${category.id === "production" ? " change-size-production" : ""}`}
         />
         {expanded
           ? category.languages.map((language) => (
