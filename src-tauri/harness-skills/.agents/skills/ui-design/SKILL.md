@@ -66,6 +66,9 @@ build. Check for:
 - clarity, clutter, text length, duplication and usability;
 - broken, missing or misplaced widgets and rendering glitches, including a view
   that fails to render at all;
+- for layout changes, check the narrowest and widest supported sizes with
+  realistic long values to see whether names remain distinguishable and new
+  elements sit beside what they belong with;
 - colour contrast: at least 4.5:1 for text, and 3:1 for control edges and focus
   indicators.
 
