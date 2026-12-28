@@ -31,6 +31,9 @@ def test_copied_runtime_dispatches_exact_session(tmp_path):
     assert result.json["scanned"] == result.json["total_tools"] == 1
     assert [s["file"] for s in result.json["sessions"]] == [selected.name]
     assert result.json["top_reads"] == [{"path": "docs/example.md", "reads": 1, "returned_chars": 12, "sessions": 1}]
+    assert result.json["sessions"][0]["largest_tool_results"] == [
+        {"returned_chars": 12, "result": 1, "tool": "read", "input_hint": "docs/example.md"},
+    ]
     assert "fixture body" not in result.stdout
 
 

@@ -209,6 +209,43 @@ fn native_first_output_and_typed_stream_observations_use_raw_receipts() {
 }
 
 #[test]
+fn finishing_before_a_stream_receipt_does_not_record_duration() {
+    let update = |kind: &str| json!({"type":"message_update","message":null,"assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":"sample"}});
+    let end = json!({"type":"message_end","message":{"role":"assistant","timestamp":42,"stopReason":"stop"}});
+    for kind in [
+        "text_start",
+        "text_delta",
+        "text_end",
+        "thinking_start",
+        "thinking_delta",
+        "thinking_end",
+        "toolcall_end",
+    ] {
+        for (finish, duration) in [(199, None), (200, Some(100))] {
+            let mut m = ReceiptMeasurements::new(1);
+            m.observe(&json!({"type":"turn_start"}), 100);
+            m.observe(
+                &json!({"type":"message_start","message":{"role":"assistant","timestamp":42}}),
+                101,
+            );
+            if kind == "text_delta" || kind == "text_end" {
+                m.observe(&update("text_start"), 150);
+            }
+            let snapshot = m.observe(&update(kind), 200).unwrap();
+            if kind == "text_start" || kind == "thinking_delta" {
+                assert_eq!(snapshot.phase, Phase::Streaming, "{kind}");
+                assert_eq!(snapshot.first_ms, None, "{kind}");
+            }
+            m.observe(&end, finish);
+            let saved = m.measurements.statistics.saved();
+            assert_eq!(saved.summary.completed, 1, "{kind}");
+            assert_eq!(saved.records[0].duration_ms, duration, "{kind}");
+            assert!(saved.valid(), "{kind}");
+        }
+    }
+}
+
+#[test]
 fn foreign_update_disarms_stream_attribution_without_moving_first_output() {
     let mut m = ReceiptMeasurements::new(62);
     m.observe(&json!({"type":"turn_start"}), 10);

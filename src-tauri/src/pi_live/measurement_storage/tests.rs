@@ -90,15 +90,8 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
         outcome: Outcome::Completed,
         duration_ms: Some(9000),
         first_ms: Some(6000),
-        output_tokens: Some(999.0),
         answer: Some(Answer {
             first_ms: Some(6000),
-            output_ms: 3000,
-            output_tokens: Some(60.0),
-        }),
-        text: Some(pivan_domain::pi_live::call_statistics::TextOutput {
-            output_ms: 4000,
-            output_tokens: Some(20.0),
         }),
     });
     save(&root, &identity, 1, old.saved()).unwrap();
@@ -113,7 +106,9 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
     );
     let state = serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}});
     runtime.observe(&state);
-    let early = wait_for(&receiver, |s| s.call_statistics.restored);
+    let early = wait_for(&receiver, |s| {
+        s.call_statistics.restored && s.call_statistics.persistence == Persistence::Saved
+    });
     let bytes = fs::read(root.join(identity.text_filename())).unwrap();
     runtime.observe(&state);
     let current = wait_for(&receiver, |s| s.sequence > early.sequence);
@@ -143,6 +138,14 @@ fn asynchronous_restore_reconciles_new_calls_and_switches_without_inheritance() 
     let mut old = pivan_domain::pi_live::call_statistics::Statistics::default();
     old.start();
     save(&root, &identity, 1, old.saved()).unwrap();
+    let file = root.join(identity.text_filename());
+    let mut envelope: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    envelope["statistics"]["summary"]
+        .as_object_mut()
+        .unwrap()
+        .remove("answer")
+        .unwrap();
+    fs::write(file, serde_json::to_vec(&envelope).unwrap()).unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     let mut runtime = StoredMeasurements::new(
         Some(root.clone()),
@@ -160,6 +163,10 @@ fn asynchronous_restore_reconciles_new_calls_and_switches_without_inheritance() 
     });
     assert_eq!(snapshot.call_statistics.summary.incomplete, 1);
     assert_eq!(snapshot.call_statistics.summary.pending, 1);
+    assert_eq!(
+        snapshot.call_statistics.summary.answer.first_measured_count,
+        0
+    );
     assert!(snapshot.call_statistics.restored);
     runtime.observe(&serde_json::json!({"type":"agent_settled"}));
     runtime
@@ -287,13 +294,28 @@ fn write_failure_preserves_previous_atomic_snapshot() {
 }
 
 #[test]
-fn corrupt_storage_is_unavailable_and_never_overwritten_by_delivery() {
+fn unreadable_or_unsupported_storage_is_unavailable_and_never_overwritten_by_delivery() {
+    for unsupported in [false, true] {
+        assert_unavailable_storage_stays_untouched(unsupported);
+    }
+}
+
+fn assert_unavailable_storage_stays_untouched(unsupported: bool) {
     let temp = tempfile::tempdir().unwrap();
     let (path, identity) = session(temp.path(), "a");
     let root = temp.path().join("metadata");
-    fs::create_dir(&root).unwrap();
     let file = root.join(identity.text_filename());
-    fs::write(&file, b"corrupt").unwrap();
+    let bytes = if unsupported {
+        let empty = pivan_domain::pi_live::call_statistics::Statistics::default();
+        save(&root, &identity, 1, empty.saved()).unwrap();
+        let mut envelope: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        envelope["schemaVersion"] = serde_json::json!(99);
+        serde_json::to_vec(&envelope).unwrap()
+    } else {
+        fs::create_dir(&root).unwrap();
+        b"corrupt".to_vec()
+    };
+    fs::write(&file, &bytes).unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     let mut runtime = StoredMeasurements::new(
         Some(root),
@@ -309,7 +331,7 @@ fn corrupt_storage_is_unavailable_and_never_overwritten_by_delivery() {
     });
     runtime.observe(&serde_json::json!({"type":"turn_start"}));
     runtime.observe(&serde_json::json!({"type":"agent_settled"}));
-    assert_eq!(fs::read(file).unwrap(), b"corrupt");
+    assert_eq!(fs::read(file).unwrap(), bytes);
     drop(runtime);
 }
 

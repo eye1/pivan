@@ -4,7 +4,11 @@ import posixpath
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from heapq import nlargest
 from pathlib import Path
+from typing import Any
+
+from friction_redaction import redact_input_hint
 
 SKILL_GENERATION_RE = re.compile(r"/harness-skills/[^/]+/\.agents/skills/(.+)$")
 SCRATCH_SOURCE_RE = re.compile(r"scratch\.noindex/(E\d{4})/T\d{4}/(source-worktrees?)/(.+)$")
@@ -89,12 +93,41 @@ def _read_group(path: str) -> str:
 
 
 @dataclass
+class ToolResultMetrics:
+    limit: int
+    snippet_chars: int
+    pending: dict[str, tuple[str, Any]] = field(default_factory=dict)
+    results: list[tuple[int, int, str, str]] = field(default_factory=list)
+    position: int = 0
+
+    def record_call(self, call_id: object, tool: str, args: object) -> None:
+        if isinstance(call_id, str) and isinstance(args, dict):
+            self.pending[call_id] = (tool, args.get("command" if tool == "bash" else "path"))
+
+    def record_result(self, tool: str | None, call_id: str | None, chars: int) -> None:
+        self.position += 1
+        called_tool, raw = self.pending.pop(call_id, (None, None)) if isinstance(call_id, str) else (None, None)
+        if chars:
+            name = tool if isinstance(tool, str) and re.fullmatch(r"[\w.:-]{1,80}", tool) else ""
+            hint = raw if called_tool == tool and isinstance(raw, str) else ""
+            self.results.append((chars, self.position, name, hint))
+
+    def largest(self) -> list[dict[str, int | str]]:
+        return [
+            {"returned_chars": chars, "result": index, "tool": tool,
+             "input_hint": redact_input_hint(hint, self.snippet_chars)}
+            for chars, index, tool, hint in nlargest(self.limit, self.results, key=lambda row: (row[0], -row[1]))
+        ]
+
+
+@dataclass
 class ReadMetrics:
     roots: ReadPathRoots | None
     calls: Counter[str] = field(default_factory=Counter)
     returned_chars: Counter[str] = field(default_factory=Counter)
     output_chars: Counter[str] = field(default_factory=Counter)
     pending: dict[str, str] = field(default_factory=dict)
+    tool_results: ToolResultMetrics | None = None
 
     def record_read(self, call_id: str | None, raw_path: str) -> None:
         path = normalize_read_path(raw_path, self.roots) if self.roots else raw_path
@@ -110,6 +143,8 @@ class ReadMetrics:
                 self.returned_chars[path] += chars
                 group = _read_group(path)
         self.output_chars[group] += chars
+        if self.tool_results is not None:
+            self.tool_results.record_result(tool, call_id, chars)
 
 
 @dataclass(frozen=True)
@@ -146,6 +181,48 @@ def tool_output_shares(sessions: list[ReadMetrics]) -> dict[str, dict[str, int |
         return {}
     return {group: {"chars": count, "percent": round(100 * count / total, 1)}
             for group, count in counts.most_common() if count}
+
+
+def format_session_detail(sessions: list[dict[str, Any]]) -> list[str]:
+    lines = ["", "Per-session detail:"]
+    for s in sessions:
+        lines.append(
+            f"  - {s['file']}: task={s['task_id'] or '?'} epic={s['epic'] or '?'} "
+            f"tools={s['tool_count']} reads={s['read_count']}/{s['unique_reads']} "
+            f"failures={s['failure_count']} corrections={s['correction_count']}"
+            + (f" thinking_records={s['thinking_signals']['record_count']}" if s.get("thinking_signals") else "")
+        )
+        if s.get("thinking_signals"):
+            signals = s["thinking_signals"]["signals_by_category"]
+            nonzero = ", ".join(f"{k}={v}" for k, v in sorted(signals.items()) if v)
+            lines.append(f"    thinking signals: {nonzero or '(none)'}")
+            for item in s["thinking_signals"].get("snippets", [])[:3]:
+                lines.append(f"      - [{item['category']}] {item['snippet']}")
+        if s["correction_samples"]:
+            lines.append("    corrections:")
+            lines.extend(f"      - {snip}" for snip in s["correction_samples"][:3])
+        if s["failure_samples"]:
+            lines.append("    failure samples:")
+            lines.extend(f"      - [{fs['category']}] {fs['tool']}: {fs['snippet']}" for fs in s["failure_samples"][:3])
+    return lines
+
+
+def format_largest_results(sessions: list[dict[str, Any]], *, markdown: bool = False) -> list[str]:
+    lines: list[str] = []
+    for session in sessions:
+        results = session.get("largest_tool_results")
+        if results is None:
+            continue
+        lines.extend(["", "## Largest tool results" if markdown else "Largest tool results:", ""])
+        if not results:
+            lines.append("(none)")
+        for row in results:
+            prefix = "- " if markdown else "  "
+            label = f"#{row['result']} {row['tool'] or '(unknown)'} — {row['returned_chars']} chars"
+            lines.append(prefix + label)
+            if row["input_hint"]:
+                lines.extend(["", "      " + row["input_hint"], ""] if markdown else ["    " + row["input_hint"]])
+    return lines
 
 
 def format_tool_activity(calls: dict[str, int], hotspots: list[ReadHotspot],

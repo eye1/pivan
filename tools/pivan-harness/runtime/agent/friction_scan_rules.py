@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from friction_read_paths import (
-    READ_COVERAGE, ReadHotspot, ReadMetrics, ReadPathRoots, format_tool_activity, rank_read_hotspots,
-    tool_output_shares,
+    READ_COVERAGE, ReadHotspot, ReadMetrics, ReadPathRoots, ToolResultMetrics, format_largest_results,
+    format_session_detail, format_tool_activity, rank_read_hotspots, tool_output_shares,
 )
 from friction_redaction import redact, strip_message_likes
 
@@ -424,12 +424,14 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
                   max_snippets: int = DEFAULT_MAX_SNIPPETS,
                   snippet_chars: int = DEFAULT_SNIPPET_CHARS,
                   include_thinking_signals: bool = False,
-                  read_roots: ReadPathRoots | None = None) -> SessionSummary:
+                  read_roots: ReadPathRoots | None = None,
+                  include_largest_results: bool = False) -> SessionSummary:
     name = ""
     cwd = ""
     first_user = ""
     calls: Counter = Counter()
-    reads = ReadMetrics(read_roots)
+    tool_results = ToolResultMetrics(max_snippets, snippet_chars) if include_largest_results else None
+    reads = ReadMetrics(read_roots, tool_results=tool_results)
     bash_count = 0
     failures_by_cat: Counter = Counter()
     failure_samples: list[dict[str, str]] = []
@@ -476,9 +478,12 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
                         continue
                     tool_name = part.get("name") or ""
                     calls[tool_name] += 1
+                    args = part.get("arguments")
+                    if tool_results is not None:
+                        tool_results.record_call(part.get("id"), tool_name, args)
                     if tool_name == "read":
-                        args = part.get("arguments") or {}
-                        reads.record_read(part.get("id"), str(args.get("path") or ""))
+                        path_arg = args.get("path") if isinstance(args, dict) else None
+                        reads.record_read(part.get("id"), str(path_arg or ""))
                     if tool_name == "bash":
                         bash_count += 1
             continue
@@ -568,6 +573,8 @@ def session_public_dict(session: SessionSummary) -> dict[str, Any]:
     data = {item.name: getattr(session, item.name) for item in fields(session) if not item.name.startswith("_")}
     if not data.get("thinking_signals"):
         data.pop("thinking_signals", None)
+    if session._reads.tool_results is not None:
+        data["largest_tool_results"] = session._reads.tool_results.largest()
     return data
 
 
@@ -812,32 +819,8 @@ def render_text(summary: AggregateSummary) -> str:
                     f"epic={item['epic'] or '?'} failures={item['failure_count']} "
                     f"corrections={item['correction_count']} thinking_signals={thinking})"
                 )
-    lines.append("")
-    lines.append("Per-session detail:")
-    for s in summary.sessions:
-        lines.append(
-            f"  - {s['file']}: task={s['task_id'] or '?'} epic={s['epic'] or '?'} "
-            f"tools={s['tool_count']} reads={s['read_count']}/{s['unique_reads']} "
-            f"failures={s['failure_count']} corrections={s['correction_count']}"
-            + (
-                f" thinking_records={s['thinking_signals']['record_count']}"
-                if s.get("thinking_signals") else ""
-            )
-        )
-        if s.get("thinking_signals"):
-            signals = s["thinking_signals"]["signals_by_category"]
-            nonzero = ", ".join(f"{k}={v}" for k, v in sorted(signals.items()) if v)
-            lines.append(f"    thinking signals: {nonzero or '(none)'}")
-            for item in s["thinking_signals"].get("snippets", [])[:3]:
-                lines.append(f"      - [{item['category']}] {item['snippet']}")
-        if s["correction_samples"]:
-            lines.append("    corrections:")
-            for snip in s["correction_samples"][:3]:
-                lines.append(f"      - {snip}")
-        if s["failure_samples"]:
-            lines.append("    failure samples:")
-            for fs in s["failure_samples"][:3]:
-                lines.append(f"      - [{fs['category']}] {fs['tool']}: {fs['snippet']}")
+    lines.extend(format_session_detail(summary.sessions))
+    lines.extend(format_largest_results(summary.sessions))
     return "\n".join(lines) + "\n"
 
 
@@ -961,4 +944,5 @@ def render_markdown(summary: AggregateSummary) -> str:
                 f"{k}={v}" for k, v in sorted(ts["signals_by_category"].items()) if v
             ) or "(none)"
             lines.append(f"| `{s['file']}` | {ts['record_count']} | {signals} |")
+    lines.extend(format_largest_results(summary.sessions, markdown=True))
     return "\n".join(lines) + "\n"
