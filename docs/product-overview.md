@@ -45,7 +45,7 @@ The five columns are fixed; project rules and exceptions live in the epic guidan
 
 ![A Cockpit session handoff with what passed, remaining risks and a question for the operator](images/session-handoff.webp)
 
-![Indicators showing cost and context, a split of model/tool/operator time and the longest tool calls](images/indicators-summary.webp)
+![Indicators showing session cost, context, timing, the longest tool calls and the largest file reads](images/indicators-summary.webp)
 
 ## Bring your own model
 

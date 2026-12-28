@@ -19,8 +19,6 @@ import {
   sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
-import type { CockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
-import { WIDGET_ANALYSES, type CockpitAnalysisWidget } from "../model/cockpitWidgetAnalysisPrompt";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { CockpitWastedToolCallsWidget } from "./CockpitWastedToolCallsWidget";
 import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
@@ -53,9 +51,8 @@ function inferredTotalLabel(sizeLabel: string | null, unavailable: number): stri
 }
 
 function longestToolCallsEmptyMessage(eligibleDurationCount: number, rowCount: number) {
-  if (eligibleDurationCount === 0)
-    return "No completed tool calls with reliable durations captured for this AI session.";
-  return rowCount === 0 ? "Tool calls completed, but none lasted 20s or longer." : null;
+  if (eligibleDurationCount === 0) return "No finished tool calls with a recorded duration yet.";
+  return rowCount === 0 ? "No tool calls lasted 20s or longer." : null;
 }
 
 export function CockpitGeneralWidgets({
@@ -72,9 +69,7 @@ export function CockpitGeneralWidgets({
   workspaceRoot,
   onOpenReadFile,
   onInspectTool,
-  analysisAction,
 }: {
-  analysisAction?: Pick<CockpitWidgetAnalysisAction, "visible" | "disabledReason" | "onAnalyze">;
   piRpcActivityLog: PiRpcActivityEntry[];
   activityAvailable?: boolean;
   activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
@@ -123,27 +118,8 @@ export function CockpitGeneralWidgets({
     largestToolResults.exactResultCount,
   );
 
-  const analysisButton = (widget: CockpitAnalysisWidget, hasRows: boolean) =>
-    analysisAction?.visible ? (
-      <button
-        type="button"
-        className="editor-action-btn"
-        aria-label={`Analyze ${WIDGET_ANALYSES[widget].label.toLowerCase()}`}
-        title={
-          analysisAction.disabledReason ??
-          (hasRows
-            ? `Analyze ${WIDGET_ANALYSES[widget].label.toLowerCase()}`
-            : "No eligible evidence in this widget.")
-        }
-        disabled={Boolean(analysisAction.disabledReason) || !hasRows}
-        onClick={() => void analysisAction.onAnalyze(widget)}
-      >
-        <span aria-hidden="true">🔧</span>
-      </button>
-    ) : null;
-
   return (
-    <div className="task-cockpit-general-stack" aria-label="General tab session overview">
+    <div className="task-cockpit-general-stack" aria-label="Indicators session overview">
       <CockpitCallStatistics
         statistics={responseMeasurement?.measurement.callStatistics}
         cost={piSessionStatusSnapshot.sessionCost}
@@ -164,42 +140,30 @@ export function CockpitGeneralWidgets({
         nohupCalls={nohupCalls}
         onInspectTool={onInspectTool}
       />
-      <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
+      <div className="task-cockpit-general-grid" aria-label="Indicators lists">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"
-          aria-label="Tool call widgets"
+          aria-label="Tool calls and results"
         >
           <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-longest task-cockpit-longest-tools-widget">
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Longest lasting tool calls</h3>
-                <p>
-                  {longestToolCalls.eligibleDurationCount === 0
-                    ? "Completed Pi RPC tool calls appear here once reliable duration data is available."
-                    : "Completed Pi RPC tool calls lasting 20s or longer."}
-                </p>
+                <p>Tool calls that took 20s or longer.</p>
               </div>
-              <div className="cockpit-session-widget-count-group">
-                {analysisButton("longestToolCalls", longestToolCalls.rows.length > 0)}
-                {longestToolCalls.eligibleDurationCount > 0 ? (
-                  <div
-                    className="cockpit-session-widget-count-group"
-                    aria-label="Longest lasting tool call totals"
-                  >
-                    <span className="cockpit-session-widget-count">
-                      {longestToolCallsShownLabel}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
+              {longestToolCalls.eligibleDurationCount > 0 ? (
+                <div
+                  className="cockpit-session-widget-count-group"
+                  aria-label="Longest lasting tool call totals"
+                >
+                  <span className="cockpit-session-widget-count">{longestToolCallsShownLabel}</span>
+                </div>
+              ) : null}
             </div>
             {longestToolCallsEmpty ? (
               <div className="cockpit-read-files-empty">{longestToolCallsEmpty}</div>
             ) : (
-              <div
-                className="task-cockpit-tool-call-list"
-                aria-label="Longest lasting Pi RPC tool calls"
-              >
+              <div className="task-cockpit-tool-call-list" aria-label="Longest lasting tool calls">
                 {longestToolCalls.rows.map((row) => (
                   <button
                     type="button"
@@ -246,55 +210,44 @@ export function CockpitGeneralWidgets({
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Largest tool results</h3>
-                <p>
-                  {largestToolResults.completedResultCount === 0
-                    ? "Completed non-read Pi RPC tool results appear here once exact result sizes are available."
-                    : "Completed non-read Pi RPC tool results 5 KB or larger."}
-                </p>
+                <p>Tool results 5 KB or larger, excluding file reads.</p>
               </div>
-              <div className="cockpit-session-widget-count-group">
-                {analysisButton("largestToolResults", largestToolResults.rows.length > 0)}
-                {largestToolResults.completedResultCount > 0 ? (
-                  <div
-                    className="cockpit-session-widget-count-group"
-                    aria-label="Largest tool result totals"
-                  >
+              {largestToolResults.completedResultCount > 0 ? (
+                <div
+                  className="cockpit-session-widget-count-group"
+                  aria-label="Largest tool result totals"
+                >
+                  <span className="cockpit-session-widget-count">
+                    {largestToolResultsShownLabel}
+                  </span>
+                  {largestToolResults.exactResultCount > 0 ? (
                     <span className="cockpit-session-widget-count">
-                      {largestToolResultsShownLabel}
+                      Total {largestToolResults.totalExactSizeLabel}
                     </span>
-                    {largestToolResults.exactResultCount > 0 ? (
-                      <span className="cockpit-session-widget-count">
-                        Total {largestToolResults.totalExactSizeLabel}
-                      </span>
-                    ) : null}
-                    {largestToolResults.unavailableResultCount > 0 ? (
-                      <span className="cockpit-session-widget-count">
-                        {largestToolResults.unavailableResultCount} session result
-                        {largestToolResults.unavailableResultCount === 1 ? "" : "s"} size
-                        unavailable
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+                  ) : null}
+                  {largestToolResults.unavailableResultCount > 0 ? (
+                    <span className="cockpit-session-widget-count">
+                      {largestToolResults.unavailableResultCount} session result
+                      {largestToolResults.unavailableResultCount === 1 ? "" : "s"} size unavailable
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             {largestToolResults.completedResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                No non-read tool results captured for this AI session.
+                No tool results to list here yet. File reads are listed separately.
               </div>
             ) : largestToolResults.exactResultCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                Tool results exist, but none have exact result-size data available.
+                The sizes of these tool results are unknown.
               </div>
             ) : largestToolResults.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
-                Tool results exist, but none are 5 KB or larger with exact result-size data.
+                No tool results with a known size are 5 KB or larger.
               </div>
             ) : (
-              <div
-                className="task-cockpit-tool-call-list"
-                aria-label="Largest exact Pi RPC tool results"
-              >
+              <div className="task-cockpit-tool-call-list" aria-label="Largest tool results">
                 {largestToolResults.rows.map((row) => (
                   <button
                     type="button"
@@ -336,74 +289,56 @@ export function CockpitGeneralWidgets({
             aiSessionContext={aiSessionContext}
             workspaceRoot={workspaceRoot}
             onInspectTool={onInspectTool}
-            analysisButton={analysisButton}
           />
         </div>
 
         <div
           className="task-cockpit-general-column task-cockpit-general-reads-column"
-          aria-label="Read and file widgets"
+          aria-label="Files read"
         >
           <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-markdown task-cockpit-largest-files-widget">
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Largest files read</h3>
-                <p>
-                  {!hasFileReads
-                    ? "Completed read-equivalent file results appear here once exact sizes are available."
-                    : hasInferredFileReads
-                      ? "Read files 5 KB or larger, ranked by aggregate size."
-                      : "Read files 5 KB or larger, ranked by aggregate exact bytes."}
-                </p>
+                <p>Files with 5 KB or more read, adding up repeated reads.</p>
               </div>
-              <div className="cockpit-session-widget-count-group">
-                {analysisButton("largestFileReads", largestFileReads.rows.length > 0)}
-                {hasFileReads ? (
-                  <div
-                    className="cockpit-session-widget-count-group"
-                    aria-label="Largest files read totals"
-                  >
+              {hasFileReads ? (
+                <div
+                  className="cockpit-session-widget-count-group"
+                  aria-label="Largest files read totals"
+                >
+                  <span className="cockpit-session-widget-count">{largestFileReadsShownLabel}</span>
+                  {largestFileReads.exactReadCount > 0 ? (
                     <span className="cockpit-session-widget-count">
-                      {largestFileReadsShownLabel}
+                      Total {largestFileReads.totalExactSizeLabel}
                     </span>
-                    {largestFileReads.exactReadCount > 0 ? (
-                      <span className="cockpit-session-widget-count">
-                        Total {largestFileReads.totalExactSizeLabel}
-                      </span>
-                    ) : null}
-                    {largestFileReads.unavailableReadCount > 0 ? (
-                      <span className="cockpit-session-widget-count">
-                        {largestFileReads.unavailableReadCount} read
-                        {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
-                      </span>
-                    ) : null}
-                    {hasInferredFileReads ? (
-                      <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
-                        {inferredTotalLabel(
-                          largestFileReads.totalInferredSizeLabel,
-                          largestFileReads.unavailableInferredReadCount,
-                        )}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+                  ) : null}
+                  {largestFileReads.unavailableReadCount > 0 ? (
+                    <span className="cockpit-session-widget-count">
+                      {largestFileReads.unavailableReadCount} read
+                      {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
+                    </span>
+                  ) : null}
+                  {hasInferredFileReads ? (
+                    <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
+                      {inferredTotalLabel(
+                        largestFileReads.totalInferredSizeLabel,
+                        largestFileReads.unavailableInferredReadCount,
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             {!hasFileReads ? (
-              <div className="cockpit-read-files-empty">
-                No read-equivalent file results captured for this AI session.
-              </div>
+              <div className="cockpit-read-files-empty">No other files read yet.</div>
             ) : sizedFileCount === 0 ? (
               <div className="cockpit-read-files-empty">
-                {hasInferredFileReads
-                  ? "File reads exist, but none have size data available."
-                  : "File reads exist, but none have exact size data available."}
+                The sizes of these file reads are unknown.
               </div>
             ) : largestFileReads.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
-                {hasInferredFileReads
-                  ? "File reads exist, but none are 5 KB or larger."
-                  : "File reads exist, but none are 5 KB or larger with exact size data."}
+                No file reads with a known size add up to 5 KB.
               </div>
             ) : (
               <div className="task-cockpit-skill-list" aria-label="Largest files read">
@@ -436,45 +371,36 @@ export function CockpitGeneralWidgets({
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Context files read</h3>
-                <p>
-                  {contextLoads.length === 0
-                    ? "No skill, command, or Pivan context files detected in read activity."
-                    : "Skills and Pivan task/epic files read."}
-                </p>
+                <p>Skills, command files, and project guidance read in this session.</p>
               </div>
-              <div className="cockpit-session-widget-count-group">
-                {analysisButton("contextLoads", contextLoads.length > 0)}
-                {contextLoads.length > 0 ? (
-                  <div
-                    className="cockpit-session-widget-count-group"
-                    aria-label="Context files read totals"
-                  >
+              {contextLoads.length > 0 ? (
+                <div
+                  className="cockpit-session-widget-count-group"
+                  aria-label="Context files read totals"
+                >
+                  <span className="cockpit-session-widget-count">
+                    {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
+                  </span>
+                  {hasExactContextLoads ? (
                     <span className="cockpit-session-widget-count">
-                      {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
+                      Total {contextLoadTotalSize.label}
                     </span>
-                    {hasExactContextLoads ? (
-                      <span className="cockpit-session-widget-count">
-                        Total {contextLoadTotalSize.label}
-                      </span>
-                    ) : null}
-                    {hasInferredContextLoads ? (
-                      <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
-                        {inferredTotalLabel(
-                          contextLoadInferredTotalSize.availableReads > 0
-                            ? `≈ ${formatBytes(contextLoadInferredTotalSize.bytes)}`
-                            : null,
-                          contextLoadInferredTotalSize.unavailableReads,
-                        )}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+                  ) : null}
+                  {hasInferredContextLoads ? (
+                    <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
+                      {inferredTotalLabel(
+                        contextLoadInferredTotalSize.availableReads > 0
+                          ? `≈ ${formatBytes(contextLoadInferredTotalSize.bytes)}`
+                          : null,
+                        contextLoadInferredTotalSize.unavailableReads,
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             {contextLoads.length === 0 ? (
-              <div className="cockpit-read-files-empty">
-                No skills, commands, or Pivan context files read yet.
-              </div>
+              <div className="cockpit-read-files-empty">No context files read yet.</div>
             ) : (
               <div className="task-cockpit-skill-list">
                 {contextLoads.map((load) => (

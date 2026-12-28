@@ -120,7 +120,7 @@ it("inspects the exact Indicators result in Debug, retaining streamed input and 
     fireEvent.click(button("Indicators"));
     expect(screen.queryByRole("heading", { name: "AI Trace" })).toBeNull();
     const list = screen.getByLabelText(
-      id === "tool:blocked" ? "Wasted Pi RPC tool calls" : "Largest exact Pi RPC tool results",
+      id === "tool:blocked" ? "Wasted tool calls" : "Largest tool results",
     );
     fireEvent.click(within(list).getByRole("button", { name: label }));
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");

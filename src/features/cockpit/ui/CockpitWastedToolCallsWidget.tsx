@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import { WASTE_KINDS, WASTE_KIND_LABELS } from "../../../shared/toolFailureClassification";
 import { workspaceRelativePath } from "../../../utils";
@@ -12,12 +12,10 @@ export function CockpitWastedToolCallsWidget({
   aiSessionContext,
   workspaceRoot,
   onInspectTool,
-  analysisButton,
 }: {
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onInspectTool: (toolId: string) => void;
-  analysisButton: (widget: "wastedToolCalls", hasRows: boolean) => ReactNode;
 }) {
   const { wastedToolCalls, wasteKindCounts, toolCallCount, expectedExitCount } = aiSessionContext;
   const [showAll, setShowAll] = useState(false);
@@ -28,11 +26,10 @@ export function CockpitWastedToolCallsWidget({
   return (
     <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
       <div className="cockpit-session-widget-header">
-        <h3 title="Calls that failed from sloppy tool use. Expected non-zero exits are not counted.">
+        <h3 title="Calls that failed because of how the tool was used. Expected command exits don’t count.">
           Wasted tool calls
         </h3>
         <div className="cockpit-session-widget-count-group">
-          {analysisButton("wastedToolCalls", hasWaste)}
           {hasWaste ? (
             <span className="cockpit-session-widget-count">
               {rateLabel(wastedToolCalls.length, toolCallCount)}
@@ -58,7 +55,7 @@ export function CockpitWastedToolCallsWidget({
       {hasWaste ? (
         <div
           className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
-          aria-label="Wasted Pi RPC tool calls"
+          aria-label="Wasted tool calls"
         >
           {rows.map((call) => (
             <button

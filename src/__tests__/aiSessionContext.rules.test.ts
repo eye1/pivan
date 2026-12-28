@@ -156,7 +156,6 @@ describe("deriveAiSessionContext", () => {
         name: "bash",
         summary: command,
         result: boundaryError,
-        input: { command },
       }),
     );
   });

@@ -67,16 +67,20 @@ function showWidgets(entries: PiRpcActivityEntry[], sessionCost: number | null =
 const totals = (name: string) => screen.getByLabelText(`${name} totals`);
 
 it.each([
-  ["unmeasured read", read("unknown", "/ws/src/unknown.ts"), /none have exact size data/],
+  [
+    "unmeasured read",
+    read("unknown", "/ws/src/unknown.ts"),
+    /sizes of these file reads are unknown/,
+  ],
   [
     "below duration floor",
     result("short", { durationMs: belowDuration() }),
-    /none lasted .* or longer/,
+    /No tool calls lasted .* or longer/,
   ],
   [
     "below result-size floor",
     result("small", { content: "ok" }),
-    /none are .* or larger with exact result-size data/,
+    /No tool results with a known size are .* or larger/,
   ],
 ] as const)("General widget wording: %s", (_, entry, wording) => {
   showWidgets([entry]);
@@ -150,10 +154,10 @@ it("groups widgets in the recorded order and keeps an unmeasured file unopenable
   expect(screen.queryByRole("button", { name: "Open unknown.ts" })).toBeNull();
   for (const [region, names] of [
     [
-      "Tool call widgets",
+      "Tool calls and results",
       ["Longest lasting tool calls", "Largest tool results", "Wasted tool calls"],
     ],
-    ["Read and file widgets", ["Largest files read", "Context files read"]],
+    ["Files read", ["Largest files read", "Context files read"]],
   ] as const) {
     expect(
       within(screen.getByLabelText(region))
@@ -193,9 +197,9 @@ it("shows every qualifying result with full totals and labels unknown historical
   expect(totals("Largest tool result")).toHaveTextContent(
     `12 shownTotal ${expectedSizeLabel(12 * qualifyingResultBytes() + 66)}`,
   );
-  expect(
-    within(screen.getByLabelText("Largest exact Pi RPC tool results")).getAllByRole("button"),
-  ).toHaveLength(12);
+  expect(within(screen.getByLabelText("Largest tool results")).getAllByRole("button")).toHaveLength(
+    12,
+  );
   update([
     compact("known", "older compacted output preview", {
       exactResultBytes: qualifyingResultBytes(),
@@ -205,7 +209,7 @@ it("shows every qualifying result with full totals and labels unknown historical
   expect(totals("Largest tool result")).toHaveTextContent(
     `1 shownTotal ${expectedSizeLabel(qualifyingResultBytes())}1 session result size unavailable`,
   );
-  const list = screen.getByLabelText("Largest exact Pi RPC tool results");
+  const list = screen.getByLabelText("Largest tool results");
   expect(list).toHaveTextContent("older compacted output preview");
   expect(list).toHaveTextContent(expectedSizeLabel(qualifyingResultBytes()));
 });
@@ -214,7 +218,7 @@ const missing = (id: string, ts = 1) =>
   result(id, { content: "cat: nope.txt: No such file or directory", isError: true, ts });
 const widget = () =>
   screen
-    .getByLabelText("Tool call widgets")
+    .getByLabelText("Tool calls and results")
     .querySelector<HTMLElement>(".task-cockpit-failed-tools-widget")!;
 
 it("lists wasted calls with their kind, including compact history, and opens them in AI Trace", () => {
@@ -244,7 +248,7 @@ it("lists wasted calls with their kind, including compact history, and opens the
       onInspectTool={onInspectTool}
     />,
   );
-  const list = within(widget()).getByLabelText("Wasted Pi RPC tool calls");
+  const list = within(widget()).getByLabelText("Wasted tool calls");
   const rows = within(list).getAllByRole("button");
   expect(rows).toHaveLength(3);
   expect(widget()).toHaveTextContent("3 wasted · 75.0% of 4");
@@ -261,7 +265,7 @@ it("lists wasted calls with their kind, including compact history, and opens the
 
 it("collapses long lists and expands them on demand", () => {
   showWidgets(Array.from({ length: 8 }, (_, i) => missing(`m-${i}`, i + 1)));
-  const list = () => within(widget()).getByLabelText("Wasted Pi RPC tool calls");
+  const list = () => within(widget()).getByLabelText("Wasted tool calls");
   expect(within(list()).getAllByRole("button", { name: /^Inspect/ })).toHaveLength(5);
   fireEvent.click(within(widget()).getByRole("button", { name: "Show all 8" }));
   expect(within(list()).getAllByRole("button", { name: /^Inspect/ })).toHaveLength(8);
@@ -273,7 +277,7 @@ it("shows expected non-zero exits only as a muted count, never as a list", () =>
     result("rg", { content: "Command exited with code 1", isError: true }),
     result("ok"),
   ]);
-  expect(within(widget()).queryByLabelText("Wasted Pi RPC tool calls")).toBeNull();
+  expect(within(widget()).queryByLabelText("Wasted tool calls")).toBeNull();
   expect(widget().querySelector(".cockpit-session-widget-count")).toBeNull();
   expect(widget().querySelector(".task-cockpit-waste-expected")).toHaveTextContent(/^2 /);
   expect(widget()).toHaveTextContent("3 tool calls");

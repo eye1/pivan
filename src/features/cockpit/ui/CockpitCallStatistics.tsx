@@ -73,15 +73,6 @@ export function CockpitCallStatistics({
   const s = statistics?.summary;
   const answer = s?.answer;
   const nohupTarget = nohupCalls?.mostRecentId;
-  const nohupValue =
-    !nohupCalls || (nohupCalls.count === 0 && nohupCalls.unavailableInputs > 0)
-      ? "—"
-      : String(nohupCalls.count);
-  const nohupHint = !nohupCalls
-    ? "Recorded Bash command inputs unavailable."
-    : nohupCalls.unavailableInputs > 0
-      ? "Recorded Bash calls containing nohup; some inputs unavailable, full history unknown."
-      : "Recorded Bash calls containing nohup; full history unknown.";
   const rows = [
     {
       label: "Cost",
@@ -104,11 +95,6 @@ export function CockpitCallStatistics({
       value: answer?.firstMeasuredCount
         ? formatAverageFirstMs(answer.firstMsSum / answer.firstMeasuredCount)
         : "—",
-    },
-    {
-      label: "Nohup calls",
-      hint: nohupHint,
-      value: nohupValue,
     },
   ];
   const trailingRows: { label: string; value: string; hint: string }[] = [];
@@ -138,28 +124,38 @@ export function CockpitCallStatistics({
         <div className="cockpit-call-statistics-metrics">
           <dl className="cockpit-call-statistics-values">
             {rows.map(({ label, value, hint }) => (
-              <div
-                key={label}
-                title={hint}
-                tabIndex={label === "Nohup calls" && nohupTarget && onInspectTool ? undefined : 0}
-              >
+              <div key={label} title={hint} tabIndex={0}>
                 <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+            {nohupCalls && nohupCalls.count > 0 && (
+              <div
+                className="cockpit-nohup-row"
+                title={
+                  nohupCalls.unavailableInputs > 0
+                    ? "Recorded Bash calls containing nohup; some inputs unavailable, full history unknown."
+                    : "Recorded Bash calls containing nohup; full history unknown."
+                }
+                tabIndex={nohupTarget && onInspectTool ? undefined : 0}
+              >
+                <dt>Nohup calls</dt>
                 <dd>
-                  {label === "Nohup calls" && nohupTarget && onInspectTool ? (
+                  {nohupTarget && onInspectTool ? (
                     <button
                       type="button"
                       className="cockpit-nohup-inspect"
-                      aria-label={`Nohup calls: ${value}. Inspect most recent match in AI Trace`}
+                      aria-label={`Nohup calls: ${nohupCalls.count}. Inspect most recent match in AI Trace`}
                       onClick={() => onInspectTool(nohupTarget)}
                     >
-                      {value}
+                      {nohupCalls.count}
                     </button>
                   ) : (
-                    value
+                    nohupCalls.count
                   )}
                 </dd>
               </div>
-            ))}
+            )}
           </dl>
           {trailingRows.length > 0 && (
             <dl className="cockpit-call-statistics-values cockpit-call-statistics-extra">

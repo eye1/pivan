@@ -17,7 +17,6 @@ export type PromptTemplateId =
   | "local-harness-check-repair"
   | "kanban-dispatcher"
   | "task-friction"
-  | "cockpit-widget-analysis"
   | "storage-cleanup"
   | "task-reviewer";
 

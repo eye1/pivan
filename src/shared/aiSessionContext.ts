@@ -1,17 +1,9 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
-import {
-  toolCallEvidence,
-  readContribution,
-  inferredReadContribution,
-  inferredReadsOf,
-  type ToolCallEvidence,
-  type ReadContribution,
-} from "./piToolEvidence";
-import type { InferredRead } from "./inferredReads";
+import { inferredReadsOf, type InferredRead } from "./inferredReads";
 
 export type ReadBasis = "exact" | "inferred";
-import { toolKeyFromCompact } from "./piToolIdentity";
+import { rawToolUseId, toolKeyFromCompact } from "./piToolIdentity";
 import { classifyToolFailure, type WasteKind } from "./toolFailureClassification";
 
 type AiSessionMessageKind = "assistant" | "thinking";
@@ -33,12 +25,10 @@ interface WastedToolCallSummary extends FailedToolCallSummary {
 interface FailedToolCallSummary {
   id: string;
   toolId: string;
-  evidence: ToolCallEvidence;
   name: string;
   summary: string;
   result: string;
   ts: number;
-  input?: unknown;
   filePath?: string | null;
 }
 
@@ -53,7 +43,6 @@ interface ContextLoadSizeSummary {
 
 interface ContextLoadSummary {
   basis: ReadBasis;
-  contributions: ReadContribution[];
   kind: "skill" | "command" | "pivan file";
   name: string;
   path: string;
@@ -87,7 +76,6 @@ export interface AiSessionContext {
 }
 
 interface ToolUseSnapshot {
-  hydrateRef?: import("./piActivity").PiRpcActivityHydrateRef;
   id: string;
   name: string;
   input: unknown;
@@ -363,7 +351,6 @@ function addContextLoad(
   ts: number,
   toolUseId?: string | null,
   readSize?: ReadResultSizeMetadata | null,
-  contribution?: ReadContribution,
   basis: ReadBasis = "exact",
   dedupKeyOverride?: string,
 ): void {
@@ -381,7 +368,6 @@ function addContextLoad(
   loads.set(summaryKey, {
     ...load,
     basis,
-    contributions: [...(previous?.contributions ?? []), ...(contribution ? [contribution] : [])],
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
     size,
@@ -504,10 +490,13 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const markdownReads = new Map<string, MarkdownReadSummary>();
   const countedMarkdownReads = new Set<string>();
 
-  function recordInferredReads(entry: PiRpcActivityEntry, toolUse: ToolUseSnapshot | null) {
+  function recordInferredReads(
+    entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>,
+    toolUse: ToolUseSnapshot | null,
+  ) {
     const reads = inferredReadsOf(entry);
     if (!reads.length) return;
-    const rawId = toolCallEvidence(entry, toolUse).toolUseId;
+    const rawId = rawToolUseId(entry, toolUse?.id);
     reads.forEach((read, index) => {
       const dedupKey = `inferred:${rawId ? `tool:${rawId}` : `ts:${entry.ts}`}:${index}`;
       const size = inferredReadSize(read);
@@ -518,7 +507,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         entry.ts,
         rawId,
         size,
-        inferredReadContribution(entry, toolUse, read),
         "inferred",
         dedupKey,
       );
@@ -537,7 +525,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
 
   function recordCompactResult(entry: Extract<PiRpcActivityEntry, { type: "compact" }>) {
     const original = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-    const rawId = toolCallEvidence(entry).toolUseId;
+    const rawId = rawToolUseId(entry);
     const toolUse = rawId ? (toolUses.get(rawId) ?? streamingToolInputs.get(rawId)) : undefined;
     const name = original?.toolName ?? entry.toolName ?? toolUse?.name ?? compactToolName(entry);
     const path = original?.filePath ?? entry.filePath ?? toolUse?.path;
@@ -552,7 +540,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         entry.ts,
         rawId ?? entry.id,
         readSize,
-        readContribution(entry, toolUse ?? null, path ?? null, readSize?.bytes ?? null),
       );
       addMarkdownRead(
         markdownReads,
@@ -575,14 +562,12 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       {
         id: entry.toolUseId ?? entry.id,
         toolId: toolKeyFromCompact(entry),
-        evidence: toolCallEvidence(entry, toolUse),
         name,
         summary:
           entry.filePath ??
           (input !== undefined ? toolInputSummary(input) : (entry.detail ?? "tool result")),
         result: previewText(entry.resultMeta ?? entry.meta ?? entry.detail ?? "error", 240),
         ts: entry.ts,
-        input,
         filePath: path ?? null,
       },
     );
@@ -598,7 +583,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         id: entry.id,
         name: entry.name,
         input: entry.input,
-        hydrateRef: entry.hydrateRef,
         path,
         ts: entry.ts,
       });
@@ -607,8 +591,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-use") {
-      const evidence = toolCallEvidence(entry);
-      const id = evidence.toolUseId;
+      const id = rawToolUseId(entry);
       if (!id) return;
       const original =
         entry.hydratedEntry?.type === "tool-use" && entry.hydratedEntry.id === id
@@ -621,7 +604,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         input,
         path: entry.filePath ?? toolInputPath(input),
         ts: entry.ts,
-        hydrateRef: evidence.inputRef ?? undefined,
       };
       toolUses.set(id, snapshot);
       if (isReadEquivalentTool(snapshot.name)) readToolUses.push(snapshot);
@@ -660,12 +642,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
             entry.ts,
             entry.toolUseId,
             readSize,
-            readContribution(
-              entry,
-              toolUse ?? streamingToolInput ?? null,
-              path,
-              readSize?.bytes ?? null,
-            ),
           );
           addMarkdownRead(
             markdownReads,
@@ -686,12 +662,10 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         {
           id: entry.toolUseId,
           toolId: entry.toolUseId,
-          evidence: toolCallEvidence(entry, toolUse ?? streamingToolInput),
           name,
           summary: path ?? toolInputSummary(input),
           result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
           ts: entry.ts,
-          input,
           filePath: path,
         },
       );
@@ -704,9 +678,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
 
   for (const readUse of readToolUses) {
     if (readResultsSeen.has(readUse.id)) continue;
-    addContextLoad(contextLoads, countedContextReads, readUse.path, readUse.ts, readUse.id, null, {
-      ...readContribution({ type: "tool-use", ...readUse }, readUse, readUse.path, null, true),
-    });
+    addContextLoad(contextLoads, countedContextReads, readUse.path, readUse.ts, readUse.id);
   }
 
   const sortedMessages = messages.sort((left, right) => right.ts - left.ts);

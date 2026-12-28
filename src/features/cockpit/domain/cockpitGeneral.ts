@@ -6,15 +6,8 @@ import {
   type ReadBasis,
 } from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
-import {
-  toolCallEvidence,
-  readContribution,
-  inferredReadContribution,
-  inferredReadsOf,
-  type ToolCallEvidence,
-  type ReadContribution,
-} from "../../../shared/piToolEvidence";
-import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+import { inferredReadsOf } from "../../../shared/inferredReads";
+import { rawToolUseId, toolKeyFromCompact } from "../../../shared/piToolIdentity";
 import {
   MIN_LARGEST_RESULT_BYTES,
   MIN_LONGEST_TOOL_CALL_DURATION_MS,
@@ -35,17 +28,13 @@ import { MIN_LARGEST_FILE_READ_BYTES } from "./fileReadCutoff";
 
 interface ToolResultPresentation {
   toolId: string;
-  evidence: ToolCallEvidence;
   name: string;
   kind: string;
-  input: unknown;
   inputSummary: string;
-  inputDetail: string;
   filePath: string | null;
   isError: boolean;
   status: "done" | "error";
   preview: string;
-  detail: string;
   ts: number;
 }
 
@@ -81,7 +70,6 @@ export interface LongestToolCallDurationsModel {
 export interface LargestFileReadRow {
   id: string;
   basis: ReadBasis;
-  contributions: ReadContribution[];
   filePath: string;
   fileName: string;
   bytes: number;
@@ -106,7 +94,6 @@ export interface LargestFileReadsModel {
 }
 
 interface ToolUseSnapshot {
-  hydrateRef?: import("../../../shared/piActivity").PiRpcActivityHydrateRef;
   id: string;
   name: string;
   input: unknown;
@@ -114,10 +101,7 @@ interface ToolUseSnapshot {
   ts: number;
   startedAt?: number;
   inputSummary?: string;
-  inputDetail?: string;
 }
-
-const ROW_DETAIL_PREVIEW_CHARS = 2_000;
 
 function utf8ByteLength(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -234,22 +218,6 @@ function toolInputSummary(name: string, input: unknown): string {
   }
 }
 
-function toolInputDetail(name: string, input: unknown): string {
-  if (typeof input === "string" && input.trim()) return truncateDetail(input);
-  const raw = input as Record<string, unknown> | undefined;
-  const command = raw?.command;
-  if (typeof command === "string" && command) return truncateDetail(command);
-  const partialArgs = raw?.partialArgs;
-  if (typeof partialArgs === "string" && partialArgs.trim()) return truncateDetail(partialArgs);
-  if (name.toLowerCase() === "bash") return truncateDetail(toolInputSummary(name, input));
-  if (input === undefined) return "Input unavailable for this compacted result.";
-  try {
-    return truncateDetail(JSON.stringify(input ?? {}, null, 2));
-  } catch {
-    return truncateDetail(String(input ?? ""));
-  }
-}
-
 function toolCategoryLabel(name: string, input: unknown): string {
   const raw = input as Record<string, unknown> | undefined;
   if (name.toLowerCase() === "bash") return "shell";
@@ -259,14 +227,9 @@ function toolCategoryLabel(name: string, input: unknown): string {
   return "tool";
 }
 
-function truncatePreview(text: string, maxChars = 560): string {
+function truncatePreview(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars).trimEnd()}…`;
-}
-
-function truncateDetail(text: string, maxChars = ROW_DETAIL_PREVIEW_CHARS): string {
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars).trimEnd()}…\n\n[Detail preview truncated; exact byte totals remain available above.]`;
 }
 
 function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>): string {
@@ -291,10 +254,6 @@ function toolUseInputSummary(
   return toolUse?.inputSummary ?? toolInputSummary(name, input);
 }
 
-function toolUseInputDetail(name: string, input: unknown, toolUse: ToolUseSnapshot | null): string {
-  return toolUse?.inputDetail ?? toolInputDetail(name, input);
-}
-
 function resolveToolUse(
   toolUses: Map<string, ToolUseSnapshot>,
   streamingToolInputs: Map<string, ToolUseSnapshot>,
@@ -311,8 +270,7 @@ function recordCompactToolUse(
   toolUses: Map<string, ToolUseSnapshot>,
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
 ): void {
-  const evidence = toolCallEvidence(entry);
-  const id = evidence.toolUseId;
+  const id = rawToolUseId(entry);
   if (!id) return;
   const existing = toolUses.get(id);
   if (existing?.input !== undefined) return;
@@ -326,15 +284,9 @@ function recordCompactToolUse(
     id,
     name: compactToolName(entry),
     input,
-    hydrateRef: evidence.inputRef ?? undefined,
     path: entry.filePath ?? toolInputPath(input),
     ts: entry.ts,
-    ...(detail
-      ? {
-          inputSummary: truncatePreview(detail, 120),
-          inputDetail: truncateDetail(detail),
-        }
-      : {}),
+    ...(detail ? { inputSummary: truncatePreview(detail, 120) } : {}),
   });
 }
 
@@ -353,7 +305,6 @@ function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<Cor
         id: entry.id,
         name: entry.name,
         input: entry.input,
-        hydrateRef: entry.hydrateRef,
         path: toolInputPath(entry.input),
         ts: entry.ts,
         startedAt: entry.startedAt,
@@ -392,44 +343,14 @@ function resultPreview(
   entry:
     | Extract<PiRpcActivityEntry, { type: "tool-result" }>
     | Extract<PiRpcActivityEntry, { type: "compact" }>,
-  maxChars = 180,
 ): string {
   if (entry.type === "tool-result") {
     const text = entry.content || entry.resultMeta || (entry.isError ? "failed" : "completed");
-    return truncatePreview(text, maxChars);
+    return truncatePreview(text, 180);
   }
   const hydrated = entry.hydratedEntry;
-  if (hydrated?.type === "tool-result") return resultPreview(hydrated, maxChars);
-  return truncatePreview(
-    entry.detail ?? entry.resultMeta ?? entry.meta ?? "Compacted result",
-    maxChars,
-  );
-}
-
-function resultDetail(
-  entry:
-    | Extract<PiRpcActivityEntry, { type: "tool-result" }>
-    | Extract<PiRpcActivityEntry, { type: "compact" }>,
-): string {
-  if (entry.type === "tool-result") {
-    const preview = resultPreview(entry, ROW_DETAIL_PREVIEW_CHARS);
-    const parts = [
-      entry.resultMeta,
-      preview ? `Result preview:\n${preview}` : entry.isError ? "failed" : "completed",
-      entry.content.length > ROW_DETAIL_PREVIEW_CHARS
-        ? "Full result body omitted from the General summary to keep Cockpit memory bounded."
-        : null,
-    ].filter((part): part is string => typeof part === "string" && part.trim().length > 0);
-    return parts.join("\n\n");
-  }
-  const hydrated = entry.hydratedEntry;
-  if (hydrated?.type === "tool-result") return resultDetail(hydrated);
-  const parts = [entry.resultMeta, entry.meta, entry.detail].filter(
-    (part): part is string => typeof part === "string" && part.trim().length > 0,
-  );
-  return parts.length > 0
-    ? truncateDetail(parts.join("\n\n"))
-    : "Compacted result; exact content unavailable.";
+  if (hydrated?.type === "tool-result") return resultPreview(hydrated);
+  return truncatePreview(entry.detail ?? entry.resultMeta ?? entry.meta ?? "Compacted result", 180);
 }
 
 function isReadToolResult(toolName: string | undefined | null): boolean {
@@ -454,17 +375,13 @@ function toolResultPresentation(
   const isError = result?.isError ?? Boolean(compact?.isError);
   return {
     toolId: entry.type === "compact" ? toolKeyFromCompact(entry) : entry.toolUseId,
-    evidence: toolCallEvidence(entry, toolUse),
     name,
     kind: toolCategoryLabel(name, input),
-    input,
     inputSummary: (compact ? filePath : null) ?? toolUseInputSummary(name, input, toolUse),
-    inputDetail: toolUseInputDetail(name, input, toolUse),
     filePath,
     isError,
     status: isError ? "error" : "done",
     preview: resultPreview(entry),
-    detail: resultDetail(entry),
     ts: entry.ts,
   };
 }
@@ -554,14 +471,12 @@ function rowFromCompactResult(
 function rowFromFileReadResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
   filePath: string,
-  toolUse: ToolUseSnapshot | null,
 ): LargestFileReadRow | null {
   const bytes = exactBytesFromReadResult(entry);
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
     basis: "exact",
-    contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
     bytes,
@@ -574,14 +489,12 @@ function rowFromFileReadResult(
 function rowFromCompactFileReadResult(
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
   filePath: string,
-  toolUse: ToolUseSnapshot | null,
 ): LargestFileReadRow | null {
   const bytes = exactBytesFromCompactReadResult(entry);
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
     basis: "exact",
-    contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
     bytes,
@@ -710,7 +623,6 @@ function addAggregatedFileReadRow(
     bytes,
     sizeLabel: formatBytes(bytes),
     readCount: previous.readCount + row.readCount,
-    contributions: [...previous.contributions, ...row.contributions],
     ts: Math.max(previous.ts, row.ts),
   });
 }
@@ -729,7 +641,7 @@ export function deriveLargestExactFileReads(
   const seenInferredCalls = new Set<string>();
 
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
-    const rawId = toolCallEvidence(entry, toolUse).toolUseId;
+    const rawId = rawToolUseId(entry, toolUse?.id);
     const inferredReads = inferredReadsOf(entry);
     const inferredKey = rawId ? `tool:${rawId}` : `ts:${entry.ts}`;
     if (inferredReads.length && !seenInferredCalls.has(inferredKey)) {
@@ -744,7 +656,6 @@ export function deriveLargestExactFileReads(
         addAggregatedFileReadRow(inferredByPath, {
           id: `file-read:inferred:${read.path}`,
           basis: "inferred",
-          contributions: [inferredReadContribution(entry, toolUse, read)],
           filePath: read.path,
           fileName: fileNameFromPath(read.path),
           bytes: read.bytes,
@@ -763,7 +674,7 @@ export function deriveLargestExactFileReads(
       if (!filePath || isContextLoadPath(filePath)) continue;
       if (key) seenCalls.add(key);
       completedReadCount += 1;
-      const row = rowFromFileReadResult(entry, filePath, toolUse);
+      const row = rowFromFileReadResult(entry, filePath);
       if (row) addAggregatedFileReadRow(rowsByPath, row);
       else unavailableReadCount += 1;
       continue;
@@ -782,7 +693,7 @@ export function deriveLargestExactFileReads(
       if (!filePath || isContextLoadPath(filePath)) continue;
       if (key) seenCalls.add(key);
       completedReadCount += 1;
-      const row = rowFromCompactFileReadResult(entry, filePath, toolUse);
+      const row = rowFromCompactFileReadResult(entry, filePath);
       if (row) addAggregatedFileReadRow(rowsByPath, row);
       else unavailableReadCount += 1;
     }

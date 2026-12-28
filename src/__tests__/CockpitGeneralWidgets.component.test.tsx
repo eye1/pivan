@@ -25,53 +25,6 @@ afterEach(() => {
 });
 
 describe("CockpitGeneralWidgets complete file list", () => {
-  it("renders exactly five header wrenches with own-list guards, hiding them without source", () => {
-    const activity = [read("large", "/ws/file.txt", MIN_LARGEST_FILE_READ_BYTES + 880)];
-    const onAnalyze = vi.fn();
-    const props = {
-      piRpcActivityLog: activity,
-      piSessionStatusSnapshot: {
-        status: "idle" as const,
-        currentModel: null,
-        currentThinkingLevel: null,
-        contextPct: 0,
-        turnCount: 0,
-        sessionCost: 0,
-      },
-      aiSessionContext: deriveAiSessionContext(activity),
-      workspaceRoot: "/ws",
-      onOpenReadFile: vi.fn(),
-      onInspectTool: vi.fn(),
-      analysisAction: { visible: true, disabledReason: null, onAnalyze },
-    };
-    const view = render(<CockpitGeneralWidgets {...props} />);
-    expect(screen.getAllByRole("button", { name: /^Analyze / })).toHaveLength(5);
-    const files = screen.getByRole("button", { name: "Analyze largest files read" });
-    expect(files).not.toBeDisabled();
-    fireEvent.click(files);
-    expect(onAnalyze).toHaveBeenCalledWith("largestFileReads");
-    for (const name of [
-      "context files read",
-      "longest lasting tool calls",
-      "largest tool results",
-      "wasted tool calls",
-    ])
-      expect(screen.getByRole("button", { name: `Analyze ${name}` })).toBeDisabled();
-    view.rerender(
-      <CockpitGeneralWidgets
-        {...props}
-        analysisAction={{ ...props.analysisAction, disabledReason: "Load a workspace" }}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Analyze largest files read" })).toBeDisabled();
-    view.rerender(
-      <CockpitGeneralWidgets
-        {...props}
-        analysisAction={{ ...props.analysisAction, visible: false }}
-      />,
-    );
-    expect(screen.queryAllByRole("button", { name: /^Analyze / })).toHaveLength(0);
-  });
   it("keeps unbound relative reads visibly distinct from absolute paths with the same label", () => {
     const activity = [
       read("absolute", "/ws/docs/file.md", MIN_LARGEST_FILE_READ_BYTES + 880),

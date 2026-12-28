@@ -38,7 +38,6 @@ const ids = [
   "local-harness-check-repair",
   "kanban-dispatcher",
   "task-friction",
-  "cockpit-widget-analysis",
   "storage-cleanup",
   "task-reviewer",
 ] as const;

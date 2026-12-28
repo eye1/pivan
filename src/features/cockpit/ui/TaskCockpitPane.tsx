@@ -1,7 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
 import { shallowEqual } from "react-redux";
-import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
-import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
@@ -128,8 +126,7 @@ function RetainedGitPanel({
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
-  const { canOpenPiSession, openPiSession, tabs: piSessionTabs } = usePiSessionShell();
-  const widgetAnalysisAction = useCockpitWidgetAnalysisAction({ canOpenPiSession, openPiSession });
+  const { tabs: piSessionTabs } = usePiSessionShell();
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const createRequest = useAppSelector(selectCockpitCreateRequest);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
@@ -381,7 +378,6 @@ export function TaskCockpitPane() {
   function renderGeneralTab() {
     return (
       <CockpitGeneralWidgets
-        analysisAction={widgetAnalysisAction}
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         activityAvailable={activityAvailable}
@@ -562,13 +558,6 @@ export function TaskCockpitPane() {
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
-      {widgetAnalysisAction.confirmation && (
-        <ManualPiSessionDialog
-          key={widgetAnalysisAction.confirmation.requestId}
-          {...widgetAnalysisAction.confirmation}
-          restoreFocusOnStart
-        />
-      )}
       <TaskCockpitHeader
         epic={epic}
         task={task}

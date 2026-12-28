@@ -251,10 +251,8 @@ describe("Nohup metric inspection", () => {
       });
       expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("general");
-      if (change === "clear")
-        expect(screen.getByText("Nohup calls").nextElementSibling).toHaveTextContent("0");
-      if (change === "rpc-session")
-        expect(screen.getByText("Nohup calls").nextElementSibling).toHaveTextContent("—");
+      if (change === "clear" || change === "rpc-session")
+        expect(screen.queryByText("Nohup calls")).toBeNull();
     },
   );
   it("switches populated sessions without accumulating or inspecting a foreign call", () => {
@@ -291,35 +289,28 @@ describe("Nohup metric inspection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     expect(screen.getByRole("button", { name: /Nohup calls: 2/ })).toBeInTheDocument();
   });
-  it("distinguishes available zero from missing inputs and reprojects restored history", () => {
+  it("shows Nohup only with a known match, even when some inputs are missing", () => {
+    const missingInput: PiRpcActivityEntry = {
+      type: "compact",
+      id: "tool-use:legacy",
+      title: "Tool: bash",
+      toolName: "bash",
+      originalType: "tool-use",
+      detail: "nohup job",
+      ts: 1,
+    };
     const { store } = renderCockpitWithAiActivity([]);
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    const metric = screen.getByText("Nohup calls").parentElement!;
-    expect(metric).toHaveTextContent("Nohup calls0");
-    expect(metric.querySelector("button")).toBeNull();
+    expect(screen.queryByText("Nohup calls")).toBeNull();
+    act(() => store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: [missingInput] })));
+    expect(screen.queryByText("Nohup calls")).toBeNull();
     act(() =>
-      store.dispatch(
-        activityLoaded({
-          sessionId: "rpc-1",
-          entries: [
-            {
-              type: "compact",
-              id: "tool-use:legacy",
-              title: "Tool: bash",
-              toolName: "bash",
-              originalType: "tool-use",
-              detail: "nohup job",
-              ts: 1,
-            },
-          ],
-        }),
-      ),
+      store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: [missingInput, ...calls] })),
     );
-    expect(metric).toHaveTextContent("Nohup calls—");
+    const metric = screen.getByText("Nohup calls").parentElement!;
+    expect(metric.previousElementSibling).toHaveTextContent("Avg first");
     expect(metric.title).toContain("some inputs unavailable");
-    expect(metric.querySelector("button")).toBeNull();
-    act(() => store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: calls })));
-    expect(metric).toHaveTextContent("Nohup calls2");
+    expect(screen.getByRole("button", { name: /Nohup calls: 2/ })).toBeVisible();
     expect(screen.queryByText("Measurement details")).toBeNull();
   });
 });

@@ -13,9 +13,8 @@ session is unregistered or its RPC mapping changes.
 | Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                  |
 | Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional task artifacts; reusable checklist/trace parsing in `shared/documents/`                         |
 | Activity/inspection projection      | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                             |
-| Widget analysis launch | `application/cockpitSessionLaunch.ts` sequences launch; `domain/cockpitLaunchOrigins.ts` owns source identity; hooks own confirmation and wiring             |
 | Debug original lifetime             | `domain/debugHydrationRules.ts` checks eligibility and whether a request is still current; the hook owns Debug’s leases and scope; Session interaction reads originals |
-| Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts` and `cockpitLaunchSelectors.ts`                                                                                           |
+| Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts`                                                                                           |
 | Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                          |
 | Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx` and `StructuredTracePane.tsx`; see [editor documents](editor-documents.md)                                              |
 | Shared activity identity            | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                 |
@@ -52,9 +51,9 @@ restart. Once a task is assigned, the existing task information replaces it.
 Select [artifact reads/activation](#artifact-reads-and-activation),
 [Debug originals](#debug-original-disclosure), [activity browsing](#debug-activity-browsing),
 [read/size widgets](#read-and-size-widget-projection) or
-[targeted analysis](#targeted-widget-analysis), plus
+[wasted tool calls](#wasted-tool-calls), plus
 [public ownership](#public-contracts-and-ownership). Disclosure/browser changes read
-both Debug contracts; widget analysis also reads the projection it consumes.
+both Debug contracts.
 
 ## Artifact reads and activation
 
@@ -161,8 +160,8 @@ session header cwd, not the currently selected workspace. Missing provenance kee
 relative paths distinct. The pure model removes only absolute POSIX slash/`.`
 spelling aliases, not case, `..` or symlink differences. Genuine reads sum exact
 returned bytes; receipt replay is rejected at ingestion. When shortening an absolute
-path would collide with an unbound relative row, the list and widget-analysis evidence
-keep the absolute label. Open targets remain the underlying file paths.
+path would collide with an unbound relative row, the list keeps the absolute label.
+Open targets remain the underlying file paths.
 
 Both read widgets also show **inferred** rows: plain file reads recognised in a
 successful Bash call. Pivan's Bash delegate (`piExtensions/bashReadInference.ts`)
@@ -181,15 +180,12 @@ and sort with exact rows under the same 5-KiB cutoff. Their identity includes th
 basis, so one file read both ways gives two rows, and one Bash call counts once
 across its live, compact and hydrated forms. Exact counts and totals exclude them;
 headers add a separate `≈ … inferred` total only when inferred rows exist.
-Widget-analysis evidence marks each row and contribution `exact` or `inferred`
-and gives inferred contributions their source Bash tool ID and estimated bytes,
-never returned bytes.
 
-General's context-read list sorts by aggregate numeric bytes: available sizes first,
-with recency retained for ties and wholly unavailable sizes. A single tool-result
-presentation builder supplies full/compact size and duration rows; correlation order,
-metric-specific name precedence, thresholds, measurements, compact identities and
-bounded preview/detail policies remain independent and unchanged.
+Indicators’ context-read list sorts by aggregate numeric bytes: available sizes first,
+with recency retained for ties and wholly unavailable sizes. A single presentation
+builder supplies the full and compact tool-result rows for size and duration.
+Longest lasting tool calls and Largest tool results show every qualifying row, with
+inclusive cutoffs of 20 s and 5 KB respectively.
 
 ## Wasted tool calls
 
@@ -210,31 +206,6 @@ live and compacted results alike. The widget shows `N wasted · X.X% of M` (neut
 warning colour), a chip per kind, the offending rows (collapsed past five; each opens
 AI Trace) and a muted expected-exit count. Compacted results are classified from the
 text the activity log already holds.
-
-## Targeted widget analysis
-
-Five accessible list-header actions analyze largest files, context loads, longest
-calls, largest non-read results and wasted tool calls. The common pure widget prompt owner
-includes all threshold-qualified target rows (the Longest lasting tool calls and Largest tool results lists show every qualifying row; their cutoffs are 20 s and 5 KB inclusive),
-every known aggregate read contribution and brief other-widget counts only. Raw tool
-IDs are separate from UI inspection keys. Optional input/result hydrate references
-retain distinct physical lines/message/block identity; snapshots without physical
-lines and legacy compact records remain explicitly incomplete. Known path/offset/limit
-scalars survive new compaction without retaining arbitrary input/result bodies.
-Returned bytes are not disk file size. Foreign reference paths remain foreign, not
-lines in the selected raw file. Analysis requests bounded lookup by exact file/tool ID
-or recorded line, never whole-history mining or eager hydration.
-
-Rendering only expresses the gesture; the hook retains a narrow origin snapshot
-while the model/thinking confirmation is open. No prompt or session is created
-before Start. The shared launch workflow checks workspace, registered source/RPC,
-task and raw path before and after prompt-template IO. Widget analysis then samples
-current eligible activity, including normal same-source appends. Optional choices go to
-an ordinary opener with null shell context. Cancel/unmount suppresses late completion,
-stale context is a visible error, and each fresh confirmation resets choices.
-No selected source hides the actions; an empty eligible list disables its action even
-when its count badge is absent. There is no summary-strip or per-row analysis action.
-See [background launch and isolation](session-launch-workflows.md#improvement-intake-and-historical-review).
 
 ## Bulk derived-result lifetime
 

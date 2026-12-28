@@ -392,31 +392,17 @@ Closing a tab or disposing the provider cancels the frontend launch lifetime (op
 
 ## Improvement intake and historical review
 
-Guided Create and the analysis prompts follow the bundled task skill’s
+Guided Create follows the bundled task skill’s
 [improvement routing](../src-tauri/harness-skills/.agents/skills/task/task-create.md#where-improvements-belong)
 by change type and source availability. Warranted tickets use ordinary finalized Not started intake;
-report-only findings do not publish anything. Evidence qualification, bounded duplicates/grouping
-and normal clarification remain intact.
-Widget-analysis sessions start in the background: the current view, selected session,
-Cockpit panel and focus stay put.
-The toolbar shows a labelled background start until the session connects or startup ends without
-connecting. The new session is available in Sidebar AI Sessions; no launch notice is shown.
-Indicators provides five list-header wrenches. Each opens
-a fresh widget-named workspace-scoped ordinary session with null shell context and
-no source transcript resume. It snapshots complete threshold-qualified target evidence
-after model/thinking confirmation and template IO, revalidating workspace, registered
-source/RPC, task and raw path on both sides of that IO; normal live appends are
-included without silently retargeting. The initiating click opens only confirmation;
-Cancel/unmount discards that intent and a fresh dialog resets per-launch choices. Other widgets supply
-counts only, not a Friction backlog. Empty own lists disable their actions; taskless
-sources remain supported. On Resume, the exact initial widget-analysis role and
-historical optimization-analysis role (including compact initial prompts) exclude
-heuristic source-task adoption, including artifact-read activity; explicit task facts
-still take precedence. Older saved analysis conversations retain that isolation.
-Native task/transcript admission refuses competing executors while idle sources retain
-ownership. Warranted tickets go to dedicated guided creators under `task/task-create.md`.
+report-only findings do not publish anything.
 
-The [Files Storage wrench](workspace-browsing.md#files-storage-estimates) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
+On Resume, saved widget-analysis and older optimization-analysis conversations are
+recognized by their exact initial roles, including in compacted history. They do not
+adopt the source task from artifact reads or other hints. Explicit task facts still
+win.
+
+The [Files Storage wrench](workspace-browsing.md#files-storage-estimates) opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
 
 Existing Proposed review launch/identity/cancellation code remains solely for legacy
 inspection/recovery under saved gates; retirement never approves/finalizes/starts

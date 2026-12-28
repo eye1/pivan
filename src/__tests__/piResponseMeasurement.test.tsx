@@ -73,7 +73,6 @@ describe("session statistics scalar projection", () => {
       "Cache hit",
       "Calls",
       "Avg first",
-      "Nohup calls",
       "Total",
       "Model wait",
       "Model stream",
@@ -201,9 +200,8 @@ describe("session statistics scalar projection", () => {
           "Cache hit",
           "Calls",
           "Avg first",
-          "Nohup calls",
         ]);
-        expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(5);
+        expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(4);
         expect(metrics.textContent).not.toMatch(
           /Saved|Restored|Saving|Ephemeral|Unavailable|pending|Retries|Failures|2\/4/,
         );

@@ -144,14 +144,14 @@ Questionnaires show options, often a recommendation, and **Other** for your own 
 
 ### Indicators
 
-![The Indicators tab of a session](images/indicators-summary.webp)
+![Session totals, timing, context, and tool and file lists](images/indicators-summary.webp)
 
-- **Totals.** Cost, calls, cache hit rate, average time to first response, output, compactions and how many times you replied.
-- **Timing breakdown.** Time waiting for the model, time the model was streaming, time tools were running and time waiting for you.
-- **Context composition.** What is filling the model's context.
-- **Largest and slowest.** The longest tool calls, the largest tool results, wasted tool calls, the largest files read and the guidance files loaded.
+- **Totals.** Cost, calls, cache hit rate, average time to first response, compactions and replies. When shown, Nohup calls opens the latest match in AI Trace.
+- **Timing.** Time spent waiting for the model, receiving output, running tools and waiting for you.
+- **Context.** What fills the model’s context.
+- **Lists.** Longest calls, largest results, wasted calls, largest files read and guidance files read.
 
-Each of these lists has an **Analyze** action that starts a session to explain the numbers and suggest what to change.
+Click a tool row to open AI Trace or a file to open the editor.
 
 ### Git
 

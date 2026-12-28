@@ -67,10 +67,6 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/task-friction.md"),
     ),
     (
-        "harness-prompts/cockpit-widget-analysis.md",
-        include_str!("../harness-prompts/cockpit-widget-analysis.md"),
-    ),
-    (
         "harness-prompts/storage-cleanup.md",
         include_str!("../harness-prompts/storage-cleanup.md"),
     ),
