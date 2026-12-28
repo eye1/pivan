@@ -340,11 +340,11 @@ export function NewPiSessionModeDialog({
       });
     } catch (error) {
       if (generation !== resumeRequestGeneration.current) return;
-      if (error && typeof error === "object" && "startedSessionId" in error && "message" in error) {
-        setLaunchedSession(true);
+      if (error && typeof error === "object" && "message" in error) {
+        if ("startedSessionId" in error) setLaunchedSession(true);
         setStartError(String(error.message));
       } else {
-        setStartError(error instanceof Error ? error.message : String(error));
+        setStartError(String(error));
       }
       setStarting(false);
     } finally {

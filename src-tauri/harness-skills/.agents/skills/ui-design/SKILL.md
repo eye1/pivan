@@ -72,12 +72,14 @@ owns what counts as evidence and how to record it.
 
 ### What users notice
 
-Before handing UI work back, check each point on every screen in your own
-captures. Correct is not the same as good.
+Builders and reviewers: check each point on every screen in the captures.
+Before handoff, builders check their own captures and report flaws in parts
+they did not change rather than widening the task.
 
 - **Emphasis follows importance.** The figures and names users came for are the strongest thing on screen: size, weight, brightness or colour. Something important in small grey text is a flaw, and so is a side detail that shouts.
 - **What waits for the user looks like it.** A button or question stands out, is easy to read and says its choice in a few words. What is finished looks finished.
 - **Same kind, same look.** Labels, values and boxes of one kind share a style.
+- **What belongs together sits together.** Put a value beside its label or row, and a control beside what it acts on.
 - **Text stays whole.** Names and labels do not break in the middle, get cut off or wrap while there is room beside them.
 - **Space is used.** No large empty area beside something cramped.
 - **Every element says something.** What repeats another element, states the default or answers a question nobody asks should go.

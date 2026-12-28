@@ -97,7 +97,7 @@ Apply review coverage from `coordinator-defaults.md` when set; otherwise judge w
 
 Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`. Pass the request in the operator's own words, without hinting at suspected findings. Pass the review model explicitly: use the configured model when set, never the build model.
 
-Only accepted **Worth fixing now** findings justify reopening. Reopen with those findings and start a fresh worker; leave the original open. Record rejected findings and reasons in the task trace. **Small improvements** never reopen the task: collect the ones the operator would want and deliver several together in one task. For either kind, act within the original request; ask before going beyond it, including on **Reconsider**.
+Reopen only for accepted **Worth fixing now** findings. Start a fresh worker; leave the original open. Follow [Afterwards](../task/review.md#afterwards) to record decisions and batch **Small improvements** before the wave or session ends, without reopening for them. Stay within the original request; ask before going beyond it, including on **Reconsider**.
 
 After processing the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
 

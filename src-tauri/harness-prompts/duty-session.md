@@ -20,11 +20,13 @@ Do not rerun or cancel runs or change CI. If repair is refused, `notify` once an
 
 For each task:
 
-- **Review.** Read the task's trace for reopenings and older verdicts, and `review.md` for current verdicts. Decide on the verdict since the last reopening, or launch a reviewer if needed. Record the decision as described in `task/review.md` → Afterwards.
+- **Review.** Read the task's trace for reopenings and older verdicts, and `review.md` for current verdicts. Decide on the verdict since the last reopening, or launch a reviewer if needed. Record the decision and wanted small improvements per `task/review.md` → Afterwards.
 - **Friction.** Judge clear entries yourself; for evidence or recurrence that needs digging, run `pivan-harness task-start <task> --friction` and use its reply to decide. Decide before reopening; marks follow `task/task-state.md` → Mark a friction entry processed. A live creator whose brief already covers a finding means that task is requested.
 - **Review follow-up.** Follow Have merged work reviewed above: only accepted **Worth fixing now** findings can reopen the task. If the original worker is busy or has an unanswered question, leave the item open without reopening.
 - **A follow-up that finishes** returns as an item. Use its recorded facts and the worker’s outcome to judge it.
 
 ## End the round
+
+Batch the recorded small improvements per `task/review.md` → Afterwards before reporting.
 
 Close each reviewer, friction session (`task-session-close <task> --role friction`) and creator once you have processed it. When only the operator can decide, use `notify` once. Ask nothing unless you need the operator. When there is nothing you can handle now, briefly report what you did and what remains open. Do not wait for follow-up workers. Stay open for the next notice; only the operator closes this tab.
