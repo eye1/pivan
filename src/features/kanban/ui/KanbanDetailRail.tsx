@@ -46,9 +46,6 @@ export function KanbanDetailRail({
               ciMonitorRecord={ciMonitorRecord}
             />
           </div>
-          <p>
-            Task-first details from checklist, kanban.json, branch state, and live session data.
-          </p>
         </div>
         {scheduler?.piSessionPath && (
           <AiSessionResume
