@@ -137,7 +137,7 @@ transient Redux notifications.
   Workspace replacement rejects stale delivery/follow-ups. An already admitted
   creator is not automatically closed when its advisory caller stops.
 
-### After fork, new, clone, switch or resume
+## After fork, new, clone, switch or resume
 
 Every identity-changing command revokes the conversation's creator capability
 **before** it reaches Pi. Native writes a private revocation marker, so the helper

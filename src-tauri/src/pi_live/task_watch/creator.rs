@@ -28,7 +28,10 @@ pub(crate) fn model_refused<R: Runtime>(
     }
     let mut channel = origin.lock().map_err(|error| error.to_string())?;
     let (result, new) = channel.creator_model_refused(workspace, request, reason)?;
-    let message = result["message"].as_str().filter(|_| new);
+    let message = result
+        .get("message")
+        .and_then(Value::as_str)
+        .filter(|_| new);
     let current = handles.get_mut(caller).filter(|handle| {
         !channel.is_invalidated()
             && handle
