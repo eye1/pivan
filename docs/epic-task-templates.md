@@ -53,8 +53,10 @@ valid no-task outcome; analysis deletes nothing and selecting the type grants no
 Choose **Epic retrospective** to review one existing epic. For workspace-wide friction,
 [ask an epic assistant](features.md#epic-assistant). Leave **Rough idea** blank for a bounded recent sample, or add a
 workstream, time range or question. The review links evidence for what worked, what
-recurs and whether earlier changes reached comparable work. It may find nothing worth
-changing. It creates no report ticket; only follow-ups you explicitly agree to create
+recurs and whether earlier changes reached comparable work. It uses
+[read hotspots](pivan-harness-cli.md#read-hotspots) to spot reading that may not have
+helped and checks how the sampled tasks used it before suggesting changes. It may find
+nothing worth changing. It creates no report ticket; only follow-ups you explicitly agree to create
 enter normal Guided Create. Launch and autostart choices do not approve follow-ups.
 
 ## Epic assistant templates
