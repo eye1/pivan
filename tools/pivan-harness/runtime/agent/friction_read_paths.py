@@ -67,14 +67,103 @@ def normalize_read_path(path_str: str, roots: ReadPathRoots) -> str:
     return path
 
 
-def rank_read_hotspots(
-    sessions: list[tuple[list[tuple[str, int]], Counter[str]]], roots: ReadPathRoots, limit: int,
-) -> list[tuple[str, int]]:
-    shortlist_tie_order = (
-        normalize_read_path(path, roots) for shortlist, _ in sessions for path, _ in shortlist
-    )
-    totals = Counter(dict.fromkeys(shortlist_tie_order, 0))
-    for _, counts in sessions:
-        for path, count in counts.items():
-            totals[normalize_read_path(path, roots)] += count
-    return totals.most_common(limit)
+READ_COVERAGE = (
+    "Per-path characters and sessions are from successful read results only. "
+    "Command output is not attributed to files; context loaded at session start is not measured."
+)
+
+
+def _read_group(path: str) -> str:
+    path = path.split(":", 1)[-1].lower()
+    parts = path.split("/")
+    if set(parts) & {"skills", "harness-skills", "prompts", "harness-prompts"}:
+        return "skills/prompts"
+    if path.startswith("epics/") and any(re.fullmatch(r"t\d{4}-.+", part) for part in parts[2:-1]):
+        return "task files"
+    suffix = posixpath.splitext(path)[1]
+    if "docs" in parts[:-1] or suffix in {".md", ".mdx", ".rst", ".adoc"}:
+        return "docs"
+    if suffix in {".py", ".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sh", ".css", ".html", ".sql"}:
+        return "code"
+    return "other read files"
+
+
+@dataclass
+class ReadMetrics:
+    roots: ReadPathRoots | None
+    calls: Counter[str] = field(default_factory=Counter)
+    returned_chars: Counter[str] = field(default_factory=Counter)
+    output_chars: Counter[str] = field(default_factory=Counter)
+    pending: dict[str, str] = field(default_factory=dict)
+
+    def record_read(self, call_id: str | None, raw_path: str) -> None:
+        path = normalize_read_path(raw_path, self.roots) if self.roots else raw_path
+        self.calls[path] += 1
+        if call_id:
+            self.pending[call_id] = path
+
+    def record_result(self, tool: str | None, call_id: str | None, is_error: bool | None, chars: int) -> None:
+        group = "command output" if tool == "bash" else "other tool output"
+        if tool == "read" and call_id:
+            path = self.pending.pop(call_id, None)
+            if path is not None and not is_error:
+                self.returned_chars[path] += chars
+                group = _read_group(path)
+        self.output_chars[group] += chars
+
+
+@dataclass(frozen=True)
+class ReadHotspot:
+    path: str
+    reads: int
+    returned_chars: int
+    sessions: int
+
+
+def rank_read_hotspots(sessions: list[ReadMetrics], roots: ReadPathRoots, limit: int) -> list[ReadHotspot]:
+    calls: Counter[str] = Counter()
+    chars: Counter[str] = Counter()
+    session_counts: Counter[str] = Counter()
+    for session in sessions:
+        for path, count in session.calls.items():
+            calls[normalize_read_path(path, roots)] += count
+        seen = set()
+        for path, count in session.returned_chars.items():
+            key = normalize_read_path(path, roots)
+            chars[key] += count
+            seen.add(key)
+        session_counts.update(seen)
+    ordered = sorted(calls, key=lambda p: (-chars[p], -calls[p], p))
+    return [ReadHotspot(p, calls[p], chars[p], session_counts[p]) for p in ordered[:max(0, limit)]]
+
+
+def tool_output_shares(sessions: list[ReadMetrics]) -> dict[str, dict[str, int | float]]:
+    counts: Counter[str] = Counter()
+    for session in sessions:
+        counts.update(session.output_chars)
+    total = sum(counts.values())
+    if not total:
+        return {}
+    return {group: {"chars": count, "percent": round(100 * count / total, 1)}
+            for group, count in counts.most_common() if count}
+
+
+def format_tool_activity(calls: dict[str, int], hotspots: list[ReadHotspot],
+                         shares: dict[str, dict[str, int | float]], *, markdown: bool = False) -> list[str]:
+    call_rows = sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))
+    if markdown:
+        return [
+            "## Calls by tool", "", "| Tool | Count |", "|---|---|",
+            *(f"| {tool or '(unknown)'} | {count} |" for tool, count in call_rows), "",
+            "## Top read hotspots", "", READ_COVERAGE, "",
+            "| Path | Reads | Returned chars | Sessions |", "|---|---:|---:|---:|",
+            *(f"| `{row.path}` | {row.reads} | {row.returned_chars} | {row.sessions} |" for row in hotspots), "",
+            *(f"- {group}: {data['chars']} chars ({data['percent']}% of tool text)" for group, data in shares.items()),
+        ]
+    return [
+        "Calls by tool:", *(f"  {count:>5}  {tool or '(unknown)'}" for tool, count in call_rows), "",
+        "Top read hotspots:", READ_COVERAGE,
+        "     Reads  Returned chars   Sessions  Path" if hotspots else "  (none)",
+        *(f"  {row.reads:>8}  {row.returned_chars:>14}  {row.sessions:>9}  {row.path}" for row in hotspots), "",
+        *(f"  {group}: {data['chars']} chars ({data['percent']}% of tool text)" for group, data in shares.items()),
+    ]

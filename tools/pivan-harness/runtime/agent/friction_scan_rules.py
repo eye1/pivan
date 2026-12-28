@@ -7,7 +7,10 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from friction_read_paths import ReadPathRoots, normalize_read_path, rank_read_hotspots
+from friction_read_paths import (
+    READ_COVERAGE, ReadHotspot, ReadMetrics, ReadPathRoots, format_tool_activity, rank_read_hotspots,
+    tool_output_shares,
+)
 from friction_redaction import redact, strip_message_likes
 
 DEFAULT_LIMIT = 20
@@ -245,7 +248,7 @@ class SessionSummary:
     failure_samples: list[dict[str, str]]
     correction_count: int
     correction_samples: list[str]
-    _read_counts: Counter[str] = field(repr=False)
+    _reads: ReadMetrics = field(repr=False)
     thinking_signals: dict[str, Any] | None = None
     skipped: bool = False
     skip_reason: str = ""
@@ -426,7 +429,7 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
     cwd = ""
     first_user = ""
     calls: Counter = Counter()
-    read_paths: Counter = Counter()
+    reads = ReadMetrics(read_roots)
     bash_count = 0
     failures_by_cat: Counter = Counter()
     failure_samples: list[dict[str, str]] = []
@@ -473,10 +476,9 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
                         continue
                     tool_name = part.get("name") or ""
                     calls[tool_name] += 1
-                    args = part.get("arguments") or {}
                     if tool_name == "read":
-                        raw = str(args.get("path", "") or "")
-                        read_paths[normalize_read_path(raw, read_roots) if read_roots else raw] += 1
+                        args = part.get("arguments") or {}
+                        reads.record_read(part.get("id"), str(args.get("path") or ""))
                     if tool_name == "bash":
                         bash_count += 1
             continue
@@ -485,6 +487,7 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
             tname = message.get("toolName")
             is_error = message.get("isError")
             rtext = text_of_content(content)
+            reads.record_result(tname, message.get("toolCallId"), is_error, len(rtext))
             category = categorize_failure(tname, is_error, rtext)
             if category:
                 failures_by_cat[category] += 1
@@ -498,7 +501,6 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
 
     ref = detect_task_ref(name, first_user)
     tool_count = int(sum(calls.values()))
-    top = read_paths.most_common(top_reads)
 
     thinking_summary = None
     if include_thinking_signals:
@@ -514,10 +516,10 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
         first_user=redact(first_user, 400),
         tool_count=tool_count,
         calls_by_tool=dict(calls),
-        read_count=int(sum(read_paths.values())),
-        unique_reads=len(read_paths),
-        top_reads=top,
-        _read_counts=read_paths,
+        read_count=sum(reads.calls.values()),
+        unique_reads=len(reads.calls),
+        top_reads=reads.calls.most_common(top_reads),
+        _reads=reads,
         bash_count=bash_count,
         failure_count=int(sum(failures_by_cat.values())),
         failures_by_category=dict(failures_by_cat),
@@ -545,7 +547,9 @@ class AggregateSummary:
     total_failures: int
     total_corrections: int
     calls_by_tool: dict[str, int]
-    top_reads: list[tuple[str, int]]
+    top_reads: list[ReadHotspot]
+    read_coverage: str
+    tool_output_shares: dict[str, dict[str, int | float]]
     failures_by_category: dict[str, int]
     sessions: list[dict[str, Any]]
     routing_hints: list[dict[str, Any]]
@@ -666,6 +670,7 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
             "snippets": thinking_snippets,
         }
 
+    read_metrics = [s._reads for s in eligible]
     return AggregateSummary(
         session_dir=str(session_dir),
         workspace_root=str(workspace_root),
@@ -676,7 +681,9 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         total_failures=total_failures,
         total_corrections=total_corrections,
         calls_by_tool=dict(calls_total),
-        top_reads=rank_read_hotspots([(s.top_reads, s._read_counts) for s in eligible], read_roots, top_reads),
+        top_reads=rank_read_hotspots(read_metrics, read_roots, top_reads),
+        read_coverage=READ_COVERAGE,
+        tool_output_shares=tool_output_shares(read_metrics),
         failures_by_category=dict(failures_total),
         sessions=[session_public_dict(s) for s in eligible],
         routing_hints=routing_hints,
@@ -718,12 +725,6 @@ def _recent_entry_label(entry: dict[str, str]) -> str:
 
 def render_json(summary: AggregateSummary) -> str:
     return json.dumps(_summary_public_dict(summary), indent=2, sort_keys=True) + "\n"
-
-
-def _fmt_top_reads(reads: list[tuple[str, int]]) -> str:
-    if not reads:
-        return "  (none)"
-    return "\n".join(f"  {n:>4}  {p}" for p, n in reads)
 
 
 def render_text(summary: AggregateSummary) -> str:
@@ -784,12 +785,7 @@ def render_text(summary: AggregateSummary) -> str:
                     + f" (routed to: {entry['routed_to'] or '?'})"
                 )
         lines.append("")
-    lines.append("Calls by tool:")
-    for tool, count in sorted(summary.calls_by_tool.items(), key=lambda kv: (-kv[1], kv[0])):
-        lines.append(f"  {count:>5}  {tool or '(unknown)'}")
-    lines.append("")
-    lines.append("Top read hotspots:")
-    lines.append(_fmt_top_reads(summary.top_reads))
+    lines.extend(format_tool_activity(summary.calls_by_tool, summary.top_reads, summary.tool_output_shares))
     lines.append("")
     lines.append("Failures by category:")
     if summary.failures_by_category:
@@ -920,19 +916,7 @@ def render_markdown(summary: AggregateSummary) -> str:
                     + f" _(routed to: {entry['routed_to'] or '?'})_"
                 )
         lines.append("")
-    lines.append("## Calls by tool")
-    lines.append("")
-    lines.append("| Tool | Count |")
-    lines.append("|---|---|")
-    for tool, count in sorted(summary.calls_by_tool.items(), key=lambda kv: (-kv[1], kv[0])):
-        lines.append(f"| {tool or '(unknown)'} | {count} |")
-    lines.append("")
-    lines.append("## Top read hotspots")
-    lines.append("")
-    lines.append("| Path | Reads |")
-    lines.append("|---|---|")
-    for path_str, count in summary.top_reads:
-        lines.append(f"| `{path_str}` | {count} |")
+    lines.extend(format_tool_activity(summary.calls_by_tool, summary.top_reads, summary.tool_output_shares, markdown=True))
     lines.append("")
     lines.append("## Failures by category")
     lines.append("")
