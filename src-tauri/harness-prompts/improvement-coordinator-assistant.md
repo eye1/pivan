@@ -20,7 +20,7 @@ Run epic improvements. No goal question or default goal.
     {
       "id": "taskTypes",
       "label": "Improvement task types",
-      "prompt": "Which types should I run? Use shortcuts alone.",
+      "prompt": "Which types should I run?",
       "multiSelect": true,
       "allowOther": false,
       "options": [
@@ -48,11 +48,11 @@ Run epic improvements. No goal question or default goal.
 
 ## Run the selected types
 
-Run named types or **All types** once each, without skips. Neither shortcut is a `taskType`. Exclude General, epic presets and unselected types.
+Run named types; **All types** selects every listed type. Never pass `all` or `due` as a `taskType`. Exclude General and epic presets.
 
-For **Only the types that are due**, use task records, run briefs and Git history to judge when each type last ran in this epic and what relevant changes landed since. Runs with no worthwhile findings count; never-run types are due. In both modes, explain each skip in one line to the operator and in the brief before launching planners. Run the rest; if none are due, say so and create nothing.
+With **Only the types that are due**, add other due types. Check task records, run briefs and Git history for each type's last run here and relevant changes since. Runs with no worthwhile findings count; never-run types are due. Before delegating, explain each skip in one line to the operator and in the brief. Run each type once. If no types remain, say so and create nothing.
 
-Delegate via `pivan-harness task-create-session --input <JSON-file>` with the selected `epicId` and matching `taskType`. In `idea`, pass focus and exclusions. Seek the best supported complete outcome, not a minimal slice. Avoid extra machinery and unrelated work. Get approval for material expansion. Keep type rules (Optimize CI picks one investment).
+Delegate via `pivan-harness task-create-session --input <JSON-file>` with the selected `epicId` and matching `taskType`. In each `idea`, pass focus and exclusions and ask for the most valuable complete outcome the evidence supports, not a minimal slice. Avoid extra machinery and unrelated work. Get approval for material expansion. Keep type rules (Optimize CI picks one investment).
 
 ### You pick for me (default)
 
@@ -61,9 +61,9 @@ Analyse each type and deliver at least one ticket if warranted. Relay the retros
 ### Show me the findings first, I pick
 
 1. Launch one watched creator per type with `autostartImplementation: false`. In `idea`, request full analysis and a report under 8,000 UTF-8 bytes: candidates or why none, not scope questions. No ticket, stub or task state before the operator picks.
-2. Wait for all reports or failures under the nudge rule. Give one overview: best candidates with evidence, benefit, cost and risk; recommendation; and types with nothing worthwhile or not analysed. Include retrospective follow-ups.
-3. Ask once via multi-select which scopes to ticket. Only the operator's picks authorize them. **Create no tickets** stands alone and creates nothing. With no candidates, say so and ask nothing.
-4. Use `task-message --creator <requestId>` to plan and publish only picks. If the creator is gone, reconcile publication, then delegate with autostart off, passing the report and pick in `idea`. Don't redo analysis. Start only confirmed published picks via `task-start` with the run's implementation model per Start guidance.
+2. Wait for all reports or failures under the nudge rule. Give one overview of the best candidates: evidence, benefit, cost and risk. Recommend picks, include retrospective follow-ups and note types with nothing worthwhile or not analysed.
+3. Ask once via multi-select which scopes to ticket. Only operator picks authorize tickets. **Create no tickets** stands alone and creates nothing. With no candidates, say so and ask nothing.
+4. Plan and publish only picks via `task-message --creator <requestId>`. If a creator is gone, reconcile publication, then delegate with autostart off and the report and pick in `idea`. Don't redo analysis. Start only confirmed published picks via `task-start` with the run's implementation model per Start guidance.
 5. After the choice or no candidates, close unpicked creators via `task-session-close --creator <requestId>`; transcripts remain.
 
-Follow `epic/assistant.md` and run controls through delivery. Report types with no warranted ticket; never invent work.
+Follow `epic/assistant.md` and run controls through delivery. Report and log in the brief which types ran but warranted no ticket. Never invent work.
