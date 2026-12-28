@@ -260,7 +260,7 @@ publish session, prompt and warning facts without taking focus.
 | Close                             | Clear tab/drafts and session/cockpit/diff facts; choose remaining active session; cancel pending frontend lifetime; await native close. Native rejection still propagates.                                                                                                                                                             |
 | No workspace / cancelled intake   | No new session; context returns null / intake closes without launch.                                                                                                                                                                                                                                                                   |
 | Name/start failure                | Preserve existing error wording and no successful registration.                                                                                                                                                                                                                                                                        |
-| Preference failure                | Nonfatal warnings and original fallback; overrides win, no extra default application.                                                                                                                                                                                                                                                  |
+| Preference failure                | A refused explicit model stops startup with the Pi reason and no prompt. Default-model and existing thinking behavior are unchanged. |
 | Guided consent/provenance failure | Consent failure retains manual-Start warning; unavailable provenance does not block creation or acquire naming authority.                                                                                                                                                                                                              |
 | Guided prompt rejection           | Existing landing and prompt facts remain; thunk records workspace failure. Prompt **facts**, not transport acknowledgment, precede navigation.                                                                                                                                                                                         |
 
@@ -274,6 +274,14 @@ manual and automatic Start, including assistant/Duty starts, successors and Remo
 that creates and starts a task. An unset field leaves Pi's choice in effect, not another
 role's default. See [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults)
 for persistence.
+
+An explicitly requested launch model must be acknowledged by Pi and read back as
+active. A failed set or confirmation is retried once after a short pause. Until
+confirmation, the native session holds incoming work. If the retry fails, Pivan
+sends no prompt, closes the unprompted process and shows Pi's reason. Kanban Start
+and CI repair retain the failed startup record. See [delegated Create recovery](task-create-session.md#correlation-lifetime-and-recovery)
+for the caller outcome. Saved-history restoration and in-place model changes are
+not launch choices.
 
 Create task offers overrides for planning only; the worker's starter chooses its model. [Autostart authority](guided-publication-events.md#autostart-authority) owns the remembered preference and launch choice. Failed model discovery remains nonblocking for default-only planning.
 

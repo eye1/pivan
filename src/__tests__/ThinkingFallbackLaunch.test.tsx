@@ -38,9 +38,12 @@ describe("unverified preference submission and authoritative launch", () => {
     async (capabilities) => {
       const effects: string[] = [];
       const warnings: string[] = [];
-      const send = vi.fn(async (_sid: string, json: string) => {
+      async function send(_sid: string, json: string) {
         effects.push(JSON.parse(json).type);
-      });
+      }
+      const noDefault = async () => {
+        throw new Error("override should win");
+      };
       const onStart = vi.fn(async (overrides?: PiSessionOverrides) => {
         await launchOrdinarySession(
           { sessionId: "s", sessionName: "Test", initialPrompt: "hello", resume: null },
@@ -59,13 +62,9 @@ describe("unverified preference submission and authoritative launch", () => {
                   includeDefaultModelLabel: true,
                 },
                 {
-                  send,
-                  defaultModel: async () => {
-                    throw new Error("override should win");
-                  },
-                  defaultThinking: async () => {
-                    throw new Error("override should win even when rejected");
-                  },
+                  setExplicitModel: (id) => send(id, '{"type":"set_model"}'),
+                  defaultModel: noDefault,
+                  defaultThinking: noDefault,
                   thinking: (input) =>
                     applyPiThinkingLevelForActiveModel({
                       ...input,

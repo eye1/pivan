@@ -33,6 +33,7 @@ pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) fresh_conversation: bool,
     pub(crate) task_guidance_role: Option<&'a str>,
     pub(crate) duty_epic_id: Option<&'a str>,
+    pub(crate) hold_for_model: bool,
     pub(crate) authority: LaunchOriginInput<'a>,
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         fresh_conversation,
         task_guidance_role,
         duty_epic_id,
+        hold_for_model,
         authority,
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
@@ -61,18 +63,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let role = display_type
         .and_then(PiSessionDisplayType::side_session_role)
         .unwrap_or(Role::Implementation);
-    if role == Role::Friction
-        && !matches!(origin, LaunchOrigin::TaskStart(_))
-        && !(matches!(origin, LaunchOrigin::Ordinary)
-            && session_file_path.is_some_and(|path| {
-                crate::pi_session_grouping::saved_display_type(Path::new(path), &workspace_root)
-                    == Some(PiSessionDisplayType::Friction)
-            }))
-    {
-        return Err(pre_spawn_rejection(
-            session_id,
-            "Friction needs a task-start claim or a saved friction session".into(),
-        ));
+    if role == Role::Friction {
+        admit_friction(origin, session_file_path, &workspace_root)
+            .map_err(|message| pre_spawn_rejection(session_id, message))?;
     }
     static SIDE_SESSION_START: Mutex<()> = Mutex::new(());
     let _side_start = role
@@ -131,6 +124,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     pi_live::start(&mut NativeStartup {
         session_id,
         session_prompt,
+        hold_for_model,
         display_type,
         creator_epic_id,
         session_file_path,
@@ -177,6 +171,22 @@ fn admit_duty(
     let workspace = workspace_root.to_str().ok_or("Invalid workspace path")?;
     crate::duty::on_since(workspace).ok_or("Duty is off")?;
     crate::duty::slots().admit(workspace, epic)
+}
+
+fn admit_friction(
+    origin: LaunchOrigin<'_>,
+    session_file: Option<&str>,
+    workspace: &Path,
+) -> Result<(), String> {
+    let allowed = matches!(origin, LaunchOrigin::TaskStart(_))
+        || (matches!(origin, LaunchOrigin::Ordinary)
+            && session_file.is_some_and(|path| {
+                crate::pi_session_grouping::saved_display_type(Path::new(path), workspace)
+                    == Some(PiSessionDisplayType::Friction)
+            }));
+    allowed
+        .then_some(())
+        .ok_or_else(|| "Friction needs a task-start claim or a saved friction session".into())
 }
 
 fn launch_display_type(
@@ -231,6 +241,7 @@ pub(crate) fn check_task_is_free(
 pub(super) struct NativeStartup<'a, R: Runtime> {
     pub(super) session_id: &'a str,
     pub(super) session_prompt: Option<&'a str>,
+    pub(super) hold_for_model: bool,
     pub(super) display_type: Option<PiSessionDisplayType>,
     pub(super) creator_epic_id: Option<String>,
     pub(super) session_file_path: Option<&'a str>,

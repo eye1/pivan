@@ -132,7 +132,8 @@ impl Attempt {
         let handle = handles
             .get_mut(&route.target)
             .ok_or("Target session no longer live")?;
-        if handle.task_watch.input_hold != InputHold::None {
+        if handle.task_watch.input_hold != InputHold::None || handle.task_watch.launch_model_pending
+        {
             return Err("The target has a pending startup prompt or settings selection".into());
         }
         check_idle(handle)?;

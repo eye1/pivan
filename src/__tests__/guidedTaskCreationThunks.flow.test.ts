@@ -41,6 +41,8 @@ const prepareImagesMock = vi.hoisted(() => vi.fn());
 const closeSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawAndWaitForResponseMock = vi.hoisted(() => vi.fn());
+const modelResponse = vi.hoisted(() => vi.fn());
+const releaseHold = vi.hoisted(() => vi.fn());
 const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
@@ -62,6 +64,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcCloseSession: closeSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
   piRpcSendRawAndWaitForResponse: piRpcSendRawAndWaitForResponseMock,
+  piRpcSendRawAndWaitForResponsePayload: modelResponse,
+  piRpcReleaseLaunchModelHold: releaseHold,
   piRpcSendInput: piRpcSendInputMock,
   piRpcGetAvailableModelsSnapshot: piRpcGetAvailableModelsSnapshotMock,
   piRpcGetSettingsSnapshot: piRpcGetSettingsSnapshotMock,
@@ -104,6 +108,14 @@ beforeEach(() => {
   piRpcSendRawAndWaitForResponseMock.mockImplementation(async (sessionId: string, json: string) => {
     await piRpcSendRawMock(sessionId, json);
   });
+  let active: { provider: string; id: string } | undefined;
+  modelResponse.mockImplementation(async (sessionId: string, raw: string) => {
+    const { type, provider, modelId } = JSON.parse(raw);
+    await piRpcSendRawMock(sessionId, raw);
+    if (type === "set_model") active = { provider, id: modelId };
+    return { success: true, data: { model: active } };
+  });
+  releaseHold.mockResolvedValue(undefined);
   piRpcSendInputMock.mockResolvedValue(undefined);
   piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
   piRpcGetSettingsSnapshotMock.mockResolvedValue({
@@ -452,32 +464,49 @@ describe("startGuidedCreateTaskSession", () => {
       expect.objectContaining({ message: expect.stringContaining("has an unrecorded outcome") }),
     ]);
   });
-  it("keeps delegated preference warnings visible without adding a readiness notice", async () => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    pendingCreatorMock.mockResolvedValue([
-      {
-        ...delegatedRequest,
-        input: {
-          ...delegatedRequest.input,
-          planningOverrides: { model: { provider: "openai", id: "unavailable" } },
+  it.each([true, false])(
+    "stops a refused delegated model after two attempts (closure confirmed: %s)",
+    async (closed) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      pendingCreatorMock.mockResolvedValue([
+        {
+          ...delegatedRequest,
+          input: {
+            ...delegatedRequest.input,
+            planningOverrides: { model: { provider: "openai", id: "unavailable" } },
+          },
         },
-      },
-    ]);
-    piRpcSendRawMock.mockImplementation(async (_sessionId, payload) => {
-      if (payload.includes("set_model")) throw new Error("model unavailable");
-    });
-    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(store.getState().uiPrefs.workspaceError).toContain(
-      "Model override could not be applied",
-    );
-    expect(store.getState().uiPrefs.notifications).toEqual([]);
-    expect(piRpcSendInputMock).toHaveBeenCalledOnce();
-    expect(creatorOperationMock).toHaveBeenLastCalledWith(
-      { sessionId: "caller", requestId: delegatedRequest.id },
-      "started",
-    );
-  });
+      ]);
+      modelResponse.mockResolvedValue({ success: false, error: "Model not found", data: null });
+      if (!closed) closeSessionMock.mockRejectedValueOnce(new Error("close failed"));
+      creatorOperationMock.mockImplementation(async (_claim, operation, reason) => ({
+        status: operation === "claim" ? "claimed" : operation,
+        creatorSessionId: "guided-create-task-request-abc",
+        message: operation === "model-refused" ? `${reason} A new request is safe.` : undefined,
+      }));
+      const settled = store
+        .dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root }))
+        .unwrap();
+      const attempts = () =>
+        modelResponse.mock.calls.filter(([, raw]) => JSON.parse(raw).type === "set_model");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1500);
+      await settled;
+      expect(attempts()).toHaveLength(2);
+      expect(piRpcSendInputMock).not.toHaveBeenCalled();
+      expect(releaseHold).not.toHaveBeenCalled();
+      expect(closeSessionMock).toHaveBeenCalledExactlyOnceWith("guided-create-task-request-abc");
+      expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBeUndefined();
+      const warning = store.getState().uiPrefs.notifications[0]?.message;
+      expect(warning).toContain("Model not found");
+      expect(warning).toContain(closed ? "A new request is safe" : "Could not confirm closure");
+      expect(creatorOperationMock.mock.calls.at(-1)?.[1]).toBe(
+        closed ? "model-refused" : "uncertain",
+      );
+    },
+  );
   it("retains a warning when native started settlement fails", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
@@ -1013,8 +1042,8 @@ describe("startGuidedCreateTaskSession", () => {
     ).unwrap();
 
     const rawPayloads = piRpcSendRawMock.mock.calls.map(([, payload]) => payload);
-    expect(rawPayloads).toContain(
-      JSON.stringify({ type: "set_model", provider: "anthropic", modelId: "claude-opus" }),
+    expect(rawPayloads.map((payload) => JSON.parse(payload))).toContainEqual(
+      expect.objectContaining({ type: "set_model", provider: "anthropic", modelId: "claude-opus" }),
     );
     expect(piRpcGetAvailableModelsSnapshotMock).not.toHaveBeenCalled();
     const modelOrder =
@@ -1066,10 +1095,10 @@ describe("startGuidedCreateTaskSession", () => {
       }),
     ).unwrap();
 
-    expect(piRpcSendRawMock).toHaveBeenCalledWith(
-      "guided-create-task-20260615-230000Z",
-      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
-    );
+    expect(modelResponse.mock.calls.map(([, raw]) => JSON.parse(raw)).slice(-2)).toEqual([
+      expect.objectContaining({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+      expect.objectContaining({ type: "get_state" }),
+    ]);
     expect(piRpcSendRawMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       JSON.stringify({ type: "set_thinking_level", level: "high" }),
@@ -1080,24 +1109,20 @@ describe("startGuidedCreateTaskSession", () => {
     expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
   });
 
-  it("continues with Pi defaults and records a warning when override application fails", async () => {
-    piRpcSendRawMock.mockImplementation(async (_sessionId, payload) => {
-      if (payload.includes("set_model")) throw new Error("model unavailable");
-      return undefined;
-    });
+  it("shows the Pi refusal and leaves no session or prompt for a manual Create", async () => {
+    modelResponse.mockResolvedValue({ success: false, error: "No API key for openai", data: null });
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-
-    await (store.dispatch as AppDispatch)(
+    const launch = store.dispatch(
       startGuidedCreateTaskSession({
         intake,
         sessionOverrides: { model: { provider: "openai", id: "gpt-5" } },
       }),
-    ).unwrap();
-
-    expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
-    expect((store.getState() as RootState).uiPrefs.workspaceError).toContain(
-      "Model override could not be applied",
     );
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(startGuidedCreateTaskSession.rejected.match(await launch)).toBe(true);
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
+    expect(store.getState().piRpc.sessions["guided-create-task-20260615-230000Z"]).toBeUndefined();
+    expect(store.getState().uiPrefs.workspaceError).toContain("No API key for openai");
   });
 });

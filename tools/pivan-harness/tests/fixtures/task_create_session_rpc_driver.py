@@ -281,6 +281,9 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
                 value["slug"] = "INVALID_HINT"
             if scenario == "overrides":
                 value.update(autostartImplementation=True, planningOverrides={"model": {"provider": "fixture", "id": "smoke"}, "thinkingLevel": "high"})
+            if scenario in {"model-refused", "model-accepted"}:
+                model_id = "unavailable" if scenario == "model-refused" else "worker"
+                value.update(slug=f"{scenario}-smoke", planningOverrides={"model": {"provider": "fixture", "id": model_id}})
             if launch_ref:
                 value.update(autostartImplementation=launch_autostart, planningOverrides={"model": launch_ref})
             saved = {"id": uuid.uuid4().hex, "input": value}

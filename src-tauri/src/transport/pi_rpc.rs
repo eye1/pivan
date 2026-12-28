@@ -12,6 +12,7 @@ pub(crate) struct StartAuthority {
     pub(crate) task_start_claim: Option<crate::task_start::StartClaim>,
     pub(crate) creator_claim: Option<crate::task_start::StartClaim>,
     pub(crate) duty_epic_id: Option<String>,
+    pub(crate) hold_for_model: Option<bool>,
 }
 
 #[expect(
@@ -44,6 +45,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             fresh_conversation,
             task_guidance_role: task_guidance_role.as_deref(),
             duty_epic_id: authority.duty_epic_id.as_deref(),
+            hold_for_model: authority.hold_for_model == Some(true),
             authority: pi_rpc_ops::LaunchOriginInput {
                 successor_request_id: authority.successor_request_id.as_deref(),
                 task_start_claim: authority.task_start_claim.as_ref(),
@@ -93,6 +95,15 @@ pub(crate) fn pi_rpc_start_session(
         app,
         state,
     )
+}
+
+#[tauri::command]
+pub(crate) fn pi_rpc_release_launch_model_hold(
+    session_id: String,
+    app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    pi_rpc_ops::task_watch::release_launch_model_hold(app, &state.0, &session_id)
 }
 
 #[tauri::command]

@@ -58,15 +58,20 @@ beforeEach(() => {
   send.mockResolvedValue(undefined);
   raw.mockResolvedValue(undefined);
   ack.mockResolvedValue(undefined);
-  response.mockImplementation(async (sessionId, json) => ({
-    sessionId,
-    command: JSON.parse(json).type,
-    success: true,
-    data:
-      JSON.parse(json).type === "get_available_thinking_levels"
-        ? { levels: ["off", "high"] }
-        : savedSettings,
-  }));
+  let active = savedSettings.model;
+  response.mockImplementation(async (sessionId, json) => {
+    const { type, modelId, provider } = JSON.parse(json);
+    if (type === "set_model") active = { id: modelId, provider };
+    return {
+      sessionId,
+      command: type,
+      success: true,
+      data:
+        type === "get_available_thinking_levels"
+          ? { levels: ["off", "high"] }
+          : { ...savedSettings, model: active },
+    };
+  });
   history.mockResolvedValue({ sessionPath: path, entries: [], savedSettings });
   models.mockResolvedValue({ models: [overrides.model] });
   vi.mocked(rpc.piRpcGetAvailableThinkingLevels).mockResolvedValue({ levels: ["off", "high"] });
@@ -140,9 +145,17 @@ function setup() {
 }
 
 function commands(sessionId: string) {
-  return [...ack.mock.calls, ...raw.mock.calls, ...response.mock.calls]
-    .filter(([id]) => id === sessionId)
-    .map(([, json]) => String(JSON.parse(json).type));
+  return [ack, raw, response]
+    .flatMap((mock) =>
+      mock.mock.calls.map(([id, json], index) => ({
+        id,
+        json,
+        order: mock.mock.invocationCallOrder[index],
+      })),
+    )
+    .filter(({ id }) => id === sessionId)
+    .sort((a, b) => a.order - b.order)
+    .map(({ json }) => String(JSON.parse(json).type));
 }
 
 function registered(store: ReturnType<typeof createTestStore>, tab = chosenTask) {
@@ -447,15 +460,22 @@ describe("ordinary session assembly", () => {
       const fresh = mode === "plain" || mode === "epic";
       expect(start.mock.calls[0]?.[2]?.freshConversation).toBe(fresh ? true : undefined);
       if (fresh) {
-        expect(issued).toEqual(["set_session_name", "set_model", "set_thinking_level"]);
+        expect(issued).toEqual([
+          "set_session_name",
+          "set_model",
+          "get_state",
+          "set_thinking_level",
+        ]);
         expect(ack).toHaveBeenNthCalledWith(
           1,
           sid,
           JSON.stringify({ type: "set_session_name", name: "Repair" }),
           ["set_session_name"],
         );
+        expect(response.mock.calls.map(([, json]) => JSON.parse(json))).toContainEqual(
+          expect.objectContaining({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+        );
         expect(ack.mock.calls.slice(1).map(([, json]) => JSON.parse(json))).toEqual([
-          { type: "set_model", provider: "openai", modelId: "gpt-5" },
           { type: "set_thinking_level", level: "high" },
         ]);
         expect(send).toHaveBeenCalledExactlyOnceWith(sid, "repair");
@@ -690,7 +710,7 @@ describe("ordinary session assembly", () => {
   );
 
   it.each(["model", "thinking"] as const)(
-    "applies the %s default or override once and keeps warnings nonfatal",
+    "preserves the %s default and reports refusals according to the override kind",
     async (kind) => {
       const model = kind === "model";
       const command = model ? "set_model" : "set_thinking_level";
@@ -698,8 +718,17 @@ describe("ordinary session assembly", () => {
       const defaultThinking = model ? null : "high";
       for (const mode of ["default", "override", "rejected override"]) {
         const { actions, state, lifetimes } = setup();
-        if (mode === "rejected override")
-          ack.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Unsupported"));
+        if (mode === "rejected override") {
+          if (model)
+            response.mockResolvedValue({
+              sessionId: "fixture",
+              command,
+              success: false,
+              error: "Unsupported",
+              data: null,
+            });
+          else ack.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Unsupported"));
+        }
         const id = actions.open(
           {
             overrides:
@@ -724,7 +753,19 @@ describe("ordinary session assembly", () => {
             },
           },
         )!;
-        await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false));
+        await vi.waitFor(() => expect(lifetimes.has(id)).toBe(false), { timeout: 2500 });
+        if (model && mode !== "default") {
+          const issued = commands(id);
+          expect(issued.filter((entry) => entry === "set_model")).toHaveLength(
+            mode === "rejected override" ? 2 : 1,
+          );
+          if (mode === "rejected override") {
+            expect(state().uiPrefs.workspaceError).toContain("Unsupported");
+            expect(state().harness.piRpcSessionIds).toEqual([]);
+            expect(close).toHaveBeenCalledWith(id);
+          } else expect(state().harness.piRpcSessionIds).toEqual([7]);
+          continue;
+        }
         const matching = ack.mock.calls.filter(
           ([sid, json]) => sid === id && JSON.parse(json).type === command,
         );
@@ -736,9 +777,7 @@ describe("ordinary session assembly", () => {
         expect(state().harness.piRpcSessionIds).toEqual([7]);
         if (mode === "rejected override") {
           expect(state().uiPrefs.workspaceError).toContain(
-            model
-              ? "Model override could not be applied"
-              : "Pi thinking override high could not be applied",
+            "Pi thinking override high could not be applied",
           );
           expect(close).not.toHaveBeenCalled();
         } else expect(state().uiPrefs.workspaceError).toBeNull();
