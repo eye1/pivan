@@ -1,5 +1,6 @@
 import type { DemoMock, DemoCommandMock } from "../../src/demo/mockFormat";
 import { liveSessionScript } from "./support/liveSessionScript.ts";
+import { demoSessionHistory } from "./support/sessionHistory.ts";
 import { demoTaskSessions } from "./support/taskSessions.ts";
 import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../../src/types";
 import type { KanbanMetadata } from "../../src/shared/kanban";
@@ -802,12 +803,7 @@ function attachment(session: DemoSession): RecoveryAttachment {
       model: { ...MODEL, contextWindow: 400_000 },
       thinkingLevel: "medium",
     },
-    history: {
-      sessionPath: path,
-      entries: session.entries,
-      savedEpicGrouping: { workspaceRoot: ROOT, epicId: session.epicId },
-      savedSettings: { model: MODEL, thinkingLevel: "medium" },
-    },
+    history: demoSessionHistory(session, path, ROOT, MODEL),
     partial: null,
     tools: [],
     question: session.question ?? null,

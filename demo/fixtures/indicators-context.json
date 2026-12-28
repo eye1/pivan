@@ -1,0 +1,22 @@
+{
+  "sessionId": "demo-session-maps",
+  "value": {
+    "state": "known",
+    "capacity": 400000,
+    "occupied": 272000,
+    "estimate": {
+      "partial": false,
+      "reasons": [],
+      "weights": {
+        "instructions": 30000,
+        "tools": 20000,
+        "conversation": 50000,
+        "toolActivity": 36000,
+        "readMaterial": 100000,
+        "injected": 0,
+        "summaries": 12000,
+        "images": 0
+      }
+    }
+  }
+}
