@@ -103,7 +103,17 @@ it.each([
   const report = screen.getByRole("group", { name: "Task results" });
   expect(report.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const results = within(report);
-  const ci = results.getByText(/^CI time ·/);
+  const ci = report.querySelector<HTMLElement>(
+    count > 1 ? ".kanban-task-ci-time" : ".kanban-task-results-sessions > details > summary",
+  )!;
+  expect(ci).toHaveTextContent(/^CI time ·/);
+  expect(Array.from(ci.querySelectorAll("strong"), (element) => element.textContent)).toEqual(
+    measuredRuns === 0
+      ? ["1"]
+      : measuredRuns === 2
+        ? ["2.0 min", "2.1 min", "2"]
+        : ["1.0 min", "<0.1 min", "1"],
+  );
   const size = results.getByText(/^Change size ·/);
   expect(size.closest("details")?.open).toBe(true);
   expect(results.queryByRole("list", { name: "CI run attempts" })).toBeNull();
@@ -156,6 +166,10 @@ it.each([
   } else {
     expect(rows[0]).toHaveTextContent(measuredRuns ? "macos-latest" : "runner unavailable");
     expect(rows[0]).not.toHaveTextContent(/\bmin\b/);
+  }
+  if (count === 1) {
+    fireEvent.click(ci);
+    expect(ci.closest("details")?.open).toBe(false);
   }
 });
 

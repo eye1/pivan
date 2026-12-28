@@ -62,7 +62,7 @@ enter normal Guided Create. Launch and autostart choices do not approve follow-u
 In **New AI Session → Epic assistant**, choose an existing epic to see its **Template** picker:
 
 - **Coordinator** is selected by default. It takes on a fixed idea or a written spec, helps you shape an idea, or handles day-to-day requests without a goal. Choose Other for a custom direction.
-- **Improvement coordinator** runs the built-in types you choose, with an **All types** shortcut and optional focus or exclusions. **Run directly** is the default; **Analyse first, then decide** shows one overview and creates tickets only for the findings you pick. Epic retrospective follow-ups still need your agreement.
+- **Improvement coordinator** runs the built-in types you name, **All types**, or **Only the types that are due**, and takes optional focus or exclusions. The due shortcut explains skips before work starts. Both modes analyse each type: **You pick for me (default)** lets the coordinator pick what to build; **Show me the findings first, I pick** shows one overview and tickets only what you pick. Epic retrospective follow-ups still need your agreement.
 
 For an existing epic, both built-ins combine unanswered run questions with any missing [workspace defaults](../src-tauri/harness-skills/.agents/skills/epic/assistant.md#workspace-defaults) in one questionnaire. [**No epic yet**](features.md#epic-assistant) hides the picker and starts Coordinator without the opening questionnaire.
 
