@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Indicators with session totals, timing, context and populated tool and file lists.",
+  "description": "Indicators with session totals, timing and populated tool and file lists. For the curated still, seed ../fixtures/indicators-context.json via the quiet Context chart fixture recipe.",
   "steps": [
     {
       "scenePatch": [
@@ -31,6 +31,10 @@
     {
       "waitForText": "1 wasted",
       "selector": ".task-cockpit-failed-tools-widget"
+    },
+    {
+      "waitForText": "Total",
+      "selector": ".cockpit-timing-total"
     },
     {
       "capture": "indicators",

@@ -371,7 +371,7 @@ export function CockpitGeneralWidgets({
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Context files read</h3>
-                <p>Skills, command files, and project guidance read in this session.</p>
+                <p>Skills, command files, project guidance, and task or epic files.</p>
               </div>
               {contextLoads.length > 0 ? (
                 <div
