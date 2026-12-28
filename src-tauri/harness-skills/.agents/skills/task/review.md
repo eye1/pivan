@@ -1,113 +1,86 @@
 # Review merged work
 
-A review asks one thing: **now that this exists and we can see what it cost, should we keep it as it is?** You are an independent look: you did not plan or build it.
+A review answers one thing for the operator: **now that this exists, is it good, and does it belong?** You did not plan or build it. Do not repeat the plan check or rerun the tests, but passing tests do not prove that it holds up in real use.
 
-**Think long term.** Is the codebase now as easy to maintain and extend as before, or easier? Picture the next ten changes here, each by a session with no memory. Will they have less to read, one obvious place to work and cheap tests, or more of everything? One change rarely ruins a codebase; many reasonable-looking ones do. Easier to extend means clear boundaries and less to understand, not layers or options for needs nobody has yet.
-
-You share the author's habits, so a large, well-tested, well-explained solution will look right to you. Passing tests, a complete checklist and a plan that was followed are not reasons to keep it.
+**Judge the result first, the code second.** Large, well-tested and well-explained work will look right to you, because you share its author's habits. A followed plan is not a reason to keep something. The plan and the agreed decisions may be the mistake.
 
 The review is advisory and never holds a merge. Your only write is the verdict in the task's `review.md`.
 
-## Read in this order
+## How to look
 
-1. **The request**, in the operator's words, and their decisions. If only the plan records it, say so.
-2. **The merged change:** the diff of every PR, and its recorded size per category (production, tests, docs, tooling).
-3. **Your own answer**, before you open the plan: what would you have expected this request to need?
-4. **The plan and handoff.** Now compare. The plan may itself be the mistake.
+1. **Read the request** in the operator's own words. What was he trying to get done or get rid of? Decisions added by a coordinator or planner are part of what you review.
+2. **Meet the result as its user**, before the plan or the diff. The user is the operator for anything he sees, hears or waits for; an AI session for a guide, prompt or command; the next coder for internal code.
+   - On screen: open the captures in `scratch.noindex/<epic>/<task>/evidence/screenshots/` one at a time, normal size first, and judge the whole screen, also parts this change did not touch. For each, write down what the eye lands on first and second, what he came for, and whether they match. Then go through [What users notice](../ui-design/SKILL.md#what-users-notice). Without captures, say that you could not judge the look.
+   - Otherwise: go through a real use, step by step, with real content. Read the text or guide as it arrives.
+   - Write down your first reactions now. They fade once you know why it was built that way.
+3. **Then read the merged diff** and its recorded size, and last the plan.
 
-Open other code, or run a focused check, only to settle a specific doubt. Never run full suites or switch a primary checkout; read with `git show origin/<base>:<path>`.
+Read merged code with `git show origin/<base>:<path>`; never switch a primary checkout. Run a focused check to settle a specific doubt, never a full suite.
 
-## The five questions
+## Four questions
 
-### 1. Deterministic code or AI judgment: is it the right one?
+### 1. Is it good to use?
 
-**The most important question**, and the mistake you are least likely to notice: most software you learned from was written before a program could hand judgment to a model. [Pragmatic engineering](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment) owns the full rule.
+Think of the tenth time, on a busy day, not of the demo. Does he get what he came for at a glance, or must he search, decode, click or wait? Is something hard to read, easy to miss, in the way, or shown or done at the wrong moment? Does it do something he would not expect or would have to undo? Does it fit what is around it?
 
-- **Code** for procedures that must run the same way every time, facts, arithmetic, safety and declared formats.
-- **AI** for meaning, intent, progress and whatever varies case by case. Code that needs another edge case after every fix has crossed this line.
-- **Often both:** code gathers the facts, AI judges them, code validates the action.
+### 2. Does the whole still make sense?
 
-**Parsing prose to get a deterministic answer is the worst form.** It looks precise, passes its tests and fails silently when the wording changes. Signs: word lists or patterns applied to prose or to the purpose of a shell command, an "unclear" result for whatever the rules cannot place, and tests that are mostly tables of phrases. Matching one fixed marker, where a miss is harmless, is fine. Anything beyond that needs a strong reason; otherwise the verdict is **Reconsider**, however small the code.
+Look beyond the change. With this in place, what is now redundant, said twice or no longer needed, **including the new part itself**? Would anyone miss it? Do two things now do nearly the same job in different ways? If a simpler idea would serve the request better, name it.
 
-The opposite counts too: prose asking a model to repeat a procedure that should be one command.
+### 3. Is it the simplest solid solution?
 
-> A closing step sorted a session's commands into work phases with string rules. The fix kept an exact count in code and let the session explain how it spent its time.
+- **Right tool:** code for facts, fixed procedures and safety; AI for meaning and judgment. Code that sorts or interprets prose with rules is wrong however small it is.
+- **Right size:** what could be deleted, reused or merged, in code, tests and guides? Is it built for needs nobody has?
+- **Real cause:** is the problem gone, or only its symptom, such as a longer timeout, a retry or an exception?
+- **Next change:** will the next session have less to read and one obvious place to work, or more?
 
-> A repair tool computed which side of a difference should win, and said "unclear" when its rules ran out. The fix kept the evidence and safety checks in code and gave the interpretation to an AI session.
+### 4. Does it hold up?
 
-### 2. Is it the right size, in the right place?
+Pick the one or two promises that would hurt him most if broken: something hidden, lost, wrong, stuck or done twice. Follow each through the merged code with a realistic sequence, including things that arrive in an unusual order, more than once or while something else runs. Do not take the plan's, the tests' or the release note's word for it. Name the sequence that breaks it, or say which promises you followed.
 
-Compare each category with the request, not the plan. Size tells you where to look; it is not a finding. What could be deleted, reused or merged?
+## What to report
 
-- **Code:** a second path beside an existing one, options nobody asked for, guards against impossible cases, test-only code in the product.
-- **Prose** (docs, skills, prompts): it is not free. Every session that loads it pays for it, and the more there is, the likelier a model misses the line that matters. Look for rules stated twice, history, obvious advice and exceptions nobody needs. An added rule should earn its place, or replace one.
-- **Place:** can the next session find this by opening only the branch its task touches?
-- **UI:** open the captures in `scratch.noindex/<epic>/<task>/evidence/screenshots/` before judging from code; without one, say the UI was not judged. Does the new element fit beside its neighbours, or does it shout? Does it use existing controls and follow the repository's UI rules?
+Report what the operator would want to know or change. Leave out wording preferences, rare edge cases and anything a check already covers.
 
-> Dropping a file into the chat kept two copies on disk, one for the draft and one for the sent message. One copy serves both.
+- **Worth fixing now:** reopening the task is justified by this point alone. That includes a defect he would really meet, such as lost data, a stuck run or a wrong number. When real data can show how often it happens, look before you report it.
+- **Small improvements:** things he would notice but nobody would reopen a task for. They are collected and fixed together, so do not hold them back and do not let them change the verdict.
 
-### 3. Is it a real fix?
-
-Look for a symptom treated as the cause, a check satisfied in form only, or a raised limit: a longer timeout, a retry, a new exception or suppression.
-
-> A lint rule rejected empty error handlers. The change moved the empty handler into a named function, which the rule did not recognize.
-
-> A slow test suite got a longer timeout, then parallel workers. Every run still did the same thousands of Git calls.
-
-### 4. Is it complete?
-
-Work shrinks quietly: a class of problem becomes a list of files, or a hard case becomes "out of scope" without the operator deciding that. After a rewrite or removal, check that what disappeared was meant to go.
-
-> The request was to remove a kind of test. The plan listed 27 files, the worker cleaned exactly those, and the rest stayed.
-
-### 5. Are the tests worth their cost?
-
-Is each behavior proven once, at the cheapest layer that can prove it? Look for heavy fixtures, real waits, repeated setup and tests that restate the implementation. Compare CI time with the targets in the epic's `repos.json`. Does the evidence support what the handoff claims?
-
-## What is worth a finding
-
-A finding means reopening a task, another PR and another CI run. A small flaw that later work will copy can be worth it; a larger one in a quiet corner may not.
-
-- **Ask of each finding: would the operator thank you for reopening the task for this alone?** Correct is not enough. If the best one is a few lines saved or a tidier check, the verdict is **Keep**; mention it in one line at most.
-- **A defect a user would meet always counts**, such as lost data, a stuck run or output that breaks. Confirm it with a focused check when you can, and say so when you could not. This is not a general bug hunt.
-- At most three, most valuable first. Each names the place, the problem, the better alternative and the gain.
-- Leave alone readability polish, style, and anything a guardrail already checks.
-- Report a **missing guardrail** separately, when a mistake is likely to return and can be checked mechanically. A large checker for a rare mistake is worse than the mistake.
+At most three of each, most valuable first. Say what he experiences, then what you would do instead. "None" is a good answer.
 
 ## The verdict
 
-- **Keep:** the normal result.
-- **Follow up:** worth keeping, with findings worth a PR.
-- **Reconsider:** the approach is wrong. Name the one you would take instead.
+- **Keep:** good as it is, small improvements aside.
+- **Follow up:** worth keeping, with something worth fixing now.
+- **Reconsider:** it should work differently or not exist. Say what you would do instead.
 
-Append the Markdown below with `pivan-harness trace append <task>/review.md --note Review --stdin`, then give the same text as your final reply. Write for the operator in plain words. Keep it under 300 words and make it stand alone.
+Append the Markdown below with `pivan-harness trace append <task>/review.md --note Review --stdin`, then give the same text as your final reply. Write in plain words, under 300 words, so that it stands alone:
 
 ```markdown
-**Keep.** <Or Follow up or Reconsider. Say whether it does what was asked and what the operator would notice.>
+**Keep.** <Or Follow up or Reconsider. What it is like to use, in one or two sentences.>
 
-**Why.** <Say why, including whether the size fits the request.>
+**First glance.** <On screen only: what stands out, what he came for, and where they differ.>
 
-**Findings.** None. <Or number them, most important first. Start each with a short bold title. Name the place, problem, alternative, gain and whether it came from the plan or build.>
+**Worth fixing now.** None. <Or a numbered list.>
 
-**Missing guardrail.** <The mistake and the cheapest check. Omit if none.>
+**Small improvements.** None. <Or a numbered list.>
 
-**Long term.** <Easier, the same or harder to maintain and extend, and why.>
+**Does it belong?** <What is redundant now, and whether the solution is the right size.>
 
-**Not checked.** <What this review does not cover.>
+**Holds up?** <Which promises you followed through the code, and what happened.>
+
+**Not checked.** <What you could not judge.>
 
 <Task, PRs, merge commit and reviewer model.>
 ```
 
 ## Afterwards
 
-Whoever decides on a review appends one bullet with the outcome to the task's trace: kept, findings rejected and why, no review needed and why, or a follow-up judged from its handoff.
+Whoever decides on the review appends a bullet to the task's trace: kept, rejected and why, no review needed and why, or a follow-up judged from its handoff.
 
 ```bash
 pivan-harness trace append <task>/trace.md --note "Review decided" --stdin
 ```
 
-Write that note exactly: Duty reads the heading alone. Accepted findings need no entry, because `task-reopen` records them and the task is judged again at its next finish.
+Keep the note exact: Duty reads the heading alone. If the task reopens, `task-reopen` records the decision instead; judge it again when it finishes.
 
-The [session handling follow-up](../epic/assistant.md#merges-done-replies-and-friction) picks the findings to act on within the agreed goal. The operator decides on reopening after a review they requested, or when the goal would change. A fresh worker on the reopened task makes the fix. If the code shows a finding is wrong, it says so with evidence and stops.
-
-You do not make the fix, because nobody independent would then have looked at it. Your session is closed once the verdict is processed. Only a large or risky fix gets a new review: did it resolve the finding without adding more than it removed?
+The [session handling follow-up](../epic/assistant.md#have-merged-work-reviewed) handles findings and closes the reviewer. Ask the operator before reopening work they asked to have reviewed or changing the goal. A fresh worker makes the fix; if the code disproves a finding, the worker shows the evidence and stops. Review the fix again only if it is large or risky.
