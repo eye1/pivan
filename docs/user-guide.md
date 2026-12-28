@@ -195,9 +195,9 @@ Turn it off in App Settings → AI sessions → **Duty**. Keep it on for one Mac
 
 ## Keeping an eye on cost
 
-![The Indicators tab of a session](images/indicators-summary.webp)
+![Indicators with session totals, timing, context and lists of tool calls and files read](images/indicators-summary.webp)
 
-Every session shows its model, context use and cost in the bar under the input box. The **Indicators** tab breaks a session down: cost, calls, cache hits, where the time went, and which tool calls and file reads were the largest. For the whole task, open [**Details** → **Sessions**](kanban-workflows.md#task-sessions).
+Every session shows its model, context use and cost in the bar under the input box. The **Indicators** tab breaks a session down: cost, calls, cache hits, where the time went, and which tool calls took the longest and which results and file reads were largest. For the whole task, open [**Details** → **Sessions**](kanban-workflows.md#task-sessions).
 
 Three settings change cost the most:
 

@@ -70,29 +70,9 @@ describe("persisted read-size lifecycle", () => {
     expect(expected.rows).toHaveLength(1);
     expect(expected.rows[0]).toMatchObject({ bytes: measuredBytes * 2, readCount: 3 });
     let loaded = piRpcSlice.reducer(initial, activityLoaded({ sessionId, entries: results }));
-    const metrics = (model: ReturnType<typeof deriveLargestExactFileReads>) => ({
-      ...model,
-      rows: model.rows.map(({ contributions: _contributions, ...row }) => row),
-    });
-    expect(
-      expected.rows[0].contributions.every(
-        (call) =>
-          call.offset === 20 &&
-          call.limit === 21 &&
-          call.resultRef === null &&
-          call.durationMs === 1,
-      ),
-    ).toBe(true);
-    const savedContributions = expected.rows[0].contributions.map((call) => {
-      const index = Number(call.toolUseId!.slice("read-".length));
-      const result = results[index * 2 + 1];
-      if (result.type !== "tool-result") throw new Error("missing recorded read result");
-      return { ...call, durationMs: null, durationBasis: null, resultRef: result.hydrateRef };
-    });
     const assertMetrics = () => {
       const actual = deriveLargestExactFileReads(loaded.sessions[sessionId].activityLog);
-      expect(metrics(actual)).toEqual(metrics(expected));
-      expect(actual.rows[0].contributions).toEqual(savedContributions);
+      expect(actual).toEqual(expected);
       expect(deriveLargestExactToolResults(loaded.sessions[sessionId].activityLog).rows).toEqual(
         [],
       );

@@ -102,7 +102,7 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 
 ## Numbers-only session statistics
 
-**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Nohup calls, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. The context treemap is followed by a narrow region with Model above Thinking. Those values mirror the Session status bar and show `—` when unavailable. Model displays the provider above the name when separated by a slash; long names may wrap and the tooltip retains the full value. All four regions sit side by side when wide, form two rows at intermediate widths, and stack when narrow. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
+**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first with Nohup calls when a match is known, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. The context treemap is followed by a narrow region with Model above Thinking. Those values mirror the Session status bar and show `—` when unavailable. Model displays the provider above the name when separated by a slash; long names may wrap and the tooltip retains the full value. All four regions sit side by side when wide, form two rows at intermediate widths, and stack when narrow. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
 
 **Definitions.**
 
@@ -134,11 +134,9 @@ replaces this observation rather than preserving a lifetime counter.
 
 Full-session coverage is always unknown: saved activity is a bounded tail with no
 completeness flag. The concise hint states this, including unavailable inputs when
-present. A positive number is the known available match count; no proven match with
-unknown inputs renders `—`, while known empty available activity renders `0`.
-Missing selected-session data also renders `—`. Only a positive count is a native
-button: it explicitly inspects the most recent proven exact ID through existing AI
-Trace. Previous/Next stays unfiltered; new activity never pins automatically.
+present. Indicators shows the count only when at least one match is known, even
+if some inputs are unavailable. The count opens the most recent known match in
+AI Trace. Previous/Next stays unfiltered; new activity never pins automatically.
 Session/path/history-generation guards reject obsolete gestures.
 
 ## Session-wide cache hit rate

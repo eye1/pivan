@@ -216,7 +216,7 @@ total, live and after reopen. The real Bash delegate is covered separately by
 
 ## Indicators widget evidence fixture
 
-**`pi-fidelity` widget evidence.** The `widget-evidence` scenario persists twelve file reads, twelve distinct-generation context reads, twelve large non-read results and twelve failed calls with synthetic timing. Click each Indicators wrench and inspect its destination prompt and source-file pointers. `widget-evidence-live` keeps the session active for click-time checks before history refresh. The fixture runs no tools, publishes nothing and contacts no provider. Resume the source to exercise physical-line history, and a destination to check source-task inference isolation.
+**`pi-fidelity` widget evidence.** The `widget-evidence` scenario persists twelve file reads, twelve distinct-generation context reads, twelve large results other than reads, and twelve failed calls with synthetic timing. `widget-evidence-live` keeps the session active so the lists can be checked before history refresh. Resume the session to check that recorded rows still appear and their tool calls open in AI Trace. The fixture runs no tools, publishes nothing and contacts no provider.
 
 <a id="quiet-context-chart-sample"></a>
 

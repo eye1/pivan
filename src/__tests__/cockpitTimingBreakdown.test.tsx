@@ -114,8 +114,6 @@ describe("Cockpit timing presentation", () => {
       "Cache hit",
       "Calls",
       "Avg first",
-
-      "Nohup calls",
       "Compactions",
       "Operator replies",
       "Total",
@@ -150,8 +148,6 @@ describe("Cockpit timing presentation", () => {
       "Cache hit",
       "Calls",
       "Avg first",
-
-      "Nohup calls",
       ...labels,
     ]);
     expect(metrics.querySelectorAll(".cockpit-call-statistics-extra")).toHaveLength(
@@ -168,7 +164,7 @@ describe("Cockpit timing presentation", () => {
     expect(widget.querySelector(".cockpit-call-statistics-extra")).toBeNull();
     expect(
       widget.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(11);
+    ).toHaveLength(10);
     expect(widget.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
   });
   it("omits provenance and samples the timing note without moving metrics", () => {
@@ -196,7 +192,7 @@ describe("Cockpit timing presentation", () => {
     expect(metrics.lastElementChild?.classList.contains("cockpit-call-statistics-extra")).toBe(
       true,
     );
-    expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(7);
+    expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(6);
     const note = document.querySelector(".cockpit-timing-note")!;
     expect(note.textContent).toBe("");
     view.rerender(
@@ -316,7 +312,7 @@ describe("Cockpit timing presentation", () => {
       document.querySelectorAll(
         ".cockpit-call-statistics-values:not(.cockpit-call-statistics-extra) > div",
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(4);
     const slice = document.querySelector(".cockpit-timing-slice")!;
     expect(slice.classList.contains("cockpit-timing-idle")).toBe(true);
     expect(slice.tagName).toBe("circle");

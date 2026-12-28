@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Blog shot 5: Indicators and the efficiency view: failed calls, large outputs, calls and large skill reads.",
+  "description": "Indicators with session totals, timing, context and populated tool and file lists.",
   "steps": [
     {
       "scenePatch": [
@@ -29,10 +29,12 @@
       ]
     },
     {
-      "waitForText": "Largest"
+      "waitForText": "1 wasted",
+      "selector": ".task-cockpit-failed-tools-widget"
     },
     {
       "capture": "indicators",
+      "selector": ".task-cockpit-general-stack",
       "settleMs": 800
     }
   ]

@@ -6,6 +6,7 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { rawToolUseId } from "../shared/piToolIdentity";
 import { qualifyingDuration, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
 
 const missingPath = "cat: x: No such file or directory";
@@ -30,6 +31,29 @@ const compact = (id: string, extra = {}): Extract<PiRpcActivityEntry, { type: "c
   detail: missingPath,
   ts: 7000,
   ...extra,
+});
+
+it.each([
+  [
+    "retained ID",
+    compact("view", { toolUseId: "retained", hydratedEntry: result("other") }),
+    "retained",
+  ],
+  ["matching hydrated entry", compact("view", { hydratedEntry: result("saved") }), "saved"],
+  [
+    "hydration reference",
+    compact("view", { hydrateRef: { sessionPath: "/saved.jsonl", toolUseId: "ref" } }),
+    "ref",
+  ],
+  [
+    "wrong hydrated kind",
+    compact("tool-result:view", {
+      hydratedEntry: { type: "tool-use", id: "wrong", name: "bash", input: {}, ts: 1 },
+    }),
+    null,
+  ],
+] as const)("gets the deduplication ID from %s without using the UI key", (_, entry, id) => {
+  expect(rawToolUseId(entry)).toBe(id);
 });
 
 describe("General tool targets match AI Trace", () => {

@@ -278,7 +278,6 @@ describe("deriveLongestLastingToolCalls", () => {
       expect.objectContaining({
         name: "bash",
         inputSummary: command,
-        inputDetail: command,
         durationMs: qualifyingDuration(25_678),
       }),
     );
@@ -492,11 +491,9 @@ describe("deriveLargestExactToolResults", () => {
       expect.objectContaining({
         name: "bash",
         inputSummary: command,
-        inputDetail: command,
         bytes: qualifyingResultBytes(),
       }),
     );
-    expect(result.rows[0].inputDetail).not.toBe("shell command");
   });
 
   it("keeps full tool-use input ahead of streaming or compact fallbacks", () => {
@@ -542,7 +539,6 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.rows[0].inputSummary).toBe(fullCommand);
-    expect(result.rows[0].inputDetail).toBe(fullCommand);
   });
 
   it("keeps streaming input ahead of compact fallbacks when full tool-use is unavailable", () => {
@@ -580,7 +576,6 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.rows[0].inputSummary).toBe(streamingCommand);
-    expect(result.rows[0].inputDetail).toBe(streamingCommand);
   });
 
   it("keeps session-wide top results after older non-read activity compacts", () => {
@@ -625,7 +620,7 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.belowThresholdExactResultCount).toBe(0);
   });
 
-  it("keeps General largest result details bounded instead of duplicating full bodies", () => {
+  it("bounds the largest result row preview without truncating the measured size", () => {
     const largeBody = `${"x".repeat(qualifyingResultBytes(880))}UNRETAINED_TAIL`;
     const largeInput = { payload: "y".repeat(6_000) };
     const log: PiRpcActivityEntry[] = [
@@ -646,10 +641,8 @@ describe("deriveLargestExactToolResults", () => {
 
     expect(row.bytes).toBe(largeBody.length);
     expect(row.preview.length).toBeLessThanOrEqual(181);
-    expect(row.detail.length).toBeLessThan(2_300);
-    expect(row.detail).not.toContain("UNRETAINED_TAIL");
-    expect(row.inputDetail.length).toBeLessThan(2_300);
-    expect(row.inputDetail).toContain("Detail preview truncated");
+    expect(row.preview).not.toContain("UNRETAINED_TAIL");
+    expect(row.inputSummary.length).toBeLessThanOrEqual(121);
   });
 
   it("excludes read tool results from Largest tool results", () => {
@@ -1405,13 +1398,6 @@ describe("inferred Bash file reads", () => {
       ["exact", src, exactBytes, 1],
     ]);
     expect(model.rows[0]).toMatchObject({ sizeLabel: "≈ 14 KB", fileName: "big.ts" });
-    expect(model.rows[0].contributions.map((call) => call.toolUseId)).toEqual(["bash-1", "bash-2"]);
-    expect(model.rows[0].contributions[0]).toMatchObject({
-      name: "bash",
-      returnedBytes: null,
-      exactResultBytes: null,
-      inferred: { command: "cat", estimatedBytes: 7_000 },
-    });
     for (const field of [
       "completedReadCount",
       "exactReadCount",
@@ -1461,10 +1447,6 @@ describe("inferred Bash file reads", () => {
         size: expect.objectContaining({ bytes: 900, label: "≈ 900 B" }),
       }),
     ]);
-    expect(context.contextLoads[0].contributions[0]).toMatchObject({
-      toolUseId: "bash-1",
-      inferred: { estimatedBytes: 900 },
-    });
     expect(context.contextLoadTotalSize).toEqual(exactOnly.contextLoadTotalSize);
     expect(context.contextLoadInferredTotalSize).toMatchObject({
       availableReads: 1,

@@ -127,8 +127,6 @@
     "src/__tests__/canvasEnvironment.test.ts": "dom",
     "src/__tests__/captureSelfScreenshot.test.ts": "dom",
     "src/__tests__/cockpitGeneralCorrelation.test.ts": "node",
-    "src/__tests__/cockpitOptimizationSourceSession.test.tsx": "dom",
-    "src/__tests__/cockpitPrelaunchSelection.test.tsx": "dom",
     "src/__tests__/cockpitReadModelLifetime.test.ts": "dom",
     "src/__tests__/cockpitRepositoryInspection.test.tsx": "dom",
     "src/__tests__/cockpitTimingBreakdown.test.tsx": "dom",
@@ -279,7 +277,7 @@
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
     "src/__tests__/CockpitEpicTrace.test.tsx": 6060,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
-      "bytes": 15906,
+      "bytes": 14083,
       "reason": "Keep file list, identity and inferred-row fixtures qualifying independently of the read cutoff."
     },
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": {
@@ -455,14 +453,6 @@
     "src/__tests__/builtInsBrowser.test.tsx": {
       "bytes": 10503,
       "reason": "Mock the new lazy Monaco seam without changing built-in document assertions."
-    },
-    "src/__tests__/cockpitOptimizationSourceSession.test.tsx": {
-      "bytes": 5243,
-      "reason": "Keep the source-session fixture using the real store's role-specific default snapshot."
-    },
-    "src/__tests__/cockpitPrelaunchSelection.test.tsx": {
-      "bytes": 5910,
-      "reason": "Verify widget confirmation starts in the background and respects opener and destination focus."
     },
     "src/__tests__/cockpitReadModelLifetime.test.ts": 7661,
     "src/__tests__/cockpitRepositoryInspection.test.tsx": {
@@ -667,7 +657,7 @@
       "reason": "Share actual ESLint configuration across architecture probes that require nonexistent file paths."
     },
     "src/__tests__/__mocks__/tauri.ts": 2548,
-    "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 7107,
+    "src/__tests__/__snapshots__/cockpitGeneralCorrelation.test.ts.snap": 5852,
     "src/__tests__/callbackCapture.ts": 1694,
     "src/__tests__/factories/branchHealth.ts": 3501,
     "src/__tests__/factories/ci.ts": 1413,

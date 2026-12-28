@@ -45,29 +45,10 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
   const entry = log[log.length - 1];
   const prefix = entry.type === "compact" ? "compact-" : "";
   const key = entry.type === "compact" ? entry.id : "call:/1";
-  const evidence = {
-    ...(entry.type === "compact" &&
-    entry.toolUseId &&
-    entry.hydratedEntry?.type === "tool-result" &&
-    entry.hydratedEntry.toolUseId !== entry.toolUseId
-      ? { conflictingHydration: { toolUseId: entry.hydratedEntry.toolUseId, reference: null } }
-      : {}),
-    exactResultBytes: qualifyingResultBytes(),
-    durationMs: qualifyingDuration(),
-    durationBasis: "observed",
-    inputRef: null,
-    resultRef: null,
-    toolUseId:
-      entry.type === "compact"
-        ? (entry.toolUseId ??
-          (entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : null))
-        : "call:/1",
-  };
   expect(deriveLargestExactToolResults(log)).toEqual({
     rows: [
       {
         ...size,
-        evidence,
         id: `${prefix}tool-result:${key}:9000`,
         bytes: qualifyingResultBytes(),
         sizeLabel: expectedSizeLabel(qualifyingResultBytes()),
@@ -84,7 +65,6 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
     rows: [
       {
         ...duration,
-        evidence,
         id: `${prefix}tool-duration:${key}:9000`,
         durationMs: qualifyingDuration(),
         durationLabel: expectedDurationLabel(qualifyingDuration()),
@@ -100,14 +80,11 @@ const fullPresentation = {
   toolId: "call:/1",
   name: "correlated",
   kind: "file",
-  input: use.input,
   inputSummary: "/input",
-  inputDetail: "command",
   filePath: "/input",
   isError: false,
   status: "done",
   preview: "output",
-  detail: "Result preview:\noutput",
   ts: 9000,
 };
 
@@ -130,12 +107,9 @@ describe("General result presentation compatibility", () => {
       ...fullPresentation,
       name: "custom",
       kind: "tool",
-      input,
       inputSummary: input === undefined ? "input unavailable" : "{}",
-      inputDetail: input === undefined ? "Input unavailable for this compacted result." : "{}",
       filePath: null,
       preview: "metadata",
-      detail: "metadata\n\nResult preview:\nmetadata",
     });
   });
 
@@ -148,7 +122,6 @@ describe("General result presentation compatibility", () => {
       isError: true,
       status: "error",
       preview: "detail",
-      detail: "result meta\n\nmeta\n\ndetail",
     };
     expectRows(
       [
@@ -196,17 +169,14 @@ describe("General result presentation compatibility", () => {
     );
   });
 
-  it("ignores wrong-kind hydration and preserves empty compact preview versus fallback detail", () => {
+  it("ignores wrong-kind hydration and preserves an empty compact preview", () => {
     const presentation = {
       ...fullPresentation,
       name: "tool",
       kind: "tool",
-      input: undefined,
       filePath: null,
       inputSummary: "input unavailable",
-      inputDetail: "Input unavailable for this compacted result.",
       preview: "",
-      detail: "Compacted result; exact content unavailable.",
     };
     expectRows(
       [compact({ title: "unknown", hydratedEntry: use, detail: "", meta: "" })],
@@ -221,15 +191,8 @@ describe("General result presentation compatibility", () => {
     const size = deriveLargestExactToolResults(log).rows[0];
     const duration = deriveLongestLastingToolCalls(log).rows[0];
     for (const row of [size, duration]) {
-      expect(row.input).toBe(text);
       expect(row.inputSummary).toBe(`${text.slice(0, 120)}…`);
-      expect(row.inputDetail).toBe(
-        `${text.slice(0, 2000)}…\n\n[Detail preview truncated; exact byte totals remain available above.]`,
-      );
       expect(row.preview).toBe(`${text.slice(0, 180)}…`);
-      expect(row.detail).toBe(
-        `Result preview:\n${text.slice(0, 2000)}…\n\nFull result body omitted from the General summary to keep Cockpit memory bounded.`,
-      );
     }
   });
 });

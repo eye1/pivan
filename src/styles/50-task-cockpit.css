@@ -948,7 +948,7 @@ button.task-inline-link {
   gap: 3px;
 }
 
-.cockpit-call-statistics-values:not(.cockpit-call-statistics-extra) > div:last-child {
+.cockpit-nohup-row {
   grid-column: span 2;
 }
 

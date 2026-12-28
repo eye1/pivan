@@ -85,12 +85,11 @@ def test_fidelity_continuation_uses_the_selected_original_parent_chain(tmp_path)
     assert replies[-1]["data"]["entries"] == entries
 
 
-def test_widget_fixture_retains_complete_raw_calls_and_captures_analysis_without_execution(tmp_path):
+def test_widget_fixture_retains_complete_raw_calls_without_execution(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
-    prompt = "You are a dedicated Pivan widget-analysis session launched from an Indicators widget wrench."
-    commands = [{"type": "prompt", "message": "widget-evidence"}, {"type": "prompt", "message": prompt}, {"type": "get_entries"}]
+    commands = [{"type": "prompt", "message": "widget-evidence"}, {"type": "get_entries"}]
     result = subprocess.run([sys.executable, str(DRIVER)], input="\n".join(json.dumps(command) for command in commands) + "\n", text=True, capture_output=True, timeout=10,
                             env={**os.environ, "HOME": str(tmp_path / "home"), "PIVAN_WORKSPACE_ROOT": str(workspace)})
     assert result.returncode == 0, result.stderr
@@ -99,7 +98,6 @@ def test_widget_fixture_retains_complete_raw_calls_and_captures_analysis_without
     assert len(calls) == 48
     assert sum(call["isError"] for call in calls) == 12
     entries = events[-1]["data"]["entries"]
-    assert entries[-1]["message"]["content"] == prompt
     assert len([entry for entry in entries if entry["message"]["role"] == "toolResult"]) == 48
     args = entries[1]["message"]["content"][0]["arguments"]
     assert args["offset"] == 0 and args["limit"] == 80

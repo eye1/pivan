@@ -14,7 +14,6 @@ export function ManualPiSessionDialog({
   description = "Choose optional model and thinking settings for this session.",
   startLabel = "Start session",
   startingLabel = "Starting…",
-  restoreFocusOnStart = false,
 }: {
   onCancel: () => void;
   onStart: (overrides?: PiSessionOverrides) => void | Promise<void>;
@@ -22,7 +21,6 @@ export function ManualPiSessionDialog({
   description?: string;
   startLabel?: string;
   startingLabel?: string;
-  restoreFocusOnStart?: boolean;
 }) {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -31,19 +29,17 @@ export function ManualPiSessionDialog({
   const [pickerOpen, setPickerOpen] = useState(false);
   const submitting = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const restoreFocusRef = useRef<"always" | "if-unclaimed" | "never">("always");
+  const restoreFocusRef = useRef(true);
   useEffect(() => {
     const opener = document.activeElement;
     cancelRef.current?.focus();
     return () => {
-      const restore =
-        restoreFocusRef.current === "always" ||
-        (restoreFocusRef.current === "if-unclaimed" && document.activeElement === document.body);
-      if (restore && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (restoreFocusRef.current && opener instanceof HTMLElement && opener.isConnected)
+        opener.focus();
     };
   }, []);
   const cancel = () => {
-    restoreFocusRef.current = "always";
+    restoreFocusRef.current = true;
     onCancel();
   };
   useModalEscapeClose(cancel, !pickerOpen);
@@ -51,7 +47,7 @@ export function ManualPiSessionDialog({
   async function handleSubmit() {
     if (submitting.current) return;
     submitting.current = true;
-    restoreFocusRef.current = restoreFocusOnStart ? "if-unclaimed" : "never";
+    restoreFocusRef.current = false;
     setStarting(true);
     setStartError(null);
     try {
@@ -59,7 +55,7 @@ export function ManualPiSessionDialog({
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
       submitting.current = false;
-      restoreFocusRef.current = "always";
+      restoreFocusRef.current = true;
       setStarting(false);
     }
   }

@@ -50,10 +50,7 @@ describe("TaskCockpitTabs presentation", () => {
 describe("TaskCockpitTabs approved help text", () => {
   const approved: Array<[string, string]> = [
     ["Session", "AI conversation feed."],
-    [
-      "Indicators",
-      "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
-    ],
+    ["Indicators", "Session cost, timing, tool calls, and files read."],
     ["Plan", "Task\u2019s implementation plan."],
     ["Tech Spec", "Task\u2019s technical specification."],
     ["Checklist", "Task\u2019s progress."],

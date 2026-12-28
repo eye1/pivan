@@ -157,7 +157,7 @@ export type PiRpcActivityEntry =
       title: string;
       detail?: string;
       toolInputDetailSource?: "command";
-      readArguments?: import("./piToolEvidence").ReadArguments;
+      readArguments?: { path?: string };
       meta?: string;
       originalType: string;
       hasLineBreak?: boolean;

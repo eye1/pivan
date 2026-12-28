@@ -612,9 +612,9 @@ describe("exclusive current-connection timing", () => {
     expect(row.textContent).toContain("$0.00");
     expect(
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
-    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(8);
+    expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(7);
     expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(9999));

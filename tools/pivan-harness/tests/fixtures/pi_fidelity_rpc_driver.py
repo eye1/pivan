@@ -311,10 +311,6 @@ def main():
 
             run_tool_links(workspace, identity, emit, persist, settle)
             continue
-        if text.startswith("You are a dedicated Pivan widget-analysis session"):
-            active = False
-            emit({"type": "agent_settled", "aborted": False})
-            continue
         call_id = str(uuid.uuid4())
         call = {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": "echo offline-fixture"}}
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_start", "contentIndex": 0, "id": call_id, "toolName": "bash"}})

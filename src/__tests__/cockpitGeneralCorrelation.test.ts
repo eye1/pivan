@@ -63,22 +63,17 @@ function models(log: PiRpcActivityEntry[]) {
 function correlation(log: PiRpcActivityEntry[]) {
   const { durations, results, reads } = models(log);
   const toolRows = (rows: Array<(typeof durations.rows)[number] | (typeof results.rows)[number]>) =>
-    rows.map(({ id, ts, toolId, name, inputSummary, inputDetail, filePath }) => ({
+    rows.map(({ id, ts, toolId, name, inputSummary, filePath }) => ({
       id: id.replace(`:${ts}`, ":<timestamp>"),
       toolId,
       name,
       inputSummary,
-      inputDetail,
       filePath,
     }));
   return {
     durations: toolRows(durations.rows),
     results: toolRows(results.rows),
-    reads: reads.rows.map(({ filePath, readCount, contributions }) => ({
-      filePath,
-      readCount,
-      contributions: contributions.map(({ toolUseId }) => toolUseId),
-    })),
+    reads: reads.rows.map(({ filePath, readCount }) => ({ filePath, readCount })),
   };
 }
 
@@ -170,10 +165,10 @@ describe("General correlation compatibility", () => {
     const log = [use(), result({ ts: qualifyingDuration(1_000) })];
     const first = models(log);
     expect(first.durations.rows[0].durationMs).toBe(qualifyingDuration());
-    expect(first.results.rows[0].input).toEqual({ command: "full command" });
+    expect(first.results.rows[0].inputSummary).toBe("full command");
     models([use({ input: { command: "replacement" } })]);
     expect(models(log)).toEqual(first);
     expect(models([result()]).durations.rows).toEqual([]);
-    expect(models([result()]).results.rows[0].input).toBeUndefined();
+    expect(models([result()]).results.rows[0].inputSummary).toBe("input unavailable");
   });
 });

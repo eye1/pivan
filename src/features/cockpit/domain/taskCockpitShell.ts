@@ -18,8 +18,7 @@ export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
 
 const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   session: "AI conversation feed.",
-  general:
-    "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
+  general: "Session cost, timing, tool calls, and files read.",
   brief: "The brief linked to this session.",
   plan: "Task’s implementation plan.",
   "tech-spec": "Task’s technical specification.",

@@ -61,8 +61,6 @@ it.each([1, 12])(
       "Cache hit",
       "Calls",
       "Avg first",
-
-      "Nohup calls",
       "Compactions",
       "Total",
       "Model wait",

@@ -4,7 +4,6 @@ import type {
   ReadResultSizeMetadata,
 } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
-import { recordedReadArguments } from "./piToolEvidence";
 
 export function isHydratableActivityType(type: string): boolean {
   return ["text", "thinking", "tool-use", "tool-result", "user-input", "initial-prompt"].includes(
@@ -187,13 +186,14 @@ function compactActivityEntry(
         ts: entry.ts,
         ...compactHydrationFields(entry),
       };
-    case "tool-use":
+    case "tool-use": {
+      const inputPath = toolInputPath(entry.input);
       return {
         type: "compact",
         id: `tool-use:${entry.id}`,
         title: `Tool: ${entry.name}`,
         detail: toolInputDetail(entry.input),
-        ...(!toolInputPath(entry.input) &&
+        ...(!inputPath &&
         typeof (entry.input as Record<string, unknown> | null)?.command === "string" &&
         toolInputDetail(entry.input) === (entry.input as Record<string, unknown>).command
           ? { toolInputDetailSource: "command" as const }
@@ -204,11 +204,12 @@ function compactActivityEntry(
         toolUseId: entry.id,
         toolName: entry.name,
         ...(isReadEquivalentTool(entry.name)
-          ? { readArguments: recordedReadArguments(entry.input) }
+          ? { readArguments: typeof inputPath === "string" && inputPath ? { path: inputPath } : {} }
           : {}),
-        ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
+        ...(inputPath ? { filePath: inputPath } : {}),
         ...compactHydrationFields(entry),
       };
+    }
     case "tool-result": {
       const diffMeta = entry.diffPayload?.hunks?.length
         ? ` · ${entry.diffPayload.hunks.length} hunks`

@@ -1,49 +1,11 @@
 import { expect, it } from "vitest";
 import {
-  matchesCockpitLaunchOrigin,
-  widgetAnalysisDisabledReason,
-  type CockpitLaunchFacts,
-} from "../features/cockpit/domain/cockpitLaunchOrigins";
-import {
   eligibleDebugHydration,
   isDebugHydrationCurrent,
 } from "../features/cockpit/domain/debugHydrationRules";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 const path = "/source.jsonl";
-const taskPath = "/ws/epics/E0005-pivan/T2266-source";
-const origin = {
-  workspaceRoot: "/ws",
-  sourceSessionId: "source",
-  cockpitId: 1,
-  rawSessionPath: path,
-  taskPath,
-  registered: true,
-  hasRpcSession: true,
-} satisfies CockpitLaunchFacts;
-
-it.each<[string, Partial<CockpitLaunchFacts>]>([
-  ["workspace", { workspaceRoot: "/other" }],
-  ["live cockpit", { cockpitId: 2 }],
-  ["RPC mapping", { sourceSessionId: "other" }],
-  ["registration", { registered: false }],
-  ["RPC session", { hasRpcSession: false }],
-  ["task", { taskPath: "/different" }],
-  ["raw path", { rawSessionPath: "/other.jsonl" }],
-])("rejects a stale launch origin after the %s changes", (_, changes) => {
-  expect(matchesCockpitLaunchOrigin(origin, origin)).toBe(true);
-  expect(matchesCockpitLaunchOrigin(origin, { ...origin, ...changes })).toBe(false);
-});
-
-it("reports disabled action reasons in order, and allows a registered taskless widget", () => {
-  expect(widgetAnalysisDisabledReason(false, { ...origin, registered: false })).toBe(
-    "Load a workspace before opening an analysis session.",
-  );
-  expect(widgetAnalysisDisabledReason(true, { ...origin, hasRpcSession: false })).toBe(
-    "Select an available source session.",
-  );
-  expect(widgetAnalysisDisabledReason(true, { ...origin, taskPath: null })).toBeNull();
-});
 
 const compact: Extract<PiRpcActivityEntry, { type: "compact" }> = {
   type: "compact",
