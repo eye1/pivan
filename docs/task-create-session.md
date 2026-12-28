@@ -223,8 +223,9 @@ normally against disposable Git/workspace roots. To check a late model refusal,
 add `session-watch-smoke` and `delay-model-refusal` at the prepared fixture root.
 Send `delegate model-refused` from the caller. Verify the helper times out as
 `unknown`, two model attempts reach Pi, no creator prompt reaches Pi, the caller
-gets the later notice, and no creator remains open. `delegate overrides` should
-still start on the requested fixture model.
+gets the later notice, and no creator remains open. `delegate replay` reconciles
+the refused request without starting another creator. `delegate model-accepted`
+should still start on `fixture/worker`, not the fixture default.
 
 From the fixture caller, send
 `delegate brief` and `delegate no-brief` to exercise the same long, literal request
