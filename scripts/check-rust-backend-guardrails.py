@@ -702,6 +702,54 @@ def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
     return violations
 
 
+def check_command_contract(root: Path = ROOT) -> list[str]:
+    contract = root / 'src-tauri/command-contract.json'
+    source = root / 'src-tauri/src/lib.rs'
+    label = 'src-tauri/command-contract.json'
+    try:
+        baseline = load_inventory(contract.read_text())
+        if not isinstance(baseline, dict) or any(
+            not isinstance(name, str) or not isinstance(args, list)
+            or any(not isinstance(arg, str) for arg in args)
+            for name, args in baseline.items()
+        ):
+            raise ValueError('expected an object mapping command names to arrays of argument names')
+        match = re.search(r'fn register_invoke_handlers\b(.*?)tauri::generate_handler!\[(.*?)\]\)',
+                          source.read_text(), re.S)
+        if not match:
+            raise ValueError('cannot find handler registration in src-tauri/src/lib.rs')
+        scope, registration = match.groups()
+        imports = re.search(r'\buse transport::\{([\w,\s]+)\};', scope)
+        transport = {name.strip() for name in imports[1].split(',')} if imports else set()
+        current = {}
+        for entry in registration.split(','):
+            entry = entry.strip()
+            if not entry:
+                continue
+            module, name = entry.rsplit('::', 1) if '::' in entry else ('state_log', entry)
+            if module in transport:
+                module = f'transport::{module}'
+            path = root / 'src-tauri/src' / (module.replace('::', '/') + '.rs')
+            signature = re.search(r'\bfn\s+' + re.escape(name) + r'(?:<[^\n]*?>)?\s*\((.*?)\)\s*(?:->.*?)?\{',
+                                  path.read_text(), re.S)
+            if not signature or name in current:
+                raise ValueError(f'cannot resolve unique signature for {entry} in {path.relative_to(root)}')
+            current[name] = re.findall(r'\b(\w+)\s*:(?!:)', signature[1])
+    except (OSError, ValueError) as error:
+        return [f'{label}: cannot verify command contract: {error} — correct the contract or handler registration']
+    violations = []
+    if list(current) != list(baseline):
+        violations.append(f'{label}: command names or order differ from src-tauri/src/lib.rs — '
+                          'update the contract to match the handler registration')
+    for name in current:
+        if name not in baseline:
+            continue
+        if current[name] != baseline[name]:
+            violations.append(f'{label}: {name} argument names differ (expected {current[name]}, '
+                              f'found {baseline[name]}) — update the contract to match the Rust signature')
+    return violations
+
+
 def check_composition() -> list[str]:
     text = source_code("\n".join(line for _, line in production_lines(TAURI_SRC / "lib.rs")))
     skip = {"run", "main_window_state_flags", "start_workspace_runtime", "build_app_menu",
@@ -1221,6 +1269,7 @@ def main(argv=None) -> int:
     violations.extend(check_app_support_literal(production_outer_paths))
     violations.extend(check_task_file_literals(rust_paths, test_modules))
     violations.extend(check_composition())
+    violations.extend(check_command_contract())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(outer_paths))
     violations.extend(check_source_watch_boundaries(outer_paths))
