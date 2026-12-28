@@ -68,6 +68,7 @@ def scan(
             snippet_chars=snippet_chars,
             include_thinking_signals=include_thinking_signals,
             read_roots=read_roots,
+            include_largest_results=session_path is not None,
         )
         apply_min_tools(summary, min_tools)
         sessions.append(summary)
