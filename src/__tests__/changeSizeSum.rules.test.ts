@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { changeSizeNote, sumChangeSizes, type ChangeSizeBreakdown } from "../shared/changeSize";
+import {
+  changeSizeNote,
+  sumChangeSizes,
+  type ChangeSize,
+  type ChangeSizeBreakdown,
+} from "../shared/changeSize";
 
 function counts(n: number) {
   return {
@@ -10,6 +15,30 @@ function counts(n: number) {
     charsRemoved: 90 * n,
   };
 }
+
+it("shows only useful rules and change notes", () => {
+  const size: ChangeSize = {
+    schemaVersion: 1,
+    baseCommit: "base",
+    mergeCommit: null,
+    rulesSource: "default",
+    rulesVersion: "1",
+    fallback: { used: false, reason: null },
+    renameCount: 0,
+    binaryFiles: 0,
+    truncated: false,
+    totals: { headline: counts(0), all: counts(0) },
+    categories: [],
+  };
+  expect(changeSizeNote(size)).toBe("");
+  expect(changeSizeNote({ ...size, truncated: true, renameCount: 2, binaryFiles: 1 })).toBe(
+    "Very large change: figures are incomplete. · 2 renamed, counted once. · 1 binary, files only.",
+  );
+  expect(changeSizeNote({ ...size, rulesSource: "repo", rulesVersion: "2" })).toBe("Repo rules 2");
+  expect(changeSizeNote({ ...size, fallback: { used: true, reason: "invalid" } })).toBe(
+    "Default rules · fell back to defaults: invalid",
+  );
+});
 
 it("sums PR measurements by category and language in measurement order", () => {
   const docs = {
