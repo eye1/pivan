@@ -13,11 +13,6 @@
       "reason": "Tab packing measures the live tab rail and applies offsets locally; keep this layout in the shell."
     },
     {
-      "flag": "rulesInside",
-      "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
-      "reason": "Chart zoom ranges follow the local ECharts viewport and reset with the displayed period."
-    },
-    {
       "flag": "workflowInside",
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "reason": "Debug owns per-view hydration leases: claim selected originals, release them on scope cleanup, and publish only for the current lease. Eligibility and request validity are domain rules."
@@ -53,11 +48,6 @@
       "path": "src/features/editor/ui/TabEditorPane.tsx",
       "bytes": 15854,
       "reason": "Separates the local lazy component import from the erased Monaco mount type, leaving editor lifecycles in place."
-    },
-    {
-      "path": "src/features/kanban/ui/KanbanVelocityDialog.tsx",
-      "bytes": 16405,
-      "reason": "Registers the pie renderer and groups the existing breakdowns for responsive placement without changing Velocity."
     },
     {
       "path": "src/features/session-interaction/hooks/usePiHarnessInputController.ts",

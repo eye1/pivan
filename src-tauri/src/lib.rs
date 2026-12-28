@@ -113,7 +113,9 @@ fn start_workspace_runtime(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[rustfmt::skip]
 fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
-    use transport::{ci_monitor, duty_switch, git, pi_rpc, workspace, workspace_entries, workspace_files};
+    use transport::{
+        ci_monitor, duty_switch, git, pi_rpc, session_cost, workspace, workspace_entries, workspace_files,
+    };
 
     builder.invoke_handler(tauri::generate_handler![
         transport::complete_dev_bridge_command, transport::resolve_quit_confirmation, transport::dev_request_quit,
@@ -159,6 +161,7 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         transport::stop_task_retention_scheduler, pi_rpc::pi_rpc_start_session,
         transport::set_tool_boundary_guard_enabled, transport::get_tool_boundary_guard_enabled,
         transport::read_session_timing, transport::write_session_timing,
+        session_cost::read_daily_session_cost,
         pi_rpc::pi_rpc_update_session_shell_context, pi_rpc::pi_rpc_task_created_snapshot,
         pi_rpc::pi_rpc_task_created_acknowledge, pi_rpc::creator_options,
         transport::kanban_start_claim, transport::task_successor_operation, ci_monitor::remote_ci_repair_task,
@@ -212,6 +215,7 @@ pub fn run() {
             .manage(RemoteCiMonitorSchedulerState::default())
             .manage(task_retention_ops::SchedulerState::default())
             .manage(storage_usage::StorageUsageState::default())
+            .manage(pi_rpc_ops::task_sessions::daily_cost::DailyCost::default())
             .manage(Arc::new(LocalCiHistory::default()))
             .manage(RpcGlobalState::new())
             .manage(pi_rpc_ops::chat_drop::DropIngress::default())
@@ -233,6 +237,8 @@ pub fn run() {
             use tauri::RunEvent::{Exit, ExitRequested};
             if matches!(event, Exit) {
                 app.state::<keep_awake::Service>().shutdown();
+                app.state::<pi_rpc_ops::task_sessions::daily_cost::DailyCost>()
+                    .shutdown();
                 needs_you::stop_speech();
             }
             if matches!(event, ExitRequested { .. } | Exit) {

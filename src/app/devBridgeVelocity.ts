@@ -13,9 +13,10 @@ export async function probeVelocityChart(
     about.buildMode !== "development"
   )
     return fail("Velocity smoke instance mismatch");
-  const container = document.querySelector<HTMLElement>(".kanban-velocity-echarts");
+  const name = command.chart === "cost" ? "cost" : "velocity";
+  const container = document.querySelector<HTMLElement>(`.kanban-${name}-echarts`);
   if (!container) return fail("Open Kanban analytics before probing its chart");
-  const bucketCount = document.querySelectorAll(".kanban-velocity-bucket-detail").length;
+  const bucketCount = document.querySelectorAll(`.kanban-${name}-bucket-detail`).length;
   const validIndex = (value: number) =>
     Number.isInteger(value) && value >= 0 && value < bucketCount;
   const { zoom, tooltipIndex } = command;
