@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GlobalErrorBanners } from "../components/GlobalErrorBanners";
+import * as windowService from "../services/window";
 import {
   notificationDismiss,
   notificationPush,
@@ -31,6 +32,23 @@ function setup() {
 const diagnostic = "Failed <script>alert('x')</script> & Ω🙂\n" + "/long/path".repeat(100);
 
 describe("global error details", () => {
+  it("drags from the gutter without intercepting banner controls or text", () => {
+    const drag = vi.spyOn(windowService, "startWindowDragging").mockResolvedValue();
+    const { store, container } = setup();
+    act(() => store.dispatch(workspaceErrorSet("Read the warning")));
+    const stack = container.querySelector(".global-error-banners")!;
+    fireEvent.mouseDown(stack, { button: 2 });
+    fireEvent.mouseDown(screen.getByText("Read the warning"), { button: 0 });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Dismiss workspace error" }), {
+      button: 0,
+    });
+    expect(drag).not.toHaveBeenCalled();
+    fireEvent.mouseDown(stack, { button: 0 });
+    expect(drag).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss workspace error" }));
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
   it("keeps workspace selection stable across replacement/dismissal and restores a safe fallback", () => {
     const { store, container } = setup();
     expect(container.querySelector(".error-banner")).toBeNull();

@@ -49,13 +49,17 @@ function pointerSelector({
   y,
 }: Extract<DevBridgeCommand, { type: "pointer-selector" }>): DevBridgeResult {
   if (!import.meta.env.DEV) return fail("pointer-selector requires development mode");
-  if (!["pointerover", "pointerout", "pointerdown", "pointerup", "mousemove"].includes(event)) {
-    return fail("pointer-selector requires a supported pointer event or mousemove");
+  if (
+    !["pointerover", "pointerout", "pointerdown", "pointerup", "mousemove", "mousedown"].includes(
+      event,
+    )
+  ) {
+    return fail("pointer-selector requires a supported pointer or mouse event");
   }
   if (!selector) return fail("pointer-selector requires selector");
   const target = selectorTarget(selector);
   if (!target) return fail("pointer-selector target not found", { selector });
-  if (event === "mousemove") {
+  if (event === "mousemove" || event === "mousedown") {
     const rect = target.getBoundingClientRect();
     if (
       typeof x !== "number" ||
@@ -67,12 +71,21 @@ function pointerSelector({
       x > rect.width ||
       y > rect.height
     ) {
-      return fail("mousemove coordinates must be within the target");
+      return fail("mouse coordinates must be within the target");
     }
-    target.dispatchEvent(
-      new MouseEvent(event, { bubbles: true, clientX: rect.left + x, clientY: rect.top + y }),
-    );
-    return { ok: true, selector, event, x, y };
+    const hit =
+      event === "mousedown" ? document.elementFromPoint(rect.left + x, rect.top + y) : target;
+    if (!hit || !target.contains(hit)) return fail("mouse coordinates do not hit the target");
+    const mouseEvent = new MouseEvent(event, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      buttons: Number(event === "mousedown"),
+      clientX: rect.left + x,
+      clientY: rect.top + y,
+    });
+    hit.dispatchEvent(mouseEvent);
+    return { ok: true, selector, event, x, y, defaultPrevented: mouseEvent.defaultPrevented };
   }
   target.dispatchEvent(
     new PointerEvent(event, {

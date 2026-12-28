@@ -192,6 +192,31 @@ describe("full bridge keyboard commands", () => {
     );
   });
 
+  it("hit-tests a synthetic mouse press and reports whether it was handled", async () => {
+    const target = document.querySelector<HTMLElement>(".target")!;
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+      left: 10,
+      top: 20,
+      width: 100,
+      height: 50,
+    } as DOMRect);
+    const hit = vi.fn().mockReturnValue(target);
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
+    target.addEventListener("mousedown", (event) => event.preventDefault());
+    const payload = {
+      type: "pointer-selector",
+      selector: ".target",
+      event: "mousedown",
+      x: 5,
+      y: 8,
+    };
+    expect(await command(payload)).toMatchObject({ ok: true, defaultPrevented: true });
+    expect(hit).toHaveBeenCalledWith(15, 28);
+    hit.mockReturnValue(document.body);
+    expect(await command(payload)).toMatchObject({ ok: false });
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
   it("reads selector geometry and computed spacing without interaction or state effects", async () => {
     const target = document.querySelector<HTMLElement>(".target")!;
     target.style.cssText = "padding: 6px 12px; font-size: 13px; row-gap: 4px";

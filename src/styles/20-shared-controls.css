@@ -747,7 +747,7 @@
 }
 
 .global-error-banners[data-fullscreen="false"] {
-  margin-left: calc(var(--control-area-drag-left) - 4px);
+  padding-left: calc(var(--control-area-drag-left) - 4px);
 }
 
 .error-message-preview {

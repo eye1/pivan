@@ -313,7 +313,10 @@
       "reason": "Keep real output and compact inspection fixtures qualifying as Indicators cutoffs change."
     },
     "src/__tests__/GitImagePreview.test.tsx": 2333,
-    "src/__tests__/GlobalErrorBanners.test.tsx": 8223,
+    "src/__tests__/GlobalErrorBanners.test.tsx": {
+      "bytes": 9152,
+      "reason": "Exercise the window-drag gutter without intercepting warning text and controls."
+    },
     "src/__tests__/HarnessDivergenceIndicator.test.tsx": 12815,
     "src/__tests__/KanbanBoardClickAway.test.tsx": 6446,
     "src/__tests__/KanbanBoardClickAwayPortal.test.tsx": 1857,
@@ -573,8 +576,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 26049,
-      "reason": "Verify bounded synthetic chart-hover movement and preserve existing bridge interaction coverage."
+      "bytes": 27019,
+      "reason": "Verify bounded synthetic chart-hover movement and hit-tested mouse presses alongside existing bridge interaction coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
