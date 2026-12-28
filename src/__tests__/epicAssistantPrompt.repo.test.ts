@@ -135,17 +135,21 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(opening?.allowOther).toBe(true);
   });
 
-  it("offers direct first as one run mode and All types alongside exactly the built-in types", () => {
+  it("parses the two run modes and the type shortcuts alongside exactly the built-in types", () => {
     const [mode, types] = setupQuestionnaire(
       bundledPrompt("improvement-coordinator-assistant").content,
     );
     expect(mode?.multiSelect).not.toBe(true);
     expect(mode?.allowOther).not.toBe(true);
-    expect(mode?.options.map(({ value }) => value)).toEqual(["direct", "analyse-first"]);
+    expect(mode?.options).toEqual([
+      { value: "direct", label: "You pick for me (default)" },
+      { value: "analyse-first", label: "Show me the findings first, I pick" },
+    ]);
     expect(types?.multiSelect).toBe(true);
     expect(types?.allowOther).not.toBe(true);
     expect(types?.options).toEqual([
       { value: "all", label: "All types" },
+      { value: "due", label: "Only the types that are due" },
       ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id, label }) => ({ value: id, label })),
     ]);
   });
