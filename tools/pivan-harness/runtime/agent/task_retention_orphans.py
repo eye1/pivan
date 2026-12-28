@@ -102,20 +102,16 @@ def tree(path):
 
 
 def topology(root, resource):
+    from task_retention_discovery import target_topology
     target, primary = resource["path"], resource["primary"]
-    if resource.get("physicalDiscovery"):
-        from task_retention_discovery import target_topology
-        target_topology(target)
-        expected = target
-    else:
-        expected = worktree_path(resource["metadata"]["name"], resource["branch"])
+    target_topology(target)
     base = canonical_root()
     no_symlink_components(target, base)
     common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     no_symlink_components(common, primary)
     admin = resource["admin"]
     no_symlink_components(admin, common)
-    if target != expected or target in (root, primary) or admin.parent != common / "worktrees":
+    if target in (root, primary) or admin.parent != common / "worktrees":
         raise ValueError("orphan registration topology disagrees with canonical association")
     ancestors = [base, target.parent, primary, common, admin.parent]
     observed = [identities.current(path) for path in ancestors]
@@ -124,67 +120,6 @@ def topology(root, resource):
     if path_identity(base)[0] != path_identity(target.parent)[0]:
         raise ValueError("orphan worktree parent mount/device boundary")
     return common, [[str(path), identity] for path, identity in zip(ancestors, observed)]
-
-
-def discover(root, task, repo, inventory=None):
-    from repository_paths import repository_path
-    import task_retention_worktrees as worktrees
-    target = worktree_path(repo["name"], repo["featureBranch"])
-    if os.path.lexists(target):
-        return []
-    primaries = [repository_path(repo["name"])]
-    if repo["name"] == root.name and root not in primaries:
-        primaries.append(root)
-    matches = []
-    for primary in primaries:
-        if not primary.is_dir():
-            continue
-        common_key = (str(primary), "common")
-        common = None if inventory is None else inventory.get(common_key)
-        if common is None:
-            common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-            if inventory is not None:
-                inventory[common_key] = common
-        no_symlink_components(common, primary)
-        parent = common / "worktrees"
-        no_symlink_components(parent, common)
-        if not parent.exists():
-            continue
-        key = str(primary)
-        cached = None if inventory is None else inventory.get(key)
-        if cached is None:
-            listed = worktrees.git(primary, "worktree", "list", "--porcelain", "-z").split("\0")
-            entries = list(parent.iterdir())
-            if len(entries) > 4096:
-                raise ValueError("registration discovery exceeds bounded scope")
-            descriptors = []
-            for admin in entries:
-                if admin.is_symlink() or not admin.is_dir():
-                    continue
-                try:
-                    descriptors.append((admin, regular(admin / "gitdir").decode().strip()))
-                except (OSError, ValueError):
-                    continue
-            cached = listed, descriptors
-            if inventory is not None:
-                inventory[key] = cached
-        listed, descriptors = cached
-        listed_target = "worktree " + str(target) in listed
-        matched = False
-        for admin, association in descriptors:
-            if association != str(target / ".git"):
-                continue
-            matched = True
-            resource = {"path": target, "primary": primary, "branch": repo["featureBranch"],
-                        "base": repo["baseBranch"].removeprefix("origin/"), "metadata": repo,
-                        "admin": admin, "workspace": root, "registrationOnly": True}
-            inspect(root, task, resource, ())
-            matches.append(resource)
-        if listed_target and not matched:
-            raise ValueError("listed absent worktree lacks a safe exact registration proof")
-    if len(matches) > 1:
-        raise ValueError("multiple registrations claim absent canonical worktree")
-    return matches
 
 
 def guard_matches(resource, guard):
@@ -291,10 +226,8 @@ def inspect(root, task, resource, tasks):
     head = regular(admin / "HEAD").decode().strip()
     if resource.get("residualPhysicalProof"):
         worktrees.residual_proof(root, task, resource, resource["residualPhysicalProof"], tasks)
-    elif resource.get("physicalDiscovery"):
+    else:
         corroborate_association(root, task, resource, head)
-    elif head != "ref: refs/heads/" + resource["branch"]:
-        raise ValueError("orphan registration HEAD association changed")
     if head.startswith("ref: refs/heads/"):
         association = "branch " + head.removeprefix("ref: ")
     elif re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", head):
