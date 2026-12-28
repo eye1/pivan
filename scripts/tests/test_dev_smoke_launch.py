@@ -793,8 +793,10 @@ else:
     def test_git_publishing_fixture_fails_visibly_without_working_adapter(self):
         self.source_package()
         self.prepare_preflight_probe()
+        with (self.repo / 'scripts/dev_smoke_rpc_fixture.py').open('a') as source:
+            source.write('\nGIT_ADAPTER_WAIT = 0.25\n')
         for instance, mode, exit_code, error in (
-            ('gitmissing', 'ready', None, 'Git adapter missing'),
+            ('gitmissing', 'ready', None, 'Git adapter missing after 0.25s'),
             ('gitambiguous', 'git-preflight-ambiguous', None, 'ambiguous adapter storage'),
             ('gitfailed', 'git-preflight-fail', 42, 'git --version exited 42: fixture Git unavailable'),
         ):
@@ -897,7 +899,7 @@ else:
 original_write_receipt = write_receipt
 def write_receipt(run, receipt):
     original_write_receipt(run, receipt)
-    if receipt['status'] == 'stopped':
+    if receipt['status'] == 'stopped' and run.name == 'comparison' and receipt['generation'] == 1:
         time.sleep(1.5)
 
 if __name__ == "__main__":'''))

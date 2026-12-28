@@ -237,7 +237,8 @@ class TestLocalFullCiApplicability(unittest.TestCase):
             "full": ["package-lock.json", "scripts/prepare-bundled-pi-cli.sh", "public/help.md",
                      "src-tauri/harness-skills/.agents/skills/task/SKILL.md", "src-tauri/tauri.conf.json", "src-tauri/build.rs",
                      "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
-                     "src-tauri/workspace-scaffold/scaffold-ownership.json", "build-prod.sh", "scripts/new-build.sh"],
+                     "src-tauri/workspace-scaffold/scaffold-ownership.json", "build-prod.sh", "scripts/new-build.sh",
+                     "scripts/package-unified-installer-pkg.sh"],
         }
         for profile, paths in risks.items():
             for path in paths:
