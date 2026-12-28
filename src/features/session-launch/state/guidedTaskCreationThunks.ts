@@ -1,5 +1,6 @@
 import { launchGuidedSession, applyLaunchPreferences } from "../application/index";
 import { launchPreferenceCapabilities } from "../index";
+import { ExplicitModelSelectionError } from "../application/explicitModel";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   createGuidedTaskSessionId,
@@ -25,6 +26,8 @@ import {
   initialPromptSent,
   sessionConnected,
   sessionConnecting,
+  sessionError,
+  sessionRemoved,
   turnRunning,
 } from "../../session-interaction/state/piRpcSlice";
 import {
@@ -108,6 +111,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
               freshConversation: true,
               taskGuidanceRole: "guided-create",
               creatorEpicId: intake.epicId,
+              ...(sessionOverrides?.model ? { holdForModel: true } : {}),
               ...(delegation ? { creatorClaim: delegation.claim } : {}),
             });
             startedSessionId = rpcSessionId;
@@ -203,6 +207,21 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         },
       );
     } catch (error) {
+      if (error instanceof ExplicitModelSelectionError && startedSessionId && !sendAttempted) {
+        const sessionId = startedSessionId;
+        const retained = await retainSessionUnlessCloseConfirmed(sessionId);
+        const message = retained
+          ? `${error.message} Could not confirm closure of session ${sessionId}.`
+          : error.message;
+        if (retained) dispatch(sessionError({ sessionId, message }));
+        else dispatch(sessionRemoved(sessionId));
+        if (!delegation) dispatch(workspaceErrorSet(message));
+        return rejectWithValue({
+          message,
+          modelRefused: !retained,
+          ...(retained ? { startedSessionId: sessionId } : {}),
+        });
+      }
       let message = intake.images?.length
         ? "Could not prepare or start screenshot clarification. Keep the draft and retry after checking app/runtime availability."
         : formatError(error, "start guided task creation");

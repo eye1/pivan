@@ -115,8 +115,8 @@ function fixture(failure?: string) {
       setSessionName: async () => {
         step("setName");
       },
-      setModel: async () => {
-        step("setModel");
+      close: async () => {
+        step("close");
       },
       setExplicitModel: async () => {
         step("setExplicitModel");
@@ -227,14 +227,16 @@ describe("Kanban Start/Resume application contracts", () => {
         request: "Make ``` faster",
       });
       if (failure) {
-        await expect(review).rejects.toThrow("no task input was sent");
+        await expect(review).rejects.toThrow("set requested model");
         expect(f.events).not.toContain("input");
+        expect(f.events).not.toContain("registered:reviewer");
+        expect(f.events).toContain("close");
       } else {
         await review;
         expect(f.events.indexOf("setExplicitModel")).toBeLessThan(f.events.indexOf("input"));
         expect(prompt).toContain("````text\nMake ``` faster\n````");
+        expect(f.events).toContain("registered:reviewer");
       }
-      expect(f.events).toContain("registered:reviewer");
       expect(start.mock.calls[0][2]).toMatchObject({ displayType: "reviewer" });
       expect(start.mock.calls[0][2]).not.toHaveProperty("taskGuidanceRole");
       expect(f.files).toEqual(before);
@@ -290,7 +292,7 @@ describe("Kanban Start/Resume application contracts", () => {
   });
 
   it.each(["setExplicitModel:1", "setExplicitThinking:1"])(
-    "retains post-launch ownership without input when %s fails",
+    "withholds input and records the applicable recovery when %s fails",
     async (failure) => {
       const f = fixture(failure);
       f.ports.admission.start = async () => ({
@@ -303,11 +305,21 @@ describe("Kanban Start/Resume application contracts", () => {
           task: f.task,
           taskStartClaim: { sessionId: "origin", requestId: "id" },
         }),
-      ).rejects.toContain("no task input was sent");
+      ).rejects.toContain(
+        failure.startsWith("setExplicitModel") ? "set requested model" : "no task input was sent",
+      );
       expect(f.events).not.toContain("input");
-      expect(f.events).not.toContain("release");
+      if (failure.startsWith("setExplicitModel")) {
+        expect(f.events).toContain("release");
+        expect(f.events).toContain("close");
+        expect(f.metadata().scheduler.runState).toBe("failed");
+        expect(f.files.get(`${f.task.path}/trace.md`)).toContain("set requested model");
+      } else {
+        expect(f.events).not.toContain("release");
+        expect(f.events).not.toContain("close");
+        expect(f.files.get(`${f.task.path}/trace.md`)).toContain("no task input was sent");
+      }
       expect(f.metadata().scheduler.piSession).toContain("cockpit:12");
-      expect(f.files.get(`${f.task.path}/trace.md`)).toContain("no task input was sent");
       expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("🟡 Not started");
     },
   );
@@ -804,22 +816,19 @@ describe("Kanban Start/Resume application contracts", () => {
       expect(f.events.filter((e) => e === "input")).toHaveLength(1);
     },
   );
-  it("falls back after a semantic model override failure before thinking and initial input", async () => {
-    const f = fixture("setModel:1");
-    f.ports.preferences.applyThinking = async ({ modelLabel }) => {
-      f.events.push("thinking");
-      expect(modelLabel).toBe("requested/model");
-      return { applied: true, warning: null };
-    };
-    await createKanbanRunWorkflows(f.ports).start({
-      task: f.task,
-      sessionOverrides: { model: { provider: "requested", id: "model" }, thinkingLevel: "high" },
-    });
-    expect(f.metadata().scheduler.executionModel).toBe("fixture/model (Pi current model)");
-    expect(f.metadata().scheduler.lastOutcome).toContain("Model override could not be applied");
-    expect(f.events.indexOf("readModel")).toBeGreaterThan(f.events.indexOf("setModel"));
-    expect(f.events.indexOf("thinking")).toBeGreaterThan(f.events.indexOf("readModel"));
-    expect(f.events.indexOf("input")).toBeGreaterThan(f.events.indexOf("thinking"));
+  it("stops CI repair on the same refused-model path as board Start", async () => {
+    const f = fixture("setExplicitModel:1");
+    await expect(
+      f.workflow.start({
+        task: f.task,
+        repairStartKey: "fixture-repair",
+        sessionOverrides: { model: { provider: "requested", id: "model" }, thinkingLevel: "high" },
+      }),
+    ).rejects.toContain("set requested model");
+    expect(f.metadata().scheduler.runState).toBe("failed");
+    expect(f.events).not.toContain("readModel");
+    expect(f.events).not.toContain("thinking");
+    expect(f.events).not.toContain("input");
   });
   it("captures saved B/high before startup and waits for restoration before any Resume publication/input", async () => {
     const f = fixture();

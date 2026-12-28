@@ -5,7 +5,7 @@ import {
   type KanbanRunCapabilities,
   type SideSessionInput,
 } from "./runCapabilities";
-import { applyStartSettings } from "./startSettings";
+import { applyStartSettings, closeAfterModelRefusal, StartModelError } from "./startSettings";
 
 export async function launchKanbanSideSession(
   ports: KanbanRunCapabilities,
@@ -32,27 +32,42 @@ export async function launchKanbanSideSession(
       displayType,
       freshConversation: true,
       taskStartClaim: claim,
+      ...(selection?.model ? { holdForModel: true } : {}),
     });
   } catch (error) {
     if (error instanceof PiRpcPreSpawnRejection && error.sessionId === rpcSessionId)
       await admission.start(claim, "finish", "skipped").catch(() => undefined);
     throw error;
   }
-  facts.registerSideSession({
-    rpcSessionId,
-    cockpitSessionId,
-    label: sessionName,
-    task,
-    displayType,
-  });
-  await facts.activateTask(cockpitSessionId, task.path);
-  await sessions.setSessionName(rpcSessionId, sessionName);
-  const { overrideWarnings } = await applyStartSettings(
-    ports,
-    rpcSessionId,
-    selection,
-    Boolean(selection),
-  );
+  const register = async () => {
+    facts.registerSideSession({
+      rpcSessionId,
+      cockpitSessionId,
+      label: sessionName,
+      task,
+      displayType,
+    });
+    await facts.activateTask(cockpitSessionId, task.path);
+  };
+  const configure = () => applyStartSettings(ports, rpcSessionId, selection, Boolean(selection));
+  let selected: Awaited<ReturnType<typeof configure>> | undefined;
+  if (selection?.model) {
+    try {
+      await sessions.setSessionName(rpcSessionId, sessionName);
+      selected = await configure();
+    } catch (error) {
+      if (error instanceof StartModelError) {
+        await closeAfterModelRefusal(ports, rpcSessionId, error);
+        facts.error(error.message);
+      } else {
+        await register();
+      }
+      throw error;
+    }
+  }
+  await register();
+  if (!selection?.model) await sessions.setSessionName(rpcSessionId, sessionName);
+  const { overrideWarnings } = selected ?? (await configure());
   facts.initialPrompt({
     sessionId: rpcSessionId,
     text: prompt,

@@ -137,6 +137,7 @@ fn check_quiet(handle: &PiRpcSessionHandle) -> Result<(), String> {
     let reason = if handle.notification.question {
         "Session has a pending question"
     } else if watch.input_hold != InputHold::None
+        || watch.launch_model_pending
         || watch
             .queued
             .iter()

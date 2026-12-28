@@ -6,6 +6,15 @@ impl PiRpcSessionHandle {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if self.task_watch.launch_model_pending
+            && !cmd_type.starts_with("get_")
+            && !matches!(
+                cmd_type,
+                "set_session_name" | "set_model" | "set_thinking_level"
+            )
+        {
+            return Err("Input is withheld until the requested launch model is confirmed".into());
+        }
         if cmd_type == model_refresh::REQUEST {
             return self.write_stdin(&model_refresh::probe(&val)?.to_string());
         }

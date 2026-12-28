@@ -35,7 +35,6 @@ type Model = { provider: string; id: string };
 export type KanbanSessionOperations = {
   startInput(sessionId: string, input: string): Promise<void>;
   readCurrentModel(sessionId: string): Promise<Model | null>;
-  setModel(sessionId: string, model: Model): Promise<void>;
   setExplicitModel(sessionId: string, model: Model): Promise<void>;
   setExplicitThinking(sessionId: string, level: string): Promise<void>;
   setSessionName(sessionId: string, name: string): Promise<void>;
@@ -79,6 +78,7 @@ export type KanbanRunCapabilities = {
       savedSettings?: { model: Model | null; thinkingLevel: string | null };
     }>;
     input(sessionId: string, input: string): Promise<void>;
+    close(sessionId: string): Promise<void>;
     start(
       sessionId: string,
       cwd?: string,
@@ -91,6 +91,7 @@ export type KanbanRunCapabilities = {
         successorRequestId?: string;
         repairStartKey?: string;
         taskStartClaim?: TaskStartClaim;
+        holdForModel?: boolean;
       },
     ): Promise<number>;
   };

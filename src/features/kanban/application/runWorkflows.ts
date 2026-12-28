@@ -10,7 +10,12 @@ import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runCon
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 import { applyResumeSelection, launchKanbanResume } from "./launchKanbanResume";
 import { launchKanbanSideSession } from "./launchKanbanSideSession";
-import { applyStartSettings, StartSelectionError } from "./startSettings";
+import {
+  applyStartSettings,
+  closeAfterModelRefusal,
+  StartModelError,
+  StartSelectionError,
+} from "./startSettings";
 
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   const { files, admission, sessions, codecs, facts, clock, formatError } = ports;
@@ -189,7 +194,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     return ready.selection;
   }
 
-  async function recordPreSpawnRejection(input: {
+  async function recordFailedStartup(input: {
     task: TaskSummary;
     rpcSessionId: string;
     sessionPath: string;
@@ -197,19 +202,32 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     attempt: number;
     controller: string;
     hitlGates: NonNullable<KanbanMetadata["hitlGates"]>;
-    error: PiRpcPreSpawnRejection;
+    piSession?: string;
+    reason: string;
+    nextAction: string;
   }) {
-    const { task, rpcSessionId, sessionPath, runId, attempt, controller, hitlGates, error } = input;
+    const {
+      task,
+      rpcSessionId,
+      sessionPath,
+      runId,
+      attempt,
+      controller,
+      hitlGates,
+      piSession = rpcSessionId,
+      reason,
+      nextAction,
+    } = input;
     const kanbanPath = taskFilePath(task, "kanban.json");
     const tracePath = taskFilePath(task, "trace.md");
     const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     const latest = parseKanbanJsonContent(latestKanbanContent);
     if (
       latest?.scheduler?.runId !== runId ||
-      latest.scheduler.piSession !== rpcSessionId ||
+      latest.scheduler.piSession !== piSession ||
       latest.scheduler.runState !== "preflight"
     )
-      return;
+      throw new Error("Startup linkage changed before the failure could be recorded.");
     const failed = buildKanbanSchedulerFiles({
       task,
       existingKanbanContent: latestKanbanContent,
@@ -221,15 +239,14 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         attempt,
         controller,
         taskPath: task.path,
-        piSession: rpcSessionId,
+        piSession,
         piSessionPath: sessionPath,
         hitlGates,
-        lastOutcome: `Startup rejected before spawn: ${error.message}`,
-        nextAction:
-          "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
-        resumePrompt: `Start ${task.id} after resolving the retained pre-spawn rejection.`,
-        evidence: `Native pre-spawn rejection for ${rpcSessionId}: ${error.message}`,
-        traceSummary: `Startup for ${runId} rejected before spawn: ${error.message}`,
+        lastOutcome: reason,
+        nextAction,
+        resumePrompt: nextAction,
+        evidence: `Startup for ${rpcSessionId}: ${reason}`,
+        traceSummary: `Startup for ${runId}: ${reason}`,
       },
     });
     await writeKanbanAndTrace({
@@ -267,10 +284,10 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
 
       const automaticOrigin = taskStartClaim ?? successorRequestId;
-      let strictSelection = false;
+      let strictThinking = false;
       if (automaticOrigin) {
         sessionOverrides = await verifyAutomaticStart(task, automaticOrigin);
-        strictSelection = Boolean(taskStartClaim && sessionOverrides);
+        strictThinking = Boolean(taskStartClaim && sessionOverrides);
         hitlGates = task.kanban?.hitlGates ?? hitlGates;
         navigation = { stayInKanban: true };
       }
@@ -341,6 +358,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           displayType: "task",
           freshConversation: true,
           taskGuidanceRole: "task-worker",
+          ...(sessionOverrides?.model ? { holdForModel: true } : {}),
           ...(successorRequestId ? { successorRequestId } : {}),
           ...(taskStartClaim ? { taskStartClaim } : {}),
           repairStartKey,
@@ -350,7 +368,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           throw error;
         }
         launchAttempted = false;
-        await recordPreSpawnRejection({
+        await recordFailedStartup({
           task,
           rpcSessionId,
           sessionPath: deterministicSessionPath,
@@ -358,7 +376,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           attempt,
           controller,
           hitlGates: selectedHitlGates,
-          error,
+          reason: `Startup rejected before spawn: ${error.message}`,
+          nextAction:
+            "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
+        }).catch((failure: unknown) => {
+          throw new Error(`${error.message} ${formatError(failure, "record startup refusal")}`);
         });
         throw error;
       }
@@ -377,8 +399,38 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         ports,
         rpcSessionId,
         sessionOverrides,
-        strictSelection,
-      );
+        strictThinking,
+      ).catch(async (error: unknown) => {
+        if (!(error instanceof StartModelError)) throw error;
+        const stopped = await closeAfterModelRefusal(ports, rpcSessionId, error);
+        await recordFailedStartup({
+          task,
+          rpcSessionId,
+          sessionPath: deterministicSessionPath,
+          runId,
+          attempt,
+          controller,
+          hitlGates: selectedHitlGates,
+          piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
+          reason: error.message,
+          nextAction: stopped
+            ? "Resolve the model error, then use normal Start. No task input was sent."
+            : "Inspect the retained session before starting again; closure was not confirmed.",
+        }).catch(() => {
+          error.message += " Could not record the failed startup on the task card.";
+        });
+        if (stopped && claimToken) {
+          try {
+            await kanbanStartClaim(task.path, claimToken);
+            claimToken = undefined;
+          } catch {
+            error.message += " Could not release the Start claim.";
+          }
+        }
+        if (taskStartClaim)
+          await taskStartOperation(taskStartClaim, "finish", "uncertain").catch(() => undefined);
+        throw error;
+      });
       const landed = facts.registerSession({
         rpcSessionId,
         cockpitSessionId,
@@ -491,7 +543,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     } catch (error) {
       const selectionFailure = error instanceof StartSelectionError ? error.message : undefined;
       let message = selectionFailure ?? formatError(error, "start Kanban task run");
-      if (selectionFailure) {
+      if (selectionFailure && !(error instanceof StartModelError)) {
         try {
           const tracePath = taskFilePath(task, "trace.md");
           const trace = await readWorkspaceFile(tracePath);
@@ -587,6 +639,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         rpcSessionId,
         sessionPath,
         taskStartClaim,
+        Boolean(selection?.model),
       );
       await ports.preferences.restoreResume({
         sessionId: rpcSessionId,

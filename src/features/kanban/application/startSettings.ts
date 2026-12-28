@@ -4,6 +4,21 @@ import type { KanbanRunCapabilities } from "./runCapabilities";
 type StartSettingsPorts = Pick<KanbanRunCapabilities, "sessions" | "preferences" | "formatError">;
 
 export class StartSelectionError extends Error {}
+export class StartModelError extends StartSelectionError {}
+
+export async function closeAfterModelRefusal(
+  { sessions }: Pick<KanbanRunCapabilities, "sessions">,
+  sessionId: string,
+  error: StartModelError,
+) {
+  try {
+    await sessions.close(sessionId);
+    return true;
+  } catch {
+    error.message += ` Could not confirm closure of session ${sessionId}.`;
+    return false;
+  }
+}
 
 async function resolveCurrentPiExecutionModel(
   { sessions, preferences, formatError }: StartSettingsPorts,
@@ -26,7 +41,7 @@ export async function applyStartSettings(
   ports: StartSettingsPorts,
   rpcSessionId: string,
   sessionOverrides: KanbanStartSessionOverrides | null | undefined,
-  strictSelection: boolean,
+  strictThinking: boolean,
 ) {
   const { sessions, preferences, formatError } = ports;
   const overrideWarnings: string[] = [];
@@ -34,28 +49,10 @@ export async function applyStartSettings(
   if (sessionOverrides?.model) {
     const overrideLabel = preferences.modelLabel(sessionOverrides.model);
     try {
-      if (strictSelection) await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
-      else await sessions.setModel(rpcSessionId, sessionOverrides.model);
+      await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
       executionModel = `${overrideLabel} (explicit Start override)`;
     } catch (error) {
-      if (strictSelection) {
-        throw Object.assign(
-          new StartSelectionError(
-            `Requested model ${overrideLabel} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
-          ),
-          { cause: error },
-        );
-      }
-      const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
-        error,
-        "apply model override",
-      )}).`;
-      overrideWarnings.push(warning);
-      executionModel = await resolveCurrentPiExecutionModel(
-        ports,
-        rpcSessionId,
-        `${warning} using Pi default`,
-      );
+      throw new StartModelError(formatError(error, `set requested model ${overrideLabel}`));
     }
   } else {
     const defaultModel = preferences.defaultModel();
@@ -73,7 +70,7 @@ export async function applyStartSettings(
       executionModel = await resolveCurrentPiExecutionModel(ports, rpcSessionId, fallbackReason);
     }
   }
-  if (sessionOverrides?.thinkingLevel && strictSelection) {
+  if (sessionOverrides?.thinkingLevel && strictThinking) {
     try {
       await sessions.setExplicitThinking(rpcSessionId, sessionOverrides.thinkingLevel);
     } catch (error) {

@@ -27,6 +27,7 @@ import { selectActivePiRpcCockpitSessionIds } from "../../../store/selectors/har
 import { selectKanbanSessionPaths } from "./kanbanSessionSelectors";
 import {
   piRpcBuildKanbanSessionPath,
+  piRpcCloseSession,
   piRpcLoadSessionActivity,
   piRpcResolveSessionPath,
   piRpcSendInput,
@@ -37,6 +38,7 @@ import {
   initialPromptSent,
   sessionConnected,
   sessionConnecting,
+  sessionRemoved,
   turnRunning,
   userInputSent,
 } from "../../session-interaction/state/piRpcSlice";
@@ -107,6 +109,10 @@ function createRunCapabilities(
       resolvePath: piRpcResolveSessionPath,
       loadActivity: piRpcLoadSessionActivity,
       input: piRpcSendInput,
+      close: async (id) => {
+        await piRpcCloseSession(id);
+        dispatch(sessionRemoved(id));
+      },
       ...kanbanSessionOperations,
       start: piRpcStartSession,
     },

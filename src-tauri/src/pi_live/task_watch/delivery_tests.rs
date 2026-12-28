@@ -55,6 +55,24 @@ fn watch_event() -> Queued {
 }
 
 #[test]
+fn launch_model_hold_blocks_direct_input_and_queued_delivery() {
+    let commands = capture_prompts(|handle| {
+        handle.task_watch.launch_model_pending = true;
+        assert!(handle.send_prompt("must not reach Pi", &[]).is_err());
+        assert!(handle.task_watch.enqueue(coordinator_message()));
+        assert!(blocked(handle));
+        handle.task_watch.launch_model_pending = false;
+        assert!(!blocked(handle));
+        flush(handle).unwrap();
+    });
+    assert_eq!(commands.len(), 1);
+    assert!(commands[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Direction to worker"));
+}
+
+#[test]
 fn one_delivery_at_a_time_steers_busy_messages_before_pending_events() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);

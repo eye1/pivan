@@ -106,6 +106,8 @@ vi.mock("../services/piRpc", () => ({
     levels: ["off", "low", "medium", "high", "xhigh"],
   })),
   piRpcStartSession: vi.fn(async () => 12),
+  piRpcCloseSession: vi.fn(async () => undefined),
+  piRpcReleaseLaunchModelHold: vi.fn(async () => undefined),
   piRpcBuildKanbanSessionPath: vi.fn(
     async () => "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
   ),
@@ -781,6 +783,13 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   it("applies explicit session overrides before the initial Kanban prompt", async () => {
     const store = createTestStore();
     const selection = { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" };
+    const confirmed = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
+    confirmed.mockResolvedValue({
+      sessionId: "fixture",
+      command: "get_state",
+      success: true,
+      data: { model: selection.model },
+    });
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
         task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
@@ -790,24 +799,19 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
     expect(sessionId).toMatch(/^kanban-task-workflow-/);
-    expect(piRpcSendRaw).toHaveBeenCalledWith(
-      sessionId,
-      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    expect(confirmed.mock.calls.map(([, json]) => JSON.parse(json))).toContainEqual(
+      expect.objectContaining({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
     );
     expect(piRpcSendRaw).toHaveBeenCalledWith(
       sessionId,
       JSON.stringify({ type: "set_thinking_level", level: "high" }),
     );
-    const modelIndex = vi
-      .mocked(piRpcSendRaw)
-      .mock.calls.findIndex(([, json]) => json.includes("set_model"));
+    const modelIndex = confirmed.mock.calls.findIndex(([, json]) => json.includes("set_model"));
     const thinkingIndex = vi
       .mocked(piRpcSendRaw)
       .mock.calls.findIndex(([, json]) => json.includes("set_thinking_level"));
     const capabilityOrder = vi.mocked(piRpcGetAvailableThinkingLevels).mock.invocationCallOrder[0];
-    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelIndex]).toBeLessThan(
-      capabilityOrder,
-    );
+    expect(confirmed.mock.invocationCallOrder[modelIndex]).toBeLessThan(capabilityOrder);
     expect(capabilityOrder).toBeLessThan(
       vi.mocked(piRpcSendRaw).mock.invocationCallOrder[thinkingIndex],
     );
@@ -819,26 +823,36 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
   });
 
-  it("continues with Pi defaults and records a warning when override application fails", async () => {
-    vi.mocked(piRpcSendRaw).mockImplementation(async (_sessionId, payload) => {
-      if (payload.includes("set_model")) throw new Error("model unavailable");
-      return undefined;
+  it("records a failed board startup with no input when the chosen model is refused", async () => {
+    const confirmed = vi.mocked(piRpcSendRawAndWaitForResponsePayload);
+    confirmed.mockResolvedValue({
+      sessionId: "fixture",
+      command: "set_model",
+      success: false,
+      error: "model unavailable",
+      data: null,
     });
     const store = createTestStore();
-
-    await (store.dispatch as AppDispatch)(
-      startKanbanSchedulerDispatcher({
-        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
-        sessionOverrides: { model: { provider: "openai", id: "gpt-5" } },
-      }),
-    ).unwrap();
-
-    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
-    const uiPrefs = store.getState().uiPrefs;
-    expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
-    expect(latestKanbanMetadata().scheduler?.executionModel).toContain(
-      "Pi default/configured model — unresolved (Model override could not be applied for openai/gpt-5",
-    );
+    await expect(
+      store
+        .dispatch(
+          startKanbanSchedulerDispatcher({
+            task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+            sessionOverrides: { model: { provider: "openai", id: "gpt-5" } },
+          }),
+        )
+        .unwrap(),
+    ).rejects.toContain("model unavailable");
+    expect(
+      confirmed.mock.calls.filter(([, json]) => JSON.parse(json).type === "set_model"),
+    ).toHaveLength(2);
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(store.getState().uiPrefs.workspaceError).toContain("model unavailable");
+    expect(latestKanbanMetadata().scheduler).toMatchObject({
+      runState: "failed",
+      lastOutcome: expect.stringContaining("No prompt was sent"),
+    });
   });
 
   describe("Resume from a freshly scanned recorded task", () => {
@@ -1035,7 +1049,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           )
           .unwrap();
         if (refused) {
-          await expect(pending).rejects.toContain("no task input was sent");
+          await expect(pending).rejects.toContain("No prompt was sent");
+          expect(operations.filter((command) => command === "set_model")).toHaveLength(2);
           expect(operations).not.toContain("set_thinking_level");
           expect(writeWorkspaceFile).not.toHaveBeenCalled();
           expect(store.getState().harness.piRpcSessionIds).toEqual([]);

@@ -71,6 +71,7 @@ impl WatchSession {
 
 pub(super) fn blocked(handle: &PiRpcSessionHandle) -> bool {
     handle.task_watch.input_hold != InputHold::None
+        || handle.task_watch.launch_model_pending
         || handle.notification.question
         || handle.task_watch.delivery.is_some()
         || handle.notification.notification_turn
