@@ -6,6 +6,7 @@ import pytest
 
 import friction_scan_rules as rules
 from friction_read_paths import ReadHotspot, normalize_read_path
+from friction_redaction import redact_input_hint
 
 
 @pytest.mark.parametrize(("content", "expected"), [
@@ -203,6 +204,46 @@ def read_message(paths):
 
 def read_result(i, content, error=False):
     return message("toolResult", content, toolName="read", toolCallId=f"read-{i}", isError=error)
+
+
+@pytest.mark.parametrize(("raw", "limit", "expected"), [
+    pytest.param("rg docs/" + "ghp_" + "Z" * 36 + ".md", 15, "rg docs/[redact", id="redact-before-truncating"),
+    pytest.param("docs/admin@example.com.md", 80, "docs/[redacted]", id="path"),
+    pytest.param("API_TOKEN='two words' cmd", 80, "[redacted] cmd", id="assignment"),
+    pytest.param('cmd --password="two \\" words" x', 80, "cmd [redacted] x", id="quoted-option"),
+    pytest.param("cmd https://name:pass@example.org/x", 80, "cmd https://[redacted]@example.org/x", id="url"),
+    pytest.param("printf x <<'END'\nundisclosed body\nEND", 80, "printf x <<'END'", id="only-first-line"),
+    pytest.param("rg\t --files\x1b", 80, "rg --files", id="control-characters"),
+    pytest.param("rg --files", 0, "", id="disabled"),
+])
+def test_redacted_input_hint(raw, limit, expected):
+    assert redact_input_hint(raw, limit) == expected
+
+
+def test_largest_tool_results_rank_by_text_size_and_keep_source_position():
+    body = "private result text"
+    token = "ghp_" + "Z" * 36
+    rows = [read_message(["docs/a.md"]), message("assistant", [
+        {"type": "toolCall", "name": "bash", "id": "shell", "arguments": {"command": "rg " + token}},
+        {"type": "toolCall", "name": "write", "id": "empty", "arguments": {"path": "out"}},
+    ]), message("toolResult", [{"type": "image", "data": "blobs"}], toolName="write", toolCallId="empty"),
+        read_result(0, body), message("toolResult", [{"type": "text", "text": "é😀"}, {"text": body}],
+                                    toolName="bash", toolCallId="shell"),
+        message("toolResult", body, toolName="other", toolCallId="no-paired-call")]
+    summary = rules.parse_session(Path("s.jsonl"), rows, max_snippets=2, include_largest_results=True)
+    agg = rules.summarize([summary], Path("/sessions"), Path("/ws"))
+    assert agg.sessions[0]["largest_tool_results"] == [
+        {"returned_chars": len(body) + 3, "result": 3, "tool": "bash", "input_hint": "rg [redacted]"},
+        {"returned_chars": len(body), "result": 2, "tool": "read", "input_hint": "docs/a.md"},
+    ]
+    for render in (rules.render_json, rules.render_text, rules.render_markdown):
+        text = render(agg)
+        assert "rg [redacted]" in text
+        assert body not in text and token not in text
+    all_rows = rules.parse_session(Path("s.jsonl"), rows, include_largest_results=True)
+    assert rules.session_public_dict(all_rows)["largest_tool_results"][-1] == {
+        "returned_chars": len(body), "result": 4, "tool": "other", "input_hint": "",
+    }
 
 
 def test_aggregate_ranks_by_returned_chars_across_full_sessions():

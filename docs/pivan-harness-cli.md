@@ -171,6 +171,8 @@ Use `pivan-harness <command> --help` for options.
 
 Output shares use all recorded tool-result text in the included sessions, including command output without file attribution. Images and context loaded at session start are not measured. The hotspot figures contain no returned text.
 
+With `--session-file`, the report also lists the largest individual text results, including shell results, without printing their bodies. JSON places `largest_tool_results` under the session, with `returned_chars`, `tool`, `result` (1-based position among all tool results in that session) and `input_hint` (redacted first-line command or path prefix, empty if unknown). `--max-snippets` limits the list; `--snippet-chars` limits the hint. Ties keep session order. Use `--min-tools 0` to include short sessions. The list does not attribute command output to files or determine whether the session used it.
+
 ## Built-in commands
 
 | Command          | What it does                                              |
