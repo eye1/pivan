@@ -107,9 +107,9 @@ vendored roots, and Python modules already covered by the [harness byte ratchet]
 are excluded by rule.
 
 The [exception manifest](../scripts/production-file-sizes.json) records existing
-oversized files at their exact size with a reason. Split or shrink an oversized
-file rather than raising its record. When a recorded file shrinks, lower its
-record; remove the record when the file reaches the ceiling or leaves scope.
+oversized files with a byte limit and a reason. Split or shrink an oversized
+file rather than raising its record. Follow the [shrink allowance](quality-guardrails.md#suppressions-and-ratchets);
+remove the record when the file reaches the ceiling or leaves scope.
 
 ## Time disposable Git-heavy tests without the managed adapter
 

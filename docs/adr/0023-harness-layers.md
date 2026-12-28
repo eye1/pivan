@@ -19,7 +19,7 @@ Related guides: [harness architecture](../harness-architecture.md), [harness tes
 ## Consequences
 
 - The [placement rules](../harness-architecture.md#maintaining-the-boundaries) apply even when extending an existing command.
-- The [layer check](../harness-architecture.md#enforcement) enforces membership, dependency, exact-size and flag constraints in CI. Its report shows layer shares, baseline rows and flagged modules with exceptions marked.
+- The [layer check](../harness-architecture.md#enforcement) enforces membership, dependency, byte-size and flag constraints in CI. Its report shows layer shares, baseline rows and flagged modules with exceptions marked.
 
 ## Code location
 

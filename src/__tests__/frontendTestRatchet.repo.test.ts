@@ -188,19 +188,30 @@ describe("helper byte records", () => {
 });
 
 describe.each([
+  { key: "renderBytes", label: "render", file: testFile, content: renderSource },
   { key: "nonRenderBytes", label: "non-render", file: testFile, content: nonRenderSource },
   { key: "helperBytes", label: "helper", file: helperFile, content: helperContent },
-] as const)("$key exact-size and baseline rules", ({ key, label, file, content }) => {
+] as const)("$key size and baseline rules", ({ key, label, file, content }) => {
   const original = Buffer.from(content);
 
-  it("requires lowering a record to match a smaller file", () => {
-    const shorter = original.subarray(0, -1);
-    repo.write(file, shorter);
-    expect(repo.check()).toEqual([
-      expect.stringContaining(`${file}: stale ${label} byte record in ${key}`),
-    ]);
-    repo.current[key][file] = shorter.length;
-    expect(repo.check()).toEqual([]);
+  beforeEach(() => {
+    if (key === "renderBytes") {
+      repo.write(file, original);
+      delete repo.current.nonRenderBytes[file];
+      repo.current.renderBytes[file] = original.length;
+    }
+  });
+
+  it.each([
+    [1, `${label}${key === "helperBytes" ? "" : " test"} grew`],
+    [0, ""],
+    [-512, ""],
+    [-513, `stale ${label} byte record in ${key}`],
+  ])("checks the on-disk size at %i bytes from the record", (delta, problem) => {
+    const recorded = original.length + 513;
+    repo.previous[key][file] = repo.current[key][file] = recorded;
+    repo.write(file, Buffer.concat([original, Buffer.alloc(513 + delta, 0x20)]));
+    expect(repo.check()).toEqual(problem ? [expect.stringContaining(`${file}: ${problem}`)] : []);
   });
 
   it.each([
@@ -236,11 +247,15 @@ describe.each([
     const manifest: Partial<typeof repo.current> = { ...repo.current };
     delete manifest[key];
     repo.write(manifestPath, JSON.stringify(manifest));
-    expect(() => guard.checkFrontendTests(repo.root)).toThrow(`expected ${key} to be an object`);
+    const diagnostic =
+      key === "renderBytes"
+        ? "expected legacy, renderBytes and journeys"
+        : `expected ${key} to be an object`;
+    expect(() => guard.checkFrontendTests(repo.root)).toThrow(diagnostic);
   });
 });
 
-it("accepts an old merge-base with milestones and still checks exact sizes", () => {
+it("accepts an old merge-base with milestones and still rejects growth", () => {
   const { legacy, renderBytes, journeys } = repo.previous;
   const baseline = {
     legacy,

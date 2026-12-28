@@ -22,6 +22,7 @@ from scripts.python_ast_paths import (
 
 HARNESS = Path("tools/pivan-harness")
 MANIFEST = HARNESS / "harness-layers.json"
+SHRINK_ALLOWANCE = 512
 ENTRY_POINTS = {"cli", "app_interface"}
 ALLOWED = {
     "domain": {"domain"},
@@ -364,7 +365,7 @@ def size_violations(modules, layers, sizes):
             size = modules[stem].size
             if size > expected:
                 yield f"size growth: {stem} is {size} bytes, above {expected}; move the added code or raise the record with a reviewed reason"
-            elif size < expected:
+            elif size < expected - SHRINK_ALLOWANCE:
                 yield f"stale size record: {stem} is {size} bytes, below {expected}; lower the record"
 
 

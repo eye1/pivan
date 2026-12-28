@@ -147,23 +147,28 @@ class RustLayersTests(unittest.TestCase):
         self.assertIn('stale sizes row', violations)
 
     def test_cohort_growth_shrink_shared_mismatch_and_missing_file(self):
-        target = self.source(PATH, COMMAND)
+        target = self.source(PATH, COMMAND + ' ' * 513)
+        recorded = target.stat().st_size
         self.allow()
         self.pin()
-        self.source(PATH, COMMAND + ' ')
+        for padding in (513, 1):
+            with self.subTest(padding=padding):
+                self.source(PATH, COMMAND + ' ' * padding)
+                self.assertEqual(self.check(), '')
+        self.source(PATH, COMMAND + ' ' * 514)
         self.assertIn('move the added code inward or raise the record', self.check())
-        self.source(PATH, COMMAND.rstrip())
-        self.assertIn('lower the record', self.check())
         self.source(PATH, COMMAND)
+        self.assertIn('lower the record', self.check())
+        self.source(PATH, COMMAND + ' ')
         self.json_file(rust_layers.PRODUCTION_SIZES, {'schemaVersion': 1, 'entries': [
-            dict(path='src-tauri/' + PATH, bytes=len(COMMAND) + 1, reason=REASON),
+            dict(path='src-tauri/' + PATH, bytes=recorded - 1, reason=REASON),
         ]})
-        self.assertIn(f'{rust_layers.MANIFEST} records {len(COMMAND)} bytes but {rust_layers.PRODUCTION_SIZES}', self.check())
+        self.assertIn(f'{rust_layers.MANIFEST} records {recorded} bytes but {rust_layers.PRODUCTION_SIZES}', self.check())
         target.unlink()
         self.assertIn('stale sizes row', self.check())
 
     def test_one_size_covers_two_flags_and_rows_retire_together(self):
-        self.source(PATH, COMMAND + padded('fn pure() {', 3000))
+        self.source(PATH, COMMAND + padded('fn pure() {', 3000) + ' ' * 512)
         self.pin()
         self.assertIn('stale sizes row', self.check())
         self.allow()

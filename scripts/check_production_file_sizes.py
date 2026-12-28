@@ -13,6 +13,7 @@ MANIFEST = "scripts/production-file-sizes.json"
 HARNESS_ROOT = ("tools", "pivan-harness")
 HARNESS_LAYERS = "/".join((*HARNESS_ROOT, "harness-layers.json"))
 CEILING_BYTES = 32_768
+SHRINK_ALLOWANCE = 512
 SUFFIXES = {".rs", ".py", ".ts", ".tsx", ".mjs"}
 TEST_DIRECTORIES = {"tests", "__tests__", "test-fixtures", "fixtures", "test_support"}
 GENERATED_ROOTS = {"dist", "node_modules"}
@@ -130,7 +131,7 @@ def violations(records: dict[str, int], oversized: dict[str, int]) -> list[str]:
             found.append(f"{path!r}: {size} bytes exceeds {CEILING_BYTES}; split or shrink the file")
         elif size > recorded:
             found.append(f"{path!r}: grew from {recorded} to {size} bytes; split or shrink the file")
-        elif size < recorded:
+        elif size < recorded - SHRINK_ALLOWANCE:
             found.append(f"{path!r}: shrank from {recorded} to {size} bytes; lower its {MANIFEST} record to {size}")
     return found
 

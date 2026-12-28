@@ -14,6 +14,8 @@ import {
   testTypes,
 } from "../frontend-tooling/frontend-test-types.mjs";
 
+const shrinkAllowance = 512;
+
 export function scanFrontendTests(root) {
   const tests = new Map();
   const helpers = new Map();
@@ -190,7 +192,7 @@ function checkByteRecords(sizes, entries, key, label, baselineEntry, problems) {
       problems.push(
         `${file}: ${subject} grew from ${limit} B to ${actual} B; ${fix}, or record a reason in ${key}`,
       );
-    } else if (actual < limit) {
+    } else if (actual < limit - shrinkAllowance) {
       problems.push(
         `${file}: stale ${label} byte record in ${key} (${limit} B, actual ${actual} B); lower it to the actual size`,
       );

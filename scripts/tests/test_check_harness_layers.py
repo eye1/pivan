@@ -280,13 +280,17 @@ class TestHarnessLayers(unittest.TestCase):
         self.source("new_command")
         cli_family = family("shell", "cli", entry=True)
         command_family = family("shell", "new_command")
-        for size, diagnostic in [(13, "size growth: cli is 14 bytes, above 13"),
-                                 (15, "stale size record: cli is 14 bytes, below 15")]:
+        self.declare(cli_family, command_family, sizes=[size_record("cli", 14)])
+        self.check(1, "missing size record: new_command")
+        for size, diagnostic in [(13, "size growth: cli is 14 bytes, above 13"), (14, ""),
+                                 (526, ""), (527, "stale size record: cli is 14 bytes, below 527")]:
             with self.subTest(size=size):
-                self.declare(cli_family, command_family, sizes=[size_record("cli", size)])
-                self.check(1, diagnostic, "missing size record: new_command")
-        self.declare(cli_family, command_family, sizes=[size_record("cli", 14), size_record("new_command", 0)])
-        self.check(0)
+                self.declare(cli_family, command_family,
+                             sizes=[size_record("cli", size), size_record("new_command", 0)])
+                if diagnostic:
+                    self.check(1, diagnostic)
+                else:
+                    self.check(0)
 
     def test_sizes_reject_unknown_and_uncovered_modules_and_allow_retirement(self):
         self.source("repo_catalog", "\n")

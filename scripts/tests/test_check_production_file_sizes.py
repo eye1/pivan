@@ -88,14 +88,16 @@ class ProductionFileSizes(unittest.TestCase):
         size = check.CEILING_BYTES + 10
         self.sized("grew.py", size)
         self.sized("shrank.tsx", size)
-        self.set_manifest([record("grew.py", size - 1), record("shrank.tsx", size + 1)])
+        self.set_manifest([record("grew.py", size - 1), record("shrank.tsx", size + 513)])
         status, errors = run_check(self.root)
         self.assertEqual(status, 1)
         grew, shrank = errors.splitlines()
         self.assertIn(f"'grew.py': grew from {size - 1} to {size} bytes; split or shrink the file", grew)
-        self.assertIn(f"'shrank.tsx': shrank from {size + 1} to {size} bytes; lower its {check.MANIFEST} record to {size}", shrank)
-        self.set_manifest([record("grew.py", size), record("shrank.tsx", size)])
-        self.assertEqual(run_check(self.root), (0, ""))
+        self.assertIn(f"'shrank.tsx': shrank from {size + 513} to {size} bytes; lower its {check.MANIFEST} record to {size}", shrank)
+        for shrink in (0, 512):
+            with self.subTest(shrink=shrink):
+                self.set_manifest([record("grew.py", size), record("shrank.tsx", size + shrink)])
+                self.assertEqual(run_check(self.root), (0, ""))
 
     def test_stale_entries_include_unstaged_deletions_excluded_paths_and_boundary(self):
         size = check.CEILING_BYTES + 1
