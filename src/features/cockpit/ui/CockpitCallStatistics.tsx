@@ -26,6 +26,13 @@ function formatAverageFirstMs(ms: number): string {
   return minutes ? `${minutes}m ${label}` : label;
 }
 
+function splitModel(value: string | null | undefined): { provider: string; name: string } | null {
+  const slash = value?.indexOf("/") ?? -1;
+  return value && slash > 0 && slash < value.length - 1
+    ? { provider: value.slice(0, slash), name: value.slice(slash + 1) }
+    : null;
+}
+
 export function CockpitCallStatistics({
   statistics,
   cost,
@@ -60,6 +67,7 @@ export function CockpitCallStatistics({
     timing,
     elapsed,
   });
+  const model = splitModel(currentModel);
   const corrected = correctedTiming(sample.totals);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
@@ -177,7 +185,16 @@ export function CockpitCallStatistics({
         <dl className="cockpit-call-statistics-model">
           <div>
             <dt>Model</dt>
-            <dd title={currentModel || undefined}>{currentModel || "—"}</dd>
+            <dd title={currentModel || undefined}>
+              {model ? (
+                <>
+                  <span className="cockpit-model-provider">{model.provider}</span>{" "}
+                  <span>{model.name}</span>
+                </>
+              ) : (
+                currentModel || "—"
+              )}
+            </dd>
           </div>
           <div>
             <dt>Thinking</dt>
