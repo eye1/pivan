@@ -165,23 +165,69 @@ impl Channel {
             "rejected" => "Creation rejected before launch; check input, current epic/preset and caller/workspace.",
             _ => "Inspect this exact creator session/request; never blindly launch another creator.",
         };
+        self.creator_save_outcome(request, status, message)
+    }
+
+    fn creator_save_outcome(
+        &mut self,
+        request: Request,
+        status: &str,
+        message: &str,
+    ) -> Result<Value, String> {
         let result = json!({
             "requestId": request.id,
             "status": status,
             "creatorSessionId": format!("guided-create-task-request-{}", request.id),
             "message": message,
         });
-        self.creation
-            .attempts
-            .insert(request.id.clone(), (request.clone(), result.clone()));
         write(
             &self
                 .directory
                 .join(format!("create-outcome-{}.json", request.id)),
             &result,
         )?;
+        self.creation
+            .attempts
+            .insert(request.id.clone(), (request, result.clone()));
         Ok(result)
     }
+
+    pub(crate) fn creator_model_refused(
+        &mut self,
+        workspace: &Path,
+        id: &str,
+        reason: &str,
+    ) -> Result<(Value, bool), String> {
+        self.creator_observable(workspace)?;
+        let (request, result) = self
+            .creation
+            .attempts
+            .get(id)
+            .ok_or("Creator request not claimed")?;
+        if matches!(
+            result["status"].as_str(),
+            Some("started" | "rejected" | "uncertain" | "model-refused")
+        ) {
+            return Ok((result.clone(), false));
+        }
+        if result["status"] != "launching"
+            || request
+                .input
+                .planning_overrides
+                .as_ref()
+                .and_then(|selection| selection.model.as_ref())
+                .is_none()
+        {
+            return Err(
+                "Creator model refusal requires a launching request with a requested model".into(),
+            );
+        }
+        let reason = sanitize_diagnostic(reason);
+        let message = format!("Creator request {id} stopped. It is safe to send a new request after correcting the model choice. {reason}");
+        self.creator_save_outcome(request.clone(), "model-refused", &message)
+            .map(|result| (result, true))
+    }
+
     pub(crate) fn creator_pending(&mut self, workspace: &Path) -> Result<Value, String> {
         if self.creator_observable(workspace).is_err() {
             return Ok(json!([]));
@@ -316,7 +362,7 @@ impl Channel {
             }
             if matches!(
                 result.get("status").and_then(Value::as_str),
-                Some("started" | "rejected" | "uncertain")
+                Some("started" | "rejected" | "uncertain" | "model-refused")
             ) {
                 return Ok(result.clone());
             }

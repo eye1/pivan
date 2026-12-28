@@ -303,8 +303,8 @@ describe("guided launch is distinct from ordinary launch", () => {
 it("preserves override precedence, live default sampling and ordinary/guided warning labels", async () => {
   const observed: unknown[] = [];
   const ports: PreferenceCapabilities = {
-    send: async (_id, json) => {
-      observed.push(JSON.parse(json));
+    setExplicitModel: async (_id, model) => {
+      observed.push(model);
     },
     defaultModel: async (input) => {
       observed.push(input);

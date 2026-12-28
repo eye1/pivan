@@ -479,6 +479,56 @@ fn assert_no_inherited_start(fresh: &mut Channel, workspace: &Path) {
 }
 
 #[test]
+fn only_an_attempted_explicit_model_refusal_settles_without_starting() {
+    let (_root, mut channel, workspace) = fixture();
+    let id = "b".repeat(32);
+    write(
+        &channel.directory.join(format!("create-request-{id}.json")),
+        &json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"idea","planningOverrides":{"model":{"provider":"fixture","id":"unavailable"}}}}),
+    )
+    .unwrap();
+    let claim = channel.creator_operation(&workspace, &id, "claim").unwrap();
+    assert!(channel
+        .creator_model_refused(&workspace, &id, "not attempted")
+        .is_err());
+    channel
+        .launch_creator(
+            &workspace,
+            &id,
+            claim["creatorSessionId"].as_str().unwrap(),
+            || Ok(()),
+        )
+        .unwrap();
+    assert!(channel
+        .creator_operation(&workspace, &id, "rejected")
+        .is_err());
+    let (result, new) = channel
+        .creator_model_refused(&workspace, &id, "No prompt was sent. Pi: Model not found")
+        .unwrap();
+    assert!(new);
+    assert_eq!(result["status"], "model-refused");
+    let message = result["message"].as_str().unwrap();
+    assert!(message.contains("Model not found") && message.contains("safe to send a new request"));
+    assert_eq!(
+        read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap(),
+        result
+    );
+    assert_eq!(
+        channel
+            .creator_model_refused(&workspace, &id, "duplicate")
+            .unwrap(),
+        (result.clone(), false)
+    );
+    assert_eq!(
+        channel
+            .creator_operation(&workspace, &id, "started")
+            .unwrap(),
+        result
+    );
+    assert!(!channel.creator_message_allowed(&id));
+}
+
+#[test]
 fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry() {
     let (_root, mut channel, workspace) = fixture();
     let id = "c".repeat(32);

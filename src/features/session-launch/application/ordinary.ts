@@ -53,7 +53,11 @@ export async function launchOrdinarySession(
     if (request.resume === "selected") await ports.restore(lifetime.isCurrent);
     else if (!request.resume) warnings = await ports.configure(lifetime.isCurrent);
   } catch (error) {
-    if (lifetime.isCurrent()) ports.failed(error, "restore resumed session preferences");
+    if (lifetime.isCurrent())
+      ports.failed(
+        error,
+        request.resume ? "restore resumed session preferences" : "configure AI session",
+      );
     lifetime.cancel();
     return;
   }

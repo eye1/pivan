@@ -594,6 +594,7 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
                 fresh_conversation: true,
                 task_guidance_role: Some("task-worker"),
                 duty_epic_id: None,
+                hold_for_model: false,
                 authority: LaunchOriginInput {
                     repair_start_key: repair.then_some("repair"),
                     creator_claim: creator.then_some(&claim),

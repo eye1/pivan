@@ -97,10 +97,9 @@ def main():
     request_id = args.request_id or uuid.uuid4().hex
     try:
         value = read_input(args.input)
-        options = {"no_subscribe": True} if args.no_subscribe else {}
-        result = request(value, request_id, observe=args.observe, **options)
+        result = request(value, request_id, observe=args.observe, no_subscribe=args.no_subscribe)
         print(json.dumps(result))
-        return 1 if result.get("status") in {"rejected", "unavailable", "not-found"} else 0
+        return 1 if result.get("status") in {"rejected", "model-refused", "unavailable", "not-found"} else 0
     except LocalError as error:
         print(json.dumps({"status": "rejected", "requestId": request_id, "message": str(error)}))
         return 1

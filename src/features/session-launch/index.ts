@@ -1,4 +1,5 @@
 import { piRpcSendRawAndWaitForResponse } from "../../services/piRpc";
+import { setExplicitModel } from "./adapters/explicitModel";
 import { applyDefaultPiModelPreference } from "./adapters/defaultModel";
 import {
   applyDefaultPiThinkingLevelPreference,
@@ -14,7 +15,7 @@ export function launchPreferenceCapabilities(
     if (isCurrent()) await piRpcSendRawAndWaitForResponse(...args);
   };
   return {
-    send,
+    setExplicitModel: (sessionId, model) => setExplicitModel(sessionId, model, isCurrent),
     defaultModel: (input) =>
       applyDefaultPiModelPreference({ ...input, sendRawAndWaitForResponse: send }),
     thinking: (input) =>

@@ -130,6 +130,7 @@ impl Fixture {
         let mut startup = NativeStartup {
             session_id: "next",
             session_prompt: None,
+            hold_for_model: false,
             display_type: None,
             creator_epic_id: None,
             session_file_path: Some("/fixture/next.jsonl"),

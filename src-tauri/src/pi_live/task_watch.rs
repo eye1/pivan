@@ -80,6 +80,7 @@ pub(crate) struct WatchSession {
     left: Option<Left>,
     pub(crate) duty: Option<Box<duty::DutySession>>,
     input_hold: InputHold,
+    pub(crate) launch_model_pending: bool,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
     duty_changed: Option<Box<dyn Fn() + Send + Sync>>,
@@ -241,6 +242,7 @@ impl PiRpcSessionHandle {
     pub(crate) fn note_busy(&self, busy: &mut Busy) -> Result<(), String> {
         let working = self.notification.busy
             || self.task_watch.input_hold != InputHold::None
+            || self.task_watch.launch_model_pending
             || self
                 .recovery
                 .lock()
@@ -384,6 +386,7 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         let Some(handle) = handles.get_mut(startup.session_id) else {
             return Ok(());
         };
+        handle.task_watch.launch_model_pending = startup.hold_for_model;
         handle
             .task_watch
             .configure(startup.session_id, &startup.workspace_root, transcript)?;
@@ -438,6 +441,22 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         diagnostic(&emitter, startup.session_id, error);
     }
     schedule(&startup.state, &emitter, startup.session_id);
+}
+
+pub(crate) fn release_launch_model_hold<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    state: &Sessions,
+    sid: &str,
+) -> Result<(), String> {
+    {
+        let mut handles = state.lock().map_err(|error| error.to_string())?;
+        let handle = handles
+            .get_mut(sid)
+            .ok_or("Session closed before launch model confirmation")?;
+        handle.task_watch.launch_model_pending = false;
+    }
+    schedule(state, &EventLoopEmitter::new(app, sid.into(), 0), sid);
+    Ok(())
 }
 
 fn release_coordinator_selection<R: Runtime>(

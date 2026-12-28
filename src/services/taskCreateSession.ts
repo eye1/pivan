@@ -28,7 +28,12 @@ export function pendingCreatorRequests(): Promise<CreatorRequest[]> {
 }
 export function creatorRequestOperation(
   claim: CreatorClaim,
-  operation: "claim" | "started" | "uncertain" | "rejected",
+  operation: "claim" | "started" | "uncertain" | "rejected" | "model-refused",
+  reason?: string,
 ): Promise<CreatorResult> {
-  return invoke("task_create_session_operation", { ...claim, operation });
+  return invoke("task_create_session_operation", {
+    ...claim,
+    operation,
+    ...(reason ? { reason } : {}),
+  });
 }

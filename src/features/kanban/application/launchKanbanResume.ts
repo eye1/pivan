@@ -2,31 +2,36 @@ import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartSessionOverrides } from "../domain/startIntent";
 import type { KanbanRunCapabilities } from "./runCapabilities";
+import { closeAfterModelRefusal, StartModelError } from "./startSettings";
 
 export async function applyResumeSelection(
-  { sessions, preferences }: Pick<KanbanRunCapabilities, "sessions" | "preferences">,
+  ports: Pick<KanbanRunCapabilities, "sessions" | "preferences" | "formatError">,
   sessionId: string,
   selection: KanbanStartSessionOverrides,
 ): Promise<string | undefined> {
-  const confirm = async (label: string, operation: () => Promise<void>) => {
+  const { sessions, preferences, formatError } = ports;
+  const { model, thinkingLevel } = selection;
+  const label = model && preferences.modelLabel(model);
+  if (model) {
     try {
-      await operation();
+      await sessions.setExplicitModel(sessionId, model);
+    } catch (error) {
+      const refusal = new StartModelError(formatError(error, `set requested model ${label}`));
+      await closeAfterModelRefusal(ports, sessionId, refusal);
+      throw refusal;
+    }
+  }
+  if (thinkingLevel) {
+    try {
+      await sessions.setExplicitThinking(sessionId, thinkingLevel);
     } catch (error) {
       throw Object.assign(
         new Error(
-          `Requested ${label} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
+          `Requested thinking level ${thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`,
         ),
         { cause: error },
       );
     }
-  };
-  const { model, thinkingLevel } = selection;
-  const label = model && preferences.modelLabel(model);
-  if (model) await confirm(`model ${label}`, () => sessions.setExplicitModel(sessionId, model));
-  if (thinkingLevel) {
-    await confirm(`thinking level ${thinkingLevel}`, () =>
-      sessions.setExplicitThinking(sessionId, thinkingLevel),
-    );
   }
   return label ? `${label} (explicit Resume override)` : undefined;
 }
@@ -37,12 +42,14 @@ export async function launchKanbanResume(
   sessionId: string,
   sessionPath: string,
   claim: TaskStartClaim | undefined,
+  holdForModel: boolean,
 ) {
   try {
     return await ports.sessions.start(sessionId, undefined, {
       sessionPath,
       sessionContext: ports.codecs.shellContext(task),
       taskGuidanceRole: "task-worker",
+      ...(holdForModel ? { holdForModel: true } : {}),
       ...(claim ? { taskStartClaim: claim } : {}),
     });
   } catch (error) {
