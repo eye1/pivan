@@ -264,14 +264,14 @@ describe("General info and Evidence", () => {
     expect(general.runFields).toEqual([
       { label: "Last updated", value: "2026-06-20T09:00:00Z" },
       { label: "Run ID", value: "run-1" },
-      { label: "Created with Pivan", value: created || "Unknown" },
-      { label: "Implemented with Pivan", value: implemented || "Unknown" },
+      ...(created ? [{ label: "Created with Pivan", value: created }] : []),
+      ...(implemented ? [{ label: "Implemented with Pivan", value: implemented }] : []),
     ]);
   });
 
   it.each([
-    ["absence of metadata", null, "found history", "—", "found history"],
-    ["missing scheduler", makeKanbanMetadata(), null, "—", "—"],
+    ["absence of metadata", null, "found history", null, { value: "found history" }],
+    ["missing scheduler", makeKanbanMetadata(), null, null, null],
     [
       "recorded session and outcome",
       makeKanbanMetadata({
@@ -282,14 +282,14 @@ describe("General info and Evidence", () => {
       }),
       "found history",
       "Finished.",
-      "session cockpit:1",
+      { value: "session cockpit:1" },
     ],
     [
       "blank session and outcome",
       makeKanbanMetadata({ scheduler: makeKanbanScheduler({ piSession: "", lastOutcome: "" }) }),
       "found history",
-      "—",
-      "—",
+      null,
+      { value: "found history" },
     ],
   ] as const)(
     "displays session and outcome for %s",
@@ -380,7 +380,9 @@ describe("General info and Evidence", () => {
   it("shows truthful defaults without a Kanban record", () => {
     const { evidence, general, brief } = project(null, { statusText: "" });
     expect(brief.fields[0]).toEqual({ label: "Status", value: "unknown" });
-    expect(general.runFields.map(({ value }) => value)).toEqual(["—", "—", "Unknown", "Unknown"]);
+    expect(general.runFields).toEqual([]);
+    expect(general.lastOutcome).toBeNull();
+    expect(general.aiSession).toBeNull();
     expect(evidence).toEqual({ items: ["No explicit evidence recorded yet."], muted: true });
   });
 });

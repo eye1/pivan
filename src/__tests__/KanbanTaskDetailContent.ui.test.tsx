@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 import { summaryRefreshed, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { KanbanChangeSize } from "../shared/kanban";
 import type { TaskSummary } from "../types";
@@ -124,6 +126,13 @@ it("keeps the unfinished section order and field groups", () => {
     kanban: makeKanbanMetadata({
       handoffNextAction: "Review close evidence.",
       handoffEvidence: "Checked changes; Report saved",
+      createdWithPivanVersion: "1.0",
+      firstImplementationPivanVersion: "1.1",
+      scheduler: makeKanbanScheduler({
+        lastOutcome: "Finished.",
+        piSession: "session cockpit:1",
+        runId: "run-1",
+      }),
     }),
   });
   const { container } = renderDetails({ card });
@@ -185,6 +194,34 @@ it("keeps the unfinished section order and field groups", () => {
   expect(screen.getAllByRole("list", { name: "Evidence items" })).toHaveLength(1);
   expect(evidence.querySelector("dt")).toBeNull();
   expect(within(evidence).getAllByRole("listitem")).toHaveLength(2);
+});
+
+it.each(["kanban", "cockpit"] as const)("hides empty execution fields in %s", (mode) => {
+  const { container } = renderDetails({
+    card: cardFor({ kanban: makeKanbanMetadata({ lastUpdated: "" }), statusText: "✅ Done" }),
+    mode,
+  });
+  const general = within(section("General info"));
+  expect(general.getByText("Next action")).toBeVisible();
+  expect(general.queryByText("Last outcome")).toBeNull();
+  expect(general.queryByText("AI session")).toBeNull();
+  expect(general.queryByText("Run ID")).toBeNull();
+  expect(general.queryByRole("list", { name: "Current blockers and gates" })).toBeNull();
+  expect(container.querySelector(".kanban-detail-metadata-grid")).toBeNull();
+  expect(container.querySelector(".kanban-detail-compact-group")).toBeNull();
+});
+
+it("keeps the AI session row for the Cockpit Resume control without a session value", () => {
+  renderWithProviders(
+    <PiSessionShellContext.Provider value={createPiSessionShellMock().value}>
+      <KanbanTaskDetailContent
+        card={cardFor({ kanban: null })}
+        mode="cockpit"
+        onOpenArtifact={vi.fn()}
+      />
+    </PiSessionShellContext.Provider>,
+  );
+  expect(field("AI session")).toContainElement(screen.getByRole("button", { name: "Resume" }));
 });
 
 it("shows finished execution and lower sections in order, with warnings and notes once", async () => {

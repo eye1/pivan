@@ -1,4 +1,6 @@
+import { useContext } from "react";
 import { useAppSelector } from "../../../store/hooks";
+import { PiSessionShellContext } from "../../session-launch/hooks/usePiSessionShell";
 import { isDoneTask } from "../../../parsers/status-helpers";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
@@ -54,6 +56,7 @@ export function KanbanTaskDetailContent({
   className,
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
+  const shell = useContext(PiSessionShellContext);
   const finished = isDoneTask(task);
   const sessions = useTaskSessions(task.path);
   const reviewed =
@@ -100,7 +103,21 @@ export function KanbanTaskDetailContent({
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
-  const details = projectTaskDetails(card, traceability.reason, reviewed);
+  const resumeSession =
+    shell && mode === "cockpit" && (!finished || scheduler?.piSessionPath) ? (
+      <AiSessionResume
+        sessionPath={scheduler?.piSessionPath}
+        sessionName={scheduler?.piSessionName}
+        reasonId={`kanban-ai-session-resume-reason-${task.id}`}
+      />
+    ) : null;
+  const generalResumeSession = !finished && resumeSession;
+  const details = projectTaskDetails(
+    card,
+    traceability.reason,
+    reviewed,
+    Boolean(generalResumeSession),
+  );
   const blockerPresentation = deriveKanbanBlockerPresentation({
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
@@ -133,14 +150,6 @@ export function KanbanTaskDetailContent({
     inventory: resourceInventory,
     onRefreshInventory: refreshResources,
   };
-  const resumeSession =
-    mode === "cockpit" && (!finished || scheduler?.piSessionPath) ? (
-      <AiSessionResume
-        sessionPath={scheduler?.piSessionPath}
-        sessionName={scheduler?.piSessionName}
-        reasonId={`kanban-ai-session-resume-reason-${task.id}`}
-      />
-    ) : null;
   return (
     <div
       className={scrollClassName}
@@ -156,7 +165,7 @@ export function KanbanTaskDetailContent({
         prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
         remoteCi={metadata?.remoteCi}
       />
-      <TaskGeneralInfoSection {...generalProps} resumeSession={!finished && resumeSession} />
+      <TaskGeneralInfoSection {...generalProps} resumeSession={generalResumeSession} />
       <TaskResourceSection key={task.path} {...resourceProps} />
       <TaskDetailBranchContextSection
         repositoryRecords={branchPr.repositoryRecords}
