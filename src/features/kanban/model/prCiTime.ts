@@ -109,12 +109,6 @@ export function taskCiTimeParts(totals: ReturnType<typeof summarizeCiTime>, cove
   ];
 }
 
-export function formatTaskCiTime(totals: ReturnType<typeof summarizeCiTime>, coverage?: string) {
-  return taskCiTimeParts(totals, coverage)
-    .map((part) => `${part.figure ?? ""}${part.text}`)
-    .join("");
-}
-
 export function presentPrCiTime(record: KanbanCiTime) {
   const runs = [...record.runs].sort(
     (a, b) =>
