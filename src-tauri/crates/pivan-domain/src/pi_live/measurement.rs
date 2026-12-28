@@ -124,13 +124,10 @@ pub struct Measurements {
     model_active: Option<(OutputSubtype, u64)>,
     model_closed: Option<u64>,
     pub flags: MeasurementFlags,
-    text_boundaries_valid: bool,
     start: Option<u64>,
     attempt: u64,
     sequence: u64,
     first: Option<u64>,
-    active_text: Option<u64>,
-    closed_text: Option<u64>,
     retry_attempt: Option<u64>,
     retry_delay_ms: Option<u64>,
     latest_time: u64,
@@ -215,7 +212,6 @@ impl Measurements {
         self.retry_attempt = None;
         self.retry_delay_ms = None;
         self.flags.rate_limited = false;
-        self.text_boundaries_valid = true;
     }
 
     pub fn pause(&mut self, phase: Phase) {
@@ -228,17 +224,12 @@ impl Measurements {
                 outcome: Outcome::Unavailable,
                 duration_ms: None,
                 first_ms: None,
-                output_tokens: None,
                 answer: None,
-                text: None,
             });
         }
         self.phase = phase;
         self.start = None;
         self.first = None;
-        self.active_text = None;
-        self.closed_text = None;
-        self.text_boundaries_valid = false;
         if phase != Phase::Retrying {
             self.retry_attempt = None;
             self.retry_delay_ms = None;
@@ -268,57 +259,20 @@ impl Measurements {
         }
     }
 
-    pub fn invalidate_text(&mut self) {
-        self.text_boundaries_valid = false;
-        self.active_text = None;
-    }
-
-    pub fn text_start(&mut self, now: u64, index: u64) {
-        if self.start.is_none() || !self.text_boundaries_valid {
-            return;
-        }
-        if now < self.latest_time || self.active_text.is_some_and(|active| active != index) {
-            self.invalidate_text();
-            return;
-        }
-        if self.active_text == Some(index) || self.closed_text.is_some_and(|closed| index <= closed)
-        {
+    pub fn text_start(&mut self, now: u64) {
+        if self.start.is_some() && now >= self.latest_time {
             self.latest_time = now;
-            return;
-        }
-        self.latest_time = now;
-        self.phase = Phase::Streaming;
-        self.active_text = Some(index);
-    }
-
-    pub fn text_delta(&mut self, now: u64, index: u64) {
-        if now < self.latest_time || self.active_text != Some(index) {
-            self.invalidate_text();
+            self.phase = Phase::Streaming;
         }
     }
 
-    pub fn text_end(&mut self, now: u64, index: u64) {
-        if self.start.is_none() || !self.text_boundaries_valid {
-            return;
+    pub fn text_end(&mut self, now: u64) {
+        if self.start.is_some() {
+            self.advance_time(now);
         }
-        if self.active_text.is_none() && self.closed_text == Some(index) && now >= self.latest_time
-        {
-            self.latest_time = now;
-            return;
-        }
-        if now < self.latest_time || self.active_text != Some(index) {
-            self.invalidate_text();
-            return;
-        }
-        self.active_text = None;
-        self.closed_text = Some(index);
-        self.latest_time = now;
     }
 
-    pub fn exclude_text(&mut self, now: u64) {
-        if now < self.latest_time || self.active_text.is_some() {
-            self.invalidate_text();
-        }
+    pub fn advance_time(&mut self, now: u64) {
         self.latest_time = self.latest_time.max(now);
     }
 
@@ -326,7 +280,7 @@ impl Measurements {
         if self.start.is_none() {
             return;
         }
-        self.exclude_text(now);
+        self.advance_time(now);
         self.phase = Phase::Streaming;
     }
 
@@ -342,11 +296,7 @@ impl Measurements {
             first_ms: duration.and(self.first),
             answer: duration.map(|_| Answer {
                 first_ms: self.first,
-                output_ms: 0,
-                output_tokens: None,
             }),
-            text: None,
-            output_tokens: None,
         });
         self.latest_time = self.latest_time.max(now);
         self.pause(Phase::Unavailable);
