@@ -92,7 +92,7 @@
   "set_speak_notifications": ["enabled"],
   "get_keep_awake_status": ["app"],
   "set_keep_awake_enabled": ["app", "enabled"],
-  "start_task_retention_scheduler": ["state", "sessions", "workspace_root", "run_id"],
+  "start_task_retention_scheduler": ["app", "state", "sessions", "workspace_root", "run_id"],
   "stop_task_retention_scheduler": ["state", "workspace_root", "run_id"],
   "pi_rpc_start_session": [
     "session_id",
@@ -111,6 +111,7 @@
   "get_tool_boundary_guard_enabled": ["session_id", "state"],
   "read_session_timing": ["session_id", "session_path", "state", "app"],
   "write_session_timing": ["session_id", "session_path", "snapshot", "state", "app"],
+  "read_daily_session_cost": ["app"],
   "pi_rpc_update_session_shell_context": ["session_id", "session_context", "state"],
   "pi_rpc_task_created_snapshot": [
     "session_id",

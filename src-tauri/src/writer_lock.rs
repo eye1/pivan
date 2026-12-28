@@ -26,6 +26,7 @@ pub(crate) enum Resource {
     ScanSample,
     ScanCache,
     SessionGrouping,
+    SessionCost,
     SkillCache,
     LocalCiHistory,
 }
@@ -71,6 +72,9 @@ impl<G> Admission<G> {
             Self::Busy(Resource::ScanSample) => Err("filesystem-changed".into()),
             Self::Busy(Resource::ScanCache) => Err("cache-writer-busy".into()),
             Self::Busy(Resource::SessionGrouping) => Err("Grouping storage busy".into()),
+            Self::Busy(Resource::SessionCost) => {
+                Err("Another Pivan process is updating session costs".into())
+            }
             Self::Busy(Resource::SkillCache) => Err(
                 "Skill cache is busy (another session is preparing it); retry session preparation after the other writer finishes".into(),
             ),

@@ -302,14 +302,19 @@ pub(crate) async fn save_task_cleanup_preferences(
 
 #[tauri::command]
 pub(crate) fn start_task_retention_scheduler(
+    app: AppHandle,
     state: State<task_retention_ops::SchedulerState>,
     sessions: State<RpcGlobalState>,
     workspace_root: String,
     run_id: String,
 ) -> Result<(), String> {
     let sessions = sessions.0.clone();
-    let after_sweep = pi_rpc_ops::task_sessions::save::after_cleanup(move || {
+    let mut save_copies = pi_rpc_ops::task_sessions::save::after_cleanup(move || {
         pi_rpc_ops::task_watch::busy_work(&sessions)
+    });
+    let after_sweep = Box::new(move |workspace: &std::path::Path, cancelled: &_| {
+        save_copies(workspace, cancelled);
+        session_cost::update_after_cleanup(&app, workspace);
     });
     task_retention_ops::start(&state, workspace_root, run_id, after_sweep)
 }
@@ -475,6 +480,7 @@ pub(crate) mod ci_monitor;
 pub(crate) mod duty_switch;
 pub(crate) mod git;
 pub(crate) mod pi_rpc;
+pub(crate) mod session_cost;
 pub(crate) mod web_inspector;
 pub(crate) mod workspace;
 pub(crate) mod workspace_entries;

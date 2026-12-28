@@ -1221,6 +1221,47 @@
   gap: 9px;
 }
 
+.kanban-cost-section {
+  margin-top: 7px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.kanban-cost-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.kanban-cost-total {
+  color: var(--text-heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.kanban-cost-status {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.kanban-cost-echarts {
+  width: 100%;
+  height: 274px;
+}
+
+.kanban-velocity-legend.kanban-cost-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.kanban-cost-legend .kanban-velocity-swatch {
+  flex: none;
+}
+
 .kanban-completion-breakdown {
   display: grid;
   gap: 9px;
@@ -1469,7 +1510,8 @@ summary.kanban-completion-row:focus-visible {
   outline-offset: -2px;
 }
 
-.kanban-velocity-accessible-buckets {
+.kanban-velocity-accessible-buckets,
+.kanban-cost-accessible-buckets {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1479,7 +1521,8 @@ summary.kanban-completion-row:focus-visible {
   white-space: nowrap;
 }
 
-.kanban-velocity-accessible-buckets:focus-within {
+.kanban-velocity-accessible-buckets:focus-within,
+.kanban-cost-accessible-buckets:focus-within {
   position: static;
   width: auto;
   height: auto;
@@ -1491,7 +1534,8 @@ summary.kanban-completion-row:focus-visible {
   white-space: normal;
 }
 
-.kanban-velocity-bucket-detail {
+.kanban-velocity-bucket-detail,
+.kanban-cost-bucket-detail {
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--bg-surface-soft);
@@ -1501,7 +1545,8 @@ summary.kanban-completion-row:focus-visible {
   font-size: 0.78rem;
 }
 
-.kanban-velocity-bucket-detail:focus-visible {
+.kanban-velocity-bucket-detail:focus-visible,
+.kanban-cost-bucket-detail:focus-visible {
   outline: 3px solid var(--accent-strong);
   outline-offset: 2px;
 }

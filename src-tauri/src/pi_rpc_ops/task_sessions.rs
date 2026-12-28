@@ -241,6 +241,7 @@ fn read_from(
     Ok(details.finish(&trace))
 }
 
+pub(crate) mod daily_cost;
 pub(crate) mod save;
 
 #[cfg(test)]

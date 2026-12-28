@@ -138,7 +138,8 @@ For a chart without a dedicated probe, `raw '{"type":"pointer-selector","selecto
 With analytics open in the expected isolated development instance, send
 `raw '{"type":"kanban-velocity-smoke","expectedInstance":"t0123smoke","zoom":{"startValue":2,"endValue":8},"tooltipIndex":8}'`.
 The development-only command applies optional ECharts zoom/tooltip actions and returns
-current chart options. Indices must be ordered integers within the visible period.
+current chart options. Add `"chart":"cost"` to probe **Cost by session type** instead
+of the velocity chart. Indices must be ordered integers within the visible period.
 Omit both options to observe the chart after refresh or navigation; assert the
 returned range and resulting DOM tooltip separately. This exercises programmatic
 chart actions, not trusted pointer input. Missing charts, foreign instances and

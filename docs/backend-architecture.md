@@ -141,6 +141,18 @@ Goal/Approach text. The frontend selects from the 220-character/first-paragraph
 excerpts once and uses the matching full candidate only in Details. If absent,
 Details uses the excerpt. Neither field is written to task files.
 
+## Daily session cost
+
+`pi_rpc_ops/task_sessions/daily_cost` owns the saved file and its one background
+update per app, with a writer lease so only one process writes it. Domain
+`task/session_details` owns the reply-cost step it shares with the Sessions card,
+the day and type rules and the file format. An unchanged file (size and
+modification time) is not opened; a grown one continues after its last complete
+line if its header and tail still match, and is otherwise read whole. An unusable
+saved file is moved aside, never overwritten: it may be the only record of
+deleted sessions, so a format change must convert it. The update runs at
+background priority. Behavior is in [Kanban workflows](kanban-workflows.md#daily-session-cost).
+
 ## Workspace lifecycle and bounded files
 
 `lib.rs` wires `workspace_ops` / `prompt_template_ops` to application

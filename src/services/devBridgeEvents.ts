@@ -108,6 +108,7 @@ export type DevBridgeCommand = RequestFields &
     | {
         type: "kanban-velocity-smoke";
         expectedInstance: string;
+        chart?: "velocity" | "cost";
         zoom?: { startValue: number; endValue: number };
         tooltipIndex?: number;
       }
