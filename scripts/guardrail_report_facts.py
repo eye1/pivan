@@ -40,7 +40,7 @@ ACCEPTED = (
     ("docs/doc-budgets.json", "procedurePrompts", "Long procedure prompts",
      "Prompts allowed the procedure budget instead of the prompt budget."),
     ("tools/pivan-harness/harness-layers.json", "sizes", "Pinned module sizes",
-     "Every harness command module has its size pinned so growth is visible."),
+     "Large harness shells and selected application and adapter modules have size records so growth is visible."),
     ("src-tauri/rust-layers.json", "flagAllowlist", "Rust layer flag allowances",
      "Rust outer files allowed to keep a layer flag."),
     ("src-tauri/rust-layers.json", "sizes", "Pinned Rust outer file sizes",
