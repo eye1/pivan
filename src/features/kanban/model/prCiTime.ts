@@ -88,16 +88,25 @@ export function summarizeCiTime(runs: readonly KanbanCiTimeRun[]) {
   };
 }
 
-export function formatTaskCiTime(totals: ReturnType<typeof summarizeCiTime>, coverage?: string) {
+export function taskCiTimeParts(totals: ReturnType<typeof summarizeCiTime>, coverage?: string) {
   const { count, resultMinutes, usedMinutes } = totals;
-  const result =
-    resultMinutes === null
-      ? "result time unavailable"
-      : `${resultMinutes} min ${count > 1 ? "slowest result" : "to result"}`;
-  const used = usedMinutes === null ? "used time unavailable" : `${usedMinutes} min used`;
-  return ["CI time", coverage, result, used, `${count} ${count === 1 ? "run" : "runs"}`]
-    .filter(Boolean)
-    .join(" · ");
+  return [
+    { text: `CI time${coverage ? ` · ${coverage}` : ""} · ` },
+    ...(resultMinutes === null
+      ? [{ text: "result time unavailable" }]
+      : [
+          {
+            figure: `${resultMinutes} min`,
+            text: ` ${count > 1 ? "slowest result" : "to result"}`,
+          },
+        ]),
+    { text: " · " },
+    ...(usedMinutes === null
+      ? [{ text: "used time unavailable" }]
+      : [{ figure: `${usedMinutes} min`, text: " used" }]),
+    { text: " · " },
+    { figure: String(count), text: ` ${count === 1 ? "run" : "runs"}`, keepTogether: true },
+  ];
 }
 
 export function presentPrCiTime(record: KanbanCiTime) {

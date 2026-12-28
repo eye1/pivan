@@ -6,7 +6,7 @@ import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import {
   formatCiMinutes,
-  formatTaskCiTime,
+  taskCiTimeParts,
   presentPrCiTime,
   type summarizeCiTime,
 } from "../model/prCiTime";
@@ -94,8 +94,8 @@ function PrMeasurement({
   children,
 }: {
   initiallyOpen: boolean;
-  summary: string;
-  openSummary?: string;
+  summary: ReactNode;
+  openSummary?: ReactNode;
   children: ReactNode;
 }) {
   const [manualOpen, setManualOpen] = useState<boolean>();
@@ -142,7 +142,7 @@ function RecordedCiTime({ timing, compact = false }: { timing: KanbanCiTime; com
   return (
     <PrMeasurement
       initiallyOpen={false}
-      summary={compact ? formatTaskCiTime(totals) : summary}
+      summary={compact ? <TaskCiTime totals={totals} /> : summary}
       openSummary={compact ? undefined : "CI time"}
     >
       {!compact && <CiTimeFigures totals={totals} />}
@@ -168,6 +168,21 @@ function RecordedCiTime({ timing, compact = false }: { timing: KanbanCiTime; com
       </ul>
     </PrMeasurement>
   );
+}
+
+function TaskCiTime({
+  totals,
+  coverage,
+}: {
+  totals: ReturnType<typeof summarizeCiTime>;
+  coverage?: string;
+}) {
+  return taskCiTimeParts(totals, coverage).map((part, index) => (
+    <span key={index} className={part.keepTogether ? "kanban-task-ci-unit" : undefined}>
+      {part.figure && <strong>{part.figure}</strong>}
+      {part.text}
+    </span>
+  ));
 }
 
 function CiTimeFigures({ totals }: { totals: ReturnType<typeof summarizeCiTime> }) {
@@ -211,7 +226,7 @@ function TaskResults({
           <RecordedCiTime timing={singleTiming} compact />
         ) : !singlePr && ci ? (
           <div className="kanban-task-ci-time">
-            {formatTaskCiTime(ci.totals, coverage(ci.covered))}
+            <TaskCiTime totals={ci.totals} coverage={coverage(ci.covered)} />
           </div>
         ) : null}
       </div>
