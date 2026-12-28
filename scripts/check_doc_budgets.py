@@ -270,6 +270,9 @@ def check(root, *, warn: Optional[Callable[[str], None]] = None):
     for key, (size, budget) in measurements.items():
         problem = size_failure(size, budget, exceptions.get(key))
         if problem:
+            if budget == PROMPT_BYTES and key not in exceptions and is_prompt(PurePosixPath(key[0])):
+                problem += ("; for a multi-step procedure prompt, list it under procedurePrompts "
+                            f"in {MANIFEST} for the {PROCEDURE_BYTES // KIB} KiB budget")
             if key[0] == "docs/dev-bridge.md" or budget == SCENARIO_BYTES:
                 problem += (". Keep the common smoke path in docs/dev-bridge.md and move task-specific "
                             "recipes to a scenario page under docs/dev-bridge/ linked from its Scenario pages list")

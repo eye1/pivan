@@ -87,6 +87,8 @@ python3 scripts/collect_release_note_fragments.py --check
 
 ## Pre-push checks
 
+With the hook enabled and commits ready to push, run `git push --dry-run origin HEAD:refs/heads/<feature-branch>` to run the guards without updating the remote; an up-to-date ref runs no checks.
+
 - Always on: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.
 - Pushed ranges select release-note fragments, script-test enrollment, the test-input registry and hosted language ratchets (`python3 scripts/check_rust_lint.py`, `python3 scripts/check_python_dead_code.py`, `npx knip --production`). Frontend pushes also run the size records (`node scripts/check_frontend_decisions.mjs` and `node scripts/check_frontend_test_types.mjs`), with or without Knip. Docs-only pushes may select fragment or registry checks but no language ratchets.
 - Rust pushes also run `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` and `python3 scripts/check-rust-backend-guardrails.py`. Rust files under `src-tauri/src` or `src-tauri/crates` and changes to the nightly owner list or its test also select the hosted macOS `cfg` owner assertion. It scans tracked working-tree files, including newly staged files but not untracked ones.
