@@ -74,6 +74,23 @@ it.each(["applied", "rejected", "already-consumed", "uncertain", "live-session"]
     if (status === "live-session") expect(store.getState().uiPrefs.notifications).toEqual([]);
   },
 );
+it.each([
+  ["timely refusal", "rejected", true, 0],
+  ["late or untimed refusal", "rejected", undefined, 1],
+  ["uncertain outcome", "uncertain", undefined, 1],
+] as const)(
+  "reports %s as unhealthy, with the right banner count",
+  async (_label, status, refusedDuringHelperWait, warnings) => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    vi.mocked(taskStartOperation).mockResolvedValue({ status, refusedDuringHelperWait });
+    await expect(
+      store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap(),
+    ).resolves.toBe(false);
+    expect(store.getState().uiPrefs.notifications).toHaveLength(warnings);
+    expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  },
+);
 it("never claims foreign workspace requests", async () => {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(workspace));

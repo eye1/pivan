@@ -35,3 +35,13 @@
   -webkit-user-select: none;
   user-select: none;
 }
+
+.global-error-banners:not(:empty) ~ .window-drag-strip {
+  position: absolute;
+  inset: 0 4px auto var(--control-area-drag-left);
+  margin: 0;
+}
+
+.global-error-banners:not(:empty) ~ .control-area-window-drag-target {
+  display: none;
+}

@@ -1,15 +1,15 @@
-use super::models;
 use super::{
     evidence::NativeStart, read, resume_binding, retention, valid_id, verify_done_target,
     verify_target, write, Attempt, Channel, CoordinatorAuthority, CoordinatorGrant, LiveOwner,
     Request, ResolveHistory,
 };
+use super::{models, refusal_timing::with_refusal_timing};
 use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::task_watch::Role;
 use pivan_domain::task_authority::EarlierWorker;
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::SystemTime};
 
 enum Claim {
     Attempt(Box<Attempt>),
@@ -219,7 +219,11 @@ impl Channel {
             },
         };
         write(&outcome, &result)?;
-        Ok(Some(result))
+        Ok(Some(with_refusal_timing(
+            result,
+            &self.directory.join(format!("request-{id}.json")),
+            SystemTime::now(),
+        )))
     }
 
     pub(crate) fn operation(

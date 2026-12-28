@@ -100,6 +100,8 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
             ? creatorRequestOperation(claim, "model-refused", reason)
             : creatorRequestOperation(claim, launchAttempted ? "uncertain" : "rejected")
         ).catch(() => null);
+        if (!launchAttempted && settled?.status === "rejected" && settled.refusedDuringHelperWait)
+          continue;
         if (current())
           dispatch(
             notificationPush({

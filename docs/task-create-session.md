@@ -50,15 +50,15 @@ private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
 }
 ```
 
-| Field                     | Contract                                                                                                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `epicId`                  | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.       |
-| `idea`                    | Required detailed input for the guided creator: nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                              |
-| `brief`                   | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown. |
-| `slug`                    | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
-| `taskType`                | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
-| `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. A requested model must be confirmed before sending the prompt.                    |
-| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to coordinator or Duty Start after plan review; it grants no bypass of saved gates.                  |
+| Field                     | Contract                                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `epicId`                  | Required existing, unambiguous epic in the caller's selected workspace: use its ID (`E0005`) or exact folder name (`E0005-pivan`). Both are stored as the ID. No new epic creation.        |
+| `idea`                    | Required detailed input for the guided creator: nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                               |
+| `brief`                   | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown.  |
+| `slug`                    | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.     |
+| `taskType`                | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.      |
+| `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. A requested model must be confirmed before sending the prompt. |
+| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to coordinator or Duty Start after plan review; it grants no bypass of saved gates.                   |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps
@@ -123,9 +123,13 @@ and publication schemas. Domain `task_authority/creation.rs` owns input policy;
 native observes workspace/epic roots, retains immutable attempts, and revalidates
 the live caller and unchanged input at spawn. Frontend uses the existing guided launcher with
 background landing and a workspace-lifetime guard. Attempts stay native imperative
-facts; successful startup emits no readiness notification. Rejected or uncertain
-launches retain actionable warnings. Legacy typed Open targets remain supported in
-transient Redux notifications.
+facts; successful startup emits no readiness notification. For delegated Create
+and task-start requests, a recorded refusal before launch stays in the asking
+session if it lands within the helper's wait, with a one-second margin. Pivan
+compares the request file's modification time with when the outcome was recorded;
+it does not track a receipt. Late or unreadable timing keeps the warning, as do uncertain or
+unrecorded outcomes and failures after a launch attempt. Legacy typed Open targets
+remain supported in transient Redux notifications.
 
 - Same ID + unchanged input reads retained state; changed input under that ID rejects.
   An explicitly new ID can intentionally create another session for the same idea.
@@ -155,11 +159,11 @@ owns that session's autostart consent.
 
 Requests published before or racing the change stay in their **original** origin:
 
-| Native state when revoked                   | Result for that exact ID                                                                                                 |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Unclaimed, or claimed without launch commit | Settled `rejected`: "no creator was launched for this request". Proven, because claim/launch need the live origin.       |
-| `launching`/`uncertain`, or no outcome yet  | Unchanged: startup unconfirmed. `unknown` is not refusal. Inspect the creator session `guided-create-task-request-<id>`. |
-| `started` or `model-refused` (including late settlement) | Original identity and outcome; never relaunched. The notice goes only to the same live caller conversation. |
+| Native state when revoked                                | Result for that exact ID                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Unclaimed, or claimed without launch commit              | Settled `rejected`: "no creator was launched for this request". Proven, because claim/launch need the live origin.       |
+| `launching`/`uncertain`, or no outcome yet               | Unchanged: startup unconfirmed. `unknown` is not refusal. Inspect the creator session `guided-create-task-request-<id>`. |
+| `started` or `model-refused` (including late settlement) | Original identity and outcome; never relaunched. The notice goes only to the same live caller conversation.              |
 
 Reconcile an old ID with `--observe` (or the same ID and unchanged input): it is
 observed only in its origin, never moved, copied or resubmitted into the fresh

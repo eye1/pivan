@@ -267,6 +267,8 @@ def handle(workspace, root, message, emit, session, model, thinking, steer_durin
             value = {"epicId": epic, "idea": "Delegated creator smoke " + scenario}
             if scenario == "hint":
                 value["slug"] = "billing-r2"
+            if scenario == "stale-preset":
+                value["taskType"] = f"epic:{epic}:missing"
             if scenario in {"brief", "no-brief"}:
                 value["slug"] = f"billing-{scenario}"
                 value["idea"] = (
