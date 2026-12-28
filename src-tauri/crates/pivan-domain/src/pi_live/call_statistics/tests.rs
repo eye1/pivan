@@ -1,11 +1,5 @@
 use super::*;
-fn record(
-    attempt: u64,
-    outcome: Outcome,
-    duration: Option<u64>,
-    first: Option<u64>,
-    output: Option<f64>,
-) -> Record {
+fn record(attempt: u64, outcome: Outcome, duration: Option<u64>, first: Option<u64>) -> Record {
     Record {
         key: Key {
             generation: 1,
@@ -14,19 +8,17 @@ fn record(
         outcome,
         duration_ms: duration,
         first_ms: first,
-        output_tokens: output,
         answer: None,
-        text: None,
     }
 }
 #[test]
 fn call_and_first_wait_aggregates_remain_valid() {
     let mut s = Statistics::default();
     for r in [
-        record(1, Outcome::Completed, Some(5000), Some(2000), Some(100.0)),
-        record(2, Outcome::Failed, Some(1000), Some(500), None),
-        record(3, Outcome::Completed, Some(2000), None, None),
-        record(4, Outcome::Cancelled, None, None, None),
+        record(1, Outcome::Completed, Some(5000), Some(2000)),
+        record(2, Outcome::Failed, Some(1000), Some(500)),
+        record(3, Outcome::Completed, Some(2000), None),
+        record(4, Outcome::Cancelled, None, None),
     ] {
         s.start();
         s.finish(r);
@@ -44,7 +36,7 @@ fn long_session_eviction_preserves_totals() {
     for attempt in 1..=10000 {
         s.start();
         s.start();
-        let r = record(attempt, Outcome::Completed, Some(10), Some(5), None);
+        let r = record(attempt, Outcome::Completed, Some(10), Some(5));
         s.finish(r.clone());
         s.finish(r);
     }

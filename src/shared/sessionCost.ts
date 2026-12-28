@@ -19,7 +19,6 @@ export type SessionCostSnapshot = {
   revision: number;
   days: SessionCostDay[];
   updating: boolean;
-  filesLeft: number;
   completeFrom: string | null;
   failedFiles: number;
   error: string | null;

@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import rust_atomic_writes, rust_layers, rust_locking
+from scripts import rust_atomic_writes, rust_layers, rust_locking, rust_source_syntax
 from scripts.check_production_file_sizes import CheckError
-from scripts.rust_source_syntax import (after_generic_parameters, cfg_test_only, declaration_list,
+from scripts.rust_source_syntax import (brace_delta, source_code, after_generic_parameters, cfg_test_only, declaration_list,
                                         group_end, path_tail, rust_tokens, single_token_first_arguments,
                                         skip_test_item, use_leaves)
 
@@ -47,13 +47,6 @@ PRODUCTION_FORBIDDEN = re.compile(
 OWNERSHIP = ROOT / "src-tauri/backend-ownership.json"
 SOURCE_ROOTS = {"src/": "outer", "crates/pivan-domain/src/": "domain",
                 "crates/pivan-application/src/": "application"}
-TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
-
-
-def source_code(text: str) -> str:
-    return TRIVIA.sub(lambda m: "\n" * m[0].count("\n"), text)
-
-
 def unit_of(rel: str) -> str | None:
     if rel == "build.rs":
         return "build"
@@ -368,10 +361,6 @@ def native_ops_edges(path: Path) -> set[str]:
     text = source_code("\n".join(line for _, line in production_lines(path)))
     own = path.relative_to(TAURI_SRC).parts[0].removesuffix(".rs")
     return set(re.findall(r'\b\w+_ops\b', text)) - {own}
-
-
-def brace_delta(line: str) -> int:
-    return line.count("{") - line.count("}")
 
 
 def production_lines(path: Path) -> list[tuple[int, str]]:
@@ -700,6 +689,10 @@ def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
         if path.is_symlink():
             violations.append(f"{path}: backend source symlink is forbidden")
     return violations
+
+
+def check_command_contract(root: Path = ROOT) -> list[str]:
+    return rust_source_syntax.check_command_contract(root, load_inventory)
 
 
 def check_composition() -> list[str]:
@@ -1221,6 +1214,7 @@ def main(argv=None) -> int:
     violations.extend(check_app_support_literal(production_outer_paths))
     violations.extend(check_task_file_literals(rust_paths, test_modules))
     violations.extend(check_composition())
+    violations.extend(check_command_contract())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(outer_paths))
     violations.extend(check_source_watch_boundaries(outer_paths))

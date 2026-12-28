@@ -54,7 +54,7 @@
     {
       "flag": "domainInside",
       "path": "src/pi_live/measurement.rs",
-      "reason": "Mapping Pi stream events into measurements uses the native adapter\u2019s tokenizer dependency."
+      "reason": "Raw Pi receipt correlation and event mapping stay in the native adapter; the statistics accumulator lives in pivan-domain."
     },
     {
       "flag": "domainInside",
@@ -175,7 +175,7 @@
     },
     {
       "path": "src/pi_live/measurement.rs",
-      "bytes": 16953,
+      "bytes": 16456,
       "reason": "JSON index access converted to checked access"
     },
     {

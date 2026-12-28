@@ -33,7 +33,6 @@ function snapshot(fields: Partial<SessionCostSnapshot> = {}): SessionCostSnapsho
     revision: 1,
     days: [{ date: "2026-07-20", type: "review", knownCostUsd: 12.34, incomplete: false }],
     updating: false,
-    filesLeft: 0,
     completeFrom: null,
     failedFiles: 0,
     error: null,
