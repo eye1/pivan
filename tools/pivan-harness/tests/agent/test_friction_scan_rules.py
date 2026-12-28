@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import friction_scan_rules as rules
+from friction_read_paths import ReadHotspot, normalize_read_path
 
 
 @pytest.mark.parametrize(("content", "expected"), [
@@ -189,45 +190,57 @@ READ_ROOTS = rules.ReadPathRoots(
     pytest.param("/app/worktrees/pivan", "/app/worktrees/pivan", id="worktree-root-only"),
 ])
 def test_normalize_read_path(raw, expected):
-    assert rules.normalize_read_path(raw, READ_ROOTS) == expected
-    assert rules.normalize_read_path(expected, READ_ROOTS) == expected
+    assert normalize_read_path(raw, READ_ROOTS) == expected
+    assert normalize_read_path(expected, READ_ROOTS) == expected
 
 
 def read_message(paths):
     return message("assistant", [
-        {"type": "toolCall", "name": "read", "arguments": {"path": path}} for path in paths
+        {"type": "toolCall", "name": "read", "id": f"read-{i}",
+         "arguments": {"path": path, "offset": 40, "limit": 2}} for i, path in enumerate(paths)
     ])
 
 
-def test_aggregate_ranks_reads_missing_from_every_session_shortlist():
+def read_result(i, content, error=False):
+    return message("toolResult", content, toolName="read", toolCallId=f"read-{i}", isError=error)
+
+
+def test_aggregate_ranks_by_returned_chars_across_full_sessions():
+    partial = "é😀\nprivate partial content"
     first = rules.parse_session(Path("first.jsonl"), [read_message([
-        "/app/repositories/pivan/docs/shared.md", "/ws/first.md", "/ws/first.md", "/ws/first.md",
-        "/app/worktrees/pivan/e0005-t1-x/docs/shared.md", "/home/me/not-a-winner.md",
-    ])], top_reads=1, read_roots=READ_ROOTS)
+        "/app/repositories/pivan/docs/shared.md", "/ws/short.md", "/ws/short.md", "/ws/short.md",
+        "/app/worktrees/pivan/e0005-t1-x/docs/shared.md", "/ws/short.md",
+    ]), read_result(4, [{"type": "text", "text": partial}, {"type": "image", "data": "image bytes"}]),
+        read_result(1, "abc"), read_result(0, "12"), read_result(2, "!", error=True),
+    ], top_reads=1, read_roots=READ_ROOTS)
     second = rules.parse_session(Path("second.jsonl"), [read_message([
-        "/ws/second.md", "/ws/second.md", "/ws/second.md",
-        "/ws/scratch.noindex/E0005/T0001/source-worktree/docs/shared.md",
-        "/ws/scratch.noindex/E0005/T0002/source-worktrees/pivan/docs/shared.md",
-    ])], top_reads=1, read_roots=READ_ROOTS)
-    quiet = rules.parse_session(Path("quiet.jsonl"), [read_message(["/ws/excluded.md"] * 4)],
-                                top_reads=1, read_roots=READ_ROOTS)
-    rules.apply_min_tools(quiet, 5)
+        "/ws/short.md", "/ws/scratch.noindex/E0005/T0001/source-worktree/docs/shared.md",
+    ]), read_result(1, "345"), read_result(0, ""), read_result(8, "unmatched"),
+        message("toolResult", "abcde", toolName="bash"),
+    ], top_reads=1)
+    quiet = rules.parse_session(Path("quiet.jsonl"), [read_message(["/ws/excluded.md"]), read_result(0, "x" * 100)])
+    rules.apply_min_tools(quiet, 2)
 
-    report = rules.summarize([first, second, quiet], Path("/sessions"), Path("/ws"), top_reads=1,
+    report = rules.summarize([first, second, quiet], Path("/sessions"), Path("/ws"), top_reads=2,
                              read_roots=READ_ROOTS)
-    assert [s["top_reads"] for s in report.sessions] == [[("first.md", 3)], [("second.md", 3)]]
-    assert (report.scanned, report.skipped, report.total_reads) == (2, 1, 11)
-    assert report.top_reads == [("pivan:docs/shared.md", 4)]
-    assert "not-a-winner" not in rules.render_json(report)
+    assert [s["top_reads"] for s in report.sessions] == [[("short.md", 4)], [("/ws/short.md", 1)]]
+    assert (report.scanned, report.skipped, report.total_reads) == (2, 1, 8)
+    shared_chars = len(partial) + 5
+    assert report.top_reads == [ReadHotspot("pivan:docs/shared.md", 3, shared_chars, 2),
+                                ReadHotspot("short.md", 5, 3, 2)]
+    assert {group: data["chars"] for group, data in report.tool_output_shares.items()} == {
+        "docs": shared_chars + 3, "command output": 5, "other tool output": 10,
+    }
+    assert report.tool_output_shares["command output"]["percent"] == round(500 / (shared_chars + 18), 1)
+    for render in (rules.render_json, rules.render_text, rules.render_markdown):
+        assert partial not in render(report)
+        assert "private partial content" not in render(report)
 
 
-def test_aggregate_preserves_shortlist_order_for_tied_totals():
-    sessions = [
-        rules.parse_session(Path("a.jsonl"), [read_message(["b", "a", "a"])], top_reads=1),
-        rules.parse_session(Path("b.jsonl"), [read_message(["b"])], top_reads=1),
-    ]
-    report = rules.summarize(sessions, Path("/sessions"), Path("/ws"), top_reads=1)
-    assert report.top_reads == [("a", 2)]
+def test_hotspot_ties_use_read_count_then_path():
+    session = rules.parse_session(Path("a.jsonl"), [read_message(["c", "b", "c", "a", "b"])])
+    report = rules.summarize([session], Path("/sessions"), Path("/ws"), top_reads=2)
+    assert report.top_reads == [ReadHotspot("b", 2, 0, 0), ReadHotspot("c", 2, 0, 0)]
 
 
 def test_read_aliases_fold_into_one_row_and_distinct_skills_stay_apart():
@@ -245,8 +258,9 @@ def test_read_aliases_fold_into_one_row_and_distinct_skills_stay_apart():
         "/app/harness-skills/g3/.agents/skills/task/SKILL.md",
     ])])
     report = rules.summarize([session, other], Path("/sessions"), Path("/ws"), read_roots=READ_ROOTS)
-    assert dict(report.top_reads) == {"pivan:docs/a.md": 4, "skills/task/SKILL.md": 2, "skills/epic/SKILL.md": 1}
-    assert "SKILL.md" not in dict(report.top_reads)
+    assert {row.path: row.reads for row in report.top_reads} == {
+        "pivan:docs/a.md": 4, "skills/task/SKILL.md": 2, "skills/epic/SKILL.md": 1,
+    }
 
 
 def test_aggregate_groups_by_epic_and_flags_candidates():
@@ -261,7 +275,7 @@ def test_aggregate_groups_by_epic_and_flags_candidates():
     assert report.scanned == 2
     assert report.total_tools == 5
     assert report.calls_by_tool == {"read": 5}
-    assert report.top_reads == [("INDEX.md", 3), ("README.md", 2)]
+    assert report.top_reads == [ReadHotspot("INDEX.md", 3, 0, 0), ReadHotspot("README.md", 2, 0, 0)]
     assert {hint["epic"] for hint in report.routing_hints if hint["kind"] == "epic"} == {"E0006", "E0007"}
     candidates = next(hint for hint in report.routing_hints if hint["kind"] == "harness_candidates")
     assert candidates["count"] == 1
@@ -363,7 +377,8 @@ def test_default_renderers_and_legacy_json_shape():
     text = rules.render_text(agg)
     assert all(part in text for part in ("Pi session friction scan", "Top read hotspots:", "INDEX.md", "bash_failure", "Friction files:"))
     md = rules.render_markdown(agg)
-    assert all(part in md for part in ("# Pi Session Friction Scan", "| Tool | Count |", "| Path | Reads |", "## Friction files"))
+    assert all(part in md for part in ("# Pi Session Friction Scan", "| Tool | Count |",
+                                      "| Path | Reads | Returned chars | Sessions |", "## Friction files"))
 
 
 def test_renderers_include_opt_in_thinking():

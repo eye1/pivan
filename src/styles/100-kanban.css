@@ -753,12 +753,14 @@
 }
 
 .kanban-task-ci-time,
-.kanban-task-results-sessions > .pr-measurement-details > summary {
+.kanban-task-results-sessions > .pr-measurement-details > summary,
+.pr-measurement-details.change-size-summary > summary {
   font-size: 12px;
 }
 
 .kanban-task-ci-time strong,
-.kanban-task-results-sessions > .pr-measurement-details > summary strong {
+.kanban-task-results-sessions > .pr-measurement-details > summary strong,
+.pr-measurement-details.change-size-summary > summary strong {
   color: var(--text-heading);
   font-weight: 650;
   white-space: nowrap;

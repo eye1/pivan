@@ -227,10 +227,12 @@ export function summarizeTaskPrMeasurements(
   };
 }
 
-export function formatRecordedChangeSizeSummary(
-  size: ChangeSizeBreakdown,
-  label = "Change size",
-): string {
+export function recordedChangeSizeSummaryParts(size: ChangeSizeBreakdown, label = "Change size") {
   const total = size.totals.headline;
-  return `${label} · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatCharacterDelta(total)} chars`;
+  return [
+    { text: `${label} · ` },
+    { figure: formatCount(total.files), text: ` ${total.files === 1 ? "file" : "files"} · ` },
+    { figure: formatDelta(total.linesAdded, total.linesRemoved), text: " lines · " },
+    { figure: formatCharacterDelta(total), text: " chars" },
+  ];
 }

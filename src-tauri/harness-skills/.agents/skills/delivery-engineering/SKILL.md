@@ -46,8 +46,8 @@ This skill owns the validation sequence. Other guidance points here.
 1. Run cheap checks for what changed, plus only the build needed to exercise it.
 2. Smoke the actual changed behavior and its adjacent risks early, using the repository's smoke recipe. Build success, a ready server or an empty fixture is not behavior proof.
 3. Fix and repeat the affected checks and smoke until behavior is stable, before running expensive suites again.
-4. At final delivery, merge the current base and review the impact of the whole branch, the incoming base and local/environment inputs. Refresh what that impact touches.
-5. Publish the PR on that targeted evidence; hosted CI can still be running.
+4. At final delivery, merge the current base and review the impact of the whole branch, the incoming base and local/environment inputs. Refresh what that impact touches. When removing or changing behavior, labels or structure, search all test suites for old expectations and update or remove obsolete assertions before pushing.
+5. Run the repository's push checks and fix any failures before final smoke and its captures. Publish the PR on that targeted evidence; hosted CI can still be running.
 6. Aim for one expensive hosted run on the stable PR head, then a checked merge. task owns CI waiting, merge and provider confirmation.
 
 Edge rules:

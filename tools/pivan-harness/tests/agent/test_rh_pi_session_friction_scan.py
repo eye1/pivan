@@ -15,17 +15,23 @@ def test_copied_runtime_dispatches_exact_session(tmp_path):
         shutil.copy2(HARNESS_ROOT / name, package / name)
 
     ws = minimal_workspace(tmp_path / "ws")
-    row = {"type": "message", "message": {
-        "role": "assistant", "content": [{"type": "toolCall", "name": "read", "arguments": {"path": "/doc"}}],
-    }}
+    rows = [{"type": "message", "message": msg} for msg in [
+        {"role": "assistant", "content": [
+            {"type": "toolCall", "name": "read", "id": "r1", "arguments": {"path": "docs/example.md"}},
+        ]},
+        {"role": "toolResult", "toolName": "read", "toolCallId": "r1", "isError": False,
+         "content": "fixture body"},
+    ]]
     selected = ws / "selected.jsonl"
     for path in (selected, ws / "other.jsonl"):
-        path.write_text(json.dumps(row) + "\n")
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
     result = cli(package / "cli.py", "--workspace", ws, "pi-session-friction-scan", "--workspace-root", ws,
                  "--session-file", selected, "--format", "json", "--min-tools", "0", "--no-friction-files", cwd=ws)
     assert result.returncode == 0, result.stderr
     assert result.json["scanned"] == result.json["total_tools"] == 1
     assert [s["file"] for s in result.json["sessions"]] == [selected.name]
+    assert result.json["top_reads"] == [{"path": "docs/example.md", "reads": 1, "returned_chars": 12, "sessions": 1}]
+    assert "fixture body" not in result.stdout
 
 
 def test_version():

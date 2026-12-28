@@ -170,7 +170,6 @@ impl ReceiptMeasurements {
             }
             "thinking_start" | "thinking_end" => {
                 self.measurements.model_thinking(now, false);
-                self.measurements.exclude_text(now);
             }
             _ => return None,
         }
@@ -184,12 +183,12 @@ impl ReceiptMeasurements {
         now: u64,
         correlated: bool,
     ) -> Snapshot {
-        if update.get("type").and_then(Value::as_str) == Some("text_delta")
+        let has_output = kind == "text_delta"
             && update
                 .get("delta")
                 .and_then(Value::as_str)
-                .is_some_and(|s| !s.is_empty())
-        {
+                .is_some_and(|s| !s.is_empty());
+        if has_output {
             self.measurements.first_output(now);
         }
         let Some(index) = update
@@ -197,7 +196,6 @@ impl ReceiptMeasurements {
             .and_then(Value::as_u64)
             .filter(|i| *i <= 9_007_199_254_740_991)
         else {
-            self.measurements.invalidate_text();
             return self.measurements.snapshot(now);
         };
         match kind {
@@ -206,27 +204,19 @@ impl ReceiptMeasurements {
                     self.measurements
                         .model_start(now, OutputSubtype::Text, index);
                 }
-                self.measurements.text_start(now, index);
+                self.measurements.text_start(now);
             }
             "text_end" => {
                 if correlated {
                     self.measurements.model_end(now, OutputSubtype::Text, index);
                 }
-                self.measurements.text_end(now, index);
+                self.measurements.text_end(now);
             }
-            _ => {
-                let Some(delta) = update.get("delta").and_then(Value::as_str) else {
-                    self.measurements.invalidate_text();
-                    return self.measurements.snapshot(now);
-                };
-                if !delta.is_empty() {
-                    if correlated {
-                        self.measurements
-                            .model_delta(now, OutputSubtype::Text, index);
-                    }
-                    self.measurements.text_delta(now, index);
-                }
+            _ if has_output && correlated => {
+                self.measurements
+                    .model_delta(now, OutputSubtype::Text, index);
             }
+            _ => {}
         }
 
         self.measurements.snapshot(now)
@@ -247,7 +237,7 @@ impl ReceiptMeasurements {
         {
             self.measurements.first_output(now);
         }
-        self.measurements.exclude_text(now);
+        self.measurements.advance_time(now);
         let Some(index) = update
             .get("contentIndex")
             .and_then(Value::as_u64)

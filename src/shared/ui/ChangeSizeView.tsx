@@ -115,7 +115,7 @@ function ChangeSizeChart({
           return (
             <div
               key={row.key}
-              className={`change-size-chart-label ${CHART_LABEL_CLASS[row.kind]}${muted ? " muted" : ""}`}
+              className={`change-size-chart-label ${CHART_LABEL_CLASS[row.kind]}${row.kind === "category" && row.id === "production" ? " change-size-production" : ""}${muted ? " muted" : ""}`}
             >
               {row.kind === "category" && row.expandable ? (
                 <button

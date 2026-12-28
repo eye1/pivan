@@ -31,12 +31,12 @@ fn first_output_ignores_thinking_duplicates_and_later_output() {
         m.start(0);
         m.thinking(100);
         assert_eq!(m.current_snapshot(100).first_ms, None);
-        m.text_start(500 + delay, 0);
+        m.text_start(500 + delay);
         m.start(750 + delay);
         assert_eq!(m.current_snapshot(900 + delay).first_ms, None);
         m.first_output(1000 + delay);
         m.first_output(2000 + delay);
-        m.text_end(3000 + delay, 0);
+        m.text_end(3000 + delay);
         m.finish_outcome(10_000 + delay, Outcome::Completed);
         let s = m.current_snapshot(10_000 + delay).call_statistics.summary;
         assert_eq!(

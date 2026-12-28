@@ -11,7 +11,7 @@ import {
   type summarizeCiTime,
 } from "../model/prCiTime";
 import {
-  formatRecordedChangeSizeSummary,
+  recordedChangeSizeSummaryParts,
   summarizeTaskPrMeasurements,
 } from "../model/taskDetailPresentation";
 import {
@@ -92,16 +92,18 @@ function PrMeasurement({
   summary,
   openSummary = summary,
   children,
+  className = "",
 }: {
   initiallyOpen: boolean;
   summary: ReactNode;
   openSummary?: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   const [manualOpen, setManualOpen] = useState<boolean>();
   const open = manualOpen ?? initiallyOpen;
   return (
-    <details className="pr-measurement-details" open={open}>
+    <details className={`pr-measurement-details ${className}`} open={open}>
       <summary
         onClick={(event) => {
           event.preventDefault();
@@ -129,7 +131,13 @@ function RecordedChangeSize({
   return (
     <PrMeasurement
       initiallyOpen={initiallyOpen}
-      summary={formatRecordedChangeSizeSummary(size, summaryLabel)}
+      className="change-size-summary"
+      summary={recordedChangeSizeSummaryParts(size, summaryLabel).map((part, index) => (
+        <span key={index}>
+          {part.figure && <strong>{part.figure}</strong>}
+          {part.text}
+        </span>
+      ))}
     >
       <ChangeSizeView size={size} caption={caption} />
     </PrMeasurement>

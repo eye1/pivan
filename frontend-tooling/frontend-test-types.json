@@ -248,7 +248,10 @@
   "renderBytes": {
     "src/__tests__/AboutDialog.test.tsx": 21931,
     "src/__tests__/ActivityFeedExpansion.test.tsx": 5212,
-    "src/__tests__/ActivityFeedHistory.test.tsx": 9971,
+    "src/__tests__/ActivityFeedHistory.test.tsx": {
+      "bytes": 9992,
+      "reason": "Wait for asynchronous hydration body removal before asserting release."
+    },
     "src/__tests__/ActivityFeedRecentResults.test.tsx": 12816,
     "src/__tests__/App.test.tsx": {
       "bytes": 18520,
