@@ -151,6 +151,32 @@ describe("change-size view", () => {
     expect(chart()).not.toHaveAccessibleName(/YAML/);
   });
 
+  it("emphasizes production by id across views without emphasizing language rows", () => {
+    const fixture = {
+      ...mixedSize,
+      categories: [
+        { ...size.categories[0], label: "Renamed", languages: mixedSize.categories[1].languages },
+        { ...mixedSize.categories[1], label: "Production code" },
+      ],
+    };
+    render(<ChangeSizeView size={fixture} caption="Change size" />);
+    const production = () => screen.getByRole("button", { name: /^Renamed/ });
+    expect(production().parentElement).toHaveClass("change-size-production");
+    expect(screen.getByRole("button", { name: /^Production code/ }).parentElement).not.toHaveClass(
+      "change-size-production",
+    );
+    fireEvent.click(production());
+    fireEvent.click(screen.getByRole("button", { name: "Lines" }));
+    expect(production()).toHaveAttribute("aria-expanded", "true");
+    expect(production().parentElement).toHaveClass("change-size-production");
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(production()).toHaveAttribute("aria-expanded", "true");
+    expect(production().closest("tr")).toHaveClass("change-size-production");
+    expect(screen.getByRole("rowheader", { name: "JSON" }).closest("tr")).not.toHaveClass(
+      "change-size-production",
+    );
+  });
+
   it("keeps the compact table working without a Lines column", () => {
     render(
       <ChangeSizeTable
