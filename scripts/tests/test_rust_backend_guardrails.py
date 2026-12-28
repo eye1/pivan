@@ -62,6 +62,38 @@ class RustTokenTests(unittest.TestCase):
                 self.assertEqual(offsets, expected)
 
 
+class CommandContractTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.src = self.root / 'src-tauri/src'
+        self.src.mkdir(parents=True)
+        (self.src / 'lib.rs').write_text(
+            'fn register_invoke_handlers() { use transport::{commands}; '
+            'tauri::generate_handler![commands::first, second]) }')
+        (self.src / 'transport').mkdir()
+        (self.src / 'transport/commands.rs').write_text('fn first(value: String) {}')
+        (self.src / 'state_log.rs').write_text('fn second() {}')
+        self.contract = self.root / 'src-tauri/command-contract.json'
+
+    def check(self, value):
+        self.contract.write_text(json.dumps(value))
+        return guard.check_command_contract(self.root)
+
+    def test_matching_contract(self):
+        self.assertEqual(self.check({'first': ['value'], 'second': []}), [])
+
+    def test_reorder_missing_argument_and_invalid_shape(self):
+        for value, message in (({'second': [], 'first': ['value']}, 'order'),
+                               ({'first': ['renamed'], 'second': []}, 'first argument names'),
+                               ({'first': ['value']}, 'command names'),
+                               ({'first': 'value'}, 'expected an object')):
+            with self.subTest(value=value):
+                errors = self.check(value)
+                self.assertTrue(any('src-tauri/command-contract.json' in e and message in e for e in errors), errors)
+
+
 class WorkspaceCoverageTests(unittest.TestCase):
     def test_every_rust_file_has_an_inventory_owner(self):
         root = SCRIPT.parents[1]
@@ -72,31 +104,6 @@ class WorkspaceCoverageTests(unittest.TestCase):
         self.assertEqual(guard.check_ops_boundaries(paths, inventory), [])
         self.assertEqual(guard.CapabilityGraph(root / 'src-tauri', inventory).check(), [])
         self.assertEqual(guard.check_composition(), [])
-
-    def test_registered_command_names_order_and_argument_names_match_predecessor(self):
-        root = SCRIPT.parents[1]
-        baseline = json.loads((root / "src-tauri/command-contract.json").read_text())
-        source = (guard.TAURI_SRC / "lib.rs").read_text()
-        scope, registration = re.search(
-            r'fn register_invoke_handlers\b(.*?)tauri::generate_handler!\[(.*?)\]\)', source, re.S
-        ).groups()
-        imports = re.search(r'\buse transport::\{([\w,\s]+)\};', scope)
-        transport_modules = {name.strip() for name in imports[1].split(',')} if imports else set()
-        current = {}
-        for entry in registration.split(','):
-            entry = entry.strip()
-            if not entry:
-                continue
-            module, name = entry.rsplit('::', 1) if '::' in entry else ('state_log', entry)
-            if module in transport_modules:
-                module = f'transport::{module}'
-            text = (guard.TAURI_SRC / (module.replace('::', '/') + '.rs')).read_text()
-            signature = re.search(r'\bfn\s+' + name + r'(?:<[^\n]*?>)?\s*\((.*?)\)\s*(?:->.*?)?\{', text, re.S)
-            self.assertIsNotNone(signature, entry)
-            self.assertNotIn(name, current)
-            current[name] = re.findall(r'\b(\w+)\s*:(?!:)', signature[1])
-        self.assertEqual(list(current), list(baseline))
-        self.assertEqual(current, baseline)
 
     def test_inventory_rejects_missing_stale_duplicate_misshaped_and_wrong_layer(self):
         inventory = json.loads(guard.OWNERSHIP.read_text())
@@ -1361,7 +1368,8 @@ fn run() -> bool {
         tauri = root / 'src-tauri'
         for name in ('src', 'crates'):
             shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
-        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json', 'rust-layers.json'):
+        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json', 'rust-layers.json',
+                     'command-contract.json'):
             self.source('src-tauri/' + name, (tauri / name).read_text())
         for adr in guard.UNSAFE_ADRS:
             self.source(str(adr), (root / adr).read_text())
