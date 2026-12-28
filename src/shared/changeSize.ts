@@ -205,7 +205,9 @@ export function changeSizeNote(size: ChangeSize | ChangeSizeBreakdown): string {
   return [
     size.fallback.used
       ? `${rules} · fell back to defaults: ${size.fallback.reason ?? "unknown reason"}`
-      : rules,
+      : size.rulesSource === "default"
+        ? null
+        : rules,
     incomplete,
     size.renameCount ? `${formatCount(size.renameCount)} renamed, counted once.` : null,
     size.binaryFiles ? `${formatCount(size.binaryFiles)} binary, files only.` : null,
