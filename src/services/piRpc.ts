@@ -67,6 +67,7 @@ export function piRpcStartSession(
     taskStartClaim?: { sessionId: string; requestId: string };
     creatorClaim?: { sessionId: string; requestId: string };
     dutyEpicId?: string;
+    holdForModel?: boolean;
   },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -82,7 +83,8 @@ export function piRpcStartSession(
     options?.taskStartClaim ||
     options?.creatorClaim ||
     options?.repairStartKey ||
-    options?.dutyEpicId
+    options?.dutyEpicId ||
+    options?.holdForModel
       ? {
           startAuthority: {
             successorRequestId: options.successorRequestId,
@@ -90,12 +92,17 @@ export function piRpcStartSession(
             taskStartClaim: options.taskStartClaim,
             creatorClaim: options.creatorClaim,
             dutyEpicId: options.dutyEpicId,
+            ...(options.holdForModel ? { holdForModel: true } : {}),
           },
         }
       : {}),
   }).catch((error: unknown) => {
     throw decodePiRpcPreSpawnRejection(error, sessionId) ?? error;
   });
+}
+
+export function piRpcReleaseLaunchModelHold(sessionId: string): Promise<void> {
+  return invoke<void>("pi_rpc_release_launch_model_hold", { sessionId });
 }
 
 export function piRpcUpdateSessionShellContext(

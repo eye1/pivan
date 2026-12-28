@@ -19,6 +19,11 @@ async function respond(command: string, data: unknown, success?: boolean) {
   await vi.advanceTimersByTimeAsync(0);
   deliver({ payload: { sessionId: "sid", command, data, success } });
 }
+function correlated(index: number, success: boolean | undefined, data: unknown = null) {
+  const { type: command, id: responseId } = JSON.parse(invoke.mock.calls[index][1].json);
+  deliver({ payload: { sessionId: "sid", command, responseId, success, data } });
+  return responseId;
+}
 function sent(payload: object) {
   expect(invoke).toHaveBeenCalledTimes(1);
   expect(invoke).toHaveBeenCalledWith("pi_rpc_send_raw", {
@@ -50,72 +55,47 @@ describe("Kanban session wire compatibility", () => {
   });
 
   it.each([true, false, undefined])(
-    "strict model requires positive acknowledgement and effective state: %s",
+    "requires positive acknowledgement and effective state, retrying an unconfirmed setting: %s",
     async (success) => {
       const pending = sessions.setExplicitModel("sid", { provider: "p", id: "family/model" });
-      const rejected =
-        success !== true ? expect(pending).rejects.toThrow("did not confirm set_model") : null;
+      let attempt = 1;
       await vi.advanceTimersByTimeAsync(0);
-      const set = JSON.parse(invoke.mock.calls[0][1].json);
-      deliver({
-        payload: {
-          sessionId: "sid",
-          command: "set_model",
-          responseId: set.id,
-          success,
-          data: null,
-        },
-      });
-      if (rejected) {
-        await rejected;
-        return;
+      const firstId = correlated(0, success);
+      if (success !== true) {
+        await vi.advanceTimersByTimeAsync(1499);
+        expect(invoke).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(correlated(1, true)).not.toBe(firstId);
+        attempt++;
       }
       await vi.advanceTimersByTimeAsync(0);
-      const state = JSON.parse(invoke.mock.calls[1][1].json);
-      deliver({
-        payload: {
-          sessionId: "sid",
-          command: "get_state",
-          responseId: state.id,
-          success: true,
-          data: { model: { provider: "p", modelId: "family/model" } },
-        },
-      });
+      correlated(attempt, true, { model: { provider: "p", modelId: "family/model" } });
       await expect(pending).resolves.toBeUndefined();
+      expect(invoke).toHaveBeenLastCalledWith("pi_rpc_release_launch_model_hold", {
+        sessionId: "sid",
+      });
     },
   );
   it("refuses strict model state mismatch after acknowledgement", async () => {
     const pending = sessions.setExplicitModel("sid", { provider: "p", id: "m" });
     const rejected = expect(pending).rejects.toThrow("requested model as active");
     await vi.advanceTimersByTimeAsync(0);
-    let command = JSON.parse(invoke.mock.calls[0][1].json);
-    deliver({
-      payload: {
-        sessionId: "sid",
-        command: command.type,
-        responseId: command.id,
-        success: true,
-        data: {},
-      },
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    command = JSON.parse(invoke.mock.calls[1][1].json);
-    deliver({
-      payload: {
-        sessionId: "sid",
-        command: command.type,
-        responseId: command.id,
-        success: true,
-        data: { model: { provider: "p", id: "other", modelId: "m" } },
-      },
-    });
+    for (const index of [0, 2]) {
+      correlated(index, true);
+      await vi.advanceTimersByTimeAsync(0);
+      correlated(index + 1, true, { model: { provider: "p", id: "other", modelId: "m" } });
+      if (index === 0) await vi.advanceTimersByTimeAsync(1500);
+    }
     await rejected;
+    expect(invoke).toHaveBeenCalledTimes(4);
   });
   it("refuses an unconfirmed strict settings response", async () => {
     const pending = sessions.setExplicitModel("sid", { provider: "p", id: "m" });
     const rejected = expect(pending).rejects.toThrow("Timed out");
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(21_500);
     await rejected;
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(unlisten).toHaveBeenCalledTimes(2);
   });
   it.each(["high", "low"])(
     "confirms strict thinking effective state and rejects clamping to %s",
@@ -259,17 +239,11 @@ describe("Kanban session wire compatibility", () => {
     await expect(result).resolves.toBeUndefined();
     sent({ type: "resume_session", sessionPath: "/saved path/session.jsonl" });
   });
-  it("sends exact model and name payloads without extra confirmation calls", async () => {
+  it("sends the exact name payload without extra confirmation calls", async () => {
     const name = sessions.setSessionName("sid", "T1017 · name");
     await respond("set_session_name", {});
     await name;
     sent({ type: "set_session_name", name: "T1017 · name" });
-    invoke.mockClear();
-    unlisten.mockClear();
-    const model = sessions.setModel("sid", { provider: "p", id: "m" });
-    await respond("set_model", {});
-    await model;
-    sent({ type: "set_model", provider: "p", modelId: "m" });
   });
   it.each(["error", "errorMessage", "message"])(
     "retains rejected name error detail from %s",
@@ -284,7 +258,6 @@ describe("Kanban session wire compatibility", () => {
     ["prompt", 10_000, () => sessions.startInput("sid", "fixture")],
     ["get_state", 3_000, () => sessions.readCurrentModel("sid")],
     ["get_state", 10_000, () => sessions.readSessionName("sid")],
-    ["set_model", 10_000, () => sessions.setModel("sid", { provider: "p", id: "m" })],
     ["set_session_name", 10_000, () => sessions.setSessionName("sid", "name")],
     ["resume_session/switch_session", 10_000, () => resumeExistingRpc("sid", "/saved")],
   ] as const;
@@ -315,7 +288,6 @@ describe("Kanban session wire compatibility", () => {
     },
   );
   it.each([
-    ["set_model", () => sessions.setModel("sid", { provider: "p", id: "m" })],
     ["set_session_name", () => sessions.setSessionName("sid", "name")],
     ["switch_session", () => resumeExistingRpc("sid", "/saved")],
   ] as const)("retains failed acknowledgement for %s", async (command, run) => {

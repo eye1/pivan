@@ -1,7 +1,7 @@
-export type LaunchModel = { provider: string; id: string };
+import type { LaunchModel } from "./explicitModel";
 export type LaunchOverrides = { model?: LaunchModel | null; thinkingLevel?: string | null };
 export interface PreferenceCapabilities {
-  send(sessionId: string, json: string, commands: string[]): Promise<unknown>;
+  setExplicitModel(sessionId: string, model: LaunchModel): Promise<void>;
   defaultModel(input: {
     sessionId: string;
     defaultModel: LaunchModel | null | undefined;
@@ -33,21 +33,7 @@ export async function applyLaunchPreferences(
 ): Promise<string[]> {
   const overrideWarnings: string[] = [];
   if (request.overrides?.model) {
-    try {
-      await ports.send(
-        request.sessionId,
-        JSON.stringify({
-          type: "set_model",
-          provider: request.overrides.model.provider,
-          modelId: request.overrides.model.id,
-        }),
-        ["set_model"],
-      );
-    } catch (error) {
-      overrideWarnings.push(
-        `Model override could not be applied (${ports.formatError(error, "apply model override")}).`,
-      );
-    }
+    await ports.setExplicitModel(request.sessionId, request.overrides.model);
   } else {
     const defaultModelResult = await ports.defaultModel({
       sessionId: request.sessionId,

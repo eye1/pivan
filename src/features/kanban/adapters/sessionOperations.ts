@@ -1,4 +1,5 @@
 import type { KanbanSessionOperations } from "../application/runCapabilities";
+import { setExplicitModel } from "../../session-launch/adapters/explicitModel";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
 import {
   piRpcSendRawAndWaitForResponse,
@@ -50,22 +51,7 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
     const id = readPiModelId(model);
     return id ? { provider: `${model.provider}`, id: `${id}` } : null;
   },
-  setModel(sessionId, model) {
-    return piRpcSendRawAndWaitForResponse(
-      sessionId,
-      JSON.stringify({ type: "set_model", provider: model.provider, modelId: model.id }),
-      ["set_model"],
-    );
-  },
-  async setExplicitModel(sessionId, model) {
-    await confirmedResponse(sessionId, "set_model", {
-      provider: model.provider,
-      modelId: model.id,
-    });
-    const state = await confirmedResponse(sessionId, "get_state");
-    if (state?.model?.provider !== model.provider || readPiModelId(state.model) !== model.id)
-      throw new Error("Pi did not confirm the requested model as active.");
-  },
+  setExplicitModel,
   async setExplicitThinking(sessionId, level) {
     const { levels } = await piRpcGetAvailableThinkingLevels(sessionId);
     if (!levels.includes(level))

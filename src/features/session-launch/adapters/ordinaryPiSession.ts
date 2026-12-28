@@ -8,6 +8,7 @@ import {
   type LaunchLifetime,
 } from "../application/index";
 import { launchPreferenceCapabilities } from "../index";
+import { ExplicitModelSelectionError } from "../application/explicitModel";
 import {
   restorePiResumePreferences,
   resumeDefaultsForHistory,
@@ -19,6 +20,7 @@ import {
   sessionRestorationStarted,
   sessionRestorationCompleted,
   sessionConnected,
+  sessionDisconnected,
   turnRunning,
   userInputSent,
   sessionError,
@@ -39,6 +41,7 @@ import {
 } from "../../editor/state/tabsSlice";
 import {
   piRpcStartSession,
+  piRpcCloseSession,
   piRpcLoadSessionActivity,
   piRpcSendRaw,
   piRpcSendInput,
@@ -160,6 +163,7 @@ export function openOrdinaryPiSession(
 
   const selectedResumeSessionStartOptions = {
     sessionContext: shellContext,
+    ...(overrides?.model ? { holdForModel: true } : {}),
     ...(!resumeSession && !openResumePicker ? { freshConversation: true } : {}),
     ...identityStartOptions(launchIdentity),
     ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
@@ -247,7 +251,17 @@ export function openOrdinaryPiSession(
           },
           launchPreferenceCapabilities(isCurrent),
           isCurrent,
-        ),
+        ).catch(async (error: unknown) => {
+          if (isCurrent() && error instanceof ExplicitModelSelectionError) {
+            try {
+              await piRpcCloseSession(sid);
+              if (isCurrent()) dispatch(sessionDisconnected(sid));
+            } catch {
+              error.message += ` Could not confirm closure of session ${sid}.`;
+            }
+          }
+          throw error;
+        }),
       recordInitialPrompt: (cockpitSessionId, text) =>
         dispatch(initialPromptSent({ sessionId: sid, text, source: "manual", cockpitSessionId })),
       connected: (cockpitSessionId, warnings) => {
@@ -312,10 +326,18 @@ export function openOrdinaryPiSession(
         dispatch(turnRunning(sid));
         await piRpcSendInput(sid, text);
       },
-      failed: (error, context) =>
-        dispatch(
-          sessionError({ sessionId: sid, message: formatError(error, context), quiet: false }),
-        ),
+      failed: (error, context) => {
+        const message =
+          error instanceof ExplicitModelSelectionError
+            ? error.message
+            : formatError(error, context);
+        dispatch(sessionError({ sessionId: sid, message, quiet: false }));
+        if (
+          error instanceof ExplicitModelSelectionError &&
+          getState().workspace.summary?.root === workspaceRoot
+        )
+          dispatch(workspaceErrorSet(message));
+      },
     },
   ).finally(() => {
     options?.onInitialPromptResult?.(promptAccepted);

@@ -33,6 +33,7 @@ pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) fresh_conversation: bool,
     pub(crate) task_guidance_role: Option<&'a str>,
     pub(crate) duty_epic_id: Option<&'a str>,
+    pub(crate) hold_for_model: bool,
     pub(crate) authority: LaunchOriginInput<'a>,
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         fresh_conversation,
         task_guidance_role,
         duty_epic_id,
+        hold_for_model,
         authority,
     } = request;
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
@@ -131,6 +133,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     pi_live::start(&mut NativeStartup {
         session_id,
         session_prompt,
+        hold_for_model,
         display_type,
         creator_epic_id,
         session_file_path,
@@ -231,6 +234,7 @@ pub(crate) fn check_task_is_free(
 pub(super) struct NativeStartup<'a, R: Runtime> {
     pub(super) session_id: &'a str,
     pub(super) session_prompt: Option<&'a str>,
+    pub(super) hold_for_model: bool,
     pub(super) display_type: Option<PiSessionDisplayType>,
     pub(super) creator_epic_id: Option<String>,
     pub(super) session_file_path: Option<&'a str>,

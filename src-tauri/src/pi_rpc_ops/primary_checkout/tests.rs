@@ -193,6 +193,7 @@ fn real_native_admission_refuses_worker_origins_before_prepare_but_not_ordinary_
     let startup = |origin, role| NativeStartup {
         session_id: "fixture-worker",
         session_prompt: None,
+        hold_for_model: false,
         display_type: None,
         creator_epic_id: None,
         session_file_path: None,

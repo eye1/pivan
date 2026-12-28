@@ -57,7 +57,7 @@ private paths, capabilities or arbitrary exception text. UTF-8 BOM is accepted.
 | `brief`                   | Optional outcome sentence written by the caller, for Cockpit display only. Nonblank, single-line text without control characters; at most 320 UTF-8 bytes. Omit or use `null` if unknown. |
 | `slug`                    | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown.    |
 | `taskType`                | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller.     |
-| `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                    |
+| `planningOverrides`       | Optional `{model:"provider/id",thinkingLevel}` or `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. A requested model must be confirmed before sending the prompt.                    |
 | `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True opts in to coordinator or Duty Start after plan review; it grants no bypass of saved gates.                  |
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
@@ -110,9 +110,13 @@ unchanged, including `creatorSessionId` when available. Local input errors use
 `rejected` but are not native launch rejections. `unavailable` means identity changed
 without a confirmed fresh capability; this invocation published nothing. `not-found`
 (only with `--observe`) means no such request in this conversation's origins.
-`rejected`, `unavailable` and `not-found` exit 1; other returned statuses exit 0.
-`started` confirms native startup and initial prompt transport, **not** model success,
-ticket publication, implementation startup or provider authentication.
+`rejected`, `model-refused`, `unavailable` and `not-found` exit 1; other returned statuses exit 0.
+`started` confirms native startup and initial prompt transport, **not** a model reply,
+ticket publication, implementation startup or provider authentication. When a requested
+model cannot be confirmed after one delayed retry, `model-refused` means no prompt
+was sent and the unprompted creator was closed. Pi's reason is visible in the app,
+and the original live caller receives a status notice even after the helper times
+out. The exact outcome is retained for `--observe`.
 
 Separate creator records and a capability descriptor isolate this API from Start
 and publication schemas. Domain `task_authority/creation.rs` owns input policy;
@@ -155,12 +159,12 @@ Requests published before or racing the change stay in their **original** origin
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Unclaimed, or claimed without launch commit | Settled `rejected`: "no creator was launched for this request". Proven, because claim/launch need the live origin.       |
 | `launching`/`uncertain`, or no outcome yet  | Unchanged: startup unconfirmed. `unknown` is not refusal. Inspect the creator session `guided-create-task-request-<id>`. |
-| `started` (including late settlement)       | Original identity and outcome; never relaunched.                                                                         |
+| `started` or `model-refused` (including late settlement) | Original identity and outcome; never relaunched. The notice goes only to the same live caller conversation. |
 
 Reconcile an old ID with `--observe` (or the same ID and unchanged input): it is
 observed only in its origin, never moved, copied or resubmitted into the fresh
-capability. Only after a conclusive `rejected` (or `not-found` in the expected
-conversation, after you have inspected AI Sessions) may you submit the idea again,
+capability. Only after a conclusive `rejected` or `model-refused` (or `not-found` in
+the expected conversation, after you have inspected AI Sessions) may you submit the idea again,
 as a deliberately **new** request. If delegation stays `unavailable`, or the app
 or runtime is older, use **New AI Session → Create task** after reconciliation,
 or upgrade the app and runtime together. A new runtime with an older app sees no
@@ -215,7 +219,14 @@ trusted presets and unchanged manual Create. Disposable app smoke uses
 `launch_dev_smoke.sh ... --source-harness --rpc-fixture task-create-session`.
 Only Pi/provider transport is substituted: the actual helper, native channel,
 guided launch, questionnaire UI, canonical publication and independent Start run
-normally against disposable Git/workspace roots. From the fixture caller, send
+normally against disposable Git/workspace roots. To check a late model refusal,
+add `session-watch-smoke` and `delay-model-refusal` at the prepared fixture root.
+Send `delegate model-refused` from the caller. Verify the helper times out as
+`unknown`, two model attempts reach Pi, no creator prompt reaches Pi, the caller
+gets the later notice, and no creator remains open. `delegate overrides` should
+still start on the requested fixture model.
+
+From the fixture caller, send
 `delegate brief` and `delegate no-brief` to exercise the same long, literal request
 with and without a short brief. Select each background Create tab to inspect its
 collapsed and expanded request before assignment. For launch choices, run the fixture

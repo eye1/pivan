@@ -13,7 +13,17 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
 import type { CreatorResult } from "../../../services/taskCreateSession";
 
-function creatorWarning(id: string, session: string, settled: CreatorResult | null) {
+function creatorWarning(
+  id: string,
+  session: string,
+  settled: CreatorResult | null,
+  reason?: string,
+) {
+  if (settled?.status === "model-refused")
+    return (
+      settled.message ??
+      `Creator request ${id} stopped before sending the prompt. A new request is safe.`
+    );
   const outcome =
     settled?.status === "rejected"
       ? "was not launched (rejected before launch)"
@@ -22,7 +32,9 @@ function creatorWarning(id: string, session: string, settled: CreatorResult | nu
         : settled
           ? "has an uncertain outcome"
           : "has an unrecorded outcome";
-  const detail = typeof settled?.message === "string" ? ` ${settled.message.slice(0, 300)}` : "";
+  const message =
+    reason ?? (typeof settled?.message === "string" ? settled.message.slice(0, 300) : "");
+  const detail = message ? ` ${message}` : "";
   return `Creator request ${id} ${outcome}.${detail} Inspect ${session} and the retained request; do not blindly retry. Check current epic/preset and app/runtime compatibility, or use New AI Session → Create task after reconciliation.`;
 }
 
@@ -72,17 +84,28 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
           }),
         ).unwrap();
         await creatorRequestOperation(claim, "started");
-      } catch {
-        const settled = await creatorRequestOperation(
-          claim,
-          launchAttempted ? "uncertain" : "rejected",
+      } catch (error) {
+        const failure = error && typeof error === "object" ? error : null;
+        const reason =
+          failure &&
+          "modelRefused" in failure &&
+          "message" in failure &&
+          typeof failure.message === "string"
+            ? failure.message
+            : undefined;
+        const modelRefused =
+          reason && failure && "modelRefused" in failure && failure.modelRefused === true;
+        const settled = await (
+          modelRefused
+            ? creatorRequestOperation(claim, "model-refused", reason)
+            : creatorRequestOperation(claim, launchAttempted ? "uncertain" : "rejected")
         ).catch(() => null);
         if (current())
           dispatch(
             notificationPush({
               id: `creator-request-${request.id}`,
               type: "warning",
-              message: creatorWarning(request.id, claimed.creatorSessionId, settled),
+              message: creatorWarning(request.id, claimed.creatorSessionId, settled, reason),
             }),
           );
       }

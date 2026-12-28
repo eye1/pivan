@@ -123,18 +123,32 @@ pub(crate) async fn task_create_session_operation(
     session_id: String,
     request_id: String,
     operation: String,
+    reason: Option<String>,
+    app: AppHandle,
     state: State<'_, RpcGlobalState>,
 ) -> Result<Value, String> {
     let channel = state.creator_channel(&session_id, &request_id)?;
+    let sessions = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let workspace = crate::workspace_ops::current_workspace_root()?;
+        if operation == "model-refused" {
+            let reason = reason
+                .filter(|reason| !reason.trim().is_empty())
+                .ok_or("Missing model refusal reason")?;
+            return crate::pi_rpc_ops::task_watch::creator::model_refused(
+                app,
+                &sessions,
+                &workspace,
+                &session_id,
+                &channel,
+                &request_id,
+                &reason,
+            );
+        }
         channel
             .lock()
             .map_err(|e| e.to_string())?
-            .creator_operation(
-                &crate::workspace_ops::current_workspace_root()?,
-                &request_id,
-                &operation,
-            )
+            .creator_operation(&workspace, &request_id, &operation)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -220,8 +220,8 @@
     },
     {
       "path": "src/task_start_ops.rs",
-      "bytes": 8483,
-      "reason": "Connect the existing native Start operation to the live coordinator authority and subscription ports at composition."
+      "bytes": 9014,
+      "reason": "Compose Start with live coordinator authority and route a confirmed creator model refusal to its retained outcome and caller notice."
     },
     {
       "path": "src/storage_usage/scan/incremental/roots/cycle.rs",
@@ -235,8 +235,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 15357,
-      "reason": "Register native commands and compose app startup and actual-exit hooks; policy, persistence and platform effects remain in their owners. Register the Remote CI decision read; policy stays in its owner. Register the daily session cost read and stop its update on exit."
+      "bytes": 15399,
+      "reason": "Register native commands and compose startup and actual-exit hooks; the launch-model hold release, Remote CI decision and daily session cost keep their policy and effects in their owners."
     }
   ]
 }

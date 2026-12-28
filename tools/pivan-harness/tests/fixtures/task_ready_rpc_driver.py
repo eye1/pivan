@@ -215,13 +215,15 @@ def run(prompt_handler=None):
         request = json.loads(line)
         kind = request.get("type")
         data = {}
-        append(root / "preferences.jsonl", {"session": str(session), "creator": "PIVAN_TASK_CREATED_CHANNEL" in os.environ, "command": kind, "model": model["id"], "thinking": thinking})
+        append(root / "preferences.jsonl", {"session": str(session), "creator": "PIVAN_TASK_CREATED_CHANNEL" in os.environ, "command": kind, "model": model["id"], "thinking": thinking, "requestedModel": request.get("modelId")})
         if kind in ("new_session", "clone", "fork", "switch_session") and (root / "fail-next-identity").exists():
             (root / "fail-next-identity").unlink()
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture refused identity change"})
             continue
         if kind == "set_model":
             if request["modelId"] == "unavailable":
+                if (root / "delay-model-refusal").is_file():
+                    time.sleep(8)
                 emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture model unavailable"})
                 continue
             model = next(candidate for candidate in catalog if candidate["id"] == request["modelId"] and candidate["provider"] == request["provider"])

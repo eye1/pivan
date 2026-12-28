@@ -1,12 +1,60 @@
-use super::{store, Binding, PiRpcSessionHandle};
+use super::{
+    diagnostic, schedule, store, Binding, EventLoopEmitter, PiRpcSessionHandle, Queued, Sessions,
+};
 use pivan_domain::pi_history::PiSessionDisplayType;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
 use std::{collections::HashMap, path::Path};
+use tauri::{AppHandle, Runtime};
 
 type Handles = HashMap<String, PiRpcSessionHandle>;
 
 #[cfg(test)]
 #[path = "creator_tests.rs"]
 mod tests;
+
+pub(crate) fn model_refused<R: Runtime>(
+    app: AppHandle<R>,
+    sessions: &Sessions,
+    workspace: &Path,
+    caller: &str,
+    origin: &Arc<Mutex<crate::task_start::Channel>>,
+    request: &str,
+    reason: &str,
+) -> Result<Value, String> {
+    let mut handles = sessions.lock().map_err(|error| error.to_string())?;
+    if handles.contains_key(&format!("guided-create-task-request-{request}")) {
+        return Err("Creator closure is not confirmed; startup remains uncertain".into());
+    }
+    let mut channel = origin.lock().map_err(|error| error.to_string())?;
+    let (result, new) = channel.creator_model_refused(workspace, request, reason)?;
+    let message = result["message"].as_str().filter(|_| new);
+    let current = handles.get_mut(caller).filter(|handle| {
+        !channel.is_invalidated()
+            && handle
+                .task_watch
+                .binding()
+                .is_some_and(|binding| Path::new(&binding.workspace) == workspace)
+            && handle
+                .start_channel
+                .as_ref()
+                .is_some_and(|active| Arc::ptr_eq(active, origin))
+    });
+    if let Some((handle, message)) = current.zip(message) {
+        let queued = handle
+            .task_watch
+            .enqueue(Queued::Notice(message.to_owned()));
+        drop(channel);
+        drop(handles);
+        let emitter = EventLoopEmitter::new(app, caller.to_owned(), 0);
+        if queued {
+            schedule(sessions, &emitter, caller);
+        } else {
+            diagnostic(&emitter, caller, message.to_owned());
+        }
+    }
+    Ok(result)
+}
 
 const UNAVAILABLE_ASSISTANT: &str =
     "That epic assistant is no longer available. Duty will look after the task if it is on.";

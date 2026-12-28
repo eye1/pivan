@@ -314,6 +314,7 @@
       "src/components/ManualPiSessionDialog.tsx",
       "src/features/session-launch/adapters/defaultModel.ts",
       "src/features/session-launch/adapters/defaultThinking.ts",
+      "src/features/session-launch/adapters/explicitModel.ts",
       "src/features/session-launch/adapters/sessionNaming.ts",
       "src/features/session-launch/adapters/taskAssociation.ts",
       "src/features/session-launch/domain/shellModel.ts",
