@@ -5,14 +5,13 @@ import json
 import os
 import runpy
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import pytest
-from harness_kit import run, write_raw
+from harness_kit import isolated_env, run, workspace_markers, write_raw
 from kanban_classification import classification_issue
 from merge_delegation import validate as validate_merge_delegation
 import kanban_schema as schema
@@ -297,9 +296,8 @@ def test_creation_check_public_cli_source_and_package_are_read_only(creation_tas
     if copied_package:
         package = creation_task.parents[2] / "copied package"
         shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-    workspace = creation_task.parents[2]
-    (workspace / "README.md").write_text("# Fixture\n")
-    (workspace / "AGENTS.md").write_text("# Fixture guidance\n")
+    workspace = workspace_markers(creation_task.parents[2], agents="# Fixture guidance\n", readme="# Fixture\n")
+    env = isolated_env({"PYTHONDONTWRITEBYTECODE": "1"})
     (workspace / ".agents/skills").mkdir(parents=True)
     path = creation_task / "kanban.json"
     for valid in (False, True):
@@ -307,10 +305,8 @@ def test_creation_check_public_cli_source_and_package_are_read_only(creation_tas
         data.update(modeType="Dispatcher-managed" if valid else None, autonomyLevel="A3" if valid else None)
         path.write_text(json.dumps(data))
         before = {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
-        result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
-                                 "kanban-json-validate", str(creation_task), "--creation-ready"],
-                                capture_output=True, text=True, timeout=20,
-                                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        result = run([sys.executable, package / "cli.py", "--workspace", workspace,
+                      "kanban-json-validate", creation_task, "--creation-ready"], env=env, timeout=20)
         assert result.returncode == (0 if valid else 1), result.stdout + result.stderr
         assert {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
 
@@ -724,13 +720,7 @@ class ValidationTests(unittest.TestCase):
             (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
             before = task_bytes(task)
 
-            result = subprocess.run(
-                [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0003-active"],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
+            result = run([sys.executable, VALIDATOR, root, "--scope", "epics/E0001-fixture/T0003-active"])
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             scan = validation.scan(root, [str(task)], local_check_noise_policy=False, show_out_of_scope_warnings=False)
@@ -1103,8 +1093,7 @@ def test_scoped_warning_cap_is_not_consumed_by_unrelated_details(tmp_path):
     for index in range(1, 102):
         warning_task(tmp_path, f"epics/E0001-unrelated/T{index:04d}-history")
     selected = warning_task(tmp_path, "epics/E0002-selected/T0001-history")
-    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path), "--scope", str(selected)],
-                            text=True, capture_output=True)
+    result = run([sys.executable, VALIDATOR, tmp_path, "--scope", selected])
     assert result.returncode == 0, result.stdout + result.stderr
     assert "warnings: 102\n" in result.stdout
     assert "out-of-scope warnings omitted: 101" in result.stdout
@@ -1118,8 +1107,7 @@ def test_cli_out_of_scope_failures_remain_visible(tmp_path, malformed):
     path = unrelated / "kanban.json"
     path.write_text("{bad json}" if malformed else json.dumps(canonical(schemaVersion=99)))
     before = {p: p.read_bytes() for p in unrelated.iterdir()}
-    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path), "--scope"],
-                            text=True, capture_output=True)
+    result = run([sys.executable, VALIDATOR, tmp_path, "--scope"])
     assert result.returncode == 1
     scan = validation.scan(tmp_path, [], local_check_noise_policy=False, show_out_of_scope_warnings=False)
     assert (scan.files, scan.valid, len(scan.failures)) == (1, 0, 1)
@@ -1132,8 +1120,7 @@ def test_unclassifiable_warning_path_is_not_hidden(tmp_path):
     value["repositories"][0]["pullRequests"][0]["ci"] = {"state": "pending"}
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     (task / "kanban.json").write_text(json.dumps(value))
-    result = subprocess.run([sys.executable, str(VALIDATOR), str(tmp_path),
-                             "--local-check-noise-policy", "--scope"], text=True, capture_output=True)
+    result = run([sys.executable, VALIDATOR, tmp_path, "--local-check-noise-policy", "--scope"])
     assert result.returncode == 0, result.stdout + result.stderr
     scan = validation.scan(tmp_path, [], local_check_noise_policy=True, show_out_of_scope_warnings=False)
     assert (scan.valid, scan.warning_count, scan.omitted_count, scan.failures) == (1, 1, 0, [])

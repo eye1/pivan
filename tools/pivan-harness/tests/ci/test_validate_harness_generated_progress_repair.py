@@ -1,13 +1,11 @@
 import json
-import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from agent.harness_kit import (
-    build_task, build_workspace, cli, copy_agent_scripts, git, init_repository, isolated_env, load_module,
+    build_task, build_workspace, cli, copy_agent_scripts, executable, git, init_repository, isolated_env, load_module,
     run as run_child, scheduler_record, task_metadata, write_raw,
 )
 
@@ -226,18 +224,11 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
     (ws / ".lock").write_text("unchanged lock bytes\n")
     calls = ws / "unexpected-calls"
     bin_dir = tmp_path / "poison bin"
-    bin_dir.mkdir()
     for name in ("python3", "git", "mktemp"):
-        spy = bin_dir / name
-        spy.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$CALLS"\nexit 91\n')
-        spy.chmod(0o755)
-    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", CALLS=str(calls),
-               PIVAN_WORKSPACE_ROOT=str(ws / "missing root"))
-    env.pop("BASH_ENV", None)
-    env.pop("ENV", None)
+        executable(bin_dir / name, 'printf "%s\\n" "$0 $*" >> "$CALLS"\nexit 91\n')
+    env = isolated_env({"CALLS": str(calls), "PIVAN_WORKSPACE_ROOT": str(ws / "missing root")}, bin_dir=bin_dir)
     before = {p.name: p.read_bytes() for p in ws.iterdir()}
-    result = subprocess.run(["/bin/bash", str(HARNESS_ROOT / "runtime/ci/validate-harness.sh"), *args],
-                            cwd=ws, env=env, capture_output=True, text=True)
+    result = run_child(["/bin/bash", HARNESS_ROOT / "runtime/ci/validate-harness.sh", *args], cwd=ws, env=env)
     assert result.returncode == 0, result.stdout + result.stderr
     for option in ("--help", "-h", "--scope", "--repair-generated-progress", "--local-check-noise-policy"):
         assert option in result.stdout

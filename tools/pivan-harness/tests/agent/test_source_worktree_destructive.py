@@ -10,7 +10,7 @@ import pytest
 from task_pr_merge_io import sync_lock
 from task_pr_merge_rules import Refusal as MergeRefusal
 
-from harness_kit import isolated_env, run as run_process, write_raw
+from harness_kit import isolated_env, run as run_process, workspace_markers, write_raw
 from retention_workspace import git, retention
 import source_worktree_destructive as destructive
 import source_worktree_lifecycle as legacy
@@ -148,8 +148,7 @@ def test_explicit_loss_acceptance_ignores_task_history_and_preserves_resources(r
 
 def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_paths(resources):
     root, task, _, primary, path, _ = resources
-    (root / 'AGENTS.md').write_text('# Packaged operation fixture\n')
-    (root / 'README.md').write_text('# Workspace\n')
+    workspace_markers(root, agents='# Packaged operation fixture\n', readme='# Workspace\n')
     write_raw(task / 'kanban.json', '{malformed historical task}')
     duplicate = task.with_name(task.name[:5] + '-duplicate-history')
     write_raw(duplicate / 'checklist.md', 'invalid unrelated history')

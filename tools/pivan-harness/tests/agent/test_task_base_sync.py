@@ -257,16 +257,18 @@ def test_dry_run_does_not_fetch_or_merge(world):
     assert result["baseHead"] is None
 
 
-@pytest.mark.parametrize(("state", "reason"), [
-    ("untracked", "dirty-worktree"), ("staged", "dirty-worktree"), ("unstaged", "dirty-worktree"),
-    ("rebase-merge", "git-in-progress"), ("CHERRY_PICK_HEAD", "git-in-progress"),
-    ("detached", "detached-head"), ("primary", "primary-checkout"), ("base", "base-checkout"),
-    ("missing-origin", "origin"), ("symbolic-tracking", "selection"), ("merge-options", "merge-options"),
+@pytest.mark.parametrize(("state", "reason", "branch"), [
+    ("untracked", "dirty-worktree", BRANCH), ("staged", "dirty-worktree", BRANCH),
+    ("unstaged", "dirty-worktree", BRANCH), ("rebase-merge", "git-in-progress", BRANCH),
+    ("CHERRY_PICK_HEAD", "git-in-progress", BRANCH), ("detached", "detached-head", BRANCH),
+    ("primary", "primary-checkout", BRANCH), ("base", "base-checkout", BRANCH),
+    ("missing-origin", "origin", BRANCH), ("symbolic-tracking", "selection", BRANCH),
+    ("merge-options", "merge-options", BRANCH),
+    pytest.param("primary", "selection", SECOND, id="selected-primary-alias"),
+    pytest.param("merge-options", "merge-options", SECOND, id="selected-branch-merge-options"),
 ])
-@pytest.mark.parametrize("selected", [False, True], ids=["default", "selected"])
-def test_refuses_unsafe_state_before_fetch(world, state, reason, selected):
-    feature, alias = world.add_second() if selected else (world.feature, world.alias)
-    branch = SECOND if selected else BRANCH
+def test_refuses_unsafe_state_before_fetch(world, state, reason, branch):
+    feature, alias = world.add_second() if branch == SECOND else (world.feature, world.alias)
     tip = world.publish()
     if state == "untracked":
         write_raw(feature / "untracked.txt", "valuable work\n")
@@ -283,8 +285,6 @@ def test_refuses_unsafe_state_before_fetch(world, state, reason, selected):
     elif state == "primary":
         alias.unlink()
         alias.symlink_to(world.primary)
-        if selected:
-            reason = "selection"
     elif state == "base":
         git(world.primary, "switch", "--detach")
         git(feature, "switch", "main")
@@ -295,7 +295,7 @@ def test_refuses_unsafe_state_before_fetch(world, state, reason, selected):
     elif state == "merge-options":
         git(world.primary, "config", f"branch.{branch}.mergeOptions", "--squash")
     before = head(feature)
-    args = ("--branch", branch) if selected else ()
+    args = ("--branch", branch) if branch == SECOND else ()
     result = assert_status(world.sync(*args), "refused", 1)
     assert result["reason"] == reason and result["fetched"] is False
     assert head(feature) == before

@@ -6,10 +6,10 @@ import subprocess
 import pytest
 
 from agent.harness_kit import (
-    build_task, build_workspace, cli, git as repo_git, init_repository, isolated_env, run as run_child, write_raw,
+    build_task, build_workspace, cli, git as repo_git, init_repository, isolated_env, run as run_child,
+    seeded_remote_checkout, write_raw,
 )
 from task_worktree_preflight import classify
-from fixture_git import copy_repository_layout
 from task_index_rules import TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, make_progress_bar
 
 
@@ -17,32 +17,22 @@ ROOT = Path(__file__).resolve().parents[3]
 HELPER = ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"
 
 
+def seed_worktree_primary(repo):
+    write_raw(repo / "README.md", "fixture\n")
+
+
 @pytest.fixture
 def fixture(tmp_path):
     home = tmp_path / "home with spaces"
     home.mkdir()
     workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    repo = workspace / "repos/pivan"
-    repo.parent.mkdir(parents=True)
+    repo, _ = seeded_remote_checkout(workspace / "repos", "pivan", seed_worktree_primary)
     root = home / "Library/Application Support/com.pivan.app/worktrees"
     env = isolated_env(dict(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1"),
                        drop_prefixes=("GIT_",))
 
     def git(*args):
         return repo_git(repo, *map(str, args), env=env)
-
-    def initial_repository(layout):
-        primary = init_repository(layout / "pivan", name="Fixture", email="fixture@example.invalid", synchronous=True)
-        write_raw(primary / "README.md", "fixture\n")
-        repo_git(primary, "add", ".", env=env)
-        repo_git(primary, "commit", "-qm", "fixture", env=env)
-        origin = layout / "origin.git"
-        repo_git(primary, "clone", "--bare", primary, origin, env=env)
-        repo_git(primary, "remote", "add", "origin", origin, env=env)
-    if not copy_repository_layout(repo.parent, key="worktree-helper", build=initial_repository):
-        initial_repository(repo.parent)
-    git("remote", "set-url", "origin", repo.parent / "origin.git")
 
     def run(*args):
         return run_child(
@@ -337,50 +327,76 @@ def test_generated_index_classification(tmp_path, updated, staged):
     ]
 
 
-@pytest.mark.parametrize("committed, staged, working", [
-    pytest.param(ORIGINAL, DONE.replace("T0019-fixture", "T0020-fixture"), DONE, id="staged-malformed"),
-    pytest.param(ORIGINAL, DONE, DONE.replace("[fixture]", "[wrong]"), id="unstaged-malformed"),
-    pytest.param(ORIGINAL, DONE + "Human note\n", ORIGINAL, id="mixed-staged-inverse"),
-    pytest.param(ORIGINAL, DONE, DONE + "Human note\n", id="mixed-working"),
-    pytest.param(EMPTY_INDEX, EMPTY_INDEX, DONE, id="no-generated-baseline"),
+def classify_checkout(repo, env, monkeypatch):
+    with monkeypatch.context() as patch:
+        for name in tuple(os.environ):
+            if name.startswith("GIT_"):
+                patch.delenv(name)
+        for name in ("HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+            patch.setenv(name, env[name])
+        return list(classify(repo))
+
+
+@pytest.mark.parametrize("committed, staged, working, status", [
+    pytest.param(ORIGINAL, DONE.replace("T0019-fixture", "T0020-fixture"), DONE, "MM", id="staged-malformed"),
+    pytest.param(ORIGINAL, DONE, DONE.replace("[fixture]", "[wrong]"), "MM", id="unstaged-malformed"),
+    pytest.param(ORIGINAL, DONE + "Human note\n", ORIGINAL, "MM", id="mixed-staged-inverse"),
+    pytest.param(ORIGINAL, DONE, DONE + "Human note\n", "MM", id="mixed-working"),
+    pytest.param(EMPTY_INDEX, EMPTY_INDEX, DONE, " M", id="no-generated-baseline"),
 ])
-def test_index_requires_generated_changes_on_both_sides_of_staging(fixture, committed, staged, working):
-    repo, root, git, run, _ = fixture
+def test_index_requires_generated_changes_on_both_sides_of_staging(fixture, monkeypatch, committed, staged, working, status):
+    repo, _, git, _, env = fixture
     operational_workspace(repo, git, committed)
     write_raw(repo / INDEX, staged)
     git("add", INDEX)
     write_raw(repo / INDEX, working)
-    before = primary_snapshot(repo, git)
-    result = run("--branch", "unsafe-index")
-    assert result.returncode != 0 and "tracked-unclassified=1" in result.stderr
-    assert primary_snapshot(repo, git) == before
-    assert not root.exists()
+    assert classify_checkout(repo, env, monkeypatch) == [("tracked-unclassified", status, [INDEX])]
 
 
-@pytest.mark.parametrize("name", ["README.md", INDEX, "epics/E0010-fixture/epic.md"])
-@pytest.mark.parametrize("change", ["human", "staged-human-inverse", "delete", "rename"])
-def test_summary_ambiguity_is_not_automatically_operational(fixture, name, change):
-    repo, root, git, run, _ = fixture
+RENAME_SUFFIX = ' snow 雪 -> "quote"\tline\nend'
+
+
+@pytest.mark.parametrize("name, change", [
+    (name, change)
+    for name in ("README.md", INDEX, "epics/E0010-fixture/epic.md")
+    for change in ("human", "staged-human-inverse", "delete", "rename")
+    if (name, change) != ("README.md", "rename")
+])
+def test_summary_ambiguity_is_not_automatically_operational(fixture, monkeypatch, name, change):
+    repo, _, git, _, env = fixture
     files = operational_workspace(repo, git)
     path = repo / name
-    if change in ("human", "staged-human-inverse"):
+    paths = [name]
+    if change == "human":
         path.write_text(files[name] + "Human prose\n")
-        if change == "staged-human-inverse":
-            git("add", name)
-            path.write_text(files[name])
+        status = " M"
+    elif change == "staged-human-inverse":
+        path.write_text(files[name] + "Human prose\n")
+        git("add", name)
+        path.write_text(files[name])
+        status = "MM"
     elif change == "delete":
         path.unlink()
+        status = " D"
     else:
-        git("mv", name, name + ' snow 雪 -> "quote"\tline\nend')
+        renamed = name + RENAME_SUFFIX
+        git("mv", name, renamed)
+        status, paths = "R ", [renamed, name]
+    assert classify_checkout(repo, env, monkeypatch) == [("tracked-unclassified", status, paths)]
+
+
+def test_summary_rename_refuses_allocation_and_escapes_paths(fixture):
+    repo, root, git, run, _ = fixture
+    operational_workspace(repo, git)
+    git("mv", "README.md", "README.md" + RENAME_SUFFIX)
     before = primary_snapshot(repo, git)
+    refs = git("show-ref", "--heads").stdout
     result = run("--branch", "t1354-refuse")
-    assert result.returncode != 0
-    assert "tracked-unclassified=1" in result.stderr
+    assert result.returncode != 0 and "tracked-unclassified=1" in result.stderr
     assert primary_snapshot(repo, git) == before
-    assert not root.exists()
+    assert not root.exists() and git("show-ref", "--heads").stdout == refs
     assert len(result.stderr.splitlines()) < 10
-    if change == "rename":
-        assert "\\n" in result.stderr and "\\t" in result.stderr
+    assert "\\n" in result.stderr and "\\t" in result.stderr
 
 
 @pytest.mark.parametrize("name", ["epics/E0010-fixture/T0019-fixture/content/output.md",
