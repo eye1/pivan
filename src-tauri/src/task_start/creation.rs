@@ -223,7 +223,11 @@ impl Channel {
             );
         }
         let reason = sanitize_diagnostic(reason);
-        let message = format!("Creator request {id} stopped. It is safe to send a new request after correcting the model choice. {reason}");
+        let task = request.input.slug.as_deref().map_or_else(
+            || "Task creation".to_owned(),
+            |slug| format!("Task creation for {slug}"),
+        );
+        let message = format!("{task} was not started because the requested model could not be set. {reason} — It is safe to send a new request after correcting the model choice. Request ID: {id}");
         self.creator_save_outcome(request.clone(), "model-refused", &message)
             .map(|result| (result, true))
     }

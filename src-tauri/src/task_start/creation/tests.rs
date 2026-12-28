@@ -484,7 +484,7 @@ fn only_an_attempted_explicit_model_refusal_settles_without_starting() {
     let id = "b".repeat(32);
     write(
         &channel.directory.join(format!("create-request-{id}.json")),
-        &json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"idea","planningOverrides":{"model":{"provider":"fixture","id":"unavailable"}}}}),
+        &json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"idea","slug":"short-name","planningOverrides":{"model":{"provider":"fixture","id":"unavailable"}}}}),
     )
     .unwrap();
     let claim = channel.creator_operation(&workspace, &id, "claim").unwrap();
@@ -508,7 +508,9 @@ fn only_an_attempted_explicit_model_refusal_settles_without_starting() {
     assert!(new);
     assert_eq!(result["status"], "model-refused");
     let message = result["message"].as_str().unwrap();
+    assert!(message.starts_with("Task creation for short-name was not started because the requested model could not be set."));
     assert!(message.contains("Model not found") && message.contains("safe to send a new request"));
+    assert!(message.ends_with(&format!("Request ID: {id}")));
     assert_eq!(
         read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap(),
         result

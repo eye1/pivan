@@ -65,6 +65,21 @@ async function choosePlanner() {
 }
 
 describe("guided Create launch choices", () => {
+  it("shows the model refusal and keeps the draft available to retry", async () => {
+    const { onStart } = setup();
+    onStart.mockRejectedValueOnce({
+      message: "Could not set fixture/planner. Pi: Model not found",
+      modelRefused: true,
+    });
+    await choosePlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not set fixture/planner. Pi: Model not found",
+    );
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("A real task");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+  });
+
   it("submits the planner choice and operator Autostart without changing model defaults", async () => {
     const { onStart, store } = setup();
     fireEvent.click(await screen.findByRole("button", autostart));
