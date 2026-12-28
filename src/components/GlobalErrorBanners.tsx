@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { observeWindowFullscreen } from "../services/window";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { observeWindowFullscreen, startWindowDragging } from "../services/window";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { selectWorkspaceError } from "../store/selectors/uiPrefsSelectors";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
@@ -20,6 +20,11 @@ export function GlobalErrorBanners() {
   } | null>(null);
   const openDetails: ErrorDetailsRequest = (message, trigger) => setSelected({ message, trigger });
   const closeDetails = useCallback(() => setSelected(null), []);
+  const startGutterDrag = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    void startWindowDragging();
+  };
 
   return (
     <>
@@ -27,6 +32,7 @@ export function GlobalErrorBanners() {
         ref={fallbackRef}
         className="global-error-banners"
         data-fullscreen={fullscreen}
+        onMouseDown={startGutterDrag}
         tabIndex={-1}
       >
         {workspaceError ? (
