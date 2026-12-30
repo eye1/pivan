@@ -1021,7 +1021,7 @@ describe("deriveKanbanVelocity", () => {
         epicSlug: "repohub-gui",
         epicDetailLabel: "E0007 — repohub-gui",
         count: 2,
-        color: "#7c3aed",
+        color: model.legend.find((entry) => entry.epicId === "E0007")?.color,
       },
     ]);
     expect(model.buckets.find((bucket) => bucket.key === "2026-07-20")?.executionTime).toEqual({

@@ -254,6 +254,20 @@
   flex-shrink: 0;
 }
 
+.pi-watcher-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 .pi-error-banner {
   display: flex;
   align-items: center;

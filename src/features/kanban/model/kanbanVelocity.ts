@@ -73,20 +73,21 @@ type BucketSeed = {
   executionTimeExcludedCount: number;
 };
 
-const VELOCITY_COLORS = [
-  "#7c3aed",
-  "#0891b2",
-  "#16a34a",
-  "#f97316",
-  "#dc2626",
-  "#2563eb",
-  "#c026d3",
-  "#0f766e",
-  "#ca8a04",
-  "#db2777",
-  "#4f46e5",
-  "#65a30d",
-];
+export const KANBAN_EPIC_COLORS = [
+  "#c868f8",
+  "#20a8b0",
+  "#00c028",
+  "#b8a070",
+  "#f86800",
+  "#6890f8",
+  "#f8a0f8",
+  "#78f8b8",
+  "#c0c800",
+  "#f860a0",
+  "#00d8f8",
+  "#50f800",
+  "#f8f858",
+] as const;
 
 export function kanbanEpicStyles(
   epics: readonly EpicSummary[],
@@ -96,13 +97,11 @@ export function kanbanEpicStyles(
       epic.id,
       {
         label: formatEpicDetailLabel(formatEpicLabel(epic), formatEpicSlug(epic)),
-        color: VELOCITY_COLORS[index % VELOCITY_COLORS.length]!,
+        color: KANBAN_EPIC_COLORS[index % KANBAN_EPIC_COLORS.length]!,
       },
     ]),
   );
 }
-
-export const KANBAN_EPIC_COLORS: readonly string[] = VELOCITY_COLORS;
 
 export function deriveKanbanVelocity(
   workspace: WorkspaceSummary | null,
@@ -191,7 +190,7 @@ export function deriveKanbanVelocity(
         epicSlug: epicSlugs.get(epicId) ?? null,
         epicDetailLabel: epicDetailLabels.get(epicId) ?? epicLabels.get(epicId) ?? epicId,
         count: bucket.counts.get(epicId) ?? 0,
-        color: epicColors.get(epicId) ?? VELOCITY_COLORS[0],
+        color: epicColors.get(epicId) ?? KANBAN_EPIC_COLORS[0],
       }))
       .filter((segment) => segment.count > 0);
     const total = segments.reduce((sum, segment) => sum + segment.count, 0);
@@ -216,7 +215,7 @@ export function deriveKanbanVelocity(
     epicLabel: epicLabels.get(epicId) ?? epicId,
     epicSlug: epicSlugs.get(epicId) ?? null,
     epicDetailLabel: epicDetailLabels.get(epicId) ?? epicLabels.get(epicId) ?? epicId,
-    color: epicColors.get(epicId) ?? VELOCITY_COLORS[0],
+    color: epicColors.get(epicId) ?? KANBAN_EPIC_COLORS[0],
     total: epicTotals.get(epicId) ?? 0,
   }));
   const grandTotal = renderBuckets.reduce((sum, bucket) => sum + bucket.total, 0);

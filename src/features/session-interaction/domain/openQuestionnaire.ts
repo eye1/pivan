@@ -20,8 +20,8 @@ interface InteractionLocation {
 type OpenQuestionnaire = InteractionLocation & { payload: QuestionnairePayload };
 type OpenQuickReplies = InteractionLocation & { labels: string[] };
 
-type Watcher = "coordinator" | "duty";
-export type AnswerSource = "operator" | Watcher | `${Watcher}-partial`;
+export type PiWatcher = "coordinator" | "duty";
+export type AnswerSource = "operator" | PiWatcher | `${PiWatcher}-partial`;
 
 export function watcherAnswerLabel(source: AnswerSource | undefined): string | undefined {
   if (!source || source === "operator") return;
@@ -37,7 +37,7 @@ export function interactionProtocolKey(
   return `protocol:${entry.traceId ?? `${index}:${entry.ts}`}:part:${partIndex}`;
 }
 
-function deliveryDecisions(entry: PiRpcActivityEntry): Array<{ text: string; by?: Watcher }> {
+function deliveryDecisions(entry: PiRpcActivityEntry): Array<{ text: string; by?: PiWatcher }> {
   if (entry.type !== "status" && !(entry.type === "compact" && entry.originalType === "status"))
     return [];
   if (entry.delivery) {
@@ -65,7 +65,7 @@ function deliveryDecisions(entry: PiRpcActivityEntry): Array<{ text: string; by?
   });
 }
 
-function watcher(duty: boolean | undefined): Watcher {
+function watcher(duty: boolean | undefined): PiWatcher {
   return duty ? "duty" : "coordinator";
 }
 
@@ -76,7 +76,7 @@ function answersQuestion(row: string, { id }: QuestionnaireQuestion): boolean {
   );
 }
 
-function watcherSettlements(pending: Iterable<OpenQuestionnaire>, text: string, by: Watcher) {
+function watcherSettlements(pending: Iterable<OpenQuestionnaire>, text: string, by: PiWatcher) {
   const rows = questionnaireAnswerRows(text);
   return [...pending].flatMap(({ key, payload }) => {
     const answered = payload.questions.filter((question) =>

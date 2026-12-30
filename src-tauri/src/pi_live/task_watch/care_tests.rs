@@ -653,7 +653,14 @@ fn the_operators_input_beats_a_watchers_answer() {
     world.on("planner", |handle| handle.task_watch.operator.unsent = true);
     assert_eq!(answer(&world, &request).unwrap()["delivery"], "held");
     assert_eq!(waiting_answers(&world), (1, false));
+    let waiting = |world: &World| world.on("planner", |h| operator::waiting(&h.task_watch));
+    assert_eq!(waiting(&world), Some("duty"));
+    world.on("planner", |h| operator::take_waiting(&mut h.task_watch));
+    assert_eq!(waiting_answers(&world), (1, true));
+    assert_eq!(waiting(&world), None);
 
+    world.on("planner", |handle| handle.task_watch.queued.clear());
+    assert_eq!(answer(&world, &request).unwrap()["delivery"], "held");
     operator::sent(&mut world.handles.lock().unwrap(), "planner");
     assert_eq!(waiting_answers(&world), (0, false));
     assert!(world.notices("duty")[0].contains("was not delivered"));

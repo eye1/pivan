@@ -83,7 +83,7 @@ Each `savedSessions` entry is `{file, bytes, rows}`: the session's file name (it
 
 A copy is never dropped because its file is missing. A task renumbered after its sessions ran is not matched to them by file name, so it may have no copy; check for the copy before deleting any session file.
 
-### Daily session cost
+## Daily session cost
 
 [Analytics](features.md) reads one saved file per workspace in the app data directory (`session-cost/`), not the transcripts. It holds file names, dates, types, model names and amounts, never transcript text. The [owner](backend-architecture.md#daily-session-cost) updates it when the dialog opens, when an AI session settles while it is open, and after each hourly cleanup.
 
@@ -95,9 +95,9 @@ Cost counts once per reply, on its local calendar day, and to the model the Sess
 4. Otherwise the session's saved role gives **Epic assistant**, **Duty**, **Friction**, **Review**, **Planning** or **Implementation**.
 5. Anything else is **Other**.
 
-The chart splits by **Session type**, **Model** or **Epic**. The last two name the period's eight costliest, the rest and **Unknown model** or **No epic**, and hide complete zero costs. A model takes the longest-unused of twelve colours on its first day of cost; of two shown sharing one, the earlier wins. History read later can move colours.
+The chart splits by **Session type**, **Model** or **Epic**. Session type combines Duty and Epic assistant as **Epic assistant** without changing saved costs. Model and Epic name the eight costliest in the period, name a lone remaining entry or group multiple remaining entries under Other, and show **Unknown model** or **No epic** separately. Complete zero costs are hidden. A model takes the longest-unused of twelve colours on its first day of cost; of two shown sharing one, the earlier wins. History read later can move colours.
 
-An epic is from a task run's file name, else the task naming it in `plannerSessionPath`, else the saved session record. It has its Velocity colour; the earlier by cost wins a shared one.
+An epic is from a task run's file name, else the task naming it in `plannerSessionPath`, else the saved session record. Both charts share thirteen epic colours. If shown epics claim the same colour in the cost chart, a current epic beats a removed one; otherwise first cost wins.
 
 A deleted transcript keeps its saved cost, but only what was read: delete one only once its cost is saved at its current size. A file that cannot be read keeps its earlier figures, is counted in the dialog and is tried again. Until every file has been read once, the dialog names the date from which the days are complete.
 

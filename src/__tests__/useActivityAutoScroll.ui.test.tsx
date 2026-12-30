@@ -8,11 +8,13 @@ function Transcript({
   enabled = true,
   retained = false,
   version = 0,
+  showLatest,
 }: {
   name?: string;
   enabled?: boolean;
   retained?: boolean;
   version?: number;
+  showLatest?: number;
 }) {
   const {
     activityFeedRef,
@@ -21,7 +23,7 @@ function Transcript({
     handleActivityWheel,
     handleActivityKeyDown,
     handleActivityPointerDown,
-  } = useActivityAutoScroll({ activityVersion: version, enabled });
+  } = useActivityAutoScroll({ activityVersion: version, enabled, showLatest });
   return enabled || retained ? (
     <div
       role="region"
@@ -304,4 +306,15 @@ it("observes the replacement content and viewport, including recovery from zero-
   feed.firstElementChild!.append(document.createElement("div"));
   await frames();
   expect(feed.scrollTop).toBe(1500);
+});
+
+it("jumps to the newest message on request, wherever the operator had left it", async () => {
+  const { rerender, feed } = await pinned();
+  watchTop(feed, 500);
+  scrollTo(feed, 100, -1);
+  rerender(<Transcript enabled={false} retained />);
+  rerender(<Transcript showLatest={1} />);
+  geometry(viewport(), 1000);
+  await frames();
+  expect(viewport().scrollTop).toBe(500);
 });

@@ -53,9 +53,24 @@ describe("session cost buckets", () => {
     expect(derive("monthly").legend.map((entry) => entry.label)).toEqual([
       "Planning",
       "Implementation",
-      "Duty",
+      "Epic assistant",
       "Other",
     ]);
+  });
+
+  it("combines historical Epic assistant and Duty costs in each period's series", () => {
+    const own = [day("2026-07-13", "epicAssistant", 11.02), day("2026-07-13", "duty", 13.52, true)];
+    for (const mode of ["daily", "weekly", "monthly"] as const) {
+      const { buckets } = deriveKanbanVelocity(null, mode, now);
+      const cost = deriveSessionCost(own, buckets, mode, null);
+      const bucket = cost.buckets.find((entry) => entry.entries.length)!;
+      expect(cost.legend).toEqual([
+        expect.objectContaining({ label: "Epic assistant", known: 24.54, incomplete: true }),
+      ]);
+      expect(bucket.entries).toEqual(cost.legend);
+      expect(cost.known).toBe(24.54);
+      expect(describeSessionCostBucket(bucket)).toContain("Epic assistant $24.54 + unknown");
+    }
   });
 
   it("words partial and unknown cost as the Sessions card does", () => {
@@ -104,6 +119,20 @@ describe("session cost by model", () => {
     expect(new Set(model.legend.map((entry) => entry.color)).size).toBe(10);
     expect(model.known).toBe(model.legend.reduce((sum, entry) => sum + entry.known!, 0));
     expect(model.known).toBe(deriveSessionCost(own, buckets, "monthly", null).known);
+  });
+
+  it("keeps the ninth model named and includes it in provider disambiguation", () => {
+    const own = [
+      ...Array.from({ length: 7 }, (_, index) => of(`p/model-${index}`, index + 2)),
+      of("p/shared", 10),
+      of("q/shared", 1),
+    ];
+    const model = byModel(own);
+    expect(model.legend).toHaveLength(9);
+    expect(model.legend.at(-1)).toMatchObject({ label: "shared (q)", known: 1 });
+    expect(model.legend[0]).toMatchObject({ label: "shared (p)", known: 10 });
+    expect(new Set(model.legend.map((entry) => entry.color)).size).toBe(9);
+    expect(model.buckets.find((bucket) => bucket.entries.length)?.entries).toEqual(model.legend);
   });
 
   function month(own: SessionCostDay[], key: string) {
@@ -196,7 +225,7 @@ describe("session cost by epic", () => {
   const { buckets } = deriveKanbanVelocity(null, "monthly", now);
   const id = (number: number) => `E${String(number).padStart(4, "0")}`;
   const epics = Array.from(
-    { length: 13 },
+    { length: 14 },
     (_, index) => ({ id: id(index + 1), slug: `slug-${index + 1}`, tasks: [] }) as never,
   ) as EpicSummary[];
   const of = (epicId: string | null, usd: number, date = "2026-07-13") =>
@@ -237,7 +266,41 @@ describe("session cost by epic", () => {
     expect(model.known).toBe(deriveSessionCost(own, buckets, "monthly", null).known);
   });
 
-  it("gives each epic its Velocity colour in every period, whatever it costs", () => {
+  it.each(["daily", "weekly", "monthly"] as const)(
+    "gives the first 13 epics distinct colours shared with Velocity in %s",
+    (mode) => {
+      const current = epics.slice(0, 13);
+      const velocity = deriveKanbanVelocity(
+        {
+          epics: current.map((epic) => ({
+            ...epic,
+            tasks: [{ statusText: "✅ Done", completedAt: "2026-07-13T12:00:00Z" }],
+          })),
+        } as never,
+        mode,
+        now,
+      );
+      expect(new Set(velocity.legend.map((entry) => entry.color)).size).toBe(13);
+      for (const cohort of [current.slice(0, 9), current.slice(9)]) {
+        const cost = deriveSessionCost(
+          cohort.map((epic, index) => of(epic.id, cohort.length - index)),
+          velocity.buckets,
+          mode,
+          null,
+          "epic",
+          current,
+        );
+        expect(cost.legend.map(({ label, color }) => [label, color])).toEqual(
+          velocity.legend
+            .filter((entry) => cohort.some((epic) => epic.id === entry.epicId))
+            .map(({ epicDetailLabel, color }) => [epicDetailLabel, color]),
+        );
+        expect(cost.buckets.find((bucket) => bucket.entries.length)?.entries).toEqual(cost.legend);
+      }
+    },
+  );
+
+  it("keeps epic colours in neighbouring months when rank changes", () => {
     const own = [
       of("E0002", 1, "2026-06-02"),
       of("E0005", 9, "2026-06-02"),
@@ -263,11 +326,11 @@ describe("session cost by epic", () => {
 
   it("leaves a shared colour with the epic that cost something first", () => {
     const shared = colorOf(byEpic([of("E0001", 1)]), "E0001");
-    const sameDay = byEpic([of("E0001", 1), of("E0013", 50)]);
+    const sameDay = byEpic([of("E0001", 1), of("E0014", 50)]);
     expect(colorOf(sameDay, "E0001")).toBe(shared);
-    expect(colorOf(sameDay, "E0013")).not.toBe(shared);
-    const thirteenthFirst = byEpic([of("E0001", 900), of("E0013", 1, "2026-06-02")]);
-    expect(colorOf(thirteenthFirst, "E0013")).toBe(shared);
-    expect(colorOf(thirteenthFirst, "E0001")).not.toBe(shared);
+    expect(colorOf(sameDay, "E0014")).not.toBe(shared);
+    const laterEpicFirst = byEpic([of("E0001", 900), of("E0014", 1, "2026-06-02")]);
+    expect(colorOf(laterEpicFirst, "E0014")).toBe(shared);
+    expect(colorOf(laterEpicFirst, "E0001")).not.toBe(shared);
   });
 });

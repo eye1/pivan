@@ -301,7 +301,10 @@ fn drain<R: Runtime>(
             Err(error) => (json!({"status":"rejected", "message":error}), None),
         };
         match wake {
-            Some(FollowUp::Deliver(target)) => delivery::schedule(state, emitter, &target),
+            Some(FollowUp::Deliver(target)) => {
+                operator::announce_waiting(state, &emitter.app, &target);
+                delivery::schedule(state, emitter, &target);
+            }
             Some(FollowUp::Close(offer)) => {
                 offer.dispatch(state, emitter, outcome);
                 continue;

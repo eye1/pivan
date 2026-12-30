@@ -28,6 +28,7 @@ import {
   sessionActivityIdentityChanged,
   clearActivity,
   sessionPathUpdated,
+  watcherWaitingChanged,
 } from "../../session-interaction/state/piRpcSlice";
 import { agentBusy, agentIdle, harnessSessionEnded } from "../../../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../../../store/slices/sessionsSlice";
@@ -131,6 +132,9 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     },
     sessionPathUpdated: (payload) => {
       dispatch(sessionPathUpdated(payload));
+    },
+    watcherWaitingChanged: (payload) => {
+      dispatch(watcherWaitingChanged(payload));
     },
   };
 }
