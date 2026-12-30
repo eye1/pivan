@@ -42,7 +42,7 @@ Pick the one or two promises that would hurt him most if broken: something hidde
 
 Report what the operator would want to know or change. Leave out matters of taste, wording preferences, rare edge cases and anything a check already covers.
 
-- **Worth fixing now:** reopening the task is justified by this point alone. That includes lost data, a stuck run, a wrong number, or a flaw he would see in ordinary use of UI the task made or changed, such as misleading colour, clutter, misalignment, hard-to-read text or a control that looks unlike its neighbours. When real data can show how often a defect occurs, look before you report it.
+- **Worth fixing now:** reopening the task is justified by this point alone. That includes a defect he would really meet, such as lost data, a stuck run or a wrong number, or a flaw he would see in ordinary use of UI the task made or changed, such as misleading colour, clutter, misalignment, hard-to-read text or a control that looks unlike its neighbours. When real data can show how often a defect occurs, look before you report it.
 - **Small improvements:** things he would notice but nobody would reopen a task for. Report them without changing the verdict.
 
 Put serious defects first and order the rest by value. Report up to three of each unless that would leave out a serious defect or a UI flaw worth fixing now. Say what he experiences, then what you would do instead. "None" is a good answer.

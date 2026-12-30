@@ -6,7 +6,12 @@ import {
   deriveResumeContinueDecision,
 } from "../../../shared/piResumeContinue";
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
-import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
+import {
+  taskStarterLabel,
+  type KanbanTask as TaskSummary,
+  type TaskStartClaim,
+  type TaskStarter,
+} from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 import { applyResumeSelection, launchKanbanResume } from "./launchKanbanResume";
 import { launchKanbanSideSession } from "./launchKanbanSideSession";
@@ -186,12 +191,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const ready = await taskSuccessorOperation(origin, "verify");
       if (ready.status !== "claimed" || ready.taskPath !== task.path)
         throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
-      return undefined;
+      return {};
     }
     const ready = await taskStartOperation(origin, "verify");
     if (ready.status !== "claimed" || ready.taskPath !== task.path)
       throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
-    return ready.selection;
+    return { selection: ready.selection, startedBy: ready.coordinator };
   }
 
   async function recordFailedStartup(input: {
@@ -285,8 +290,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       const automaticOrigin = taskStartClaim ?? successorRequestId;
       let strictThinking = false;
+      let startedBy: TaskStarter | undefined;
       if (automaticOrigin) {
-        sessionOverrides = await verifyAutomaticStart(task, automaticOrigin);
+        ({ selection: sessionOverrides, startedBy } = await verifyAutomaticStart(
+          task,
+          automaticOrigin,
+        ));
         strictThinking = Boolean(taskStartClaim && sessionOverrides);
         hitlGates = task.kanban?.hitlGates ?? hitlGates;
         navigation = { stayInKanban: true };
@@ -341,6 +350,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         metadata: task.kanban ?? null,
         runId,
         hitlGates: selectedHitlGates,
+        startedBy,
       });
       if (successorRequestId) {
         const ready = await taskSuccessorOperation(successorRequestId, "begin");
@@ -450,6 +460,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         metadata: beforeInput.metadata,
         runId,
         hitlGates: normalizeKanbanStartHitlGates(beforeInput.metadata.hitlGates),
+        startedBy,
       });
       await currentRun(
         task,
@@ -522,7 +533,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
                 : landed
                   ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`
                   : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} without changing the active view.`,
-          traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
+          traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.${startedBy ? ` Started by ${taskStarterLabel(startedBy)}.` : ""}`,
         },
       });
 
@@ -628,9 +639,10 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const history = await piRpcLoadSessionActivity(sessionPath);
-      const selection = taskStartClaim
+      const { selection, startedBy } = taskStartClaim
         ? await verifyAutomaticStart(task, taskStartClaim)
-        : undefined;
+        : {};
+      const resumedBy = startedBy ? ` Resumed by ${taskStarterLabel(startedBy)}.` : "";
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await launchKanbanResume(
@@ -711,8 +723,8 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
             ? `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved AI session file ${sessionPath} and sent \`${resumeInput}\` via Pi RPC input; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`
             : `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved AI session file ${sessionPath} and suppressed \`${resumeInput}\`; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`,
           traceSummary: autoPromptDecision.shouldSend
-            ? `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and sent \`${resumeInput}\`.`
-            : `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and suppressed \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
+            ? `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and sent \`${resumeInput}\`.${resumedBy}`
+            : `Resumed preserved AI session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and suppressed \`${resumeInput}\` because ${autoPromptDecision.reason}.${resumedBy}`,
         },
       });
 

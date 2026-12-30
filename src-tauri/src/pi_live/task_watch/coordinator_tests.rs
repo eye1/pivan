@@ -8,6 +8,7 @@ fn assistant() -> Grant {
     Grant {
         session_id: "caller".into(),
         grant_id: "a".repeat(32),
+        duty: false,
     }
 }
 

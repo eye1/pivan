@@ -8,3 +8,8 @@ export type KanbanTask = {
   kanban?: KanbanMetadata | null;
 };
 export type TaskStartClaim = { sessionId: string; requestId: string };
+export type TaskStarter = { sessionId: string; duty: boolean };
+
+export function taskStarterLabel({ sessionId, duty }: TaskStarter): string {
+  return `${duty ? "Duty" : "epic assistant"} session ${sessionId}`;
+}

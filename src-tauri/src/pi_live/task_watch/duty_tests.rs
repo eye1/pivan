@@ -790,13 +790,22 @@ impl World {
     }
 
     fn authorize(&self, sid: &str, action: &str, task: &str) -> Result<(), String> {
+        self.grant_for(sid, action, task).map(drop)
+    }
+
+    fn grant_for(
+        &self,
+        sid: &str,
+        action: &str,
+        task: &str,
+    ) -> Result<pivan_domain::task_authority::CoordinatorGrant, String> {
         let request = serde_json::from_value(json!({
             "taskStart":1, "id":"a".repeat(64), "coordinatorGrantId":self.grant_id(sid),
             "target":self.workspace.join(task), "targetIdentity":"unused",
             "action":action, "snapshot":[]
         }))
         .unwrap();
-        crate::task_start::CoordinatorAuthority::authorize(&self.watch_of(sid), &request).map(drop)
+        crate::task_start::CoordinatorAuthority::authorize(&self.watch_of(sid), &request)
     }
 
     fn assert_every_action_refuses(
@@ -946,6 +955,7 @@ fn case_table_duty() {
             "Only a task this duty session reopened can be started"
         );
     }
+    assert!(world.grant_for(sid, "review", TASK).unwrap().duty);
     assert_eq!(
         world.switch_to(sid, WATCHED, "stale").unwrap_err(),
         STALE_CHOICES
@@ -1049,7 +1059,7 @@ fn stop_keeps_the_permission_and_a_forked_conversation_gets_its_own() {
     world.on(sid, |handle| handle.send_abort().unwrap());
     assert_eq!(world.grant_id(sid), before);
     assert_eq!(world.plain(sid, WATCHED, None).unwrap(), "watched");
-    world.authorize(sid, "resume", WATCHED).unwrap();
+    assert!(!world.grant_for(sid, "resume", WATCHED).unwrap().duty);
 
     let fork = world.workspace.join("fork.jsonl");
     world.on(sid, |handle| {

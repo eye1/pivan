@@ -25,7 +25,7 @@ vi.mock("../services/promptTemplates", () => ({
     content: (
       {
         "kanban-dispatcher":
-          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
+          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}}{{startedBy}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
         "task-reviewer": "{{taskId}} {{taskSlug}} {{taskPath}} {{requestBlock}}",
         "task-friction": "{{taskId}} {{taskSlug}} {{taskPath}}",
       } as Record<string, string>
@@ -458,6 +458,37 @@ describe("Kanban Start/Resume application contracts", () => {
         });
       },
     );
+  });
+
+  it.each([
+    ["Duty", { sessionId: "duty-rpc", duty: true }, "Duty session duty-rpc"],
+    ["assistant", { sessionId: "epic-rpc", duty: false }, "epic assistant session epic-rpc"],
+    ["operator", undefined, undefined],
+  ])("tells the worker and trace about a %s start", async (_kind, coordinator, label) => {
+    const f = fixture();
+    f.ports.admission.start = async () => ({
+      status: "claimed",
+      taskPath: f.task.path,
+      coordinator,
+    });
+    const sent = vi.spyOn(f.ports.sessions, "startInput");
+    const taskStartClaim = { sessionId: "origin", requestId: "request" };
+    const workflow = createKanbanRunWorkflows(f.ports);
+    await workflow.start({ task: f.task, taskStartClaim });
+    const prompt = sent.mock.calls[0][1];
+    const trace = f.files.get(`${f.task.path}/trace.md`)!;
+    if (label) {
+      expect(prompt).toContain(`Started by: ${label}`);
+      expect(trace).toContain(`Started by ${label}.`);
+    } else {
+      expect(prompt).not.toContain("Started by");
+      expect(trace).not.toContain("Started by");
+    }
+
+    await workflow.resume({ task: f.task, taskStartClaim });
+    const resumed = f.files.get(`${f.task.path}/trace.md`)!;
+    if (label) expect(resumed).toContain(`Resumed by ${label}.`);
+    else expect(resumed).not.toContain("Resumed by");
   });
 
   it("honors an explicit all-off manual selection over freshly saved approvals", async () => {
