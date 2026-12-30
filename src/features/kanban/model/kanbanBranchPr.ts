@@ -52,6 +52,18 @@ function comparable(value: string | null | undefined) {
   return normalize(value).toLowerCase();
 }
 
+export function prCiToneClass(label: string): string {
+  if (/fail|error|cancel|timed|action required/i.test(label))
+    return "kanban-pr-ci kanban-pr-ci--danger";
+  if (/pend|queue|progress|wait|running/i.test(label)) return "kanban-pr-ci kanban-pr-ci--warning";
+  return "kanban-pr-ci";
+}
+
+function sentenceCase(value: string) {
+  const lower = value.trim().toLowerCase();
+  return lower ? `${lower[0].toUpperCase()}${lower.slice(1)}` : value;
+}
+
 function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
@@ -101,7 +113,7 @@ function repositoryRecord(
       href: pr.url,
       numberLabel: pr.number ? `#${pr.number}` : "—",
       correlationLabel: pr.number ? `#${pr.number}` : `PR ${index + 1}`,
-      stateLabel: pr.state ?? "Not recorded",
+      stateLabel: pr.state ? sentenceCase(pr.state) : "Not recorded",
       ciLabel: pr.ci ?? "Not recorded",
       openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
       changeSize: parseRecordedChangeSize(pr.changeSize) ?? null,

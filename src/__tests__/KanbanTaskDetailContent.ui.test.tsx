@@ -401,7 +401,7 @@ it("makes only the overflowing summary group focusable, and drops focusability a
   }
 });
 
-it("expands change size on the PR that recorded it, not its older sibling", () => {
+it("shows one framed combined change size in task results, not per PR", () => {
   const counts = {
     files: 3,
     linesAdded: 1200,
@@ -475,19 +475,18 @@ it("expands change size on the PR that recorded it, not its older sibling", () =
   });
   const { rerender } = renderDetails({ card: cardFor({ kanban }) });
   const evidence = within(screen.getByRole("list", { name: "Repository PR and CI evidence" }));
-  const [recorded, older] = evidence.getAllByRole("listitem");
-  const summary = within(recorded).getByText(/^Change size ·/);
+  expect(evidence.queryByText(/^Change size ·/)).toBeNull();
+  const results = within(screen.getByRole("group", { name: "Task results" }));
+  const summary = results.getByText(/^Change size ·/);
   const disclosure = summary.closest("details")!;
-  expect(disclosure.open).toBe(false);
-  expect(older.querySelector("details")).toBeNull();
-  fireEvent.click(summary);
+  expect(disclosure).toHaveClass("kanban-frame");
   expect(disclosure.open).toBe(true);
   rerender(
     <KanbanTaskDetailContent card={cardFor({ kanban: { ...kanban } })} onOpenArtifact={vi.fn()} />,
   );
   expect(disclosure.open).toBe(true);
   const body = within(disclosure);
-  expect(body.getByRole("img", { name: /^Change size for .* #7, chars/ })).toBeVisible();
+  expect(body.getByRole("img", { name: /chars/ })).toBeVisible();
   const category = body.getByRole("button", { name: /^Production code/ });
   expect(category).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(category);
