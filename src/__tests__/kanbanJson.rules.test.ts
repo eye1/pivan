@@ -137,11 +137,16 @@ it("distinguishes minutes used from slowest result and does not treat cancellati
     completedAt: "2026-12-25T21:27:00Z",
     runners: [{ runner: "self-hosted", seconds: 3 }],
   };
-  expect(presentPrCiTime(ciTime).summary).toBe(
-    "CI time · 1 run · 17.8 min used · result after 4.7 min",
+  expect(presentPrCiTime(ciTime).summary).toBe("17.8 min · 1 run");
+  const { rows, summary, totals } = presentPrCiTime({
+    ...ciTime,
+    runs: [cancelled, rerun, ciTimeRun],
+  });
+  expect(summary).toBe("19.9 min · 3 runs");
+  expect(totals.resultMinutes).toBe("5.2");
+  expect(presentPrCiTime({ ...ciTime, runs: [{ ...ciTimeRun, runners: [] }] }).summary).toBe(
+    "Used time unavailable · 1 run",
   );
-  const { rows, summary } = presentPrCiTime({ ...ciTime, runs: [cancelled, rerun, ciTimeRun] });
-  expect(summary).toBe("CI time · 3 runs · 19.9 min used · slowest result after 5.2 min");
   expect(rows.map(({ conclusion, result }) => [conclusion, result])).toEqual([
     ["success", "result after 4.7 min"],
     ["failure", "result after 5.2 min"],
