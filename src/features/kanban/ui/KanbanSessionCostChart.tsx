@@ -74,7 +74,7 @@ export function KanbanSessionCostChart({ workspaceRoot, velocity }: Props) {
     >
       <div className="kanban-cost-header">
         <h3 id="kanban-cost-heading">{names.heading}</h3>
-        {model.legend.length ? (
+        {model.legend.length || model.known !== null ? (
           <span className="kanban-cost-total">Total {formatCost(model)}</span>
         ) : null}
         <div

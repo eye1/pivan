@@ -104,6 +104,67 @@ describe("session cost by model", () => {
     expect(model.known).toBe(deriveSessionCost(own, buckets, "monthly", null).known);
   });
 
+  function month(own: SessionCostDay[], key: string) {
+    const period = [{ key, label: key, detailLabel: key }];
+    return deriveSessionCost(own, period, "monthly", null, "model");
+  }
+
+  it("keeps colours when consecutive periods rank the same models differently", () => {
+    const own = [
+      day("2026-06-02", "review", 21, false, "p/alpha"),
+      day("2026-06-02", "review", 10, false, "p/beta"),
+      of("p/alpha", 5),
+      of("p/beta", 15),
+    ];
+    const june = month(own, "2026-06-01").legend;
+    const july = month(own, "2026-07-01").legend;
+    expect(june.map((entry) => entry.label)).toEqual(["alpha", "beta"]);
+    expect(july.map((entry) => entry.label)).toEqual(["beta", "alpha"]);
+    expect(june.map((entry) => entry.color)).toEqual(july.map((entry) => entry.color).reverse());
+  });
+
+  it("keeps preferred colours for higher history ranks even after a wrap-around clash", () => {
+    const own = [
+      day("2026-06-02", "review", 110, false, "p/first"),
+      day("2026-06-02", "review", 105, false, "p/second"),
+      ...Array.from({ length: 6 }, (_, index) =>
+        day("2026-05-01", "review", 90 - index, false, `p/history-${index}`),
+      ),
+      of("p/first", 1),
+      of("p/second", 2),
+      of("p/wrapped", 50),
+      day("2026-08-02", "review", 1, false, "p/wrapped"),
+    ];
+    const june = month(own, "2026-06-01").legend;
+    const july = month(own, "2026-07-01").legend;
+    const august = month(own, "2026-08-01").legend;
+    expect(july.map((entry) => entry.label)).toEqual(["wrapped", "second", "first"]);
+    expect(july[2]!.color).toBe(june[0]!.color);
+    expect(july[1]!.color).toBe(june[1]!.color);
+    expect(august[0]!.color).toBe(june[0]!.color);
+    expect(new Set(july.map((entry) => entry.color)).size).toBe(3);
+  });
+
+  it("drops only complete zero or absent named costs, without creating an Other entry", () => {
+    const own = [
+      ...Array.from({ length: 6 }, (_, index) => of(`p/paid-${index}`, index + 1)),
+      of("p/a-zero", 0),
+      of("p/b-absent", null),
+      of("p/tiny", 0.001),
+      of("p/z-partial", 0),
+      day("2026-07-14", "duty", null, true, "p/z-partial"),
+    ];
+    const model = month(own, "2026-07-01");
+    const tail = model.legend.slice(6);
+    expect(tail.map(({ label, known, incomplete }) => [label, known, incomplete])).toEqual([
+      ["tiny", 0.001, false],
+      ["z-partial", 0, true],
+    ]);
+    expect(model.buckets[0]!.entries).toEqual(model.legend);
+    expect(model.known).toBeCloseTo(21.001);
+    expect(model.incomplete).toBe(true);
+  });
+
   it("breaks ties by name and names the provider only for two alike", () => {
     const model = byModel([of("b/same", 1), of("a/same", 1), of("a/vendor/other", 1)]);
     expect(model.legend.map((entry) => entry.label)).toEqual([

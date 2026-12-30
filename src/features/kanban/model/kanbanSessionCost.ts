@@ -33,7 +33,7 @@ type Sum = { known: number | null; incomplete: boolean };
 
 type Group = { key: string; label: string; color: string };
 
-type Grouping = { groups: Group[]; keyOf: (day: SessionCostDay) => string };
+type Grouping = { groups: Group[]; keyOf: (day: SessionCostDay) => string | null };
 
 type SessionCostEntry = Sum & Group;
 
@@ -69,31 +69,61 @@ function modelName(model: string) {
   return { provider: model.slice(0, Math.max(slash, 0)), id: model.slice(slash + 1) };
 }
 
-function byModel(shown: SessionCostDay[]): Grouping {
-  const totals = new Map<string, number>();
-  for (const { model, knownCostUsd } of shown) {
-    if (model !== null) totals.set(model, (totals.get(model) ?? 0) + (knownCostUsd ?? 0));
+function modelsByCost(days: SessionCostDay[]): [string, Sum][] {
+  const totals = new Map<string, Sum>();
+  for (const day of days) {
+    if (day.model === null) continue;
+    const sum = totals.get(day.model) ?? { known: null, incomplete: false };
+    add(sum, day);
+    totals.set(day.model, sum);
   }
-  const top = [...totals]
-    .sort(([a, costA], [b, costB]) => costB - costA || a.localeCompare(b))
-    .slice(0, TOP_MODELS)
+  return [...totals].sort(
+    ([a, costA], [b, costB]) => (costB.known ?? 0) - (costA.known ?? 0) || a.localeCompare(b),
+  );
+}
+
+function assignModelColors(historyOrder: string[], shown: Set<string>): Map<string, string> {
+  const colors = new Map<string, string>();
+  const available = new Set(MODEL_COLORS);
+  const clashes: string[] = [];
+  historyOrder.forEach((model, rank) => {
+    if (!shown.has(model)) return;
+    const preferred = MODEL_COLORS[rank % MODEL_COLORS.length]!;
+    if (available.delete(preferred)) colors.set(model, preferred);
+    else clashes.push(model);
+  });
+  const spareColors = [...available];
+  clashes.forEach((model, index) => colors.set(model, spareColors[index]!));
+  return colors;
+}
+
+function byModel(days: SessionCostDay[], shown: SessionCostDay[]): Grouping {
+  const visible = modelsByCost(shown)
+    .filter(([, { known, incomplete }]) => (known ?? 0) !== 0 || incomplete)
     .map(([model]) => model);
+  const top = visible.slice(0, TOP_MODELS);
+  const named = new Set(top);
+  const other = new Set(visible.slice(TOP_MODELS));
+  const colors = assignModelColors(
+    modelsByCost(days).map(([model]) => model),
+    named,
+  );
   const ids = top.map((model) => modelName(model).id);
-  const groups = top.map((model, index) => {
+  const groups = top.map((model) => {
     const { provider, id } = modelName(model);
     const shared = ids.indexOf(id) !== ids.lastIndexOf(id);
     return {
       key: `model:${model}`,
       label: shared ? `${id} (${provider})` : id,
-      color: MODEL_COLORS[index]!,
+      color: colors.get(model)!,
     };
   });
-  const named = new Set(top);
   return {
     groups: [...groups, OTHER_MODELS, UNKNOWN_MODEL],
     keyOf: ({ model }) => {
       if (model === null) return UNKNOWN_MODEL.key;
-      return named.has(model) ? `model:${model}` : OTHER_MODELS.key;
+      if (named.has(model)) return `model:${model}`;
+      return other.has(model) ? OTHER_MODELS.key : null;
     },
   };
 }
@@ -133,7 +163,7 @@ export function deriveSessionCost(
     byBucket.get(kanbanCompletionBucketKey(localDate(day.date), mode))?.push(day);
   }
   const shown = [...byBucket.values()].flat();
-  const grouping = breakdown === "model" ? byModel(shown) : BY_TYPE;
+  const grouping = breakdown === "model" ? byModel(days, shown) : BY_TYPE;
   const buckets = periodBuckets.map(({ key, label, detailLabel }) => {
     const own = byBucket.get(key) ?? [];
     return {
