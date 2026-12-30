@@ -275,6 +275,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     Record<string, QuestionnaireDraftsByInstance>
   >({});
   const [piFocusCounter, setPiFocusCounter] = useState(0);
+  const [latestRequest, setLatestRequest] = useState({ sessionId: "", count: 0 });
+  const showLatest = useCallback((sessionId: string) => {
+    setLatestRequest(({ count }) => ({ sessionId, count: count + 1 }));
+  }, []);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);
   const [portalContainer] = useState(() => {
@@ -517,6 +521,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           preserveTiming: () => (request ? Promise.resolve() : flushSessionTiming(sessionId)),
           retainSelection: Boolean(request),
           fallbackSessionId: request?.fallbackSessionId,
+          showLatest,
           clearPresentation: (remainingLocalTabs) => {
             setPiTabs(remainingLocalTabs);
             if (!request?.hasComposerInput()) {
@@ -531,7 +536,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         },
       );
     },
-    [store, setInputDraftForSession, clearQuestionnaireDraftsForSession],
+    [store, setInputDraftForSession, clearQuestionnaireDraftsForSession, showLatest],
   );
   const registerCloseInputCheck = useRequestedPiClose((request) =>
     closePiSession(request.sessionId, request),
@@ -576,6 +581,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               tabs={tabs}
               effectiveActivePiSessionId={effectiveActivePiSessionId}
               focusCounter={piFocusCounter}
+              latestRequest={latestRequest}
               renamePiSession={renamePiSession}
               commandRenamePiSession={commandRenamePiSession}
               generateDefaultSessionName={generateDefaultSessionName}

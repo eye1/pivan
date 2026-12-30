@@ -1,6 +1,6 @@
 use super::{
-    channel::Route, delivery, store, EventLoopEmitter, IdleEvent, PiRpcSessionHandle, Queued, Role,
-    Sessions,
+    channel::Route, delivery, progress, store, EventLoopEmitter, IdleEvent, PiRpcSessionHandle,
+    Queued, Role, Sessions, WatchSession,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -77,8 +77,8 @@ pub(super) fn answers_planner(
 
 const HELD: &str =
     "The operator has unsent input in that planning tab, so your message waits. It is delivered if \
-     they clear the input and dropped, with a notice to you, if they send. Do not resend it, and do \
-     not count it as given until the planner replies to it.";
+     they clear the input or choose your message, and dropped, with a notice to you, if they send. \
+     Do not resend it, and do not count it as given until the planner replies to it.";
 
 pub(super) fn queue_message(
     handles: &mut Handles,
@@ -169,13 +169,48 @@ pub(crate) fn closing(handles: &mut Handles, sid: &str) -> Vec<String> {
     )
 }
 
+pub(super) fn waiting(planner: &WatchSession) -> Option<&'static str> {
+    let by = planner.queued.iter().find_map(|entry| match entry {
+        Queued::Message {
+            duty, yields: true, ..
+        } => Some(if *duty { "duty" } else { "coordinator" }),
+        Queued::Message { .. } | Queued::Event(_) | Queued::Notice(_) => None,
+    });
+    by.filter(|_| planner.operator.unsent)
+}
+
+pub(super) fn take_waiting(planner: &mut WatchSession) {
+    for entry in &mut planner.queued {
+        if let Queued::Message { yields, .. } = entry {
+            *yields = false;
+        }
+    }
+}
+
+pub(crate) fn announce<R: Runtime>(app: &tauri::AppHandle<R>, sid: &str, by: Option<&str>) {
+    let emitter = EventLoopEmitter::new(app.clone(), sid.to_owned(), 0);
+    let by = by.unwrap_or_default().to_owned();
+    progress(&emitter, sid, "task_session_waiting", by, None);
+}
+
+pub(super) fn announce_waiting<R: Runtime>(state: &Sessions, app: &tauri::AppHandle<R>, sid: &str) {
+    let by = state
+        .lock()
+        .ok()
+        .and_then(|handles| waiting(&handles.get(sid)?.task_watch));
+    if by.is_some() {
+        announce(app, sid, by);
+    }
+}
+
 pub(crate) fn composer<R: Runtime>(
     state: &Sessions,
     app: &tauri::AppHandle<R>,
     sid: &str,
     unsent: bool,
+    take: bool,
 ) -> Result<(), String> {
-    {
+    let by = {
         let mut handles = state
             .lock()
             .map_err(|error| format!("Task session registry unavailable: {error}"))?;
@@ -183,8 +218,13 @@ pub(crate) fn composer<R: Runtime>(
             return Ok(());
         };
         handle.task_watch.operator.unsent = unsent;
-    }
-    if !unsent {
+        if take {
+            take_waiting(&mut handle.task_watch);
+        }
+        waiting(&handle.task_watch)
+    };
+    announce(app, sid, by);
+    if !unsent || take {
         wake(state, app, vec![sid.to_owned()]);
     }
     Ok(())

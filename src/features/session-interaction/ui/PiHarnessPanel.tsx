@@ -46,8 +46,8 @@ import { usePiRpcEvents, type PiRpcEventSetters } from "../../../hooks/usePiRpcE
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
-import { useReportUnsentInput } from "../hooks/useReportUnsentInput";
-import { hasOpenFormDraft } from "../domain/openQuestionnaire";
+import { useOpenFormDraft, useReportUnsentInput } from "../hooks/useReportUnsentInput";
+import { WatcherWaitingNotice } from "./WatcherWaitingNotice";
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
@@ -81,6 +81,7 @@ interface PiHarnessPanelProps {
   sessionId: string;
   cockpitSessionId?: number | null;
   focusCounter?: number;
+  showLatest?: number;
   onRename?: (name: string) => void;
   onCommandRename?: (name: string) => Promise<void>;
   defaultSessionName?: string;
@@ -103,6 +104,7 @@ export function PiHarnessPanel({
   sessionId,
   cockpitSessionId,
   focusCounter,
+  showLatest,
   onRename,
   onCommandRename,
   defaultSessionName,
@@ -477,6 +479,7 @@ export function PiHarnessPanel({
   const activityScroll = useActivityAutoScroll({
     activityVersion: activityLog,
     enabled: isActive && transcriptDocked,
+    showLatest,
   });
 
   useLayoutEffect(() => {
@@ -547,24 +550,19 @@ export function PiHarnessPanel({
     onAuthCommand: setAuthDialogRequest,
   });
 
-  useReportUnsentInput(sessionId, {
+  const openForm = useOpenFormDraft(sessionId, questionnaireDrafts);
+  const takeWaitingMessage = useReportUnsentInput(sessionId, {
     inputText,
     composer: inputBarState,
-    activityLog,
-    questionnaireDrafts,
+    openForm,
   });
 
   useLayoutEffect(
     () =>
       registerCloseInputCheck?.(() =>
-        Boolean(
-          inputRef.current?.value ||
-          inputText ||
-          hasUnsentAttachments() ||
-          hasOpenFormDraft(activityLog, Object.keys(questionnaireDrafts ?? {})),
-        ),
+        Boolean(inputRef.current?.value || inputText || hasUnsentAttachments() || openForm),
       ),
-    [activityLog, hasUnsentAttachments, inputText, questionnaireDrafts, registerCloseInputCheck],
+    [hasUnsentAttachments, inputText, openForm, registerCloseInputCheck],
   );
 
   const handleAnswer = useCallback(
@@ -832,6 +830,14 @@ export function PiHarnessPanel({
       )}
       {banners}
       {transcript}
+      <WatcherWaitingNotice
+        active={isActive}
+        sessionId={sessionId}
+        openForm={openForm}
+        drafts={questionnaireDrafts}
+        onClearDraft={onClearQuestionnaireDraft}
+        onTake={takeWaitingMessage}
+      />
       {controls}
     </div>
   );
