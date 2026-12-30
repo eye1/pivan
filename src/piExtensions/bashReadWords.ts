@@ -9,7 +9,7 @@ const TASK_SCRATCH =
 const MATCHED_NAMES =
   /^\$\(\s*(?:ls(?:\s+-[d1]+)?|echo)\s+([^\s|()]+)(?:\s+2>\s*\/dev\/null)?(?:\s*\|\s*(?:head|tail)\s+(?:-n\s*1|-1))?\s*\)/;
 
-export function escapeGlob(text: string): string {
+function escapeGlob(text: string): string {
   return text.replace(/[\\*?[\]{}]/g, "\\$&");
 }
 
@@ -45,7 +45,7 @@ function expansion(rest: string, scope: ShellScope): Expansion | undefined {
   return word && { word, length: variable[0].length };
 }
 
-export function readText(text: string, scope: ShellScope): ShellWord | undefined {
+function readText(text: string, scope: ShellScope): ShellWord | undefined {
   let quote = "";
   let literal = "";
   let pattern = "";
