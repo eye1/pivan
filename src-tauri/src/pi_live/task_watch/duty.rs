@@ -189,11 +189,6 @@ pub(super) fn evaluate(
         starts::candidates(handles, store, workspace, epic, since)
     });
     let planners = care::waiting(handles, store, workspace, epic);
-    let announced: BTreeSet<String> = to_start
-        .iter()
-        .filter(|item| care::held_by_duty(store, workspace, &item.task))
-        .map(|item| item.task.clone())
-        .collect();
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
             .task_watch
@@ -219,7 +214,6 @@ pub(super) fn evaluate(
             let ready: Vec<_> = to_start
                 .iter()
                 .filter(|item| duty.seen_starts.insert(item.task.clone()))
-                .filter(|item| !announced.contains(&item.task))
                 .filter_map(|item| item.task.rsplit('/').next())
                 .collect();
             let opening = (!ready.is_empty()).then(|| {
@@ -536,6 +530,36 @@ pub(super) fn heard_planner(handles: &mut Handles, watcher: &Binding, creator: &
         .find_map(|handle| handle.task_watch.duty.as_mut())
     {
         duty.seen_planners.insert(creator.to_owned());
+    }
+}
+
+pub(super) fn plan_announced(
+    handles: &mut Handles,
+    store: &Path,
+    watcher: &Binding,
+    creator: &str,
+) {
+    let Some((sid, workspace, epic)) = handles.iter().find_map(|(sid, handle)| {
+        let duty = handle.task_watch.duty.as_deref()?;
+        super::owns_conversation(handle, watcher).then(|| {
+            (
+                sid.clone(),
+                duty.workspace().to_owned(),
+                duty.epic().to_owned(),
+            )
+        })
+    }) else {
+        return;
+    };
+    let Some(since) = duty::on_since(&workspace) else {
+        return;
+    };
+    let tasks = starts::planned(handles, store, &workspace, &epic, since, creator);
+    if let Some(duty) = handles
+        .get_mut(&sid)
+        .and_then(|handle| handle.task_watch.duty.as_mut())
+    {
+        duty.seen_starts.extend(tasks);
     }
 }
 

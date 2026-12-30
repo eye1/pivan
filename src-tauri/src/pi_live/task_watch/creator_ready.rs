@@ -157,7 +157,21 @@ pub(super) fn announce<R: Runtime>(
     if eligible.is_empty() {
         return Ok(());
     }
+    let planners: Vec<String> = eligible
+        .iter()
+        .map(|((_, publication, _), _)| publication.creator.clone())
+        .collect();
     let recipients = finish(&storage, workspace, eligible)?;
+    for recipient in &recipients {
+        let watcher = Binding {
+            workspace: workspace.into(),
+            transcript: recipient.clone(),
+            store: storage.clone(),
+        };
+        for planner in &planners {
+            super::duty::plan_announced(&mut handles, &storage, &watcher, planner);
+        }
+    }
     let wake: Vec<_> = handles
         .iter_mut()
         .filter_map(|(sid, handle)| {

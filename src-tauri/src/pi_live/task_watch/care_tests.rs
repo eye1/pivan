@@ -408,6 +408,7 @@ fn a_live_duty_is_told_of_a_new_planner_once_and_not_of_its_start_again() {
     assert_eq!(world.notices("duty").len(), 1);
 
     world.publish(&planner, FIRST, "finalized");
+    world.settle("Created T0001.");
     world.evaluate();
     assert_eq!(world.notices("duty").len(), 1);
     let listed = list(
@@ -423,6 +424,28 @@ fn a_live_duty_is_told_of_a_new_planner_once_and_not_of_its_start_again() {
     assert_eq!(planners.len(), 1);
     assert_eq!(planners[0]["sessionId"], json!("planner"));
     assert_eq!(planners[0]["tasks"], json!([FIRST]));
+}
+
+#[test]
+fn a_task_that_could_not_start_when_its_plan_arrived_is_announced_later() {
+    let _env = env_guard();
+    let mut world = World::new(true);
+    world.duty("duty");
+    let planner = world.planner(None, true);
+    world.evaluate();
+    world.publish(&planner, FIRST, "finalized");
+    let lock = world.workspace.join(FIRST).join(".lock");
+    fs::write(&lock, "held").unwrap();
+    world.settle("Created T0001.");
+    world.evaluate();
+    assert_eq!(world.notices("duty").len(), 1);
+
+    fs::remove_file(lock).unwrap();
+    world.evaluate();
+
+    let notices = world.notices("duty");
+    assert_eq!(notices.len(), 2);
+    assert!(notices[1].contains("New tasks to start"), "{notices:?}");
 }
 
 #[test]

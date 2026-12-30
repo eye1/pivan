@@ -161,15 +161,6 @@ pub(super) fn take(store: &Path, workspace: &str, epic: &str, duty: &str) -> Res
     })
 }
 
-pub(super) fn held_by_duty(store: &Path, workspace: &str, task: &str) -> bool {
-    store::read(store, workspace, |w| {
-        w.publication(task)
-            .and_then(|publication| w.care(&publication.creator))
-            .is_some_and(|(care, watcher)| care.held_by_duty(watcher) && picked_up(workspace, care))
-    })
-    .unwrap_or(false)
-}
-
 pub(super) fn duty_cares_for(
     handles: &Handles,
     duty: &Binding,

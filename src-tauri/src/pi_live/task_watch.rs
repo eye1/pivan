@@ -696,6 +696,11 @@ fn route_idle(
         if creator_ready::settle(&binding, watcher, &response)? {
             subscribers.remove(watcher);
             wake.extend(restore(&mut handles, &binding, watcher));
+            let target = Binding {
+                transcript: watcher.to_owned(),
+                ..binding.clone()
+            };
+            duty::plan_announced(&mut handles, &binding.store, &target, &binding.transcript);
         }
     }
     let event = idle_event(
