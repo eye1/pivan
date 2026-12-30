@@ -3,8 +3,7 @@ import { BarChart } from "echarts/charts";
 import { GridComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
 import { init, use as registerEchartsModules, type ECharts } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
-import { changeSizeNote, type ChangeSizeBreakdown } from "../changeSize";
-import { ChangeSizeTable } from "./ChangeSizeTable";
+import { changeSizeNote, type ChangeSizeBreakdown, type ChangeSizeMetric } from "../changeSize";
 import {
   CHANGE_SIZE_CHART_GRID_TOP,
   CHANGE_SIZE_CHART_ROW_HEIGHT,
@@ -14,17 +13,13 @@ import {
   changeSizeChartLabel,
   changeSizeChartRows,
   type ChangeSizeChartTheme,
-  type ChangeSizeMetric,
 } from "./changeSizeChartOption";
 
 registerEchartsModules([BarChart, GridComponent, MarkLineComponent, SVGRenderer, TooltipComponent]);
 
-type ChangeSizeViewMode = ChangeSizeMetric | "table";
-
-const VIEWS: Array<{ id: ChangeSizeViewMode; label: string }> = [
+const VIEWS: Array<{ id: ChangeSizeMetric; label: string }> = [
   { id: "characters", label: "Characters" },
   { id: "lines", label: "Lines" },
-  { id: "table", label: "Table" },
 ];
 
 const CHART_LABEL_CLASS = {
@@ -147,8 +142,17 @@ function ChangeSizeChart({
   );
 }
 
-export function ChangeSizeView({ size, caption }: { size: ChangeSizeBreakdown; caption: string }) {
-  const [view, setView] = useState<ChangeSizeViewMode>("characters");
+export function ChangeSizeView({
+  size,
+  caption,
+  metric,
+  onMetricChange,
+}: {
+  size: ChangeSizeBreakdown;
+  caption: string;
+  metric: ChangeSizeMetric;
+  onMetricChange: (metric: ChangeSizeMetric) => void;
+}) {
   const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -175,33 +179,22 @@ export function ChangeSizeView({ size, caption }: { size: ChangeSizeBreakdown; c
           <button
             key={id}
             type="button"
-            className={view === id ? "active" : ""}
-            aria-pressed={view === id}
-            onClick={() => setView(id)}
+            className={metric === id ? "active" : ""}
+            aria-pressed={metric === id}
+            onClick={() => onMetricChange(id)}
           >
             {label}
           </button>
         ))}
       </div>
-      {view === "table" ? (
-        <ChangeSizeTable
-          size={size}
-          caption={caption}
-          expandedCategories={expandedCategories}
-          onToggleCategory={toggleCategory}
-        />
-      ) : (
-        <>
-          <ChangeSizeChart
-            size={size}
-            metric={view}
-            caption={caption}
-            expandedCategories={expandedCategories}
-            onToggleCategory={toggleCategory}
-          />
-          {note && <p className="change-size-note">{note}</p>}
-        </>
-      )}
+      <ChangeSizeChart
+        size={size}
+        metric={metric}
+        caption={caption}
+        expandedCategories={expandedCategories}
+        onToggleCategory={toggleCategory}
+      />
+      {note && <p className="change-size-note">{note}</p>}
     </div>
   );
 }

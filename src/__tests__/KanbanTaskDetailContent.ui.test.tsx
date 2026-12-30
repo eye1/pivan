@@ -490,12 +490,9 @@ it("shows one framed combined change size in task results, not per PR", () => {
   const category = body.getByRole("button", { name: /^Production code/ });
   expect(category).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(category);
-  fireEvent.click(body.getByRole("button", { name: "Table" }));
-  const table = body.getByRole("table");
-  expect(within(table).getByRole("rowheader", { name: "Rust" })).toBeVisible();
-  const total = within(table).getByRole("row", { name: /^Total/ });
-  expect(within(total).getByRole("cell", { name: "+12.0k / −400" })).toBeVisible();
-  expect(within(table).getByText("Not in total")).toBeVisible();
+  expect(
+    body.getByRole("img", { name: /Rust .*Not in total.*\+12\.0k \/ −400 chars/ }),
+  ).toBeVisible();
 });
 
 it.each([0, 1, 2])("renders one box per recorded branch (%i)", (count) => {

@@ -1,7 +1,7 @@
+import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChangeSize } from "../shared/changeSize";
-import { ChangeSizeTable } from "../shared/ui/ChangeSizeTable";
+import type { ChangeSize, ChangeSizeMetric } from "../shared/changeSize";
 import { ChangeSizeView } from "../shared/ui/ChangeSizeView";
 import {
   chartInstances,
@@ -77,9 +77,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function View({ size, caption = "Change size" }: { size: ChangeSize; caption?: string }) {
+  const [metric, setMetric] = useState<ChangeSizeMetric>("characters");
+  return (
+    <ChangeSizeView size={size} caption={caption} metric={metric} onMetricChange={setMetric} />
+  );
+}
+
 describe("change-size view", () => {
-  it("starts on Characters and switches to Lines and Table by keyboard-operable buttons", () => {
-    render(<ChangeSizeView size={size} caption="Change size for PR #7" />);
+  it("starts on Characters and switches to Lines by a keyboard-operable button", () => {
+    render(<View size={size} caption="Change size for PR #7" />);
     const views = screen.getByRole("group", { name: "Change size for PR #7 view" });
     const button = (name: string) => within(views).getByRole("button", { name });
     expect(button("Characters")).toHaveAttribute("aria-pressed", "true");
@@ -94,15 +101,10 @@ describe("change-size view", () => {
     expect(button("Lines")).toHaveAttribute("aria-pressed", "true");
     expect(chartData()).toEqual([[12], [-3]]);
     expect(echartsCoreMock.init).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(button("Table"));
-    expect(screen.queryByRole("img")).toBeNull();
-    const table = screen.getByRole("table", { name: "Change size for PR #7" });
-    expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
   });
 
   it("shares category expansion across views and lists only visible chart rows", () => {
-    render(<ChangeSizeView size={mixedSize} caption="Change size" />);
+    render(<View size={mixedSize} />);
     const switchTo = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     const category = () => screen.getByRole("button", { name: /^Lockfiles \/ generated/ });
     const chart = () => screen.getByRole("img");
@@ -110,10 +112,6 @@ describe("change-size view", () => {
     expect(category()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: /^Production code/ })).toBeNull();
     expect(chart()).not.toHaveAccessibleName(/YAML/);
-    switchTo("Table");
-    expect(category()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("rowheader", { name: "YAML" })).toBeNull();
-    switchTo("Characters");
 
     const toggle = category();
     expect(toggle).toBeInstanceOf(HTMLButtonElement);
@@ -128,23 +126,7 @@ describe("change-size view", () => {
     switchTo("Lines");
     expect(category()).toHaveAttribute("aria-expanded", "true");
     expect(chart()).toHaveAccessibleName(/YAML \(1\) \+2 −1/);
-    switchTo("Table");
-    expect(category()).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("rowheader", { name: "Production code · TypeScript" })).toBeVisible();
-    expect(screen.getByRole("columnheader", { name: "Not in total" })).toBeVisible();
-    const yaml = screen.getByRole("row", { name: /^YAML/ });
-    expect(
-      within(yaml)
-        .getAllByRole("cell")
-        .map(({ textContent }) => textContent),
-    ).toEqual(["1", "+2/−1", "+9 / −133"]);
-    expect(
-      within(screen.getByRole("row", { name: /^Total/ })).getByRole("cell", {
-        name: "+7.5k / −1.1k",
-      }),
-    ).toBeVisible();
     fireEvent.click(category());
-    expect(screen.queryByRole("rowheader", { name: "YAML" })).toBeNull();
     switchTo("Characters");
     expect(category()).toHaveAttribute("aria-expanded", "false");
     expect(chart().style.height).toBe(collapsedHeight);
@@ -159,7 +141,7 @@ describe("change-size view", () => {
         { ...mixedSize.categories[1], label: "Production code" },
       ],
     };
-    render(<ChangeSizeView size={fixture} caption="Change size" />);
+    render(<View size={fixture} />);
     const production = () => screen.getByRole("button", { name: /^Renamed/ });
     expect(production().parentElement).toHaveClass("change-size-production");
     expect(screen.getByRole("button", { name: /^Production code/ }).parentElement).not.toHaveClass(
@@ -169,30 +151,7 @@ describe("change-size view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lines" }));
     expect(production()).toHaveAttribute("aria-expanded", "true");
     expect(production().parentElement).toHaveClass("change-size-production");
-    fireEvent.click(screen.getByRole("button", { name: "Table" }));
-    expect(production()).toHaveAttribute("aria-expanded", "true");
-    expect(production().closest("tr")).toHaveClass("change-size-production");
-    expect(screen.getByRole("rowheader", { name: "JSON" }).closest("tr")).not.toHaveClass(
-      "change-size-production",
-    );
-  });
-
-  it("keeps the compact table working without a Lines column", () => {
-    render(
-      <ChangeSizeTable
-        size={mixedSize}
-        caption="Compact breakdown"
-        showLines={false}
-        expandedCategories={new Set(["generated"])}
-        onToggleCategory={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole("columnheader", { name: "Lines" })).toBeNull();
-    expect(screen.getByRole("columnheader", { name: "Not in total" })).toHaveAttribute(
-      "colspan",
-      "3",
-    );
-    expect(within(screen.getByRole("row", { name: /^YAML/ })).getAllByRole("cell")).toHaveLength(2);
+    expect(screen.getByText(/^JSON \(/).parentElement).not.toHaveClass("change-size-production");
   });
 
   it("paints the resized chart without waiting for an animation frame", () => {
@@ -208,7 +167,7 @@ describe("change-size view", () => {
         }
       },
     );
-    render(<ChangeSizeView size={size} caption="Change size" />);
+    render(<View size={size} />);
     const chart = chartInstances()[0];
     chart.resize.mockClear();
 
@@ -219,8 +178,8 @@ describe("change-size view", () => {
     expect(chart.resize).toHaveBeenCalledBefore(chart.getZr().refreshImmediately);
   });
 
-  it.each(["Characters", "Lines", "Table"])("keeps every note visible in %s", (view) => {
-    render(<ChangeSizeView size={size} caption="Change size" />);
+  it.each(["Characters", "Lines"])("keeps every note visible in %s", (view) => {
+    render(<View size={size} />);
     fireEvent.click(screen.getByRole("button", { name: view }));
     expect(
       screen.getByText(
@@ -235,7 +194,7 @@ describe("change-size view", () => {
       totals: { headline: { ...counts, files: 0 }, all: { ...counts, files: 0 } },
       categories: [],
     };
-    render(<ChangeSizeView size={empty} caption="Change size" />);
+    render(<View size={empty} />);
     expect(screen.getByText("No changes.")).toBeVisible();
     expect(screen.queryByRole("group")).toBeNull();
     expect(echartsCoreMock.init).not.toHaveBeenCalled();
