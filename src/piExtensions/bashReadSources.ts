@@ -15,6 +15,7 @@ const MAX_PATH_CHARS = 4096;
 const MAX_REPOSITORIES = 4;
 const GIT_MS = 200;
 const ADAPTER_MARKER = "# Pivan Git/gh adapter";
+const MANAGED_GIT_ENTRY = "/Library/Pivan/git-tools/bin/git";
 
 type Budget = { bytes: number; entries: number };
 
@@ -106,19 +107,34 @@ async function repositoryRoot(directory: string): Promise<string | undefined> {
   }
 }
 
+async function scriptHead(path: string): Promise<string> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const head = Buffer.alloc(512);
+    const { bytesRead } = await file.read(head, 0, head.length, 0);
+    return head.toString("utf8", 0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
+async function managedSource(): Promise<string | undefined> {
+  const head = await scriptHead(MANAGED_GIT_ENTRY).catch(() => "");
+  const metadata = head.match(/^# Pivan Git\/gh source: (\{.*\})$/m)?.[1];
+  const source: unknown = metadata && JSON.parse(metadata).source;
+  return typeof source === "string" && isAbsolute(source) ? source : undefined;
+}
+
 async function plainGit(): Promise<string | undefined> {
-  for (const directory of (env.PATH ?? "").split(delimiter).filter(isAbsolute)) {
-    const candidate = join(directory, "git");
+  const onPath = (env.PATH ?? "")
+    .split(delimiter)
+    .filter(isAbsolute)
+    .map((directory) => join(directory, "git"));
+  const managed = await managedSource().catch(() => undefined);
+  for (const candidate of managed ? [managed, ...onPath] : onPath) {
     try {
       await access(candidate, constants.X_OK);
-      const file = await open(candidate, constants.O_RDONLY | constants.O_NONBLOCK);
-      try {
-        const head = Buffer.alloc(64);
-        const { bytesRead } = await file.read(head, 0, head.length, 0);
-        if (!head.toString("latin1", 0, bytesRead).includes(ADAPTER_MARKER)) return candidate;
-      } finally {
-        await file.close();
-      }
+      if (!(await scriptHead(candidate)).includes(ADAPTER_MARKER)) return candidate;
     } catch {
       continue;
     }

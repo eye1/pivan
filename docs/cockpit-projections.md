@@ -187,7 +187,8 @@ its own, so an unsupported part drops only the reads that depend on it.
   shell's meaning, where only `b` is piped. It also rejoins an unquoted `$a/$b.md`.
 
 **Size** (`bashReadEstimate.ts`) is the text that reached the model. Each file (for
-`git show`, the blob, read by one `git cat-file --batch`) is cut down by the command's
+`git show`, the blob, read by one `git cat-file --batch` of the managed Git's source
+executable, without the adapter) is cut down by the command's
 filters and then looked up in the output, searching on from the previous match so no
 output counts twice. A clipped front counts the part kept. Text that is not there gives
 no row, which also removes branches that did not run. A size that cannot be computed
