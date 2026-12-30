@@ -54,6 +54,7 @@ import { formatError } from "../../../lib/format";
 import { resumedLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import {
+  isEpicAssistantRole,
   isPiSessionDisplayType,
   validatedResumeGrouping,
   type PiSessionLaunchIdentity,
@@ -73,7 +74,7 @@ export function generateDefaultSessionName() {
 }
 
 function defaultsForFreshSession(defaults: AiSessionDefaults, identity?: PiSessionLaunchIdentity) {
-  return identity?.role === "epic" || identity?.role === "duty" ? defaults.epic : defaults.planner;
+  return isEpicAssistantRole(identity?.role) ? defaults.epic : defaults.planner;
 }
 
 function identityStartOptions(identity?: PiSessionLaunchIdentity): {

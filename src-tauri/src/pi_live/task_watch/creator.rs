@@ -83,7 +83,7 @@ fn assignee<'a>(
         .recovery
         .lock()
         .ok()?
-        .epic_for(workspace, PiSessionDisplayType::Epic)
+        .assistant_epic(workspace)
         .as_deref()
         == Some(epic.as_str()))
     .then_some(binding)

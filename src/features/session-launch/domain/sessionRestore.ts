@@ -1,5 +1,5 @@
 import { type PiSessionTabInfo, type PiSessionLaunchIdentity } from "./shellModel";
-import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
+import { isEpicAssistantRole, isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
 
 export const REMEMBERED_SESSIONS_VERSION = 1;
 const REMEMBERED_SESSIONS_LIMIT = 64;
@@ -51,7 +51,7 @@ export function sessionRestoreRole(
 
 function kindFor(fact: SessionRestoreTabFact): RememberedSessionKind {
   if (fact.role === "creator") return fact.role;
-  if (fact.role === "epic" || fact.role === "duty") return "epic";
+  if (isEpicAssistantRole(fact.role)) return "epic";
   return "ordinary";
 }
 

@@ -262,13 +262,13 @@ edge when space permits; two-row packing and horizontal overflow keep it reachab
 
 Unassigned sessions show only Session, Indicators and Debug, plus Trace for a live
 epic assistant session whose epic exists (`epicTracePathForSession`: effective role
-`epic`, no assigned task, including resumed sessions through the same identity
+`epic` or `duty`, no assigned task, including resumed sessions through the same identity
 resolution). That Trace tab renders `epics/<epic>/trace.md` with the task trace view
 through the session's ordinary trace read and file-watcher refresh, so an append updates it in
 place, and shows "No epic trace entries yet" when the file is missing or deleted.
 
 **Brief**, immediately after Indicators, shows the one brief a live, unassigned epic
-assistant or duty session has [linked to its session](session-event-workflows.md#link-a-brief).
+assistant has [linked to its session](session-event-workflows.md#link-a-brief).
 Without a link there is no tab. Brief shows the filename and **Open in editor**,
 resolves relative links from the brief's folder, and refreshes when the file changes
 regardless of what edited it. A deleted or renamed brief keeps its tab and shows a

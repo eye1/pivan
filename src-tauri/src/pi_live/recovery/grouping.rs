@@ -1,11 +1,23 @@
 use super::{LiveRecovery, PiRpcShellContextInput};
-use crate::pi_session_grouping::{linked_brief_path, saved_grouping, LiveGrouping};
+use crate::pi_session_grouping::{linked_brief, saved_grouping, LiveGrouping};
 use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::PiRpcEvent};
 use serde_json::Value;
 use std::path::Path;
 
-pub(super) fn brief_fact(workspace: &str, path: &str) -> Value {
-    serde_json::json!(linked_brief_path(Path::new(path), Path::new(workspace)))
+pub(super) fn project_brief(
+    data: &mut serde_json::Map<String, Value>,
+    workspace: Option<&str>,
+    path: &str,
+) {
+    let (brief, count) = workspace
+        .and_then(|root| linked_brief(Path::new(path), Path::new(root)))
+        .map_or((None, None), |(brief, count)| (Some(brief), count));
+    data.insert("linkedBriefPath".into(), serde_json::json!(brief));
+    if let Some(count) = count {
+        data.insert("openQuestions".into(), count.into());
+    } else {
+        data.remove("openQuestions");
+    }
 }
 
 impl LiveRecovery {
@@ -24,11 +36,15 @@ impl LiveRecovery {
     }
 
     pub(crate) fn epic_for(&self, workspace: &str, role: PiSessionDisplayType) -> Option<String> {
-        self.grouping.recovery_grouping().epic_for(workspace, role)
+        let (kind, epic) = self.grouping.recovery_grouping().resolve(workspace)?;
+        (kind == role).then_some(epic)
     }
 
-    pub(crate) fn report_open_questions(&mut self, count: u32) {
-        self.grouping.open_questions = Some(count);
+    pub(crate) fn assistant_epic(&self, workspace: &str) -> Option<String> {
+        self.grouping
+            .recovery_grouping()
+            .assistant(workspace)
+            .map(|(_, epic)| epic)
     }
 
     pub(crate) fn publish_grouping(&mut self) {
@@ -52,7 +68,6 @@ pub(super) struct GroupingCapture {
     path: Option<String>,
     copy: Option<CopyCommand>,
     source_path: Option<String>,
-    open_questions: Option<u32>,
 }
 
 pub(super) struct RecoveryGrouping {
@@ -62,22 +77,21 @@ pub(super) struct RecoveryGrouping {
 }
 
 impl RecoveryGrouping {
-    pub(super) fn epic_assistant(self, workspace: &str) -> Option<String> {
-        self.epic_for(workspace, PiSessionDisplayType::Epic)
+    pub(super) fn assistant(self, workspace: &str) -> Option<(PiSessionDisplayType, String)> {
+        self.resolve(workspace)
+            .filter(|(kind, _)| kind.is_assistant())
     }
 
-    fn epic_for(self, workspace: &str, role: PiSessionDisplayType) -> Option<String> {
-        if self.display_type.is_some_and(|kind| kind != role) || self.epic == Some(None) {
-            return None;
-        }
-        if let (Some(_), Some(epic)) = (self.display_type, &self.epic) {
-            return epic.clone();
+    fn resolve(self, workspace: &str) -> Option<(PiSessionDisplayType, String)> {
+        if let (Some(kind), Some(epic)) = (self.display_type, &self.epic) {
+            return Some((kind, epic.clone()?));
         }
         let saved =
             saved_grouping(Path::new(self.path.as_deref()?), Path::new(workspace)).ok()??;
-        (self.display_type.or(saved.display_type) == Some(role))
-            .then(|| self.epic.unwrap_or(saved.epic_id))
-            .flatten()
+        Some((
+            self.display_type.or(saved.display_type)?,
+            self.epic.unwrap_or(saved.epic_id)?,
+        ))
     }
 }
 
@@ -104,7 +118,6 @@ impl GroupingCapture {
         self.path = None;
         self.copy = None;
         self.source_path = None;
-        self.open_questions = None;
     }
 
     pub(super) fn copying(&mut self, command: &'static str, id: Value) {
@@ -187,11 +200,8 @@ impl GroupingCapture {
             data.remove("sessionFile");
             data.remove("sessionId");
         } else if let Some(path) = path.filter(|path| Some(*path) == self.path.as_deref()) {
-            let brief = workspace.map_or(Value::Null, |root| brief_fact(root, path));
-            data.insert("linkedBriefPath".into(), brief);
-            if let Some(count) = self.open_questions {
-                data.insert("openQuestions".into(), count.into());
-            }
+            let path = path.to_owned();
+            project_brief(data, workspace, &path);
             if let Some(source) = &self.source_path {
                 data.insert(
                     "forkedFromSessionFile".into(),

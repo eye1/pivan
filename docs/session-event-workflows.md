@@ -237,8 +237,9 @@ pivan-harness session-brief epics/E0014-example/briefs/plan.md
 ```
 
 An assistant may add `--open-questions <n>`, the questions on its page that wait
-for the operator (`0` for none), as Duty does. Its sidebar row and Brief tab show
-the number as stated; the app never reads it from the page.
+for the operator (`0` for none). Its sidebar row and Brief tab show the last
+reported count, including after Resume or restart. The app saves it with the
+link rather than reading the page. Omit the option to leave the count unchanged.
 
 A relative path starts in the caller's directory. The resolved file must exist and
 be a `.md` file directly inside the session's epic's `briefs/` folder. If an

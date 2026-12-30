@@ -88,6 +88,29 @@ describe("inferTaskForResumedPiSession", () => {
     expect(result?.taskPath).toBe(task356.path);
   });
 
+  it.each(["epic", "duty"] as const)(
+    "does not assign a resumed %s to the only task in its history",
+    (displayType) => {
+      const summary = workspace();
+      const epicId = summary.epics[0].id;
+      const input = {
+        workspace: summary,
+        session: { label: "Renamed history" },
+        entries: [
+          { type: "user-input" as const, text: `Review ${task356.path}/checklist.md`, ts: 1 },
+        ],
+      };
+      expect(inferTaskForResumedPiSession(input)?.taskPath).toBe(task356.path);
+      expect(inferTaskForResumedPiSession({ ...input, launchDisplayType: displayType })).toBeNull();
+      expect(
+        inferTaskForResumedPiSession({
+          ...input,
+          savedGrouping: { workspaceRoot: summary.root, epicId, displayType },
+        }),
+      ).toBeNull();
+    },
+  );
+
   it("uses valid saved types before falling back to the initial epic-assistant prompt", () => {
     const summary = workspace();
     const epicId = summary.epics[0].id;

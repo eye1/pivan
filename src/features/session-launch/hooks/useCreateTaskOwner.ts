@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isEpicAssistantRole } from "../../../shared/piSessionIdentity";
 import type { DisplayedPiSessionTab } from "../domain/shellModel";
 import { useDutyEnabled } from "./useDutyEnabled";
 
@@ -14,7 +15,10 @@ export function useCreateTaskOwner(
   const assistantId = choice?.scope === scope ? choice.id || undefined : undefined;
   const assistants =
     tabs?.filter(
-      (tab) => tab.displayRole === "epic" && tab.groupId === epic && tab.cockpitSessionId !== null,
+      (tab) =>
+        isEpicAssistantRole(tab.displayRole) &&
+        tab.groupId === epic &&
+        tab.cockpitSessionId !== null,
     ) ?? [];
   const selected = assistants.find((tab) => tab.sessionId === assistantId);
   return {

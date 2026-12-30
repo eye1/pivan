@@ -26,17 +26,28 @@ class Session:
         self.root = workspace.parent
         self.path = path
         self.lock = threading.Lock()
+        self.history_lock = threading.Lock()
+        self.name = None
         self.duty = False
         if path.exists():
+            with path.open() as file:
+                self.identity = json.loads(file.readline())["id"]
+            for entry in self.entries():
+                if entry["type"] == "session_info":
+                    self.name = entry["name"]
             self.resume_duty()
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self.persist({"type": "session", "version": 3, "id": str(uuid.uuid4()),
+            self.identity = str(uuid.uuid4())
+            self.persist({"type": "session", "version": 3, "id": self.identity,
                           "timestamp": "2026-12-24T10:00:00Z", "cwd": str(workspace)})
 
+    def entries(self):
+        return [json.loads(line) for line in self.path.read_text().splitlines()[1:]]
+
     def resume_duty(self):
-        for line in self.path.read_text().splitlines():
-            content = json.loads(line).get("message", {}).get("content") or [{}]
+        for entry in self.entries():
+            content = entry.get("message", {}).get("content") or [{}]
             text = content[0].get("text", "")
             if text.startswith("You are the duty session for"):
                 self.enter_duty(text)
@@ -54,9 +65,15 @@ class Session:
         with self.lock:
             print(json.dumps(event), flush=True)
 
+    def record(self, kind, **fields):
+        with self.history_lock:
+            entries = self.entries()
+            self.persist({"type": kind, "id": uuid.uuid4().hex,
+                          "parentId": entries[-1].get("id") if entries else None,
+                          "timestamp": "2026-12-24T10:00:00Z", **fields})
+
     def say(self, message):
-        self.persist({"type": "message", "id": uuid.uuid4().hex, "parentId": None,
-                      "timestamp": "2026-12-24T10:00:00Z", "message": message})
+        self.record("message", message=message)
 
     def harness(self, *args, text=None, timeout=45):
         result = subprocess.run(["pivan-harness", *args], cwd=self.workspace, input=text,
@@ -247,16 +264,21 @@ class Session:
         self.emit({"type": "agent_settled"})
 
     def data(self, kind):
-        identity = {"sessionId": self.path.stem, "sessionFile": str(self.path)}
+        identity = {"sessionId": self.identity, "sessionFile": str(self.path)}
         if kind == "get_state":
             return {**identity, "isStreaming": False, "isCompacting": False, "pendingMessageCount": 0,
-                    "model": MODEL, "thinkingLevel": "off"}
+                    "model": MODEL, "thinkingLevel": "off", "sessionName": self.name}
         if kind == "get_session_stats":
             return {**identity, "cost": 0, "assistantMessages": 0,
                     "tokens": {"input": 0, "cacheRead": 0, "cacheWrite": 0}}
+        if kind in ("get_entries", "get_messages"):
+            with self.history_lock:
+                entries = self.entries()
+            if kind == "get_messages":
+                return {"messages": [entry["message"] for entry in entries if entry["type"] == "message"]}
+            return {"entries": entries, "leafId": entries[-1].get("id") if entries else None}
         return {"get_available_models": {"models": [MODEL]}, "get_available_thinking_levels": {"levels": ["off"]},
-                "get_commands": {"commands": []}, "get_messages": {"messages": []},
-                "get_entries": {"entries": [], "leafId": None}}.get(kind, {})
+                "get_commands": {"commands": []}}.get(kind, {})
 
 
 def main():
@@ -274,6 +296,9 @@ def main():
         request = json.loads(line)
         kind = request.get("type")
         refused = kind == "set_model" and request.get("modelId") == "refused"
+        if kind == "set_session_name":
+            session.name = request["name"]
+            session.record("session_info", name=session.name)
         session.emit({"type": "response", "command": kind, "id": request.get("id"), "success": not refused,
                       "data": session.data(kind), **({"error": "Model not found"} if refused else {})})
         if kind == "prompt":

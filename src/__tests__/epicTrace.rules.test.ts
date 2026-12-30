@@ -5,7 +5,7 @@ const epics = [
   { id: "E0005", path: "/ws/epics/E0005-pivan" },
   { id: "E0009", path: "/ws/epics/E0009-docs/" },
 ];
-const epicTab = { cockpitSessionId: 3, displayRole: "epic", groupId: "E0005" };
+const epicTab = { cockpitSessionId: 3, displayRole: "epic", groupId: "E0005" } as const;
 
 describe("epicTracePathForSession", () => {
   const resolve = (overrides: Partial<Parameters<typeof epicTracePathForSession>[0]> = {}) =>
@@ -17,9 +17,9 @@ describe("epicTracePathForSession", () => {
       ...overrides,
     });
 
-  it("resolves the epic-root trace for a live epic assistant", () => {
-    expect(resolve()).toBe("/ws/epics/E0005-pivan/trace.md");
-    expect(resolve({ tabs: [{ ...epicTab, groupId: "E0009" }] })).toBe(
+  it.each(["epic", "duty"] as const)("resolves the epic-root trace for live %s", (displayRole) => {
+    expect(resolve({ tabs: [{ ...epicTab, displayRole }] })).toBe("/ws/epics/E0005-pivan/trace.md");
+    expect(resolve({ tabs: [{ ...epicTab, displayRole, groupId: "E0009" }] })).toBe(
       "/ws/epics/E0009-docs/trace.md",
     );
   });
@@ -33,7 +33,7 @@ describe("epicTracePathForSession", () => {
     ["another session", { tabs: [{ ...epicTab, cockpitSessionId: 4 }] }],
     ["a missing epic", { tabs: [{ ...epicTab, groupId: "E0099" }] }],
     ["no epic group", { tabs: [{ ...epicTab, groupId: null }] }],
-  ])("has no trace for %s", (_name, overrides) => {
+  ] as const)("has no trace for %s", (_name, overrides) => {
     expect(resolve(overrides)).toBeNull();
   });
 });

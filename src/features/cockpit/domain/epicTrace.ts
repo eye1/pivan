@@ -1,6 +1,8 @@
+import { isEpicAssistantRole, type PiSessionDisplayType } from "../../../shared/piSessionIdentity";
+
 interface EpicAssistantTab {
   cockpitSessionId: number | null;
-  displayRole?: string;
+  displayRole?: PiSessionDisplayType;
   groupId?: string | null;
 }
 
@@ -13,7 +15,7 @@ function epicFolderForSession(input: {
   const { liveCockpitSessionId, taskPath, tabs, epics } = input;
   if (liveCockpitSessionId === null || taskPath) return null;
   const tab = tabs.find((candidate) => candidate.cockpitSessionId === liveCockpitSessionId);
-  if (tab?.displayRole !== "epic" || !tab.groupId) return null;
+  if (!tab?.groupId || !isEpicAssistantRole(tab.displayRole)) return null;
   const epic = epics.find((candidate) => candidate.id === tab.groupId);
   return epic ? epic.path.replace(/\/$/, "") : null;
 }

@@ -1,4 +1,4 @@
-import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
+import { isEpicAssistantRole, type PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { resumePathForTab } from "./resumeAvailability";
 import type { PiSessionTabView } from "./shellModel";
 
@@ -22,11 +22,12 @@ function pinnableSession(
   label: string,
   epicId?: string | null,
 ): PinnedSession | null {
-  if ((role !== "epic" && role !== "other") || !path?.trim()) return null;
+  const assistant = isEpicAssistantRole(role);
+  if ((!assistant && role !== "other") || !path?.trim()) return null;
   return {
     path,
     label: label.slice(0, LABEL_LIMIT),
-    kind: role === "epic" ? "epic" : "ordinary",
+    kind: assistant ? "epic" : "ordinary",
     ...(epicId && /^E\d{4}$/.test(epicId) ? { epicId } : {}),
   };
 }

@@ -43,7 +43,7 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
     }));
     snapshot(&mut original, &source);
     assert_eq!(
-        crate::pi_session_grouping::link_brief(&source, &workspace, &brief).unwrap(),
+        crate::pi_session_grouping::link_brief(&source, &workspace, &brief, Some(3)).unwrap(),
         Some(brief.clone())
     );
     let groups = crate::pi_history::pi_agent_dir().join("pivan-session-groups");
@@ -125,7 +125,9 @@ fn check_one_copy_command(
 ) {
     let mut resumed = start();
     let brief = json!(workspace.join("epics/E0005-five/briefs/draft.md"));
-    assert_eq!(snapshot(&mut resumed, source)["linkedBriefPath"], brief);
+    let data = snapshot(&mut resumed, source);
+    assert_eq!(data["linkedBriefPath"], brief);
+    assert_eq!(data["openQuestions"], 3);
     let target = history(command);
     for (success, cancelled) in [(true, true), (false, false)] {
         resumed.command(&json!({"type":command, "id":"cancelled"}));
@@ -149,6 +151,7 @@ fn check_one_copy_command(
     let data = snapshot(&mut resumed, &target);
     assert_eq!(data["forkedFromSessionFile"], json!(source));
     assert_eq!(data["linkedBriefPath"], brief);
+    assert!(data.get("openQuestions").is_none());
     resumed.update_grouping_context(None);
     let saved = read(&target, workspace).unwrap().unwrap();
     assert_eq!(saved["epicId"], "E0005");
@@ -167,6 +170,61 @@ fn check_one_copy_command(
         assert_eq!(data.get("linkedBriefPath"), Some(&Value::Null));
         assert!(read(&unrelated, workspace).unwrap().is_none());
     }
+}
+
+#[test]
+fn duty_brief_restores_the_last_reported_count_including_zero() {
+    use crate::pi_session_grouping::link_brief;
+
+    let _env = crate::test_support::env_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(temp.path());
+    let workspace = temp.path().canonicalize().unwrap();
+    let path = workspace.join("duty.jsonl");
+    std::fs::write(
+        &path,
+        format!(
+            "{}\n",
+            json!({"type":"session", "id":"duty", "cwd":workspace})
+        ),
+    )
+    .unwrap();
+    let brief = workspace.join("epics/E0005-five/briefs/duty.md");
+    std::fs::create_dir_all(brief.parent().unwrap()).unwrap();
+    std::fs::write(&brief, "# Fixture brief").unwrap();
+    let mut live = LiveRecovery::new(workspace.to_str().unwrap().into(), 7, None);
+    live.capture_launch_display(Some(PiSessionDisplayType::Duty), None);
+    live.update_grouping_context(Some(PiRpcShellContextInput {
+        epic_id: Some("E0005".into()),
+        ..Default::default()
+    }));
+    live.command(&json!({"type":"get_state", "id":"startup"}));
+    observe(
+        &mut live,
+        json!({"type":"response", "command":"get_state", "id":"startup", "success":true, "data":{"sessionFile":path}}),
+    );
+
+    let link = |count| {
+        assert_eq!(
+            link_brief(&path, &workspace, &brief, count)
+                .unwrap()
+                .as_deref(),
+            Some(brief.as_path())
+        )
+    };
+    let restore = || {
+        let mut data = serde_json::Map::new();
+        grouping::project_brief(&mut data, workspace.to_str(), path.to_str().unwrap());
+        assert_eq!(data["linkedBriefPath"], json!(brief));
+        data.get("openQuestions").cloned()
+    };
+    link(None);
+    assert_eq!(restore(), None);
+    link(Some(2));
+    link(None);
+    assert_eq!(restore(), Some(json!(2)));
+    link(Some(0));
+    assert_eq!(restore(), Some(json!(0)));
 }
 
 #[test]
@@ -252,11 +310,7 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
         .unwrap()
         .is_none());
     live.capture_launch_display(Some(PiSessionDisplayType::Epic), None);
-    let epic_assistant = |live: &LiveRecovery| {
-        live.grouping
-            .recovery_grouping()
-            .epic_assistant(workspace.to_str().unwrap())
-    };
+    let epic_assistant = |live: &LiveRecovery| live.assistant_epic(workspace.to_str().unwrap());
     assert_eq!(epic_assistant(&live).as_deref(), Some("E0005"));
     live.command(&json!({"type":"get_state", "id":"current"}));
     observe(&mut live, reply("current"));

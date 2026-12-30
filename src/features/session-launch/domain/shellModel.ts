@@ -1,4 +1,5 @@
 import {
+  isEpicAssistantRole,
   isPiSessionDisplayType,
   type PiSessionLaunchIdentity,
   type PiSessionDisplayType,
@@ -226,7 +227,7 @@ export function resumedLaunchIdentity(
   savedType: PiSessionDisplayType | undefined,
 ): PiSessionLaunchIdentity | undefined {
   if (savedType === "friction") return { ...claimed, role: savedType };
-  if (claimed?.role !== "epic" && claimed?.role !== "other") return claimed;
+  if (claimed?.role !== "other" && !isEpicAssistantRole(claimed?.role)) return claimed;
   return { ...claimed, role: savedType ?? "other" };
 }
 
@@ -280,7 +281,7 @@ function sameIdentity(a: SessionSemanticIdentity, b: SessionSemanticIdentity) {
   return a.epicId === b.epicId && a.role === b.role && a.taskNumber === b.taskNumber;
 }
 
-const roleRank = { duty: -1, epic: 0, creator: 1, task: 2, reviewer: 3, friction: 4, other: 5 };
+const roleRank = { duty: 0, epic: 0, creator: 1, task: 2, reviewer: 3, friction: 4, other: 5 };
 
 export function reconcilePiSessionPlacement(
   previous: PiSessionPlacementState,

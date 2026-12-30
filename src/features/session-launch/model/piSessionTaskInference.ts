@@ -1,10 +1,11 @@
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import type { PiRpcActivityEntry, PiSessionHistory } from "../../../shared/piActivity";
 import {
+  isEpicAssistantRole,
   isPiSessionDisplayType,
+  validatedResumeGrouping,
   type PiSessionDisplayType,
 } from "../../../shared/piSessionIdentity";
-import { validatedResumeGrouping } from "../../../shared/piSessionIdentity";
 import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
 import { findGuidedTaskCreationEvidenceInActivity } from "./guidedTaskCreationAssociation";
 
@@ -215,7 +216,7 @@ export function inferTaskForResumedPiSession({
   const savedDisplayType = validatedResumeGrouping(savedGrouping, workspace)?.displayType;
   const displayType =
     launchDisplayType ?? (isPiSessionDisplayType(savedDisplayType) ? savedDisplayType : undefined);
-  if (displayType === "epic") return null;
+  if (isEpicAssistantRole(displayType) || isEpicAssistantRole(savedDisplayType)) return null;
 
   const firstPrompt = entries.find(
     (entry) =>

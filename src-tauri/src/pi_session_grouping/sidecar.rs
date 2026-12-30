@@ -36,6 +36,8 @@ pub(super) struct SavedEnvelope {
     pub(super) display_type: Option<DisplayType>,
     #[serde(default)]
     pub(super) brief_file: Option<String>,
+    #[serde(default)]
+    pub(super) open_questions: Option<u32>,
 }
 
 impl SavedEnvelope {
@@ -57,10 +59,7 @@ impl SavedEnvelope {
             .brief_file
             .as_deref()
             .filter(|name| valid_brief_file(name))?;
-        if !matches!(
-            self.display_type,
-            Some(DisplayType::Epic | DisplayType::Duty)
-        ) {
+        if !self.display_type.is_some_and(DisplayType::is_assistant) {
             return None;
         }
         Some(

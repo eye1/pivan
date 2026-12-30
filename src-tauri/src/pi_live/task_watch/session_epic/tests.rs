@@ -211,10 +211,11 @@ fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_cha
     let alias = directory.join("escape.md");
     std::os::unix::fs::symlink(&foreign, &alias).unwrap();
     let link = |binding: &Binding, file: &Path| {
-        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file)
+        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file, None)
     };
     let projected = |binding: &Binding| {
-        pi_session_grouping::linked_brief_path(Path::new(&binding.transcript), &workspace)
+        pi_session_grouping::linked_brief(Path::new(&binding.transcript), &workspace)
+            .map(|(path, _)| path)
     };
     let a = fixture.open("a", Some(PiSessionDisplayType::Epic), false);
     let b = fixture.open("b", Some(PiSessionDisplayType::Epic), false);

@@ -131,9 +131,9 @@ Authorized starts share ordinary dispatcher, saved gates, startup exclusion, con
 
 A task created in the New AI Session dialog is looked after from its first planning turn by the chosen live assistant, otherwise by the epic's [Duty](session-event-workflows.md#duty) while Duty is on. With Duty off and no assistant chosen, nobody is. It applies with Autostart on or off and to every ticket of that creator. Delegated creations ([`task-create-session`](task-create-session.md)) keep their delegator instead.
 
-When the selected epic has open epic assistants, Create offers **Looked after by**. Duty is the default, labeled **Duty (off)** when disabled. It is not a remembered preference. Native launch confirms the selected conversation is still a live assistant for that epic in the workspace; if not, it warns and leaves the task to Duty.
+When the selected epic has open epic assistants, Create offers **Looked after by**. Choose a specific assistant, including an open Duty conversation, or leave automatic Duty pickup selected (labeled **Duty (off)** when disabled). The choice is not remembered. Native launch confirms the selected conversation is still a live assistant for that epic in the workspace; if not, it warns and falls back to automatic Duty pickup.
 
-The record lives in the app-owned session watch store and survives restarts. It belongs to Duty for the epic, not to one Duty conversation, and no workspace file can grant it.
+The record lives in the app-owned session watch store and survives restarts. Automatic pickup belongs to Duty for the epic, not to one Duty conversation. Workspace files cannot grant it.
 
 - **Turns.** Each settled planner turn reaches the watcher once, as a planning `session.idle` with `creatorRequestId` before publication and the task path after it. Turns that arrive before Duty is ready are delivered when it is.
 - **Plan ready.** Once a ticket is finalized and the planner has settled, the watcher gets **Plan ready** with the recorded Autostart choice and the planner's final reply, in place of a second idle event. A task Duty looks after gets no separate "New tasks to start" notice.

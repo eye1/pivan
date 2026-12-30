@@ -166,6 +166,8 @@ struct Envelope {
     display_type: Option<DisplayType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     brief_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_questions: Option<u32>,
 }
 
 pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
@@ -200,7 +202,7 @@ fn check_root(root: &Path) -> Result<(), String> {
     }
 }
 enum BriefUpdate<'a> {
-    Link(&'a Path),
+    Link(&'a Path, Option<u32>),
     Copy(Option<&'a str>),
 }
 
@@ -253,14 +255,16 @@ fn save(
         .map(|value| value.map(str::to_owned))
         .unwrap_or_else(|| saved.as_ref().and_then(|value| value.epic_id.clone()));
     let display_type = display_type.or_else(|| saved.as_ref().and_then(|value| value.display_type));
-    let (brief_file, linked_path) = match brief {
-        Some(BriefUpdate::Link(path)) => {
+    let saved_questions = saved.as_ref().and_then(|value| value.open_questions);
+    let (brief_file, open_questions, linked_path) = match brief {
+        Some(BriefUpdate::Link(path, count)) => {
             let (name, path) = validate_brief(&identity.workspace, saved.as_ref(), path)?;
-            (Some(name), Some(path))
+            (Some(name), count.or(saved_questions), Some(path))
         }
-        Some(BriefUpdate::Copy(name)) => (name.map(str::to_owned), None),
+        Some(BriefUpdate::Copy(name)) => (name.map(str::to_owned), None, None),
         None => (
             saved.as_ref().and_then(|value| value.brief_file.clone()),
+            saved_questions,
             None,
         ),
     };
@@ -269,6 +273,7 @@ fn save(
             return if saved.epic_id == epic_id
                 && saved.display_type == display_type
                 && saved.brief_file == brief_file
+                && saved.open_questions == open_questions
                 && saved.generation == generation
             {
                 Ok(linked_path)
@@ -286,6 +291,7 @@ fn save(
             epic_id,
             display_type,
             brief_file,
+            open_questions,
         },
     )?;
     Ok(linked_path)
@@ -365,6 +371,7 @@ pub(crate) fn link_brief(
     path: &Path,
     workspace: &Path,
     brief: &Path,
+    open_questions: Option<u32>,
 ) -> Result<Option<PathBuf>, String> {
     let identity = Identity::read(path, workspace)?;
     let root = root();
@@ -374,12 +381,15 @@ pub(crate) fn link_brief(
         generation(),
         None,
         None,
-        Some(BriefUpdate::Link(brief)),
+        Some(BriefUpdate::Link(brief, open_questions)),
     )?;
     let confirmed = load(&root, &identity)
         .ok()
         .flatten()
-        .filter(|_| identity.revalidate().is_ok())
+        .filter(|saved| {
+            identity.revalidate().is_ok()
+                && open_questions.is_none_or(|count| saved.open_questions == Some(count))
+        })
         .and_then(|saved| saved.brief_path(&identity.workspace));
     Ok(linked
         .filter(|expected| Some(expected) == confirmed.as_ref())
@@ -390,11 +400,11 @@ pub(crate) fn link_brief(
         }))
 }
 
-pub(crate) fn linked_brief_path(path: &Path, workspace: &Path) -> Option<PathBuf> {
+pub(crate) fn linked_brief(path: &Path, workspace: &Path) -> Option<(PathBuf, Option<u32>)> {
     let identity = Identity::read(path, workspace).ok()?;
     let saved = load(&root(), &identity).ok()??;
     identity.revalidate().ok()?;
-    saved.brief_path(workspace)
+    Some((saved.brief_path(workspace)?, saved.open_questions))
 }
 
 #[derive(Default)]

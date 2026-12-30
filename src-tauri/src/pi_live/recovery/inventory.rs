@@ -1,4 +1,5 @@
 use super::{LiveRecovery, PiRpcShellContextInput, RpcGlobalState};
+use pivan_domain::pi_history::PiSessionDisplayType;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -37,7 +38,13 @@ pub(crate) fn inventory(state: &RpcGlobalState, root: &str) -> Result<Vec<Invent
     let mut items: Vec<_> = items
         .into_iter()
         .map(|(mut item, grouping)| {
-            item.epic_assistant_epic_id = grouping.epic_assistant(root);
+            match grouping.assistant(root) {
+                Some((PiSessionDisplayType::Duty, epic)) => item.duty_epic_id = Some(epic),
+                Some((PiSessionDisplayType::Epic, epic)) => {
+                    item.epic_assistant_epic_id = Some(epic)
+                }
+                _ => {}
+            }
             item
         })
         .collect();
