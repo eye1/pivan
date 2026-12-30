@@ -187,6 +187,7 @@
         "ci_wait_cancellation",
         "runtime_context",
         "git_probe",
+        "checklist_worktree_changes",
         "task_base_sync_git",
         "task_stub_git",
         "workspace_publish_git",
