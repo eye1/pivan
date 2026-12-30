@@ -15,6 +15,8 @@ def emit_bash_reads(workspace, persist, emit):
         "src/beta.ts": "export const beta = 2;\n" * 300,
         "src/gamma.ts": "export const gamma = 3;\n" * 500,
         "src/delta.ts": "export const delta = 4;\n" * 350,
+        ".agents/skills/piped/SKILL.md": "# Piped skill\n" + "Guidance line.\n" * 100,
+        ".agents/skills/failed/SKILL.md": "# Failed skill\n" + "Guidance line.\n" * 60,
     }
     for relative, text in files.items():
         (workspace / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -51,8 +53,11 @@ def emit_bash_reads(workspace, persist, emit):
          [read(".agents/skills/demo/SKILL.md", "cat"), read("src/alpha.ts", "sed", 1, 300),
           read("src/beta.ts", "cat")],
          "(fixture output omitted)")
-    bash("cat src/gamma.ts | head -n 250", [read("src/gamma.ts", "cat", 1, 250)], "(fixture output omitted)")
-    bash("cat src/delta.ts; grep -c absent src/delta.ts", [read("src/delta.ts", "cat")],
+    bash("cat src/gamma.ts .agents/skills/piped/SKILL.md | head -n 600",
+         [read("src/gamma.ts", "cat", 1, 500), read(".agents/skills/piped/SKILL.md", "cat", 1, 100)],
+         "(fixture output omitted)")
+    bash("cat src/delta.ts .agents/skills/failed/SKILL.md; grep -c absent src/delta.ts",
+         [read("src/delta.ts", "cat"), read(".agents/skills/failed/SKILL.md", "cat")],
          "(fixture output omitted)\n0\n\nCommand exited with code 1", failed=True)
 
 
