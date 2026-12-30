@@ -30,30 +30,30 @@ export function WatcherWaitingNotice({
     watcher === "duty" ? ["Duty", "Duty's"] : ["the coordinator", "the coordinator's"];
   return (
     <div className="pi-watcher-waiting" role="status">
-      <span>
+      <div className="pi-watcher-waiting-content">
         <strong>{`${their[0].toUpperCase()}${their.slice(1)} answer is waiting.`}</strong>{" "}
         {openForm
           ? `Send yours to drop it, or use ${their} and clear your form.`
           : `Send your message to drop it, or let ${by} answer now.`}
-      </span>
+        {answer && (
+          <div
+            className="pi-watcher-waiting-answer"
+            role="region"
+            aria-label={`${their[0].toUpperCase()}${their.slice(1)} waiting answer`}
+            tabIndex={0}
+          >
+            <PiTextBody
+              text={readableAnswers(answer, { showHeading: false })}
+              renderMarkdown
+              nestedLists
+              onOpenMarkdownLink={onOpenMarkdownLink}
+            />
+          </div>
+        )}
+      </div>
       <button type="button" className="secondary-button compact-button" onClick={use}>
         {`Use ${their} answer`}
       </button>
-      {answer && (
-        <div
-          className="pi-watcher-waiting-answer"
-          role="region"
-          aria-label={`${their[0].toUpperCase()}${their.slice(1)} waiting answer`}
-          tabIndex={0}
-        >
-          <PiTextBody
-            text={readableAnswers(answer)}
-            renderMarkdown
-            nestedLists
-            onOpenMarkdownLink={onOpenMarkdownLink}
-          />
-        </div>
-      )}
     </div>
   );
 }

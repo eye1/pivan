@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const AUTO_FOLLOW_EPSILON_PX = 4;
+const JUMP_CONTEXT_PX = 48;
 
 type ActivityFeedGeometry = {
   el: HTMLDivElement;
@@ -258,7 +259,10 @@ export function useActivityAutoScroll({
       restoreReadingPositionRef.current = false;
       transientUserScrollIntentRef.current = null;
       programmaticActivityScrollRef.current = true;
-      feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      const targetTop =
+        feed.scrollTop + target.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      const context = Math.min(JUMP_CONTEXT_PX, feed.clientHeight / 4);
+      feed.scrollTop = Math.max(0, targetTop - context);
       readingTopRef.current = feed.scrollTop;
       lastActivityScrollTopRef.current = feed.scrollTop;
       clearProgrammaticScrollAfterPaint();

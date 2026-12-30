@@ -354,13 +354,6 @@ export function buildActivityFeedPresentationPlan(
           ),
         );
         const repliesActive = activeReplyRows.has(index);
-        const answeredByWatcher =
-          keys.length > 0 &&
-          keys.every(
-            (key) =>
-              answersByKey.get(key) !== "chat" &&
-              settledAnswerLabel(answersByKey.get(key)) !== undefined,
-          );
         rows.push({
           kind: "interaction-protocol",
           index,
@@ -368,8 +361,7 @@ export function buildActivityFeedPresentationPlan(
           protocolParts,
           repliesActive,
           isStreaming: streamingIndexes.has(index),
-          collapsed:
-            !repliesActive && openQuestion?.index !== index && (!recent || answeredByWatcher),
+          collapsed: !repliesActive && openQuestion?.index !== index && !recent,
           recent,
         });
         continue;

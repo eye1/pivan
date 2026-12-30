@@ -81,7 +81,8 @@ both quick replies and questionnaires; tab-close rules are unchanged.
 
 When the newer of the latest unanswered questionnaire and latest active quick
 replies is above the visible feed, **Open question** jumps to it and focuses the
-form or first button. Jumping pauses follow until you return to the bottom. Quick
+form or first button, leaving a few lines of context above it when there is room.
+Jumping pauses follow until you return to the bottom. Quick
 replies use the labels joined with `/` as their title; long titles are ellipsized
 with the full title in the tooltip. Dismiss hides only that reminder in the open
 session. The reminder hides while that interaction's reply is queued. A newer
@@ -100,8 +101,9 @@ all of that form's question IDs:
 
 The newest earlier open form asking exactly those IDs is settled if an operator
 message, or an attributed coordinator or duty decision, was recorded after it.
-It reads **Answered in chat**, collapses, offers nothing to send and no longer
-counts as open or as unsent input. Any other mark does nothing. The mark covers
+It reads **Answered in chat**, offers nothing to send and no longer counts as open
+or as unsent input. As with an attributed answer, the form collapses without
+folding the surrounding reply. Any other mark does nothing. The mark covers
 confirmation forms but records no approval, and the feed never shows it. Code
 reads only the mark and transcript order, never what the operator wrote; a
 session that leaves it out leaves the reminder in place.
@@ -124,6 +126,8 @@ asks for no reply and is not part of the text shown as your message in the app.
 ## Questionnaire answers, comments and multi-select
 
 Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
+
+A form's title, when supplied, names its summary before and after it is answered.
 
 **Submission.** Every question needs an answer, and nonblank text while Other is active. An ordinary form sends one `Questionnaire answers:` message. Without a recorded form identity, the answer lines must identify one form by its question labels and IDs. The same matching applies to an [attributed coordinator answer](session-event-workflows.md#epic-assistant-authority). Neither ordinary answers nor replies to other forms settle a confirmation. An answer line includes a bracketed value only when the value differs exactly from the label.
 
