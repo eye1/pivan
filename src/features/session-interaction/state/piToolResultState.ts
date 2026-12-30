@@ -90,7 +90,7 @@ export function receiveToolResult(
     ...(diffPayload ? { diffPayload } : {}),
     ...(exactResultBytes !== null ? { exactResultBytes } : {}),
     ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
-    ...(result.inferredReads?.length && !isError ? { inferredReads: result.inferredReads } : {}),
+    ...(result.inferredReads?.length ? { inferredReads: result.inferredReads } : {}),
     ...(durationMs !== null
       ? { durationMs, durationBasis: nativeDuration !== null ? "native-execution" : "observed" }
       : {}),

@@ -1395,6 +1395,7 @@ describe("inferred Bash file reads", () => {
     const model = deriveLargestExactFileReads(log, null);
     expect(model.rows.map((row) => [row.basis, row.filePath, row.bytes, row.readCount])).toEqual([
       ["inferred", src, 14_000, 2],
+      ["inferred", "/ws/src/failed.ts", 9_000, 1],
       ["exact", src, exactBytes, 1],
     ]);
     expect(model.rows[0]).toMatchObject({ sizeLabel: "≈ 14 KB", fileName: "big.ts" });
@@ -1408,11 +1409,11 @@ describe("inferred Bash file reads", () => {
     ] as const)
       expect(model[field], field).toEqual(exactOnly[field]);
     expect(model).toMatchObject({
-      inferredReadCount: 4,
-      inferredFileCount: 2,
+      inferredReadCount: 5,
+      inferredFileCount: 3,
       unavailableInferredReadCount: 1,
-      totalInferredBytes: 14_100,
-      totalInferredSizeLabel: "≈ 14 KB",
+      totalInferredBytes: 23_100,
+      totalInferredSizeLabel: "≈ 23 KB",
     });
   });
 

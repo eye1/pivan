@@ -253,7 +253,7 @@ describe("Pi RPC event router", () => {
     });
   });
 
-  it("forwards parsed inferred Bash reads only for successful results", () => {
+  it("forwards inferred Bash reads of any outcome", () => {
     const dispatch = vi.fn();
     const router = createPiRpcEventRouter({
       sessionId: "sid-reads",
@@ -268,7 +268,7 @@ describe("Pi RPC event router", () => {
     });
     const read = {
       path: "/w/a.ts",
-      command: "sed",
+      command: "cut",
       startLine: 1,
       endLine: 2,
       bytes: 6,
@@ -293,7 +293,7 @@ describe("Pi RPC event router", () => {
         inferredReads,
       });
     }
-    expect(ended()).toEqual([[read], undefined, undefined]);
+    expect(ended()).toEqual([[read], [read], undefined]);
   });
 
   it("routes active-session connection and streaming events through explicit dependencies", () => {

@@ -15,13 +15,34 @@ import { randomUUID } from "node:crypto";
 
 const OBSERVE_RECEIPT_MS = 50;
 const INFER_READS_MS = 250;
+const READABLE_ENVIRONMENT = ["HOME", "TMPDIR", "PIVAN_BUILTIN_SKILLS_ROOT"];
 
-async function inferredReads(command, origin) {
+async function inferredReads(command, origin, result) {
   let timer;
   try {
     const { inferBashReads } = await import("./bashReadEstimate.ts");
     return await Promise.race([
-      inferBashReads(command, origin, process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT),
+      inferBashReads(
+        command,
+        {
+          ...origin,
+          values: {
+            ...Object.fromEntries(
+              READABLE_ENVIRONMENT.filter((name) => process.env[name]).map((name) => [
+                name,
+                process.env[name],
+              ]),
+            ),
+            ...origin.values,
+          },
+        },
+        process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT,
+        {
+          text: result.content.map((part) => (part.type === "text" ? part.text : "")).join(""),
+          truncated: Boolean(result.details?.truncation?.truncated),
+          failed: Boolean(result.isError),
+        },
+      ),
       new Promise((done) => {
         timer = setTimeout(done, INFER_READS_MS);
       }),
@@ -192,9 +213,9 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
         await observe();
         if (!origin) return result;
         const pivanInferredReads =
-          result.isError || typeof args?.command !== "string"
-            ? undefined
-            : await inferredReads(args.command, origin);
+          typeof args?.command === "string"
+            ? await inferredReads(args.command, origin, result)
+            : undefined;
         return {
           ...result,
           details: {

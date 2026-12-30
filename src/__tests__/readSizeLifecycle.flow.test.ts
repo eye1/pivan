@@ -185,7 +185,7 @@ describe("persisted read-size lifecycle", () => {
     );
     expect(
       results.map((entry) => (entry.type === "tool-result" ? entry.inferredReads : null)),
-    ).toEqual([inferredReads, undefined]);
+    ).toEqual([inferredReads, inferredReads]);
     const padding: PiRpcActivityEntry[] = Array.from({ length: 205 }, (_, index) => ({
       type: "text",
       delta: "later activity",
