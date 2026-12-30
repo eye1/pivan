@@ -236,6 +236,7 @@ const guidedRequest = {
   sessionName: "Create task",
   prompt: "exact prompt",
   autostart: true,
+  fromDialog: true,
 };
 
 describe("guided launch is distinct from ordinary launch", () => {
@@ -261,15 +262,21 @@ describe("guided launch is distinct from ordinary launch", () => {
       "warnings:",
     ]);
   });
-  it("never configures consent when absent and tolerates unavailable provenance", async () => {
+  it("records a dialog creation without Autostart and skips a delegated one", async () => {
     const { ports, effects } = guided({
       rememberName: async () => {
         throw new Error("unsupported");
       },
     });
     await launchGuidedSession({ ...guidedRequest, autostart: false }, ports);
-    expect(effects).not.toContain("consent");
+    expect(effects).toContain("consent");
     expect(effects).toContain("prompt");
+    const delegated = guided();
+    await launchGuidedSession(
+      { ...guidedRequest, autostart: false, fromDialog: false },
+      delegated.ports,
+    );
+    expect(delegated.effects).not.toContain("consent");
   });
   it("retains manual recovery warning for failed consent and rejects name failures before landing", async () => {
     const { ports, effects } = guided({

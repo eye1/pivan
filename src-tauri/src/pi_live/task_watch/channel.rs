@@ -430,9 +430,11 @@ fn duty_read(state: &Sessions, sid: &str, binding: &Binding) -> Result<Value, St
     let mut handles = lock()?;
     let mut receipt = super::duty::list(&mut handles, sid, &binding.store, failed)?;
     let creators = super::duty::creator_sources(&handles, sid);
+    let planners = super::care::planners(&handles, binding)?;
     drop(handles);
     if let Some(fields) = receipt.as_object_mut() {
         fields.insert("creators".into(), super::duty::creators(creators));
+        fields.insert("planners".into(), planners.into());
     }
     Ok(receipt)
 }
@@ -617,6 +619,9 @@ impl Message {
             self.creator_request_id.as_deref(),
             self.role,
         )?;
+        if self.selection.is_some() {
+            caller.may_select(target)?;
+        }
         for handle in [sid, target].into_iter().filter_map(|id| handles.get(id)) {
             close::worker_controls(handle)?;
         }

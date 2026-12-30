@@ -1,3 +1,5 @@
+export type ChangeSizeMetric = "characters" | "lines";
+
 export type ChangeSizeCounts = {
   files: number;
   linesAdded: number;
@@ -183,10 +185,6 @@ export function formatCount(value: number): string {
 
 export function formatDelta(added: number, removed: number): string {
   return `+${NUMBER.format(added)} / −${NUMBER.format(removed)}`;
-}
-
-export function formatDeltaCompact(added: number, removed: number): string {
-  return `+${NUMBER.format(added)}/−${NUMBER.format(removed)}`;
 }
 
 export function formatCompactCount(count: number): string {

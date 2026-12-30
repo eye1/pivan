@@ -277,7 +277,8 @@ creator behavior, image decoding or actual implementation autostart.
 Use `--source-harness --rpc-fixture duty-session` with fixture AGENTS.md exactly
 `# Disposable duty-session smoke`, an epic `E0001-<slug>` and two unfinished
 tasks in it. Duty is on in a fresh home. The fixture Duty writes `briefs/duty.md`
-and links it, so check its **Brief** tab. Once the app is running, save the first
+and links it, so check its **Brief** tab. Its planner-following path runs with the
+[guided-creator fixture](../guided-publication-events.md#guided-autostart-fixture). Once the app is running, save the first
 task's checklist as Done with a current **Closed at**. The offline fixture runs
 the real duty commands: it lists the item, launches a reviewer, records the marks
 and closes the reviewer. Results are in `duty-commands.jsonl` beside the fixture

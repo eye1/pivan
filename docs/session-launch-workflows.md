@@ -349,7 +349,7 @@ Resume reads the explicit file, never resolving by name.
 
 ## Open AI sessions
 
-The Sidebar's **Open** view groups task creators and workers beneath their open coordinator. A delegated creator belongs to its delegator before publication. For a published task, use its creation owner if open; otherwise use the first eligible watcher in Sidebar order. A session is not its own parent, and a session assigned to the same task cannot parent another session on that task. Groups have one level: a child cannot also be a coordinator, and cyclic links do not group any of their members.
+The Sidebar's **Open** view groups task creators and workers beneath their open coordinator. A delegated creator belongs to its delegator before publication, and a dialog creator to whoever [looks after it](guided-publication-events.md#looked-after-by). For a published task, use its creation owner if open; otherwise use the first eligible watcher in Sidebar order. A session is not its own parent, and a session assigned to the same task cannot parent another session on that task. Groups have one level: a child cannot also be a coordinator, and cyclic links do not group any of their members.
 
 The coordinator keeps its position under its own epic. Its children keep their existing relative order directly beneath it, even when they belong to another epic. If the coordinator closes, children return to normal epic grouping unless another eligible parent is open. Resuming the same transcript makes the coordinator eligible again. The tree does not create, pin, start or close sessions, and does not change [Pinned](#pinned-ai-sessions).
 

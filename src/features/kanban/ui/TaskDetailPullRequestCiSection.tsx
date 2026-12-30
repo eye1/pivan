@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { ChangeSizeBreakdown } from "../../../shared/changeSize";
+import type { ChangeSizeBreakdown, ChangeSizeMetric } from "../../../shared/changeSize";
 import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
@@ -120,28 +120,31 @@ function PrMeasurement({
 function RecordedChangeSize({
   size,
   caption,
-  summaryLabel,
-  initiallyOpen,
-  className = "change-size-summary",
+  coverage,
 }: {
   size: ChangeSizeBreakdown;
   caption: string;
-  summaryLabel?: string;
-  initiallyOpen: boolean;
-  className?: string;
+  coverage?: string;
 }) {
+  const [metric, setMetric] = useState<ChangeSizeMetric>("characters");
+  const { files, fileUnit, delta, unit } = recordedChangeSizeSummaryParts(size, metric);
   return (
     <PrMeasurement
-      initiallyOpen={initiallyOpen}
-      className={className}
-      summary={recordedChangeSizeSummaryParts(size, summaryLabel).map((part, index) => (
-        <span key={index}>
-          {part.figure && <strong>{part.figure}</strong>}
-          {part.text}
-        </span>
-      ))}
+      initiallyOpen
+      className="change-size-summary kanban-frame"
+      summary={
+        <>
+          <span>
+            Change size · <strong>{files}</strong> {fileUnit}
+            {coverage && ` · sum of ${coverage}`}
+          </span>{" "}
+          <span className="change-size-summary-total">
+            <strong>{delta}</strong> {unit}
+          </span>
+        </>
+      }
     >
-      <ChangeSizeView size={size} caption={caption} />
+      <ChangeSizeView size={size} caption={caption} metric={metric} onMetricChange={setMetric} />
     </PrMeasurement>
   );
 }
@@ -252,14 +255,10 @@ function TaskResults({
       {changeSize && (
         <RecordedChangeSize
           size={changeSize}
-          className="change-size-summary kanban-frame"
           caption={
             singlePr ? `Change size for ${singlePr.correlationLabel}` : "Combined PR change size"
           }
-          summaryLabel={
-            !singlePr && size ? `Change size · sum of ${coverage(size.covered)}` : undefined
-          }
-          initiallyOpen
+          coverage={!singlePr && size ? coverage(size.covered) : undefined}
         />
       )}
     </div>
