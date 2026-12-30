@@ -33,6 +33,10 @@ def test_glob(pattern, path, matches):
 
 @pytest.mark.parametrize('path, category, language', [
     ('src/app.tsx', 'production', 'TypeScript'), ('src-tauri/src/lib.rs', 'production', 'Rust'),
+    ('src-tauri/src/test_support.rs', 'test', 'Rust'),
+    ('src-tauri/crates/pivan-domain/src/test_support/mod.rs', 'test', 'Rust'),
+    ('src-tauri/src/test_support/nested/setup.rs', 'test', 'Rust'),
+    ('src-tauri/src/test_supporting.rs', 'production', 'Rust'),
     ('tools/pivan-harness/runtime/agent/x.py', 'production', 'Python'),
     ('src/__tests__/app.test.ts', 'test', 'TypeScript'), ('tools/pivan-harness/tests/test_x.py', 'test', 'Python'),
     ('docs/guide.md', 'docs', 'Markdown'), ('release-notes/unreleased/T1-x.md', 'release-notes', 'Markdown'),

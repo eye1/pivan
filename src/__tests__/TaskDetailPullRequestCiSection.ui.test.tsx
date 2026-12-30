@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 import { TaskDetailPullRequestCiSection } from "../features/kanban/ui/TaskDetailPullRequestCiSection";
+import { renderWithProviders } from "./test-utils";
 import { makeCiMonitorRecord } from "./factories/ci";
 import { buildKanbanBranchPrSnapshot } from "../features/kanban/model/kanbanBranchPr";
 import type { KanbanChangeSize, KanbanCiTime, KanbanPullRequest } from "../shared/kanban";
 
 vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
+
+beforeEach(() => localStorage.clear());
 
 const counts = { files: 1, linesAdded: 2, linesRemoved: 3, charsAdded: 40, charsRemoved: 90 };
 const changeSize: KanbanChangeSize = {
@@ -57,7 +60,7 @@ it.each([
       },
       null,
     );
-    render(
+    const first = renderWithProviders(
       <TaskDetailPullRequestCiSection
         taskId="T0001"
         sessions={null}
@@ -82,8 +85,18 @@ it.each([
     fireEvent.click(summary);
     expect(widget.getByRole("button", { name: "Lines", pressed: true })).toBeVisible();
     heading(lines);
-    fireEvent.click(widget.getByRole("button", { name: "Characters" }));
-    heading(characters);
+    first.unmount();
+    renderWithProviders(
+      <TaskDetailPullRequestCiSection
+        taskId="T0002"
+        sessions={null}
+        repositoryRecords={snapshot.repositoryRecords}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Lines", pressed: true })).toBeVisible();
+    const newSummary = screen.getByText(/^Change size ·/).closest("summary")!;
+    fireEvent.click(newSummary);
+    expect(newSummary).toHaveTextContent(lines);
   },
 );
 
@@ -155,7 +168,7 @@ it.each([
     },
     null,
   );
-  render(
+  renderWithProviders(
     <TaskDetailPullRequestCiSection
       taskId="T0001"
       sessions={<h4>Sessions</h4>}
@@ -258,7 +271,7 @@ it.each([
 it("links pending checks with a web URL and shows the other checks as plain text", () => {
   const runUrl = "https://github.com/example/app/actions/runs/42/job/21";
   const pending = { status: "IN_PROGRESS", conclusion: null };
-  render(
+  renderWithProviders(
     <TaskDetailPullRequestCiSection
       taskId="T0001"
       sessions={<h4>Sessions</h4>}
@@ -323,7 +336,7 @@ it("emphasises exact PR CI statuses, not historical notes", () => {
     },
     null,
   );
-  render(
+  renderWithProviders(
     <TaskDetailPullRequestCiSection
       taskId="T0001"
       sessions={<h4>Sessions</h4>}

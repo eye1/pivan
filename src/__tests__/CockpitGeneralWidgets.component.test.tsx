@@ -263,7 +263,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     expect(onOpenReadFile).toHaveBeenCalledExactlyOnceWith("/ws/src/file-0.ts");
   });
 
-  it("renders inferred Bash reads as tagged rows with approximate sizes and separate totals", () => {
+  it("shows one accessible estimated size and one total per file-read widget", () => {
     const inferred = (path: string, bytes: number | null) => ({
       path,
       command: "cat" as const,
@@ -273,7 +273,14 @@ describe("CockpitGeneralWidgets complete file list", () => {
       lines: bytes === null ? null : 10,
     });
     const activity: PiRpcActivityEntry[] = [
-      read("exact", "/ws/src/both.ts", MIN_LARGEST_FILE_READ_BYTES + 880),
+      read("exact", "/ws/src/both.ts", 2_500),
+      {
+        ...read("exact-context", "/ws/.agents/skills/demo/SKILL.md", 512),
+        type: "tool-result",
+        toolUseId: "exact-context",
+        content: "x".repeat(512),
+        isError: false,
+      },
       { type: "tool-use", id: "bash-1", name: "bash", input: { command: "cat ..." }, ts: 1 },
       {
         type: "tool-result",
@@ -282,7 +289,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
         content: "out",
         isError: false,
         inferredReads: [
-          inferred("/ws/src/both.ts", 9000),
+          inferred("/ws/src/both.ts", 2620),
           inferred("/ws/.agents/skills/demo/SKILL.md", 2048),
           inferred("/ws/src/unknown.ts", null),
         ],
@@ -308,28 +315,27 @@ describe("CockpitGeneralWidgets complete file list", () => {
       />,
     );
     const list = screen.getByLabelText("Largest files read");
-    const rows = within(list).getAllByRole("button");
-    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "Open both.ts (inferred)",
-      "Open both.ts",
+    expect(within(list).getAllByRole("button")).toEqual([
+      within(list).getByRole("button", { name: "Open both.ts" }),
     ]);
-    expect(rows[0].querySelector(".cockpit-read-file-basis-tag")).toBeVisible();
-    expect(rows[1].querySelector(".cockpit-read-file-basis-tag")).toBeNull();
-    const rowMeta = [...list.querySelectorAll(".task-cockpit-result-size-badge")].map(
-      (badge) => badge.textContent,
+    expect(within(list).getByText("2 reads")).toBeVisible();
+    expect(within(list).getByText("≈ 5.0 KB")).toHaveAttribute("aria-hidden", "true");
+    expect(within(list).getByText(/approximately 5.0 KB/)).not.toHaveAttribute("aria-hidden");
+    const totals = within(screen.getByLabelText("Largest files read totals"));
+    expect(totals.getByText("1 read size unavailable")).toBeVisible();
+    expect(totals.getByText("Total ≈ 5.0 KB").parentElement?.title).toContain(
+      "Exact: 2,500 bytes. Estimated: 2,620 bytes.",
     );
-    expect(rowMeta).toEqual(["≈ 8.8 KB", expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880)]);
-    const totals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(totals).toContain("2 shown");
-    expect(totals).toContain(`Total ${expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880)}`);
-    expect(totals).toContain("≈ 8.8 KB inferred · 1 size unavailable");
-    const skills = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
-    expect(within(skills).getByRole("button", { name: "Open demo (inferred)" })).toBeTruthy();
-    expect(within(skills).getByText("≈ 2.0 KB")).toBeTruthy();
-    const contextTotals = screen.getByLabelText("Context files read totals").textContent;
-    expect(contextTotals).toContain("1 item");
-    expect(contextTotals).toContain("≈ 2.0 KB inferred");
-    expect(contextTotals).not.toContain("Total");
+    const skills = within(
+      screen.getByRole("heading", { name: "Context files read" }).closest("section")!,
+    );
+    expect(skills.getByRole("button", { name: "Open demo" })).toBeVisible();
+    expect(skills.getByText("≈ 2.5 KB")).toBeVisible();
+    const contextTotals = within(screen.getByLabelText("Context files read totals"));
+    expect(contextTotals.getByText("1 item")).toBeVisible();
+    expect(contextTotals.getByText(/Total approximately 2.5 KB/)).toHaveTextContent(
+      "Exact: 512 bytes. Estimated: 2,048 bytes.",
+    );
   });
 
   it("keeps exact-only widgets unchanged when no inferred reads exist", () => {
@@ -351,7 +357,6 @@ describe("CockpitGeneralWidgets complete file list", () => {
         onInspectTool={vi.fn()}
       />,
     );
-    expect(document.querySelector(".cockpit-read-file-basis-tag")).toBeNull();
     const totals = screen.getByLabelText("Largest files read totals");
     expect(totals).toHaveTextContent(expectedSizeLabel(MIN_LARGEST_FILE_READ_BYTES + 880));
     expect(totals).not.toHaveTextContent("≈");

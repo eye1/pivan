@@ -14,6 +14,7 @@ same alternatives and the original render may still finish.
 Closed native disclosures show only their summary; open disclosures retain their content.
 Self-DOM captures show text-field values and placeholders (passwords stay masked),
 without carets or selections. Font weight and positioning can differ slightly from WebKit.
+Self-DOM captures can clip the bottoms of letters such as y and p that the app draws whole.
 `capture-self <out> [css-selector] native` opts into [native WebKit stills](live-rendering.md#native-webkit-stills)
 in macOS development builds only; pass `""` to omit the selector. Native results say
 `captureMethod: "native-webkit"` and include pixel `width` and `height`. Neither method

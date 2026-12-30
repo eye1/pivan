@@ -32,17 +32,18 @@ interface FailedToolCallSummary {
   filePath?: string | null;
 }
 
-interface ContextLoadSizeSummary {
+export interface ContextLoadSizeSummary {
   availableReads: number;
   unavailableReads: number;
   lines: number;
   chars: number;
   bytes: number;
+  estimatedBytes: number;
+  estimatedReads: number;
   label: string;
 }
 
 interface ContextLoadSummary {
-  basis: ReadBasis;
   kind: "skill" | "command" | "pivan file";
   name: string;
   path: string;
@@ -69,7 +70,6 @@ export interface AiSessionContext {
   expectedExitCount: number;
   contextLoads: ContextLoadSummary[];
   contextLoadTotalSize: ContextLoadSizeSummary;
-  contextLoadInferredTotalSize: ContextLoadSizeSummary;
   markdownReads: MarkdownReadSummary[];
   markdownReadTotalSize: ContextLoadSizeSummary;
   markdownReadInferredTotalSize: ContextLoadSizeSummary;
@@ -248,20 +248,14 @@ export function formatBytes(bytes: number): string {
   return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
 }
 
-function formatSizeSummary(
-  summary: Omit<ContextLoadSizeSummary, "label">,
-  basis: ReadBasis = "exact",
-): string {
+function formatSizeSummary(summary: ContextLoadSizeSummary): string {
   if (summary.availableReads === 0) return "size unavailable";
   const unavailableSuffix =
     summary.unavailableReads > 0 ? ` · ${summary.unavailableReads} size unavailable` : "";
-  return `${basis === "inferred" ? "≈ " : ""}${formatBytes(summary.bytes)}${unavailableSuffix}`;
+  return `${summary.estimatedReads > 0 ? "≈ " : ""}${formatBytes(summary.bytes)}${unavailableSuffix}`;
 }
 
-function combineSizeSummaries(
-  summaries: ContextLoadSizeSummary[],
-  basis: ReadBasis = "exact",
-): ContextLoadSizeSummary {
+export function combineSizeSummaries(summaries: ContextLoadSizeSummary[]): ContextLoadSizeSummary {
   const combined = emptySizeSummary();
   for (const summary of summaries) {
     combined.availableReads += summary.availableReads;
@@ -269,18 +263,22 @@ function combineSizeSummaries(
     combined.lines += summary.lines;
     combined.chars += summary.chars;
     combined.bytes += summary.bytes;
+    combined.estimatedBytes += summary.estimatedBytes;
+    combined.estimatedReads += summary.estimatedReads;
   }
-  combined.label = formatSizeSummary(combined, basis);
+  combined.label = formatSizeSummary(combined);
   return combined;
 }
 
-function emptySizeSummary(): ContextLoadSizeSummary {
+export function emptySizeSummary(): ContextLoadSizeSummary {
   return {
     availableReads: 0,
     unavailableReads: 0,
     lines: 0,
     chars: 0,
     bytes: 0,
+    estimatedBytes: 0,
+    estimatedReads: 0,
     label: "size unavailable",
   };
 }
@@ -313,20 +311,24 @@ function parseReadSizeMeta(meta: string | undefined): ReadResultSizeMetadata | n
   };
 }
 
-function addReadSize(
+export function addReadSize(
   size: ContextLoadSizeSummary,
-  readSize: ReadResultSizeMetadata | null | undefined,
+  readSize: { bytes: number; lines?: number; chars?: number } | null | undefined,
   basis: ReadBasis,
 ): void {
   if (readSize) {
     size.availableReads += 1;
-    size.lines += readSize.lines;
-    size.chars += readSize.chars;
+    size.lines += readSize.lines ?? 0;
+    size.chars += readSize.chars ?? 0;
     size.bytes += readSize.bytes;
+    if (basis === "inferred") {
+      size.estimatedReads += 1;
+      size.estimatedBytes += readSize.bytes;
+    }
   } else {
     size.unavailableReads += 1;
   }
-  size.label = formatSizeSummary(size, basis);
+  size.label = formatSizeSummary(size);
 }
 
 function inferredReadSize(read: InferredRead): ReadResultSizeMetadata | null {
@@ -335,13 +337,12 @@ function inferredReadSize(read: InferredRead): ReadResultSizeMetadata | null {
   return { lines, chars: 0, bytes: read.bytes, label: `≈ ${formatBytes(read.bytes)}` };
 }
 
-function contextLoadSummaryKey(
-  load: Pick<ContextLoadSummary, "kind" | "name" | "path">,
-  basis: ReadBasis,
-): string {
-  const identity =
-    load.kind === "command" ? `${load.kind}:${load.name}` : `${load.kind}:${load.path}`;
-  return basis === "exact" ? identity : `${basis}:${identity}`;
+export function fileReadIdentity(path: string): string {
+  if (!path.startsWith("/") || path.startsWith("//")) return path;
+  return `/${path
+    .split("/")
+    .filter((part) => part && part !== ".")
+    .join("/")}`;
 }
 
 function addContextLoad(
@@ -360,14 +361,14 @@ function addContextLoad(
   if (countedReads.has(dedupKey)) return;
   countedReads.add(dedupKey);
 
-  const summaryKey = contextLoadSummaryKey(load, basis);
+  const summaryKey = fileReadIdentity(load.path);
   const previous = loads.get(summaryKey);
   const size = { ...(previous?.size ?? emptySizeSummary()) };
   addReadSize(size, readSize, basis);
 
   loads.set(summaryKey, {
     ...load,
-    basis,
+    path: previous?.path ?? load.path,
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
     size,
@@ -450,10 +451,7 @@ function totalOf(
   rows: Array<{ basis: ReadBasis; size: ContextLoadSizeSummary }>,
   basis: ReadBasis,
 ): ContextLoadSizeSummary {
-  return combineSizeSummaries(
-    rows.filter((row) => row.basis === basis).map((row) => row.size),
-    basis,
-  );
+  return combineSizeSummaries(rows.filter((row) => row.basis === basis).map((row) => row.size));
 }
 
 export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
@@ -700,8 +698,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     toolCallCount: completedToolCalls.size,
     expectedExitCount,
     contextLoads: sortedContextLoads,
-    contextLoadTotalSize: totalOf(sortedContextLoads, "exact"),
-    contextLoadInferredTotalSize: totalOf(sortedContextLoads, "inferred"),
+    contextLoadTotalSize: combineSizeSummaries(sortedContextLoads.map((load) => load.size)),
     markdownReads: sortedMarkdownReads,
     markdownReadTotalSize: totalOf(sortedMarkdownReads, "exact"),
     markdownReadInferredTotalSize: totalOf(sortedMarkdownReads, "inferred"),

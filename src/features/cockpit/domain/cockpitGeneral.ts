@@ -1,8 +1,14 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../../../shared/piActivity";
 import {
+  addReadSize,
+  combineSizeSummaries,
+  emptySizeSummary,
+  fileReadIdentity,
+  formatBytes,
   isContextLoadPath,
   recoverStreamingToolInput,
   type AiSessionContext,
+  type ContextLoadSizeSummary,
   type ReadBasis,
 } from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
@@ -69,11 +75,9 @@ export interface LongestToolCallDurationsModel {
 
 export interface LargestFileReadRow {
   id: string;
-  basis: ReadBasis;
   filePath: string;
   fileName: string;
-  bytes: number;
-  sizeLabel: string;
+  size: ContextLoadSizeSummary;
   readCount: number;
   ts: number;
 }
@@ -81,16 +85,9 @@ export interface LargestFileReadRow {
 export interface LargestFileReadsModel {
   rows: LargestFileReadRow[];
   completedReadCount: number;
-  exactReadCount: number;
-  unavailableReadCount: number;
-  totalExactBytes: number;
-  totalExactSizeLabel: string;
-  belowThresholdExactReadCount: number;
-  inferredReadCount: number;
-  inferredFileCount: number;
-  unavailableInferredReadCount: number;
-  totalInferredBytes: number;
-  totalInferredSizeLabel: string;
+  sizedFileCount: number;
+  belowThresholdFileCount: number;
+  total: ContextLoadSizeSummary;
 }
 
 interface ToolUseSnapshot {
@@ -105,14 +102,6 @@ interface ToolUseSnapshot {
 
 function utf8ByteLength(text: string): number {
   return new TextEncoder().encode(text).length;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kib = bytes / 1024;
-  if (kib < 1024) return `${kib.toFixed(kib >= 10 ? 0 : 1)} KB`;
-  const mib = kib / 1024;
-  return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
 }
 
 function validExactBytes(bytes?: number | null): number | null {
@@ -386,22 +375,6 @@ function toolResultPresentation(
   };
 }
 
-function rowFromToolResult(
-  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
-  toolUse: ToolUseSnapshot | null,
-): LargestToolResultRow | null {
-  const name = entry.toolName ?? toolUse?.name ?? "tool";
-  if (isReadToolResult(name)) return null;
-  const bytes = exactBytesFromToolResult(entry);
-  if (bytes === null) return null;
-  return {
-    ...toolResultPresentation(entry, toolUse, name),
-    id: `tool-result:${entry.toolUseId}:${entry.ts}`,
-    bytes,
-    sizeLabel: formatBytes(bytes),
-  };
-}
-
 function rowFromDurationResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
   toolUse: ToolUseSnapshot | null,
@@ -448,59 +421,6 @@ function rowFromCompactDurationResult(
     durationBasis: preferred.durationBasis === "native-execution" ? "native-execution" : "observed",
     durationMs,
     durationLabel: formatDuration(durationMs),
-  };
-}
-
-function rowFromCompactResult(
-  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
-  toolUse: ToolUseSnapshot | null,
-): LargestToolResultRow | null {
-  const bytes = exactBytesFromCompactResult(entry);
-  if (bytes === null) return null;
-  const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-  const name = hydrated?.toolName ?? compactToolName(entry);
-  if (isReadToolResult(name)) return null;
-  return {
-    ...toolResultPresentation(entry, toolUse, name),
-    id: `compact-tool-result:${entry.id}:${entry.ts}`,
-    bytes,
-    sizeLabel: formatBytes(bytes),
-  };
-}
-
-function rowFromFileReadResult(
-  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
-  filePath: string,
-): LargestFileReadRow | null {
-  const bytes = exactBytesFromReadResult(entry);
-  if (bytes === null) return null;
-  return {
-    id: `file-read:${filePath}`,
-    basis: "exact",
-    filePath,
-    fileName: fileNameFromPath(filePath),
-    bytes,
-    sizeLabel: formatBytes(bytes),
-    readCount: 1,
-    ts: entry.ts,
-  };
-}
-
-function rowFromCompactFileReadResult(
-  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
-  filePath: string,
-): LargestFileReadRow | null {
-  const bytes = exactBytesFromCompactReadResult(entry);
-  if (bytes === null) return null;
-  return {
-    id: `file-read:${filePath}`,
-    basis: "exact",
-    filePath,
-    fileName: fileNameFromPath(filePath),
-    bytes,
-    sizeLabel: formatBytes(bytes),
-    readCount: 1,
-    ts: entry.ts,
   };
 }
 
@@ -561,26 +481,35 @@ export function deriveLargestExactToolResults(
   let unavailableResultCount = 0;
 
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
-    if (entry.type === "tool-result") {
-      const row = rowFromToolResult(entry, toolUse);
-      if (!row && isReadToolResult(entry.toolName ?? toolUse?.name)) continue;
-      completedResultCount += 1;
-      if (row) rows.push(row);
-      else unavailableResultCount += 1;
+    const compact = entry.type === "compact";
+    const hydrated =
+      compact && entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
+    const name = compact
+      ? (hydrated?.toolName ?? compactToolName(entry))
+      : (entry.toolName ?? toolUse?.name ?? "tool");
+    const selectionName = compact ? (hydrated?.toolName ?? toolUse?.name ?? name) : name;
+    if (isReadToolResult(selectionName)) continue;
+    const bytes = compact ? exactBytesFromCompactResult(entry) : exactBytesFromToolResult(entry);
+    if (bytes !== null && selectionName.trim().toLowerCase() === "bash") {
+      const fileBytes = inferredReadsOf(entry).reduce(
+        (total, read) => total + (read.bytes ?? 0),
+        0,
+      );
+      if (fileBytes > bytes / 2) continue;
+    }
+    completedResultCount += 1;
+    if (bytes === null || isReadToolResult(name)) {
+      unavailableResultCount += 1;
       continue;
     }
-
-    if (entry.type === "compact") {
-      const compactName =
-        entry.hydratedEntry?.type === "tool-result"
-          ? (entry.hydratedEntry.toolName ?? toolUse?.name ?? compactToolName(entry))
-          : (toolUse?.name ?? compactToolName(entry));
-      if (isReadToolResult(compactName)) continue;
-      completedResultCount += 1;
-      const row = rowFromCompactResult(entry, toolUse);
-      if (row) rows.push(row);
-      else unavailableResultCount += 1;
-    }
+    rows.push({
+      ...toolResultPresentation(entry, toolUse, name),
+      id: compact
+        ? `compact-tool-result:${entry.id}:${entry.ts}`
+        : `tool-result:${entry.toolUseId}:${entry.ts}`,
+      bytes,
+      sizeLabel: formatBytes(bytes),
+    });
   }
 
   rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
@@ -598,45 +527,33 @@ export function deriveLargestExactToolResults(
   };
 }
 
-function fileReadIdentity(path: string): string {
-  if (!path.startsWith("/") || path.startsWith("//")) return path;
-  return `/${path
-    .split("/")
-    .filter((part) => part && part !== ".")
-    .join("/")}`;
-}
-
 function addAggregatedFileReadRow(
   rowsByPath: Map<string, LargestFileReadRow>,
-  row: LargestFileReadRow,
+  filePath: string,
+  ts: number,
+  bytes: number | null,
+  basis: ReadBasis,
 ): void {
-  const identity = `${row.basis === "exact" ? "" : `${row.basis}:`}${fileReadIdentity(row.filePath)}`;
-  const previous = rowsByPath.get(identity);
-  if (!previous) {
-    rowsByPath.set(identity, { ...row, id: `file-read:${identity}` });
-    return;
-  }
-
-  const bytes = previous.bytes + row.bytes;
-  rowsByPath.set(identity, {
-    ...previous,
-    bytes,
-    sizeLabel: formatBytes(bytes),
-    readCount: previous.readCount + row.readCount,
-    ts: Math.max(previous.ts, row.ts),
-  });
+  const identity = fileReadIdentity(filePath);
+  const row = rowsByPath.get(identity) ?? {
+    id: `file-read:${identity}`,
+    filePath,
+    fileName: fileNameFromPath(filePath),
+    size: emptySizeSummary(),
+    readCount: 0,
+    ts,
+  };
+  addReadSize(row.size, bytes === null ? null : { bytes }, basis);
+  row.readCount += 1;
+  row.ts = Math.max(row.ts, ts);
+  rowsByPath.set(identity, row);
 }
 
-export function deriveLargestExactFileReads(
+export function deriveLargestFileReads(
   activityLog: PiRpcActivityEntry[],
   limit: number | null = 10,
 ): LargestFileReadsModel {
   const rowsByPath = new Map<string, LargestFileReadRow>();
-  const inferredByPath = new Map<string, LargestFileReadRow>();
-  let completedReadCount = 0;
-  let unavailableReadCount = 0;
-  let inferredReadCount = 0;
-  let unavailableInferredReadCount = 0;
   const seenCalls = new Set<string>();
   const seenInferredCalls = new Set<string>();
 
@@ -648,21 +565,7 @@ export function deriveLargestExactFileReads(
       seenInferredCalls.add(inferredKey);
       for (const read of inferredReads) {
         if (isContextLoadPath(read.path)) continue;
-        inferredReadCount += 1;
-        if (read.bytes === null) {
-          unavailableInferredReadCount += 1;
-          continue;
-        }
-        addAggregatedFileReadRow(inferredByPath, {
-          id: `file-read:inferred:${read.path}`,
-          basis: "inferred",
-          filePath: read.path,
-          fileName: fileNameFromPath(read.path),
-          bytes: read.bytes,
-          sizeLabel: `≈ ${formatBytes(read.bytes)}`,
-          readCount: 1,
-          ts: entry.ts,
-        });
+        addAggregatedFileReadRow(rowsByPath, read.path, entry.ts, read.bytes, "inferred");
       }
     }
     const key = rawId ? `${rawId}:${entry.ts}` : null;
@@ -673,10 +576,13 @@ export function deriveLargestExactFileReads(
       const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
       if (!filePath || isContextLoadPath(filePath)) continue;
       if (key) seenCalls.add(key);
-      completedReadCount += 1;
-      const row = rowFromFileReadResult(entry, filePath);
-      if (row) addAggregatedFileReadRow(rowsByPath, row);
-      else unavailableReadCount += 1;
+      addAggregatedFileReadRow(
+        rowsByPath,
+        filePath,
+        entry.ts,
+        exactBytesFromReadResult(entry),
+        "exact",
+      );
       continue;
     }
 
@@ -692,41 +598,32 @@ export function deriveLargestExactFileReads(
         null;
       if (!filePath || isContextLoadPath(filePath)) continue;
       if (key) seenCalls.add(key);
-      completedReadCount += 1;
-      const row = rowFromCompactFileReadResult(entry, filePath);
-      if (row) addAggregatedFileReadRow(rowsByPath, row);
-      else unavailableReadCount += 1;
+      addAggregatedFileReadRow(
+        rowsByPath,
+        filePath,
+        entry.ts,
+        exactBytesFromCompactReadResult(entry),
+        "exact",
+      );
     }
   }
 
-  const exactRows = Array.from(rowsByPath.values());
-  const inferredRows = Array.from(inferredByPath.values()).map((row) => ({
-    ...row,
-    sizeLabel: `≈ ${formatBytes(row.bytes)}`,
-  }));
-  const rows = [...exactRows, ...inferredRows].sort(
-    (left, right) =>
-      right.bytes - left.bytes ||
-      right.ts - left.ts ||
-      left.filePath.localeCompare(right.filePath) ||
-      left.basis.localeCompare(right.basis),
-  );
-  const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_FILE_READ_BYTES);
-  const exactQualifying = thresholdQualifying.filter((row) => row.basis === "exact").length;
-  const totalExactBytes = exactRows.reduce((total, row) => total + row.bytes, 0);
-  const totalInferredBytes = inferredRows.reduce((total, row) => total + row.bytes, 0);
+  const rows = Array.from(rowsByPath.values());
+  const thresholdQualifying = rows
+    .filter((row) => row.size.bytes >= MIN_LARGEST_FILE_READ_BYTES)
+    .sort(
+      (left, right) =>
+        right.size.bytes - left.size.bytes ||
+        right.ts - left.ts ||
+        left.filePath.localeCompare(right.filePath),
+    );
+  const sizedFileCount = rows.filter((row) => row.size.availableReads > 0).length;
+  const total = combineSizeSummaries(rows.map((row) => row.size));
   return {
     rows: limit === null ? thresholdQualifying : thresholdQualifying.slice(0, limit),
-    completedReadCount,
-    exactReadCount: exactRows.length,
-    unavailableReadCount,
-    totalExactBytes,
-    totalExactSizeLabel: formatBytes(totalExactBytes),
-    belowThresholdExactReadCount: exactRows.length - exactQualifying,
-    inferredReadCount,
-    inferredFileCount: inferredRows.length,
-    unavailableInferredReadCount,
-    totalInferredBytes,
-    totalInferredSizeLabel: `≈ ${formatBytes(totalInferredBytes)}`,
+    completedReadCount: total.availableReads + total.unavailableReads,
+    sizedFileCount,
+    belowThresholdFileCount: sizedFileCount - thresholdQualifying.length,
+    total,
   };
 }

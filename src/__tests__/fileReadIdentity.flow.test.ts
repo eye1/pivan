@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { rememberToolInfo, takeToolInfo } from "../features/session-events/domain/toolMetadata";
-import { deriveLargestExactFileReads } from "../features/cockpit/domain/cockpitGeneral";
+import { deriveLargestFileReads } from "../features/cockpit/domain/cockpitGeneral";
 import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { createTestStore } from "./factories/store";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -79,27 +79,26 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       ts: 4,
     },
   ];
-  const model = deriveLargestExactFileReads(log, null);
+  const model = deriveLargestFileReads(log, null);
   expect(model.rows).toHaveLength(3);
   expect(
     model.rows.find((row) => row.filePath === "/origin/docs/file with spaces.md"),
   ).toMatchObject({
-    bytes: partBytes * 2,
+    size: { bytes: partBytes * 2 },
     readCount: 2,
     id: "file-read:/origin/docs/file with spaces.md",
   });
   expect(model).toMatchObject({
     completedReadCount: 4,
-    exactReadCount: 3,
-    totalExactBytes: partBytes * 2 + otherBytes * 2,
-    unavailableReadCount: 0,
-    belowThresholdExactReadCount: 0,
+    sizedFileCount: 3,
+    total: { bytes: partBytes * 2 + otherBytes * 2, unavailableReads: 0 },
+    belowThresholdFileCount: 0,
   });
-  expect(deriveLargestExactFileReads(log, 1).rows).toHaveLength(1);
+  expect(deriveLargestFileReads(log, 1).rows).toHaveLength(1);
 });
 
 it("normalizes the aggregate identity without rewriting the actual opener path", () => {
-  const model = deriveLargestExactFileReads(
+  const model = deriveLargestFileReads(
     ["/ws/./src/file.md", "/ws/src/file.md"].map((filePath, index) => ({
       type: "tool-result",
       toolUseId: `read-${index}`,
@@ -116,7 +115,7 @@ it("normalizes the aggregate identity without rewriting the actual opener path",
   expect(model.rows[0]).toMatchObject({
     filePath: "/ws/./src/file.md",
     id: "file-read:/ws/src/file.md",
-    bytes: partBytes * 2,
+    size: { bytes: partBytes * 2 },
     readCount: 2,
   });
 });
@@ -130,7 +129,7 @@ it("never infers a base or folds case, parent traversal or different roots", () 
     "./file.md",
     "/one/link/../file.md",
   ];
-  const model = deriveLargestExactFileReads(
+  const model = deriveLargestFileReads(
     paths.map((filePath, index) => ({
       type: "tool-result",
       toolUseId: `read-${index}`,
@@ -144,5 +143,5 @@ it("never infers a base or folds case, parent traversal or different roots", () 
     null,
   );
   expect(model.rows).toHaveLength(paths.length);
-  expect(model.totalExactBytes).toBe((MIN_LARGEST_FILE_READ_BYTES + 1) * paths.length);
+  expect(model.total.bytes).toBe((MIN_LARGEST_FILE_READ_BYTES + 1) * paths.length);
 });
