@@ -11,7 +11,8 @@ vi.mock("node:child_process", async () => {
   return { execFile: Object.assign(() => undefined, { [promisify.custom]: probe }) };
 });
 
-const line = 'CHECKLIST: 0/1 ticked; next 1/1 "Finish"; checklist.md last changed just now.';
+const line =
+  'CHECKLIST: 0/1 ticked; next 1/1 "Finish"; checklist.md last changed just now. Note from Pivan, not tool output: tick anything already finished (pivan-harness checklist check <checklist> <phase>/<item>); if nothing is, carry on.';
 const ordinary = [{ type: "text" as const, text: "original result" }];
 let root: string | undefined;
 
