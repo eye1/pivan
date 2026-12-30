@@ -15,8 +15,7 @@ RESUME_NEEDS_ASSISTANT = "Only an epic assistant can use `--resume`; otherwise u
 HELP = """Request a session or chain change. Only the Pivan app checks consent and launches.
 
 Modes (after the task path):
-  Start (no flag)        Epic assistant starts a created or watched task. Duty may start
-                         an eligible Autostart task or one it reopened or repaired.
+  Start (no flag)        Epic assistant, Duty included, starts a created or watched task.
   --resume               Epic assistant opens the retained worker without sending a prompt.
                          Explicit choices need confirmation. Never start your own worker.
   --review --stdin       Review a Done task; pass the operator's original request (1–8192 bytes).
@@ -24,12 +23,9 @@ Modes (after the task path):
   --approve-chain        Approve the declared chain from this predecessor.
   --revoke               Revoke the approved chain from this predecessor.
 
-Review and friction need an in-scope epic assistant, Duty or --operator-message.
+Review and friction need an in-scope epic assistant or --operator-message.
 --operator-message latest (or a native message ID) must name the action and target.
-From Duty it starts, reviews or inspects any task in Duty's epic that no live epic
-assistant watches, listed or not.
-For chain changes an epic assistant needs all affected tasks in scope. Duty may approve,
-not revoke, a chain of eligible Autostart tasks.
+For chain changes an epic assistant needs all affected tasks in scope.
 Model/thinking choices apply to session launch, not chains. Omitted choices use defaults;
 rejected choices stop before task input. A reopened task's idle worker isn't an owner.
 

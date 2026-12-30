@@ -142,7 +142,7 @@ The record lives in the app-owned session watch store and survives restarts. It 
 - **Partial answers.** A watcher's `Questionnaire answers:` closes each form it answers, wholly or partly, and shows as answered by it; the planner asks the rest again.
 - **Closing.** When a watcher closes the planning tab the operator is viewing, the view moves to the watcher's tab, at its newest message.
 - **Takeover.** If the chosen assistant is not live when a planner turn settles, or the Duty tab was closed, Duty (if on) opens and takes the planner. A turn goes to one watcher. The operator can always answer in the planning tab.
-- **Duty off or stopped.** With Duty off there is no new delivery or Duty decision, and creations from before it is turned on again are not picked up. **Stop** in the Duty tab ends its permission; no replacement starts behind it.
+- **Duty off.** Planner turns and new work are no longer handed to Duty, and creations from before it is turned on again are not picked up. Tickets it already watches still reach it.
 
 The assistant also watches each published ticket and owns review and friction. It checks the plan against the request before Start. If it closes before Start, Duty may take over only when the task qualifies under its normal rules.
 

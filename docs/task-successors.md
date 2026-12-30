@@ -72,8 +72,6 @@ pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task
 A specific native message ID may replace `latest`. The request binds that message, exact target, task directory identity, action and immutable request ID. A helper-supplied Boolean, copied evidence file or foreign channel cannot create native operator-message provenance; reopening or switching a session does not reuse earlier grants. Native code enforces provenance and execution gates; it does **not** independently determine the natural-language meaning. The model must not use an unrelated message to authorize another target. Only the most recent 64 operator-message references remain live; older records remain evidence, not renewed permission. Session switching invalidates the old channel without blocking ordinary chat.
 
 The model and thinking flags are independently optional; omit either to use its normal App Settings/Pi default. Model identity is `provider/model`, and model IDs may contain further slashes. Thinking uses Pi's `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` vocabulary; actual support depends on the active model. These flags apply to operator-message immediate starts and scoped coordinator Start/Resume, not chain approval/revocation. The flags are choices, not Start consent.
-From a [duty session](session-event-workflows.md#duty), a named Start, review or friction launch is the operator's own request: it needs no open item, Autostart choice or `Start held` removal, works while Duty is off or stopped and records no `Started by`. Claim and spawn keep it to Duty's epic and to tasks no live epic assistant watches; a claim refusal leaves the card unchanged.
-
 A failed launch requested by any session shows one notification that names the task, and says to check its session first when the launch may have happened.
 
 After a successful immediate Start or direct operator-message chain approval, the caller [watches the named task](session-event-workflows.md#watch-a-task-and-message-its-session) unless it passes `--no-subscribe`. Revocation does not change watches.
@@ -97,8 +95,6 @@ pivan-harness task-start <task> --review --stdin [--operator-message latest] [--
 ```
 
 Launches a reviewer for a Done task under the [review guide](../src-tauri/harness-skills/.agents/skills/task/review.md), with the operator's original request on stdin (1 to 8192 UTF-8 bytes). Authority is that of Start: an epic assistant within its created or watched tasks, or an operator message naming any task. Model choice, outcomes, `--no-subscribe` and unchanged navigation also follow Start.
-
-A live [duty session](session-event-workflows.md#duty) has narrower limits.
 
 A review needs a Done checklist status, checked at claim and again before spawn, and no pending Stop or Pause. A task has at most one live reviewer: another request reports `live-session` with role `review`, on both authority routes.
 
