@@ -553,11 +553,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
       const selectionFailure = error instanceof StartSelectionError ? error.message : undefined;
-      let message =
-        selectionFailure ??
-        (taskStartClaim || successorRequestId
-          ? errorReason(error)
-          : formatError(error, "start Kanban task run"));
+      let message = errorReason(error);
       if (selectionFailure && !(error instanceof StartModelError)) {
         try {
           const tracePath = taskFilePath(task, "trace.md");
@@ -740,7 +736,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       await facts.refreshWorkspace();
       facts.error(null);
     } catch (error) {
-      throw taskStartClaim ? errorReason(error) : formatError(error, "resume Kanban task run");
+      throw errorReason(error);
     }
   }
   return {

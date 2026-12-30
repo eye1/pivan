@@ -510,7 +510,7 @@ describe("connected Kanban workflow baseline", () => {
     await expect(
       store.dispatch(resumeKanbanSchedulerDispatcher({ task: snapshot })).unwrap(),
     ).rejects.toBe(
-      "Task is finalized, cancelled, already live, or has no recorded session to resume.",
+      `${task.id} did not resume: Task is finalized, cancelled, already live, or has no recorded session to resume.`,
     );
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(piRpcSendInput).not.toHaveBeenCalled();
@@ -527,7 +527,9 @@ describe("connected Kanban workflow baseline", () => {
       coldStore
         .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
         .unwrap(),
-    ).rejects.toBe("Failed to resume Kanban task run: Resume refused: existing live Pivan worker");
+    ).rejects.toBe(
+      `${task.id} may not have resumed: Resume refused: existing live Pivan worker. Check its session before resuming it again.`,
+    );
     expect(piRpcStartSession).toHaveBeenCalledWith(
       expect.any(String),
       undefined,
