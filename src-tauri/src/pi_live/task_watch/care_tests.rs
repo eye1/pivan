@@ -161,7 +161,7 @@ impl World {
                 .iter()
                 .filter_map(|entry| match entry {
                     Queued::Event(event) => Some(event.as_ref().clone()),
-                    _ => None,
+                    Queued::Message { .. } | Queued::Notice(_) => None,
                 })
                 .collect()
         })
@@ -175,7 +175,7 @@ impl World {
                 .iter()
                 .filter_map(|entry| match entry {
                     Queued::Notice(text) => Some(text.clone()),
-                    _ => None,
+                    Queued::Message { .. } | Queued::Event(_) => None,
                 })
                 .collect()
         })

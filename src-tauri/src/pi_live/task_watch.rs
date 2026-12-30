@@ -681,28 +681,16 @@ fn route_idle(
         return Ok(Vec::new());
     };
     subscribers.remove(&binding.transcript);
-    let mut wake = Vec::new();
-    let watcher = listener
-        .as_ref()
-        .and_then(|listener| listener.watcher.as_deref());
-    if let Some(watcher) = watcher {
-        let watcher = Binding {
-            transcript: watcher.to_owned(),
-            ..binding.clone()
-        };
-        duty::heard_planner(&mut handles, &watcher, &binding.transcript);
-    }
-    if let Some(watcher) = watcher.filter(|_| ended_with == "normal") {
-        if creator_ready::settle(&binding, watcher, &response)? {
-            subscribers.remove(watcher);
-            wake.extend(restore(&mut handles, &binding, watcher));
-            let target = Binding {
-                transcript: watcher.to_owned(),
-                ..binding.clone()
-            };
-            duty::plan_announced(&mut handles, &binding.store, &target, &binding.transcript);
-        }
-    }
+    let mut wake = match &listener {
+        Some(listener) => heard_by_watcher(
+            &mut handles,
+            &binding,
+            listener,
+            (ended_with == "normal").then_some(&response),
+            &mut subscribers,
+        )?,
+        None => Vec::new(),
+    };
     let event = idle_event(
         &binding,
         task,
@@ -712,6 +700,52 @@ fn route_idle(
         ended_with,
         response,
     );
+    let retained = deliver_idle(&mut handles, sid, &binding, subscribers, &event, &mut wake);
+    drop(handles);
+    if let Some(epic) = listener.and_then(|listener| listener.waiting_epic) {
+        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
+            workspace: binding.workspace,
+            epic,
+        });
+    }
+    retained.map(|()| wake)
+}
+
+fn heard_by_watcher(
+    handles: &mut HashMap<String, PiRpcSessionHandle>,
+    binding: &Binding,
+    listener: &care::Listener,
+    final_reply: Option<&turn::Response>,
+    subscribers: &mut BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let Some(watcher) = listener.watcher.as_deref() else {
+        return Ok(Vec::new());
+    };
+    let target = Binding {
+        transcript: watcher.to_owned(),
+        ..binding.clone()
+    };
+    duty::heard_planner(handles, &target, &binding.transcript);
+    let Some(reply) = final_reply else {
+        return Ok(Vec::new());
+    };
+    if !creator_ready::settle(binding, watcher, reply)? {
+        return Ok(Vec::new());
+    }
+    subscribers.remove(watcher);
+    let wake = restore(handles, binding, watcher);
+    duty::plan_announced(handles, &binding.store, &target, &binding.transcript);
+    Ok(wake.into_iter().collect())
+}
+
+fn deliver_idle(
+    handles: &mut HashMap<String, PiRpcSessionHandle>,
+    sid: &str,
+    binding: &Binding,
+    subscribers: BTreeSet<String>,
+    event: &IdleEvent,
+    wake: &mut Vec<String>,
+) -> Result<(), String> {
     let mut offline = Vec::new();
     for subscriber in subscribers {
         let target = Binding {
@@ -735,24 +769,15 @@ fn route_idle(
             offline.push(subscriber);
         }
     }
-    let retained = if offline.is_empty() {
-        Ok(())
-    } else {
-        store::update(&binding.store, &binding.workspace, |w| {
-            for subscriber in offline {
-                w.retain(&subscriber, event.clone());
-            }
-            Ok(())
-        })
-    };
-    drop(handles);
-    if let Some(epic) = listener.and_then(|listener| listener.waiting_epic) {
-        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
-            workspace: binding.workspace,
-            epic,
-        });
+    if offline.is_empty() {
+        return Ok(());
     }
-    retained.map(|()| wake)
+    store::update(&binding.store, &binding.workspace, |w| {
+        for subscriber in offline {
+            w.retain(&subscriber, event.clone());
+        }
+        Ok(())
+    })
 }
 
 fn restore(
