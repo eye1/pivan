@@ -2,9 +2,10 @@ import type { ReactNode, Ref } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { formatToolResultMeta, getToolDisplayInfo } from "../../../shared/pi";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import {
   interactionProtocolKey,
-  watcherAnswerLabel,
+  settledAnswerLabel,
   type AnswerSource,
 } from "../domain/openQuestionnaire";
 import {
@@ -79,7 +80,16 @@ function QuestionnaireBody({
         : undefined;
   return (
     <div className="pi-entry-body pi-tool-body">
-      {watcherAnswerLabel(answerSource) ? (
+      {answerSource === "chat" ? (
+        <>
+          <span>See your reply in this conversation.</span>
+          <ul>
+            {payload?.questions.map((question) => (
+              <li key={question.id}>{question.prompt}</li>
+            ))}
+          </ul>
+        </>
+      ) : settledAnswerLabel(answerSource) ? (
         <span>See the attributed decision in this conversation.</span>
       ) : (
         <QuestionnaireToolWidget
@@ -139,7 +149,7 @@ function QuestionnaireProtocolDetails({
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {watcherAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
+            {settledAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>
           {summaryControl}
         </>
@@ -191,7 +201,7 @@ export function QuestionnaireToolPairEntry({
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {watcherAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
+            {settledAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>
           <ToolRouteIndicator
             status={tr.isError ? "error" : "done"}
@@ -211,7 +221,7 @@ export function QuestionnaireToolPairEntry({
 }
 
 export function InteractionProtocolEntry({
-  entry,
+  entry: saved,
   index,
   protocolParts,
   copyAssistantReply = false,
@@ -234,6 +244,7 @@ export function InteractionProtocolEntry({
   onInspectMessage?: (target: AiActivityMessageTarget) => void;
 } & ActivityQuestionnaireProps &
   ActivityQuickReplyProps) {
+  const entry = { ...saved, delta: hideAnsweredMarks(saved.delta) };
   const hasNonProtocolText = protocolParts.some(
     (part) => part.type === "text" && part.text.trim().length > 0,
   );
@@ -254,7 +265,7 @@ export function InteractionProtocolEntry({
         instanceKey={key}
         payload={payload}
         summaryControl={<MessageTraceControl entry={entry} onInspect={onInspectMessage} />}
-        defaultOpen={!collapsed}
+        defaultOpen={!collapsed && !settledAnswerLabel(formProps.answersByKey?.get(key))}
       />
     );
   }
@@ -326,7 +337,7 @@ export function InteractionProtocolEntry({
             payload={part.payload}
             defaultOpen={
               key === formProps.openQuestionnaireKey ||
-              (recent && !watcherAnswerLabel(formProps.answersByKey?.get(key)))
+              (recent && !settledAnswerLabel(formProps.answersByKey?.get(key)))
             }
           />
         );

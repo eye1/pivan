@@ -122,6 +122,7 @@ export type PiRpcSessionState = ContextFacts &
     linkedBriefPath?: string;
     openQuestions?: number;
     watcherWaiting?: PiWatcher;
+    watcherWaitingText?: string;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -753,10 +754,12 @@ export const piRpcSlice = createSlice({
 
     watcherWaitingChanged(
       state,
-      action: PayloadAction<{ sessionId: string; watcher?: PiWatcher }>,
+      action: PayloadAction<{ sessionId: string; watcher?: PiWatcher; text?: string }>,
     ) {
       const session = state.sessions[action.payload.sessionId];
-      if (session) session.watcherWaiting = action.payload.watcher;
+      if (!session) return;
+      session.watcherWaiting = action.payload.watcher;
+      session.watcherWaitingText = action.payload.text;
     },
 
     activityLoaded: loadActivityHistory,

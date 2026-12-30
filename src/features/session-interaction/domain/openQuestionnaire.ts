@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { answeredMarks, hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import { trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
 import {
   QUESTIONNAIRE_ANSWERS_PREFIX,
@@ -21,10 +22,11 @@ type OpenQuestionnaire = InteractionLocation & { payload: QuestionnairePayload }
 type OpenQuickReplies = InteractionLocation & { labels: string[] };
 
 export type PiWatcher = "coordinator" | "duty";
-export type AnswerSource = "operator" | PiWatcher | `${PiWatcher}-partial`;
+export type AnswerSource = "operator" | "chat" | PiWatcher | `${PiWatcher}-partial`;
 
-export function watcherAnswerLabel(source: AnswerSource | undefined): string | undefined {
+export function settledAnswerLabel(source: AnswerSource | undefined): string | undefined {
   if (!source || source === "operator") return;
+  if (source === "chat") return "Answered in chat";
   const by = source.startsWith("duty") ? "Duty" : "coordinator";
   return `${source.endsWith("-partial") ? "Partly answered" : "Answered"} by ${by}`;
 }
@@ -115,6 +117,8 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
   const answersByKey = new Map<string, AnswerSource>();
   const questionnaireAnswerKeys = new Map<number, string>();
   const draftableKeys = new Set<string>();
+  const answeredKeys = new Map<number, string[]>();
+  const heardKeys = new Set<string>();
   let latestKey: string | undefined;
 
   function register(location: InteractionLocation, payload: QuestionnairePayload) {
@@ -128,16 +132,34 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
     openReplies = undefined;
   }
 
+  function hearOperator() {
+    for (const key of pending.keys()) heardKeys.add(key);
+  }
+
+  function settleMarked(ids: string[], index: number) {
+    const marked = new Set(ids);
+    const newest = [...pending.values()].reverse().find(({ payload }) => {
+      const asked = new Set(payload.questions.map(({ id }) => id));
+      return asked.size === marked.size && ids.every((id) => asked.has(id));
+    });
+    if (newest && heardKeys.has(newest.key)) settle(newest.key, "chat", index);
+  }
+
   function settle(key: string | undefined, source: AnswerSource, index: number) {
     if (key === undefined || !pending.delete(key)) return;
     draftableKeys.delete(key);
     answersByKey.set(key, source);
     if (source === "operator") questionnaireAnswerKeys.set(index, key);
+    if (source === "chat") answeredKeys.set(index, [...(answeredKeys.get(index) ?? []), key]);
   }
 
   for (const [index, entry] of log.entries()) {
+    if (entry.type === "compact") {
+      for (const key of entry.answeredKeys ?? []) settle(key, "chat", index);
+    }
     if (entry.type === "text") {
-      const parts = parseInteractionMessageParts(entry.delta);
+      for (const ids of answeredMarks(entry.delta)) settleMarked(ids, index);
+      const parts = parseInteractionMessageParts(hideAnsweredMarks(entry.delta));
       if (!parts) continue;
       partsByIndex.set(index, parts);
       for (const [partIndex, part] of parts.entries()) {
@@ -169,14 +191,19 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
           index,
         );
       }
+      hearOperator();
       draftableKeys.clear();
     } else if (entry.type === "compact" && entry.originalType === "user-input") {
       retireReplies();
       settle(entry.questionnaireAnswerKey, "operator", index);
+      hearOperator();
       draftableKeys.clear();
     } else if (pending.size || openReplies) {
       const decisions = deliveryDecisions(entry);
-      if (decisions.length) retireReplies();
+      if (decisions.length) {
+        retireReplies();
+        hearOperator();
+      }
       for (const { text, by } of decisions) {
         if (!by || !text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)) continue;
         for (const { key, source } of watcherSettlements(pending.values(), text, by)) {
@@ -193,6 +220,7 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
     partsByIndex,
     answersByKey,
     questionnaireAnswerKeys,
+    answeredKeys,
     questionnaireIndexes,
     draftableKeys,
   };
@@ -210,8 +238,9 @@ export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivity
     activeReplyRows: keepFull,
     questionnaireIndexes,
     questionnaireAnswerKeys,
+    answeredKeys,
   } = planOpenInteractions(log);
-  const options = { questionnaireIndexes, questionnaireAnswerKeys, keepFull };
+  const options = { questionnaireIndexes, questionnaireAnswerKeys, answeredKeys, keepFull };
   if (!openQuestion) return trimAndCompactActivity(log, options);
   const { index } = openQuestion;
   keepFull.add(index);

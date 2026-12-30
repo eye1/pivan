@@ -328,6 +328,7 @@ export function createPiRpcEventRouter(
             payload.message === "duty" || payload.message === "coordinator"
               ? payload.message
               : undefined,
+          text: payload.content,
         });
         return;
       }

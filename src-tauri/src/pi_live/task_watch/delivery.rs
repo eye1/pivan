@@ -281,6 +281,7 @@ impl PiRpcSessionHandle {
                     sid,
                     "task_session_delivery",
                     delivery.prompt,
+                    None,
                     Some(delivery.display),
                 );
             }
