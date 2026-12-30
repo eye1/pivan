@@ -514,12 +514,13 @@ describe("Kanban board wiring", () => {
     expect(branchContext.getByText(/pivan \/ feature · Feature worktree/)).toBeVisible();
     expect(branchContext.getByText(/base main · 1 PR/)).toBeVisible();
     const evidence = within(detail.getByRole("region", { name: "PR/CI section" }));
-    const link = evidence.getByRole("link", { name: url });
+    const link = evidence.getByRole("link", { name: "Pull request #5" });
     expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("title", url);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
     expect(evidence.getByLabelText("Repository PR and CI evidence")).toHaveTextContent(
-      "review clean · CI green",
+      "#5 · Clean · CI green",
     );
     expect(detail.queryByText(/\/ws\/other\/checklist\.md/)).toBeNull();
     expect(detail.queryByLabelText("Current blockers and gates")).toBeNull();

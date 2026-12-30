@@ -60,9 +60,10 @@ it("shows migrated Done metadata and original PRs without Start/Resume", () => {
       onResumeDispatcher={onResumeDispatcher}
     />,
   );
-  expect(
-    screen.getByRole("link", { name: "https://github.com/eye1/pivan/pull/352" }),
-  ).toHaveAttribute("href", "https://github.com/eye1/pivan/pull/352");
+  expect(screen.getByRole("link", { name: "Pull request #352" })).toHaveAttribute(
+    "href",
+    "https://github.com/eye1/pivan/pull/352",
+  );
   expect(screen.getByText(/CI failed/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Resume|Start|Retry|Reopen/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "kanban.json" }));

@@ -97,9 +97,7 @@ describe.each(["kanban", "cockpit"] as const)("%s direct Details inventory", (mo
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Refresh workspace Git context" }));
     await screen.findByText("Task worktree unavailable");
-    expect(
-      screen.getAllByRole("link", { name: "https://github.com/example/pivan/pull/885" }).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Pull request #885" }).length).toBeGreaterThan(0);
     expect(store.getState().git.selectedDiffPath).toBe("/keep-selected");
     unmount();
     expect(store.getState().git.detailsObservations).toEqual({});
