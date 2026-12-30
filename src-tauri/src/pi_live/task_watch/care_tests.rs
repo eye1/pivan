@@ -266,7 +266,7 @@ impl World {
             &mut handles,
             sid,
             &binding,
-            close::Target {
+            close::Target::Helper {
                 task: task.map(str::to_owned),
                 creator_request_id: request.map(str::to_owned),
                 role: task.map(|_| super::super::Role::Planning),

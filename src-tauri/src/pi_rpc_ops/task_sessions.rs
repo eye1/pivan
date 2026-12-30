@@ -1,4 +1,4 @@
-use super::{default_session_dir_for_cwd, kanban_session_stem};
+use super::default_session_dir_for_cwd;
 use pivan_domain::task::identity::valid_task_folder_path;
 use pivan_domain::task::metadata::{parse_kanban_metadata, KanbanMetadata};
 use pivan_domain::task::session_details::{
@@ -6,38 +6,18 @@ use pivan_domain::task::session_details::{
     SavedSession, SessionDetailsBuilder, SessionPlace, SessionRole, SessionRow, TaskSession,
     TaskSessionDetails,
 };
+use pivan_domain::task::worker_transcript::{
+    is_earlier_worker_than, matching_run_id, task_session,
+};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
-
-fn matching_run_id<'a>(filename: &'a str, epic: &str, task: &str) -> Option<&'a str> {
-    let stem = filename.strip_suffix(".jsonl")?;
-    let (run_id, tail) = stem.strip_prefix("kanban__")?.split_once("__attempt-")?;
-    let (attempt, _) = tail.split_once("__")?;
-    (kanban_session_stem(run_id, attempt.parse().ok()?, epic, task) == stem).then_some(run_id)
-}
-
-fn task_session(filename: &str, epic: &str, task: &str) -> Option<bool> {
-    let run_id = matching_run_id(filename, epic, task)?;
-    let review = run_id.starts_with("review-");
-    (review || run_id.starts_with("workflow-")).then_some(review)
-}
 
 pub(crate) fn is_earlier_worker(task: &str, transcript: &str) -> bool {
     let Some((_, Some(recorded))) = crate::task_start::recorded_worker_link(task) else {
         return false;
     };
-    let name = |path: &str| Path::new(path).file_name()?.to_str().map(str::to_owned);
-    let folder = |path: Option<&Path>| path?.file_name()?.to_str().map(str::to_owned);
-    let task = Path::new(task);
-    let Some(((epic, task), transcript)) = folder(task.parent())
-        .zip(folder(Some(task)))
-        .zip(name(transcript))
-    else {
-        return false;
-    };
-    name(&recorded).as_ref() != Some(&transcript)
-        && task_session(&transcript, &epic, &task) == Some(false)
+    is_earlier_worker_than(task, transcript, &recorded)
 }
 
 fn open_regular(path: &Path) -> io::Result<File> {

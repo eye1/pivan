@@ -97,9 +97,16 @@ pub fn check_start(action: &str, target: StartTarget) -> Result<(), &'static str
     Ok(())
 }
 
-pub fn may_close(role: Role, started_here: bool) -> bool {
-    match role {
-        Role::Review | Role::Friction | Role::Planning => started_here,
-        Role::Implementation => false,
+#[derive(Clone, Copy, Debug)]
+pub enum CloseTarget {
+    Helper(Role),
+    ReplacedWorker,
+}
+
+pub fn may_close(target: CloseTarget, started_here: bool) -> bool {
+    match target {
+        CloseTarget::Helper(Role::Implementation) => false,
+        CloseTarget::Helper(Role::Review | Role::Friction | Role::Planning)
+        | CloseTarget::ReplacedWorker => started_here,
     }
 }

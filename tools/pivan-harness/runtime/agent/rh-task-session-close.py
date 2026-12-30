@@ -10,20 +10,26 @@ from task_watch import request
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-session-close",
-        description="Ask the app to close one created or watched helper. For epic assistants.",
+        description="Close one eligible tab as an epic assistant or Duty, without deleting its transcript.",
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
     target.add_argument("--creator", metavar="REQUEST_ID", help="Watched creator request before publication")
-    parser.add_argument("--role", choices=("planning", "implementation", "review", "friction"), help="Select task role")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--role", choices=("planning", "implementation", "review", "friction"), help="Select task role")
+    mode.add_argument("--replaced", action="store_true", help="Close an earlier worker, never the live follow-up; Duty must have started the follow-up")
+    parser.add_argument("--transcript", metavar="PATH", help="With --replaced, select the exact earlier transcript you reviewed")
     args = parser.parse_args(argv)
-    if args.creator is not None and args.role is not None:
-        parser.error("--role applies only to a task target")
-    payload = {"action": "close"}
-    if args.creator is not None:
-        payload["creatorRequestId"] = args.creator
+    if args.creator is not None and (args.role is not None or args.replaced):
+        parser.error("--role and --replaced apply only to a task target")
+    if args.transcript is not None and not args.replaced:
+        parser.error("--transcript requires --replaced")
+    if args.replaced:
+        payload = {"action": "close-replaced", "task": str(args.task), "transcript": args.transcript}
+    elif args.creator is not None:
+        payload = {"action": "close", "creatorRequestId": args.creator}
     else:
-        payload.update(task=str(args.task), role=args.role)
+        payload = {"action": "close", "task": str(args.task), "role": args.role}
     try:
         result = request(payload, wait=12)
     except ValueError as error:

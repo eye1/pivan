@@ -53,6 +53,10 @@ enum Request {
         creator_request_id: Option<String>,
         role: Option<Role>,
     },
+    CloseReplaced {
+        task: String,
+        transcript: Option<String>,
+    },
     Message(Message),
     SessionEpic {
         #[serde(rename = "epicId")]
@@ -242,6 +246,7 @@ fn announce_capabilities(directory: &Path) -> Result<(), String> {
         ("creator-message.json", "creatorMessage"),
         ("message-selection.json", "taskMessageSelection"),
         ("session-close.json", "sessionClose"),
+        ("session-close-replaced.json", "sessionCloseReplaced"),
         ("session-epic.json", "sessionEpic"),
         ("session-brief.json", "sessionBrief"),
         ("duty.json", "dutySession"),
@@ -502,15 +507,24 @@ fn apply(
             creator_request_id,
             role,
         } => {
-            let target = close::Target {
-                task,
-                creator_request_id,
-                role,
-            };
-            match close::prepare(handles, sid, binding, target) {
-                Ok(offer) => return Ok(later(FollowUp::Close(offer))),
-                Err(reason) => close::refused(None, &reason),
-            }
+            return Ok(close_offer(
+                handles,
+                sid,
+                binding,
+                close::Target::Helper {
+                    task,
+                    creator_request_id,
+                    role,
+                },
+            ))
+        }
+        Request::CloseReplaced { task, transcript } => {
+            return Ok(close_offer(
+                handles,
+                sid,
+                binding,
+                close::Target::Replaced { task, transcript },
+            ))
         }
         Request::DutyList => return Ok(later(FollowUp::DutyRead)),
         Request::DutyRepair { run_id } => {
@@ -631,6 +645,18 @@ impl Message {
             reference,
             duty: caller.duty.is_some(),
         })
+    }
+}
+
+fn close_offer(
+    handles: &mut Handles,
+    sid: &str,
+    binding: &Binding,
+    target: close::Target,
+) -> (Value, Option<FollowUp>) {
+    match close::prepare(handles, sid, binding, target) {
+        Ok(offer) => later(FollowUp::Close(offer)),
+        Err(reason) => (close::refused(None, &reason), None),
     }
 }
 

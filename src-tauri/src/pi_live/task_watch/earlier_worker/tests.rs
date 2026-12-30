@@ -1,6 +1,6 @@
 use super::super::{
-    channel::on_task, coordinator::StartWatch, idle_audience, tests::assist, Binding, InputHold,
-    Role,
+    channel::on_task, close::Target, coordinator::StartWatch, idle_audience, permission::Caller,
+    tests::assist, Binding, InputHold, Role,
 };
 use super::set_aside;
 use crate::pi_rpc_ops::{
@@ -396,6 +396,64 @@ fn a_replaced_conversation_does_not_take_the_task_back() {
         Some(world.task_text())
     );
     assert!(!world.lock_is_free());
+}
+
+#[test]
+fn close_replaced_finds_the_original_both_after_handoff_and_after_resume() {
+    let _env = env_guard();
+    let mut world = World::new();
+    let (id, _) = world.claim();
+    world.set_aside(&world.earlier(&id)).unwrap();
+    world.worker("second", "new");
+    world.board("second", "new", "Running", "running");
+    let target = Target::Replaced {
+        task: TASK.into(),
+        transcript: None,
+    };
+    let close_target = |world: &World| {
+        let handles = world.state.0.lock().unwrap();
+        Caller::of(&handles["caller"])
+            .unwrap()
+            .close_target(&handles, &world.binding(), &target)
+            .map(str::to_owned)
+    };
+    assert_eq!(close_target(&world).unwrap(), "original");
+
+    drop(world.state.0.lock().unwrap().remove("original").unwrap());
+    world.children[1].wait().unwrap();
+    assert!(close_target(&world)
+        .unwrap_err()
+        .contains("No live replaced worker"));
+    let owner = world.owner("restored");
+    let transcript = world.transcript("old");
+    owner
+        .transcript(PathBuf::from(&transcript).as_path())
+        .unwrap();
+    let mut command = Command::new("/bin/cat");
+    owner.inherit(&mut command).unwrap();
+    world.register("restored", &mut command);
+    let shell_context = world.workspace.join("restored.sh");
+    let binding = Binding {
+        transcript,
+        ..world.binding()
+    };
+    world.on("restored", |handle| {
+        handle.task_watch.binding = Some(binding);
+        handle.shell_context_path = Some(shell_context);
+        handle.ownership = Some(owner);
+    });
+    update_pi_rpc_shell_context(
+        "restored",
+        Some(PiRpcShellContextInput {
+            task_path: Some(world.task_text().to_owned()),
+            ..Default::default()
+        }),
+        &world.state.0,
+    )
+    .unwrap();
+    assert_eq!(close_target(&world).unwrap(), "restored");
+    assert_eq!(world.task_of("restored"), None);
+    assert_eq!(world.task_of("second").as_deref(), Some(world.task_text()));
 }
 
 #[test]
