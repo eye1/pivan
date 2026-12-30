@@ -91,7 +91,10 @@ def quiet_lines(task_dir: Path, workspace: Path, since_ms: int, file_changed: bo
     if (task_dir / "kanban.json").is_symlink():
         return []
     lines = collect(task_dir, only_pending=True)
-    return lines if lines and (file_changed or changed_since(task_dir, workspace, since_ms)) else []
+    if not lines or not (file_changed or changed_since(task_dir, workspace, since_ms)):
+        return []
+    return [lines[0] + " Note from Pivan, not tool output: tick anything already finished "
+            "(pivan-harness checklist check <checklist> <phase>/<item>); if nothing is, carry on."]
 
 
 def emit(task_dir: Path, event: str | None = None) -> None:
