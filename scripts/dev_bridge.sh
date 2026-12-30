@@ -670,6 +670,7 @@ Limit: this reaches only commands the bridge already implements. It is not arbit
   commands documented for raw use are on the scenario pages under docs/dev-bridge/.
 Example:
   scripts/dev_bridge.sh raw '{"type":"get-window-bounds"}'
+  scripts/dev_bridge.sh raw '{"type":"set-window-bounds","width":2160,"height":1440}'  # physical pixels
 HELP
       ;;
     *)
