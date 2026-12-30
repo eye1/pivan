@@ -39,7 +39,6 @@ describe("deriveAiSessionContext", () => {
         size: expect.objectContaining({ lines: 2, chars: 10, bytes: 10 }),
       }),
     );
-    expect(result.markdownReads.map((read) => read.path)).toEqual([paths[4]]);
   });
 
   it("derives latest assistant message, thinking messages, failed tools, commands, and deduped context reads", () => {
@@ -337,14 +336,6 @@ describe("deriveAiSessionContext", () => {
     );
     expect(context.contextLoads.some((load) => load.path.includes("/src/skills/"))).toBe(false);
     expect(context.contextLoads.some((load) => load.path.endsWith("/plugins.json"))).toBe(false);
-    expect(context.markdownReads).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: "/workspace/src/skills/example/task-state.md" }),
-      ]),
-    );
-    expect(context.markdownReads.some((read) => read.path.endsWith("/rh-task/task-state.md"))).toBe(
-      false,
-    );
   });
 
   it("classifies canonical Pivan task and epic files as path-scoped context loads", () => {
@@ -528,14 +519,6 @@ describe("deriveAiSessionContext", () => {
     expect(context.contextLoads.some((load) => load.path.endsWith("/content/kanban.json"))).toBe(
       false,
     );
-    expect(context.markdownReads).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: "/ws/epics/E0007-repohub-gui/README.md" }),
-        expect.objectContaining({
-          path: "/ws/epics/E0007-repohub-gui/T0744-context/content/plan.md",
-        }),
-      ]),
-    );
   });
 
   it("aggregates repeated Pivan file reads by concrete path", () => {
@@ -704,120 +687,6 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
-  it("derives successful Markdown reads while excluding context docs, failed reads, and duplicates", () => {
-    const context = deriveAiSessionContext([
-      {
-        type: "tool-use",
-        id: "read-md-1",
-        name: "read",
-        input: { path: "/ws/tasks/T0001/plan.md" },
-        ts: 1,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-md-1",
-        toolName: "read",
-        filePath: "/ws/tasks/T0001/plan.md",
-        content: "",
-        isError: false,
-        readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
-        resultMeta: "2 lines · 12 chars",
-        ts: 2,
-      },
-      {
-        type: "compact",
-        id: "tool-result:read-md-1:3",
-        title: "Result: read",
-        originalType: "tool-result",
-        toolUseId: "read-md-1",
-        toolName: "read",
-        filePath: "/ws/tasks/T0001/plan.md",
-        isError: false,
-        readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
-        ts: 3,
-      },
-      {
-        type: "tool-use",
-        id: "read-md-2",
-        name: "read",
-        input: { path: "/ws/tasks/T0001/checklist.md" },
-        ts: 4,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-md-2",
-        toolName: "read",
-        filePath: "/ws/tasks/T0001/checklist.md",
-        content: "",
-        isError: false,
-        ts: 5,
-      },
-      {
-        type: "tool-use",
-        id: "read-skill",
-        name: "read",
-        input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
-        ts: 6,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-skill",
-        toolName: "read",
-        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
-        content: "skill",
-        isError: false,
-        ts: 7,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-failed-md",
-        toolName: "read",
-        filePath: "/ws/tasks/T0001/trace.md",
-        content: "missing",
-        isError: true,
-        ts: 8,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-ts",
-        toolName: "read",
-        filePath: "/ws/src/App.tsx",
-        content: "tsx",
-        isError: false,
-        ts: 9,
-      },
-    ]);
-
-    expect(context.markdownReads).toEqual([
-      expect.objectContaining({
-        name: "checklist.md",
-        path: "/ws/tasks/T0001/checklist.md",
-        readCount: 1,
-        size: expect.objectContaining({ label: "size unavailable", unavailableReads: 1 }),
-      }),
-      expect.objectContaining({
-        name: "plan.md",
-        path: "/ws/tasks/T0001/plan.md",
-        readCount: 1,
-        size: expect.objectContaining({
-          availableReads: 1,
-          lines: 2,
-          chars: 12,
-          bytes: 12,
-          label: "12 B",
-        }),
-      }),
-    ]);
-    expect(context.markdownReadTotalSize).toEqual(
-      expect.objectContaining({
-        availableReads: 1,
-        unavailableReads: 1,
-        bytes: 12,
-        label: "12 B · 1 size unavailable",
-      }),
-    );
-  });
-
   it("retains compacted historical message summaries", () => {
     const context = deriveAiSessionContext([
       {
@@ -848,25 +717,8 @@ describe("deriveAiSessionContext", () => {
     );
   });
 
-  it("classifies read as read-equivalent for context loads and markdown reads", () => {
+  it("classifies read as read-equivalent for skill and command loads", () => {
     const context = deriveAiSessionContext([
-      {
-        type: "tool-use",
-        id: "read-call-md",
-        name: "read",
-        input: { path: "/ws/tasks/T0001/plan.md" },
-        ts: 1,
-      },
-      {
-        type: "tool-result",
-        toolUseId: "read-call-md",
-        toolName: "read",
-        filePath: "/ws/tasks/T0001/plan.md",
-        content: "plan content",
-        isError: false,
-        readSize: { lines: 3, chars: 15, bytes: 15, label: "3 lines · 15 chars" },
-        ts: 2,
-      },
       {
         type: "tool-use",
         id: "read-call-skill",
@@ -903,27 +755,16 @@ describe("deriveAiSessionContext", () => {
       },
     ]);
 
-    expect(context.markdownReads).toEqual([
-      expect.objectContaining({
-        name: "plan.md",
-        path: "/ws/tasks/T0001/plan.md",
-        readCount: 1,
-        size: expect.objectContaining({ availableReads: 1, bytes: 15 }),
-      }),
-    ]);
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "command", name: "rh-hygiene", readCount: 1 }),
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);
-    expect(context.markdownReadTotalSize).toEqual(
-      expect.objectContaining({ availableReads: 1, bytes: 15 }),
-    );
     expect(context.contextLoadTotalSize).toEqual(
       expect.objectContaining({ availableReads: 2, bytes: 42 }),
     );
   });
 
-  it("excludes failed read and non-read custom tools from context/markdown reads", () => {
+  it("excludes failed read and non-read custom tools from context reads", () => {
     const context = deriveAiSessionContext([
       {
         type: "tool-use",
@@ -990,7 +831,6 @@ describe("deriveAiSessionContext", () => {
       },
     ]);
 
-    expect(context.markdownReads).toHaveLength(0);
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);

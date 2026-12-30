@@ -1018,6 +1018,11 @@
   overflow-wrap: anywhere;
 }
 
+.change-size-chart-layout.compact .change-size-chart-label > span,
+.change-size-chart-layout.compact .change-size-chart-label button > span {
+  -webkit-line-clamp: 3;
+}
+
 .change-size-category-toggle {
   display: inline-flex;
   align-items: center;

@@ -353,7 +353,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.completedResultCount).toBe(1);
     expect(result.exactResultCount).toBe(1);
@@ -387,7 +387,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.rows).toHaveLength(0);
     expect(result.exactResultCount).toBe(1);
@@ -445,8 +445,8 @@ describe("deriveLargestExactToolResults", () => {
       isError: false,
     });
 
-    const result = deriveLargestExactToolResults(log);
-    const uncapped = deriveLargestExactToolResults(log, null);
+    const result = deriveLargestExactToolResults(log, []);
+    const uncapped = deriveLargestExactToolResults(log, [], null);
 
     expect(result.rows).toHaveLength(10);
     expect(uncapped.rows).toHaveLength(13);
@@ -485,7 +485,7 @@ describe("deriveLargestExactToolResults", () => {
     const compacted = trimAndCompactActivity([olderToolUse, olderResult, ...filler]);
 
     expect(compacted[0]).toMatchObject({ type: "compact", detail: command });
-    const result = deriveLargestExactToolResults(compacted);
+    const result = deriveLargestExactToolResults(compacted, []);
 
     expect(result.rows[0]).toEqual(
       expect.objectContaining({
@@ -536,7 +536,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.rows[0].inputSummary).toBe(fullCommand);
   });
@@ -573,7 +573,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.rows[0].inputSummary).toBe(streamingCommand);
   });
@@ -602,7 +602,7 @@ describe("deriveLargestExactToolResults", () => {
     }));
 
     const compacted = trimAndCompactActivity([olderLargest, ...filler, ...recentResults]);
-    const result = deriveLargestExactToolResults(compacted);
+    const result = deriveLargestExactToolResults(compacted, []);
 
     expect(compacted[0]).toMatchObject({
       type: "compact",
@@ -636,7 +636,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
     const row = result.rows[0];
 
     expect(row.bytes).toBe(largeBody.length);
@@ -681,7 +681,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.completedResultCount).toBe(1);
@@ -726,7 +726,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.completedResultCount).toBe(4);
     expect(result.exactResultCount).toBe(3);
@@ -789,7 +789,7 @@ describe("deriveLargestExactToolResults", () => {
       },
     ];
 
-    const result = deriveLargestExactToolResults(log);
+    const result = deriveLargestExactToolResults(log, []);
 
     expect(result.rows.some((row) => row.name === "custom_shell")).toBe(true);
     expect(result.rows.some((row) => row.name === "custom_grep")).toBe(true);
@@ -1449,18 +1449,83 @@ describe("inferred Bash file reads", () => {
   });
 
   it.each([
-    { scenario: "mostly file text", sizes: [2_000, 3_001], compact: false, counted: false },
-    { scenario: "mostly other output", sizes: [4_999], compact: false, counted: true },
-    { scenario: "exactly half", sizes: [5_000], compact: false, counted: true },
-    { scenario: "unknown read size", sizes: [null, 4_999], compact: false, counted: true },
-    { scenario: "old result with no reads", sizes: [], compact: false, counted: true },
-    { scenario: "compacted mostly file text", sizes: [5_001, null], compact: true, counted: false },
-    { scenario: "compacted half file text", sizes: [5_000], compact: true, counted: true },
-  ])("measures Bash results: $scenario", ({ sizes, compact, counted }) => {
+    {
+      scenario: "mostly displayed file text",
+      reads: [
+        [src, 2_000],
+        [src, 3_121],
+      ],
+      counted: false,
+    },
+    {
+      scenario: "several sub-cutoff files",
+      reads: [
+        [src, 4_001],
+        ["/ws/other.ts", 4_002],
+      ],
+      counted: true,
+    },
+    {
+      scenario: "mostly undisplayed file text",
+      reads: [
+        [src, 4_999],
+        ["/ws/tiny.ts", 3_000],
+      ],
+      moreExact: 1_000,
+      counted: true,
+    },
+    {
+      scenario: "exactly half displayed after another read",
+      reads: [[src, 5_000]],
+      moreExact: 120,
+      counted: true,
+    },
+    {
+      scenario: "mostly displayed after another read",
+      reads: [[src, 5_001]],
+      moreExact: 120,
+      counted: false,
+    },
+    {
+      scenario: "unknown read size",
+      reads: [
+        [skill, null],
+        [src, 4_999],
+      ],
+      moreExact: 130,
+      counted: true,
+    },
+    { scenario: "old result with no reads", reads: [], counted: true },
+    {
+      scenario: "compacted displayed context and source text",
+      reads: [
+        [skill, 3_501],
+        [src, 1_500],
+      ],
+      moreExact: 4_000,
+      compact: true,
+      counted: false,
+    },
+    {
+      scenario: "compacted only half displayed",
+      reads: [
+        [skill, 5_000],
+        [src, 3_000],
+      ],
+      compact: true,
+      counted: true,
+    },
+  ] satisfies Array<{
+    scenario: string;
+    reads: Array<[string, number | null]>;
+    moreExact?: number;
+    compact?: boolean;
+    counted: boolean;
+  }>)("measures Bash results: $scenario", ({ reads, moreExact, compact, counted }) => {
     const result = bash(
       "b",
       1,
-      sizes.map((bytes) => ({ path: src, bytes })),
+      reads.map(([path, bytes]) => ({ path, bytes })),
     )[1];
     if (result.type !== "tool-result") throw new Error("Expected Bash result fixture");
     result.exactResultBytes = 10_000;
@@ -1475,7 +1540,12 @@ describe("inferred Bash file reads", () => {
           inferredReads: result.inferredReads,
         }
       : result;
-    const model = deriveLargestExactToolResults([entry], null);
+    const activity = [entry, ...(moreExact ? exactRead(3, moreExact) : [])];
+    const displayedReadPaths = [
+      ...deriveLargestFileReads(activity, null).rows.map((row) => row.filePath),
+      ...deriveAiSessionContext(activity).contextLoads.map((row) => row.path),
+    ];
+    const model = deriveLargestExactToolResults(activity, displayedReadPaths, null);
     expect(model.completedResultCount).toBe(Number(counted));
     expect(model.exactResultCount).toBe(Number(counted));
     expect(model.unavailableResultCount).toBe(0);
@@ -1553,16 +1623,5 @@ describe("inferred Bash file reads", () => {
       estimatedBytes: 1820,
       unavailableReads: 2,
     });
-  });
-
-  it("adds inferred markdown reads with their own total", () => {
-    const context = deriveAiSessionContext(
-      bash("b", 1, [{ path: "/ws/docs/guide.md", bytes: 400 }]),
-    );
-    expect(context.markdownReads).toEqual([
-      expect.objectContaining({ basis: "inferred", name: "guide.md", readCount: 1 }),
-    ]);
-    expect(context.markdownReadTotalSize.availableReads).toBe(0);
-    expect(context.markdownReadInferredTotalSize).toMatchObject({ bytes: 400, label: "≈ 400 B" });
   });
 });
