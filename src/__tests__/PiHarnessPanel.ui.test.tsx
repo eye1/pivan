@@ -8,7 +8,12 @@ import {
   sessionStatusSnapshotUpdated,
   textReceived,
   turnIdle,
+  watcherWaitingChanged,
 } from "../features/session-interaction/state/piRpcSlice";
+import { createEmptyQuestionnaireDraft } from "../features/session-interaction/domain/questionnaire";
+import { interactionProtocolKey } from "../features/session-interaction/domain/openQuestionnaire";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { piRpcComposerInput } from "../services/piRpcComposerInput";
 import { createTestStore } from "./factories/index";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 
@@ -16,6 +21,7 @@ const mockUsePiRpcEvents = vi.hoisted(() =>
   vi.fn<(...args: Parameters<typeof import("../hooks/usePiRpcEvents").usePiRpcEvents>) => void>(),
 );
 vi.mock("../hooks/usePiRpcEvents", () => ({ usePiRpcEvents: mockUsePiRpcEvents }));
+vi.mock("../services/piRpcComposerInput", () => ({ piRpcComposerInput: vi.fn(async () => null) }));
 vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({ levels: ["off", "high"] })),
   piRpcSendInput: vi.fn(async () => {}),
@@ -28,6 +34,18 @@ vi.mock("../services/piRpc", () => ({
 const mockSendInput = vi.mocked(rpc.piRpcSendInput);
 const mockSendRaw = vi.mocked(rpc.piRpcSendRaw);
 const mockSendAbort = vi.mocked(rpc.piRpcSendAbort);
+const mockComposerInput = vi.mocked(piRpcComposerInput);
+const STARTED_FORM = [
+  "```json",
+  JSON.stringify({
+    type: "pivan-questionnaire",
+    title: "Clarify",
+    questions: [
+      { id: "scope", label: "Scope", prompt: "Which?", options: [{ value: "a", label: "A" }] },
+    ],
+  }),
+  "```",
+].join("\n");
 const setters = (): PiRpcEventSetters => mockUsePiRpcEvents.mock.lastCall![3];
 beforeEach(() => {
   vi.clearAllMocks();
@@ -489,4 +507,63 @@ describe("compose and send", () => {
     expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
   });
+});
+
+it("keeps a started form protected in a tab that shows no transcript", async () => {
+  const store = createPanelStore();
+  store.dispatch(textReceived({ sessionId: "s1", delta: STARTED_FORM }));
+  const key = interactionProtocolKey(
+    store.getState().piRpc.sessions.s1.activityLog[0] as Extract<
+      PiRpcActivityEntry,
+      { type: "text" }
+    >,
+    0,
+    0,
+  );
+  let hasInput = () => false;
+  renderWithProviders(
+    <PiHarnessPanel
+      sessionId="s1"
+      isActive={false}
+      questionnaireDrafts={{ [key]: { ...createEmptyQuestionnaireDraft(), generalComment: "x" } }}
+      registerCloseInputCheck={(check) => {
+        hasInput = check;
+        return () => {};
+      }}
+    />,
+    { store },
+  );
+  expect(feed()).toBeNull();
+  expect(hasInput()).toBe(true);
+  await waitFor(() => expect(mockComposerInput).toHaveBeenCalledWith("s1", true));
+});
+
+it("says a watcher's answer is waiting and takes it on request, clearing the form", async () => {
+  const store = createPanelStore();
+  store.dispatch(textReceived({ sessionId: "s1", delta: STARTED_FORM }));
+  const key = interactionProtocolKey(
+    store.getState().piRpc.sessions.s1.activityLog[0] as Extract<
+      PiRpcActivityEntry,
+      { type: "text" }
+    >,
+    0,
+    0,
+  );
+  const clear = vi.fn();
+  renderWithProviders(
+    <PiHarnessPanel
+      sessionId="s1"
+      questionnaireDrafts={{ [key]: { ...createEmptyQuestionnaireDraft(), generalComment: "x" } }}
+      onClearQuestionnaireDraft={clear}
+    />,
+    { store },
+  );
+  expect(screen.queryByText("Duty's answer is waiting.")).toBeNull();
+  act(() => {
+    store.dispatch(watcherWaitingChanged({ sessionId: "s1", watcher: "duty" }));
+  });
+  expect(screen.getByText("Duty's answer is waiting.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Use Duty's answer" }));
+  expect(mockComposerInput).toHaveBeenLastCalledWith("s1", true, true);
+  expect(clear).toHaveBeenCalledWith(key);
 });

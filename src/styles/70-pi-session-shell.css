@@ -264,7 +264,10 @@
 }
 
 .pi-session-tab-waiting-tag {
+  border: 0;
   padding: 0 5px;
+  font: inherit;
+  cursor: pointer;
   border-radius: 999px;
   background: #f4c15d;
   color: #231a05;

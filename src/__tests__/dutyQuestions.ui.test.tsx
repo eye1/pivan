@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -64,5 +64,11 @@ it("says on Duty's row and Brief tab how many questions wait for the operator", 
   return vi.waitFor(() => {
     expect(within(row()).getByText("2 questions")).toBeVisible();
     expect(screen.getByRole("button", { name: "Brief, 2 questions for you" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Open brief: 2 questions for you" }));
+    expect(shell.value.selectPiSession).toHaveBeenCalledWith("duty");
+    expect(store.getState().uiPrefs).toMatchObject({
+      activeCockpitRailPanel: "brief",
+      epicBriefPanelOwner: "duty",
+    });
   });
 });

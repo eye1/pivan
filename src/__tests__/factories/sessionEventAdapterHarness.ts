@@ -6,7 +6,6 @@ import {
   type SessionEventContext,
   type SessionEventSource,
   type SessionEffects,
-  type SessionFacts,
   type SessionPresentation,
 } from "../../features/session-events/application";
 import { createSessionFacts } from "../../features/session-events/events/factsAdapter";
@@ -158,7 +157,7 @@ export function sessionWorkflowFixture(
   const store = createTestStore();
   store.dispatch(sessionConnecting("s1"));
   const facts = createSessionFacts(store.dispatch);
-  for (const kind of Object.keys(facts) as Array<keyof SessionFacts>) {
+  for (const kind of Object.keys(facts) as "turnIdle"[]) {
     const publish = facts[kind];
     vi.spyOn(facts, kind).mockImplementation((...args: unknown[]) => {
       published.push({ kind, payload: args[0] });
