@@ -1,5 +1,5 @@
 use std::env;
-#[cfg(all(unix, not(test)))]
+#[cfg(unix)]
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
@@ -14,13 +14,13 @@ pub(crate) fn pivan_app_support_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn pivan_app_support_home_dir() -> Option<PathBuf> {
-    let env_home = env_home_dir();
-    if let Some(home) = env_home.as_ref() {
-        if !should_ignore_home_env_for_app_support(home) {
-            return Some(home.clone());
-        }
-    }
-    current_account_home_dir().or(env_home)
+    let home = match env_home_dir() {
+        Some(home) if !should_ignore_home_env_for_app_support(&home) => Some(home),
+        env_home => current_account_home_dir().or(env_home),
+    };
+    #[cfg(test)]
+    let home = home.and_then(test_support::isolate_app_support_home);
+    home
 }
 
 fn env_home_dir() -> Option<PathBuf> {
@@ -43,8 +43,11 @@ fn process_is_non_root() -> bool {
     false
 }
 
-#[cfg(all(unix, not(test)))]
-fn current_account_home_dir() -> Option<PathBuf> {
+#[cfg(not(test))]
+use self::account_record_home_dir as current_account_home_dir;
+
+#[cfg(unix)]
+fn account_record_home_dir() -> Option<PathBuf> {
     unsafe {
         let passwd = libc::getpwuid(libc::getuid());
         if passwd.is_null() || (*passwd).pw_dir.is_null() {
@@ -59,23 +62,30 @@ fn current_account_home_dir() -> Option<PathBuf> {
     }
 }
 
-#[cfg(all(not(unix), not(test)))]
-fn current_account_home_dir() -> Option<PathBuf> {
+#[cfg(not(unix))]
+fn account_record_home_dir() -> Option<PathBuf> {
     None
 }
 
-pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
-    if let Some(root) = env::var_os("PIVAN_REPOSITORIES_ROOT").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(root));
+fn configured_root(key: &str) -> Option<PathBuf> {
+    let root = env::var_os(key)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)?;
+    #[cfg(test)]
+    if !test_support::outside_protected_support(&root) {
+        return None;
     }
-    pivan_app_support_dir().map(|dir| dir.join(PIVAN_REPOSITORIES_DIR_NAME))
+    Some(root)
+}
+
+pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
+    configured_root("PIVAN_REPOSITORIES_ROOT")
+        .or_else(|| pivan_app_support_dir().map(|dir| dir.join(PIVAN_REPOSITORIES_DIR_NAME)))
 }
 
 pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
-    if let Some(root) = env::var_os("PIVAN_WORKTREE_ROOT").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(root));
-    }
-    pivan_app_support_dir().map(|dir| dir.join(PIVAN_WORKTREES_DIR_NAME))
+    configured_root("PIVAN_WORKTREE_ROOT")
+        .or_else(|| pivan_app_support_dir().map(|dir| dir.join(PIVAN_WORKTREES_DIR_NAME)))
 }
 
 #[cfg(test)]
