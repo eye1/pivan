@@ -116,6 +116,7 @@ it.each([
   );
   const size = report.querySelector<HTMLElement>(".kanban-task-results > details > summary")!;
   expect(size.closest("details")?.open).toBe(true);
+  expect(size.closest("details")).toHaveClass("kanban-frame");
   expect(Array.from(size.querySelectorAll("strong"), (element) => element.textContent)).toEqual(
     count === 4 ? ["2", "+4 / −6", "+80 / −180"] : ["1", "+2 / −3", "+40 / −90"],
   );
@@ -128,13 +129,16 @@ it.each([
         : "CI time · 2 of 4 PRs · 1.0 min to result · <0.1 min used · 1 run",
     );
     expect(ci.closest("details")).toBeNull();
+    expect(ci).toHaveClass("kanban-frame");
     const perPr = within(list).getByText(/^CI time ·/);
     expect(perPr.closest("details")?.open).toBe(false);
-    expect(
-      within(list)
-        .getAllByText(/^Change size ·/)[0]
-        .closest("details")?.open,
-    ).toBe(false);
+    expect(within(list).queryByText(/^Change size ·/)).toBeNull();
+    expect(list).toHaveClass("kanban-frame");
+    expect(list.querySelector("li")).toHaveTextContent("app #1 · Merged · CI success");
+    expect(within(list).getByRole("link", { name: "Pull request #1" })).toHaveAttribute(
+      "title",
+      "https://github.com/example/app/pull/1",
+    );
     fireEvent.click(perPr);
     expect(perPr).toHaveTextContent(/^CI time$/);
     const totals = within(list).getByLabelText("CI time totals");
@@ -148,7 +152,9 @@ it.each([
         : "result time unavailable · used time unavailable · 1 run",
     );
     expect(ci.closest("details")?.open).toBe(false);
+    expect(ci.closest("details")).toHaveClass("kanban-frame");
     expect(within(list).queryByText(/^CI time ·|^Change size ·/)).toBeNull();
+    expect(list.querySelector("li")).toHaveTextContent(/^#1 · Merged · CI success/);
     fireEvent.click(ci);
     expect(ci.closest("details")?.open).toBe(true);
     expect(results.queryByLabelText("CI time totals")).toBeNull();
@@ -205,4 +211,51 @@ it("links pending checks with a web URL and shows the other checks as plain text
   expect(within(checks).getByText("Queued build")).toBeVisible();
   expect(within(checks).getByText("Check with non-web URL")).toBeVisible();
   expect(within(checks).getAllByRole("link")).toEqual([run]);
+});
+
+it("emphasises failing and pending PR CI on a one-line PR row", () => {
+  const snapshot = buildKanbanBranchPrSnapshot(
+    {
+      repositories: [
+        {
+          name: "app",
+          baseBranch: "main",
+          featureBranch: "task",
+          deployTarget: null,
+          pullRequests: [
+            {
+              number: 1,
+              url: "https://github.com/example/app/pull/1",
+              state: "OPEN",
+              ci: "failure",
+              taskLink: null,
+            },
+            {
+              number: 2,
+              url: "https://github.com/example/app/pull/2",
+              state: "OPEN",
+              ci: "pending",
+              taskLink: null,
+            },
+          ],
+        },
+      ],
+    },
+    null,
+  );
+  render(
+    <TaskDetailPullRequestCiSection
+      taskId="T0001"
+      sessions={<h4>Sessions</h4>}
+      repositoryRecords={snapshot.repositoryRecords}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Repository PR and CI evidence" });
+  expect(list.querySelector("li")).toHaveTextContent("#1 · Open · CI failure");
+  expect(within(list).getByText("CI failure")).toHaveClass("kanban-pr-ci--danger");
+  expect(within(list).getByText("CI pending")).toHaveClass("kanban-pr-ci--warning");
+  expect(within(list).getByRole("link", { name: "Pull request #2" })).toHaveAttribute(
+    "href",
+    "https://github.com/example/app/pull/2",
+  );
 });

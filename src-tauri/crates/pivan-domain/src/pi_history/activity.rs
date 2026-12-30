@@ -503,13 +503,11 @@ fn append_tool_result_activity(
             serde_json::to_value(payload).unwrap_or(JsonValue::Null),
         );
     }
-    if !is_error {
-        if let Some(reads) = message
-            .get("details")
-            .and_then(super::inferred_reads::validated_inferred_reads)
-        {
-            fields.insert("inferredReads".into(), reads);
-        }
+    if let Some(reads) = message
+        .get("details")
+        .and_then(super::inferred_reads::validated_inferred_reads)
+    {
+        fields.insert("inferredReads".into(), reads);
     }
     entries.push(JsonValue::Object(fields));
 }

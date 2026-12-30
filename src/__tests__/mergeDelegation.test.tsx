@@ -96,7 +96,7 @@ describe("exact merge handoff wire and fact-only presentation", () => {
       renderWithProviders(
         <KanbanTaskDetailContent card={card} mode="kanban" onOpenArtifact={vi.fn()} />,
       );
-      expect(screen.getByRole("link", { name: request.pullRequest!.url! })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: "Pull request #42" })).toHaveAttribute(
         "href",
         request.pullRequest!.url,
       );

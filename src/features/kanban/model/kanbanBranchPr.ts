@@ -52,6 +52,13 @@ function comparable(value: string | null | undefined) {
   return normalize(value).toLowerCase();
 }
 
+export function prCiToneClass(label: string): string {
+  if (/fail|error|cancel|timed|action required/i.test(label))
+    return "kanban-pr-ci kanban-pr-ci--danger";
+  if (/pend|queue|progress|wait|running/i.test(label)) return "kanban-pr-ci kanban-pr-ci--warning";
+  return "kanban-pr-ci";
+}
+
 function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }

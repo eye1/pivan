@@ -163,17 +163,37 @@ returned bytes; receipt replay is rejected at ingestion. When shortening an abso
 path would collide with an unbound relative row, the list keeps the absolute label.
 Open targets remain the underlying file paths.
 
-Both read widgets also show **inferred** rows: plain file reads recognised in a
-successful Bash call. Pivan's Bash delegate (`piExtensions/bashReadInference.ts`)
-recognises only `;`/`&&` chains of `cat`, `nl`, `head`, `tail`, `sed -n` line
-ranges and `awk` `NR` ranges, tracking `cd` and literal assignments from the
-invocation's origin; any pipeline, redirection, substitution, subshell, loop,
-heredoc or glob yields none. `bashReadEstimate.ts` sizes each regular file from
-its bytes and the selected lines when the command ran (bounded reads; unknown above
-the cap) and attaches `details.pivanInferredReads`; model-visible output is
+Both read widgets also show **inferred** rows: file text that a Bash call printed to
+the model, with or without an error at the end. Pivan's Bash delegate infers them when
+the command runs and attaches `details.pivanInferredReads`; model-visible output is
 unchanged and any failure yields none. Native live and saved projections validate
 it into the tool result's `inferredReads`, which survives compaction and reload.
-No backfill exists for sessions saved earlier. Failed calls contribute nothing.
+No backfill exists for sessions saved earlier.
+
+**Recognition** (`piExtensions/bashReadInference.ts`) judges each part of a command on
+its own, so an unsupported part drops only the reads that depend on it.
+
+- Counted: `cat`, `nl`, `head`, `tail`, `sed -n` line and pattern ranges, `awk` `NR`
+  ranges, `cut -c` and `git [-C dir] show <rev>:<path>`, through chains, groups,
+  branches, literal and glob loops, and globbed names.
+- In a pipeline the first stage reads. Later `head`, `tail`, `sed -n`, `cut -c`,
+  `cat`, `nl` and `tee` shape the text. A search (`grep`, `rg`) or any other program
+  means no read, as do output written to a file, heredoc writes and in-place edits.
+  Python and Node scripts are not read.
+- Values come from the invocation's origin, literal assignments, `HOME`, `TMPDIR`,
+  `PIVAN_BUILTIN_SKILLS_ROOT`, `$(pwd)`, `pivan-harness task-scratch path` and
+  `$(ls …GLOB)`. A read depending on any other value is dropped.
+- The Bash grammar reads `a && b 2>&1 | c` as `(a && b) | c`; the walk restores the
+  shell's meaning, where only `b` is piped. It also rejoins an unquoted `$a/$b.md`.
+
+**Size** (`bashReadEstimate.ts`) is the text that reached the model. Each file (for
+`git show`, the blob, read by one `git cat-file --batch` of the managed Git's source
+executable, without the adapter) is cut down by the command's
+filters and then looked up in the output, searching on from the previous match so no
+output counts twice. A clipped front counts the part kept. Text that is not there gives
+no row, which also removes branches that did not run. A size that cannot be computed
+(a pattern range, a file over the read cap, Git unavailable) gives a row with unknown
+size only for an unconditional read in a successful call. Reads stay within 250 ms.
 
 Inferred rows carry `basis: "inferred"`, an **Inferred** tag and a `≈` size,
 and sort with exact rows under the same 5-KiB cutoff. Their identity includes the

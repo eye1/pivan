@@ -21,6 +21,17 @@ fn accepts_valid_reads_and_drops_unknown_fields() {
 }
 
 #[test]
+fn accepts_every_command_the_recogniser_names() {
+    for command in ["cat", "nl", "head", "tail", "sed", "awk", "cut", "git show"] {
+        let read = serde_json::json!([{"path":"/w/a","command":command,"startLine":null,"endLine":null,"bytes":1,"lines":1}]);
+        assert!(
+            validated_inferred_reads(&details(read)).is_some(),
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn rejects_malformed_values() {
     let valid = serde_json::json!({"path":"/w/a","command":"cat","startLine":null,"endLine":null,"bytes":1,"lines":1});
     assert!(validated_inferred_reads(&serde_json::json!({})).is_none());

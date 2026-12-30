@@ -31,6 +31,10 @@ const MODEL_COLORS = [
   "#c4b5fd",
   "#2dd4bf",
   "#f87171",
+  "#fcf983",
+  "#b961fb",
+  "#9aae2f",
+  "#22d3ee",
 ];
 const OTHER_MODELS = { key: "other", label: "Other models", color: "#cbd5e1" };
 const UNKNOWN_MODEL = { key: "unknown", label: "Unknown model", color: "#64748b" };
@@ -94,18 +98,49 @@ function byCost(
   );
 }
 
-function assignModelColors(historyOrder: string[], shown: Set<string>): Map<string, string> {
+function hasCost({ known, incomplete }: Sum): boolean {
+  return (known ?? 0) !== 0 || incomplete;
+}
+
+function colorsFromFirstCost(days: SessionCostDay[]): Map<string, string> {
+  const modelsByDate = new Map<string, Set<string>>();
+  for (const { date, model, knownCostUsd, incomplete } of days) {
+    if (model === null || !hasCost({ known: knownCostUsd, incomplete })) continue;
+    modelsByDate.set(date, (modelsByDate.get(date) ?? new Set<string>()).add(model));
+  }
   const colors = new Map<string, string>();
-  const available = new Set(MODEL_COLORS);
+  const lastUsed = new Map(MODEL_COLORS.map((color) => [color, ""]));
+  for (const [date, models] of [...modelsByDate].sort(([a], [b]) => a.localeCompare(b))) {
+    const newcomers: string[] = [];
+    for (const model of models) {
+      const color = colors.get(model);
+      if (color) lastUsed.set(color, date);
+      else newcomers.push(model);
+    }
+    for (const model of newcomers.sort()) {
+      const [color] = [...lastUsed].reduce((oldest, next) => (next[1] < oldest[1] ? next : oldest));
+      colors.set(model, color);
+      lastUsed.set(color, date);
+    }
+  }
+  return colors;
+}
+
+function assignColors(
+  claims: Map<string, string>,
+  shown: Set<string>,
+  palette: readonly string[],
+): Map<string, string> {
+  const colors = new Map<string, string>();
+  const available = new Set(palette);
   const clashes: string[] = [];
-  historyOrder.forEach((model, rank) => {
-    if (!shown.has(model)) return;
-    const preferred = MODEL_COLORS[rank % MODEL_COLORS.length]!;
-    if (available.delete(preferred)) colors.set(model, preferred);
-    else clashes.push(model);
-  });
+  for (const [name, color] of claims) {
+    if (!shown.has(name)) continue;
+    if (available.delete(color)) colors.set(name, color);
+    else clashes.push(name);
+  }
   const spareColors = [...available];
-  clashes.forEach((model, index) => colors.set(model, spareColors[index]!));
+  clashes.forEach((name, index) => colors.set(name, spareColors[index]!));
   return colors;
 }
 
@@ -122,7 +157,7 @@ function topNamed(
   shown: SessionCostDay[],
 ): Grouping {
   const visible = byCost(shown, nameOf)
-    .filter(([, { known, incomplete }]) => (known ?? 0) !== 0 || incomplete)
+    .filter(([, sum]) => hasCost(sum))
     .map(([name]) => name);
   const top = visible.slice(0, TOP_NAMED);
   const named = new Set(top);
@@ -163,39 +198,38 @@ function byModel(days: SessionCostDay[]): Named {
     other: OTHER_MODELS,
     none: UNKNOWN_MODEL,
     labels: modelLabels,
-    colors: (shown) =>
-      assignModelColors(
-        byCost(days, nameOf).map(([model]) => model),
-        shown,
-      ),
+    colors: (shown) => assignColors(colorsFromFirstCost(days), shown, MODEL_COLORS),
   };
 }
 
-function assignEpicColors(
+function epicClaims(
+  days: SessionCostDay[],
   styles: ReturnType<typeof kanbanEpicStyles>,
-  shown: Set<string>,
 ): Map<string, string> {
-  const colors = new Map<string, string>();
-  const available = new Set(KANBAN_EPIC_COLORS);
-  const without: string[] = [];
-  for (const epic of [...shown].sort()) {
-    const preferred = styles.get(epic)?.color;
-    if (preferred && available.delete(preferred)) colors.set(epic, preferred);
-    else without.push(epic);
+  const firstCost = new Map<string, string>();
+  for (const { date, epicId, knownCostUsd, incomplete } of days) {
+    if (epicId === null || !hasCost({ known: knownCostUsd, incomplete })) continue;
+    const first = firstCost.get(epicId);
+    if (first === undefined || date < first) firstCost.set(epicId, date);
   }
-  const spare = [...available];
-  without.forEach((epic, index) => colors.set(epic, spare[index]!));
-  return colors;
+  const removed = (epic: string) => Number(!styles.has(epic));
+  const ordered = [...firstCost].sort(
+    ([a, firstA], [b, firstB]) =>
+      removed(a) - removed(b) || firstA.localeCompare(firstB) || a.localeCompare(b),
+  );
+  const byNumber = (epic: string) =>
+    KANBAN_EPIC_COLORS[(Number(epic.slice(1)) - 1) % KANBAN_EPIC_COLORS.length]!;
+  return new Map(ordered.map(([epic]) => [epic, styles.get(epic)?.color ?? byNumber(epic)]));
 }
 
-function byEpic(epics: readonly EpicSummary[]): Named {
+function byEpic(days: SessionCostDay[], epics: readonly EpicSummary[]): Named {
   const styles = kanbanEpicStyles(epics);
   return {
     nameOf: (day) => day.epicId,
     other: OTHER_EPICS,
     none: NO_EPIC,
     labels: (top) => top.map((epic) => styles.get(epic)?.label ?? epic),
-    colors: (shown) => assignEpicColors(styles, shown),
+    colors: (shown) => assignColors(epicClaims(days, styles), shown, KANBAN_EPIC_COLORS),
   };
 }
 
@@ -206,7 +240,7 @@ function groupingFor(
   epics: readonly EpicSummary[],
 ): Grouping {
   if (breakdown === "type") return BY_TYPE;
-  return topNamed(breakdown === "model" ? byModel(days) : byEpic(epics), shown);
+  return topNamed(breakdown === "model" ? byModel(days) : byEpic(days, epics), shown);
 }
 
 function sumByGroup(days: SessionCostDay[], { groups, keyOf }: Grouping): SessionCostEntry[] {
