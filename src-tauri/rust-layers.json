@@ -235,8 +235,8 @@
     },
     {
       "path": "src/lib.rs",
-      "bytes": 15399,
-      "reason": "Register native commands and compose startup and actual-exit hooks; the launch-model hold release, Remote CI decision and daily session cost keep their policy and effects in their owners."
+      "bytes": 15430,
+      "reason": "Register native commands and compose startup and actual-exit hooks; the launch-model hold release, unsent-input report, Remote CI decision and daily session cost keep their policy and effects in their owners."
     }
   ]
 }
