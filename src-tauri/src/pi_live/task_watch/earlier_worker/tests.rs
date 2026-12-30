@@ -288,12 +288,17 @@ fn a_reopened_task_with_an_idle_original_gets_a_second_worker() {
     let audience = |sid: &str| {
         let handles = world.state.0.lock().unwrap();
         let binding = handles[sid].task_watch.binding().unwrap();
-        idle_audience(&handles[sid], binding, Role::Implementation)
+        idle_audience(&handles[sid], binding, Role::Implementation, None)
             .unwrap()
             .map(|audience| audience.subscribers)
     };
     assert_eq!(audience("original"), None);
-    assert_eq!(audience("second"), Some(vec!["/caller.jsonl".to_owned()]));
+    assert_eq!(
+        audience("second"),
+        Some(std::collections::BTreeSet::from([
+            "/caller.jsonl".to_owned()
+        ]))
+    );
 }
 
 #[test]

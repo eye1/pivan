@@ -17,12 +17,6 @@ impl Watches {
         })
     }
 
-    pub fn waiting_for_plan(&self, task: &str, assistant: &str) -> bool {
-        self.publication(task)
-            .and_then(|record| record.ready.as_ref())
-            .is_some_and(|recipient| recipient.assistant == assistant)
-    }
-
     pub(super) fn finish_ready(
         &mut self,
         task: &str,
@@ -34,7 +28,11 @@ impl Watches {
             return None;
         }
         let assistant = publication.ready.take()?.assistant;
-        if !self.contains(task, &assistant) {
+        let creator = publication.creator.clone();
+        let looked_after = self
+            .care(&creator)
+            .is_some_and(|(_, watcher)| watcher == assistant);
+        if !looked_after && !self.contains(task, &assistant) {
             return None;
         }
         self.retain(&assistant, event);

@@ -4,6 +4,7 @@ export interface GuidedLaunchRequest {
   sessionName: string;
   autostart: boolean;
   assistantId?: string;
+  fromDialog: boolean;
 }
 
 export interface GuidedLaunchCapabilities {
@@ -40,13 +41,13 @@ export async function launchGuidedSession(
   const prompt = ports.preparePrompt ? await ports.preparePrompt() : request.prompt;
   current();
   const warnings: string[] = [];
-  if (request.autostart || request.assistantId) {
+  if (request.fromDialog || request.autostart) {
     try {
       const warning = await ports.configureCreator();
       if (warning) warnings.push(warning);
     } catch {
       warnings.push(
-        "Could not save the assistant or Autostart choice. Created tasks require manual Start.",
+        "Could not save who looks after the task or the Autostart choice. Created tasks require manual Start.",
       );
     }
   }

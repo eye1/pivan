@@ -81,14 +81,43 @@ class Session:
                 started = self.harness("task-start", repair["task"], timeout=120)
                 self.report(f"{label}: repair task {Path(repair['task']).name} created and started. {started}")
 
-    def brief(self):
+    def page(self, questions, decided="Nothing yet", progress="Nothing yet"):
         page = self.epic / "briefs/duty.md"
-        if not page.exists():
-            page.parent.mkdir(parents=True, exist_ok=True)
-            page.write_text("# Duty — fixture brief\n\n## Questions for you\n\n"
-                            "1. Fixture question: keep the current wording? Recommended: yes.\n\n"
-                            "## Decided for you\n\nNothing yet\n\n## In progress\n\nNothing yet\n")
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(f"# Duty — fixture brief\n\n## Questions for you\n\n{questions}\n\n"
+                        f"## Decided for you\n\n{decided}\n\n## In progress\n\n{progress}\n")
         self.harness("session-brief", str(page))
+
+    def brief(self):
+        if not (self.epic / "briefs/duty.md").exists():
+            self.page("1. Fixture question: keep the current wording? Recommended: yes.")
+        else:
+            self.harness("session-brief", str(self.epic / "briefs/duty.md"))
+
+    def follow(self, event):
+        source, reply = event["source"], event["payload"]["lastResponse"]
+        request = source.get("creatorRequestId")
+        decided = ("| When | Task | Decision | Why |\n| --- | --- | --- | --- |\n"
+                   "| 30 Dec 10:00 | New fixture task | Scope: the minimal change | An ordinary choice. |")
+        if '"id": "scope"' in reply and request:
+            self.hold("hold-duty-answer")
+            self.page("1. Which colour should the label use? Recommended: keep the current one.", decided)
+            self.harness("task-message", "--creator", request, "--stdin",
+                         text="Questionnaire answers:\n- Scope: Minimal change\nColour is the operator's question.\n")
+            self.harness("notify", "--stdin", text="Duty has one question about the new task.")
+            return "Answered the planner's scope question and left the colour for you in my brief."
+        if reply.startswith("Plan ready") and source["task"]:
+            self.hold("hold-duty-close")
+            self.page("Nothing needs an answer.", decided, f"{source['taskId']}: planned, waiting for Start.")
+            closed = json.loads(self.harness("task-session-close", str(self.workspace / source["task"]),
+                                             "--role", "planning"))
+            return f"Read the finished plan. Planning tab: {closed['status']}."
+        return "Read the planner's reply; the open question stays in my brief."
+
+    def planner_turns(self, prompt):
+        lines = prompt.splitlines()
+        return [json.loads(lines[index + 1]) for index, line in enumerate(lines)
+                if line.startswith("Session event from ") and "(planning," in line]
 
     def duty_round(self):
         listed = json.loads(self.harness("duty", "list"))
@@ -123,7 +152,8 @@ class Session:
             self.brief()
             return self.duty_round()
         if self.duty and prompt.startswith("[Pivan session delivery]"):
-            return self.duty_round()
+            turns = self.planner_turns(prompt)
+            return " ".join(self.follow(event) for event in turns) if turns else self.duty_round()
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
         if lines:
             self.hold("hold-review-verdict")

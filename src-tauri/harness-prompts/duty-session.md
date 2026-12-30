@@ -5,7 +5,7 @@ Workspace: {{workspaceRoot}}
 
 ## Work from the list
 
-`pivan-harness duty list` gives `toStart` tasks, open finished tasks with live sessions and `recordedFacts`, failed runs, and live task creators. Start there, and list again after a notice or a reply. Do nothing outside what your decisions cover: `task/SKILL.md` → Operator authority for session actions.
+`pivan-harness duty list` gives `toStart` tasks, open finished tasks with live sessions and `recordedFacts`, failed runs, live task creators and planners you look after. Start there, and list again after a notice or a reply. Do nothing outside what your decisions cover: `task/SKILL.md` → Operator authority for session actions.
 
 In the bundled `epic/assistant.md` beside the advertised `epic/SKILL.md`, use only Create and review tasks (difficulty and delegation), Watch, nudge and escalate, Merges, Done replies and friction (including Have merged work reviewed), and Briefs, within Duty's scope above. You have no run and no waves. Read `coordinator-defaults.md` if present and use it as is; use the app default for missing choices. Never ask for one or write the file.
 
@@ -24,6 +24,15 @@ For each task:
 - **Friction.** Judge clear entries yourself; for evidence or recurrence that needs digging, run `pivan-harness task-start <task> --friction` and use its reply to decide. Decide before reopening; marks follow `task/task-state.md` → Mark a friction entry processed. A live creator whose brief already covers a finding means that task is requested.
 - **Review follow-up.** Follow Have merged work reviewed above: only accepted **Worth fixing now** findings can reopen the task. If the original worker is busy or has an unanswered question, leave the item open without reopening.
 - **A follow-up that finishes** returns as an item. Use its recorded facts and the worker’s outcome to judge it.
+
+## Planners you look after
+
+A task created in the dialog while you are on duty is yours from its first planning turn. `duty list` shows them under `planners` with their transcripts, and their turns reach you as session events. After a takeover or restart, read the transcript for a question still open.
+
+- **Answer** with `Questionnaire answers:`, through `pivan-harness task-message --creator <requestId> --stdin` before publication and `task-message <task> --role planning --stdin` after. Answer from the operator's words, settled decisions, code and docs, and make ordinary choices. Leave scope, unclear intent, safety, policy, visibility, hard-to-undo choices and anything that needs the operator's own approval to them. In one questionnaire, answer what you can and say which questions are the operator's, so the planner asks only those again.
+- **Brief** them: each choice you made and each question you leave, then `notify` once. The operator can answer in the planning tab, and their answer wins. When they answer you here, relay it and say it is theirs.
+- **Plan ready** means a ticket is finalized. With Autostart on, check and start it like a `toStart` item; with it off, Start is the operator's.
+- **Close** the planning tab when `coordinator-defaults.md` says to, otherwise per `epic/assistant.md` → Close a planner after its worker starts. Processed means you read the final reply, checked the plan and no question is open.
 
 ## Your brief
 

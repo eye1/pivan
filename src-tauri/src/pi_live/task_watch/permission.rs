@@ -1,4 +1,5 @@
 use super::{
+    care,
     channel::on_task,
     close::Target,
     coordinator::StartWatch,
@@ -50,8 +51,17 @@ impl<'a> Caller<'a> {
         })
     }
 
-    fn reaches(&self, sid: &str) -> bool {
-        self.duty.is_none_or(|duty| duty.started(sid))
+    fn reaches(&self, handles: &Handles, binding: &Binding, sid: &str) -> bool {
+        self.duty.is_none_or(|duty| {
+            duty.started(sid) || care::duty_cares_for(handles, binding, duty.epic(), sid)
+        })
+    }
+
+    pub(super) fn may_select(&self, sid: &str) -> Result<(), &'static str> {
+        if self.duty.is_some_and(|duty| !duty.started(sid)) {
+            return Err("A duty session only changes models of sessions it started");
+        }
+        Ok(())
     }
 
     fn check_task(&self, binding: &Binding, task: &str) -> Result<(), String> {
@@ -73,16 +83,9 @@ impl<'a> Caller<'a> {
             (Some(task), None) => {
                 let task = task_reference(Path::new(&binding.workspace), task, true)?;
                 self.check_task(binding, &task)?;
-                let sid = on_task(handles, binding, &task, role, None, |id| self.reaches(id))?;
-                if handles
-                    .get(sid)
-                    .is_some_and(|handle| handle.watch_role() == Role::Planning)
-                    && store::read(&binding.store, &binding.workspace, |w| {
-                        w.waiting_for_plan(&task, &binding.transcript)
-                    })?
-                {
-                    return Err("The operator handles this planner until its plan is ready".into());
-                }
+                let sid = on_task(handles, binding, &task, role, None, |id| {
+                    self.reaches(handles, binding, id)
+                })?;
                 (sid, "task", task)
             }
             (None, Some(request)) => (
@@ -92,9 +95,10 @@ impl<'a> Caller<'a> {
             ),
             _ => return Err("Supply exactly one task path or creator request ID".into()),
         };
-        if !self.reaches(found.0) {
+        if !self.reaches(handles, binding, found.0) {
             return Err(
-                "A duty session only messages sessions it started. No message was sent.".into(),
+                "A duty session only messages sessions it started and planners it looks after. No message was sent."
+                    .into(),
             );
         }
         Ok(found)
@@ -142,9 +146,11 @@ impl<'a> Caller<'a> {
                 .get(sid)
                 .ok_or("Target session no longer live")?
                 .watch_role();
-            if !may_close(role, duty.started(sid)) {
+            let ours =
+                duty.started(sid) || care::duty_cares_for(handles, binding, duty.epic(), sid);
+            if !may_close(role, ours) {
                 return Err(
-                    "A duty session closes only its reviewers, friction sessions and creators"
+                    "A duty session closes only its reviewers, friction sessions, creators and planners it looks after"
                         .into(),
                 );
             }
@@ -167,23 +173,29 @@ fn creator_target<'a>(
         "No live session for that watched creator request; use the task path after publication"
             .to_owned()
     };
-    if role.is_some_and(|role| role != Role::Planning)
-        || !caller.start_channel.as_ref().is_some_and(|channel| {
-            channel
-                .lock()
-                .is_ok_and(|origin| origin.creator_message_allowed(request))
-        })
-    {
+    if role.is_some_and(|role| role != Role::Planning) {
         return Err(unavailable());
     }
-    let id = format!("guided-create-task-request-{request}");
-    let (id, creator) = handles.get_key_value(&id).ok_or_else(unavailable)?;
+    let delegated = caller.start_channel.as_ref().is_some_and(|channel| {
+        channel
+            .lock()
+            .is_ok_and(|origin| origin.creator_message_allowed(request))
+    });
+    let creator = if delegated {
+        handles
+            .get_key_value(&format!("guided-create-task-request-{request}"))
+            .filter(|(_, creator)| {
+                creator.task_watch.creator_request_id.as_deref() == Some(request)
+            })
+    } else {
+        care::planner(handles, binding, request)
+    };
+    let (id, creator) = creator.ok_or_else(unavailable)?;
     let target = creator
         .task_watch
         .binding()
         .filter(|target| target.workspace == binding.workspace)
-        .filter(|_| creator.task_path.is_none() && creator.watch_role() == Role::Planning)
-        .filter(|_| creator.task_watch.creator_request_id.as_deref() == Some(request))
+        .filter(|_| creator.task_path.is_none() && !creator.watch_role().is_side_session())
         .ok_or_else(unavailable)?;
     let watched = store::read(&binding.store, &binding.workspace, |w| {
         w.creator_watch(&target.transcript) == Some((request, binding.transcript.as_str()))

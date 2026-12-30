@@ -1,4 +1,5 @@
 use super::{
+    care,
     creator_ready::{self, Scope},
     facts, starts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
     WatchSession,
@@ -30,6 +31,7 @@ pub(crate) struct DutySession {
     seen_starts: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
     seen_runs: BTreeSet<RunKey>,
+    seen_planners: BTreeSet<String>,
     pub(super) repairs: BTreeSet<String>,
 }
 
@@ -52,6 +54,7 @@ impl DutySession {
             seen_starts: BTreeSet::new(),
             told: BTreeSet::new(),
             seen_runs: BTreeSet::new(),
+            seen_planners: BTreeSet::new(),
             repairs: BTreeSet::new(),
         };
         duty.observe(items);
@@ -185,6 +188,12 @@ pub(super) fn evaluate(
     let to_start = duty::on_since(workspace).map_or_else(Vec::new, |since| {
         starts::candidates(handles, store, workspace, epic, since)
     });
+    let planners = care::waiting(handles, store, workspace, epic);
+    let announced: BTreeSet<String> = to_start
+        .iter()
+        .filter(|item| care::held_by_duty(store, workspace, &item.task))
+        .map(|item| item.task.clone())
+        .collect();
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
             .task_watch
@@ -195,12 +204,22 @@ pub(super) fn evaluate(
     if let Some((session_id, handle)) = live {
         let session_id = session_id.clone();
         let mut notified = false;
+        let transcript = handle
+            .task_watch
+            .binding()
+            .map(|binding| binding.transcript.clone());
         if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
+            let arrived: Vec<_> = planners
+                .iter()
+                .filter(|planner| duty.seen_planners.insert(planner.creator.clone()))
+                .map(|planner| planner_notice(epic, planner.request.as_deref()))
+                .collect();
             let new = duty.observe(&items);
             let tasks = (!new.is_empty()).then(|| notice(epic, &new));
             let ready: Vec<_> = to_start
                 .iter()
                 .filter(|item| duty.seen_starts.insert(item.task.clone()))
+                .filter(|item| !announced.contains(&item.task))
                 .filter_map(|item| item.task.rsplit('/').next())
                 .collect();
             let opening = (!ready.is_empty()).then(|| {
@@ -212,10 +231,21 @@ pub(super) fn evaluate(
             let failed = duty.observe_runs(&runs);
             let notices = tasks
                 .into_iter()
+                .chain(arrived)
                 .chain(opening)
                 .chain(failed.iter().map(|item| run_notice(epic, item)));
             for text in notices {
                 notified |= handle.task_watch.enqueue(Queued::Notice(text));
+            }
+            if let Some(transcript) = transcript {
+                match care::take(store, workspace, epic, &transcript) {
+                    Ok(taken) if taken.moved => {
+                        handle.task_watch.restore_pending = true;
+                        notified = true;
+                    }
+                    Ok(_) => {}
+                    Err(error) => eprintln!("[duty] {error}"),
+                }
             }
         }
         return Reconsidered::Live {
@@ -223,7 +253,8 @@ pub(super) fn evaluate(
             notified,
         };
     }
-    if (!items.is_empty() || !to_start.is_empty() || !runs.is_empty())
+    let unclaimed = planners.iter().any(|planner| planner.unclaimed);
+    if (!items.is_empty() || !to_start.is_empty() || !runs.is_empty() || unclaimed)
         && slots.request(workspace, epic)
     {
         Reconsidered::Requested
@@ -239,6 +270,13 @@ fn notice(epic: &str, items: &[OpenItem]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("New duty work in {epic}: {tasks}. Run `pivan-harness duty list`.")
+}
+
+fn planner_notice(epic: &str, request: Option<&str>) -> String {
+    let request = request.map_or_else(String::new, |id| format!(" (creator request {id})"));
+    format!(
+        "A task you look after is being planned in {epic}{request}. Its planner turns arrive here. Run `pivan-harness duty list`."
+    )
 }
 
 fn run_notice(epic: &str, item: &RunItem) -> String {
@@ -491,6 +529,16 @@ pub(crate) fn session_state(
     }))
 }
 
+pub(super) fn heard_planner(handles: &mut Handles, watcher: &Binding, creator: &str) {
+    if let Some(duty) = handles
+        .values_mut()
+        .filter(|handle| super::owns_conversation(handle, watcher))
+        .find_map(|handle| handle.task_watch.duty.as_mut())
+    {
+        duty.seen_planners.insert(creator.to_owned());
+    }
+}
+
 pub(super) fn record_started(handles: &mut Handles, caller: &str, child: &str) {
     if let Some(duty) = handles
         .get_mut(caller)
@@ -507,15 +555,33 @@ pub(super) fn attach(
     items: Vec<OpenItem>,
     runs: Vec<RunItem>,
 ) {
-    let store = handles
+    let binding = handles
         .get(sid)
         .and_then(|handle| handle.task_watch.binding())
-        .map(|binding: &Binding| binding.store.clone());
-    let items = store.map_or_else(Vec::new, |store| {
-        unwatched(handles, &store, &lease.workspace, items)
+        .cloned();
+    let (items, planners) = binding.map_or_else(Default::default, |binding: Binding| {
+        let planners = care::take(
+            &binding.store,
+            &lease.workspace,
+            &lease.epic,
+            &binding.transcript,
+        )
+        .map_or_else(
+            |error| {
+                eprintln!("[duty] {error}");
+                Vec::new()
+            },
+            |taken| taken.creators,
+        );
+        (
+            unwatched(handles, &binding.store, &lease.workspace, items),
+            planners,
+        )
     });
     if let Some(handle) = handles.get_mut(sid) {
-        handle.task_watch.duty = Some(Box::new(DutySession::new(lease, sid, &items, &runs)));
+        let mut duty = DutySession::new(lease, sid, &items, &runs);
+        duty.seen_planners.extend(planners);
+        handle.task_watch.duty = Some(Box::new(duty));
     }
 }
 
@@ -594,6 +660,9 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
     };
     match trigger {
         Trigger::DecisionsChanged => decisions_changed(app),
+        Trigger::PlannerWaiting { workspace, epic } => {
+            run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
+        }
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
             announce(&workspace, Scope::Workspace);
