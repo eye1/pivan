@@ -287,7 +287,7 @@ A duty session handles eligible Autostart and finished tasks that no live epic a
 
 Resume, revocation and merge approval stay outside Duty. Messages and starts attribute the Duty session.
 
-A worker that a duty session or epic assistant starts is told so: its start prompt and start trace name that session, with the same ID as the **Decision from duty session** or **Operator decision via coordinator** header. A Resume keeps the original prompt and only the trace names the assistant. Operator starts and chain successors the app starts carry no such line.
+A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
 
 ```bash
 pivan-harness duty list
