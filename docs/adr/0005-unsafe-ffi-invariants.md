@@ -23,7 +23,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
   - `__error` (macOS) and `__errno_location` (Linux) return the calling thread's `errno`. It is set to 0 before `readdir`, so a null entry is told apart from an error.
   - An entry's `d_name` is NUL-terminated and is used or copied before the next `readdir` or `closedir` on that stream.
 - **Advisory locks** (`flock`, `fcntl` with `F_SETLK`/`F_GETLK`):
-  - `flock` takes the descriptor of a `File` borrowed for the call. The lock lasts as long as that `File`; the only explicit unlock is in `MutationGuard::drop` on its own still-open file.
+  - `flock` takes the descriptor of a `File` borrowed for the call. Without an explicit unlock, the lock lasts until the last descriptor for the open file description closes, including copies inherited by a child before `exec`. `MutationGuard::drop` unlocks its own still-open file so such copies do not extend a mutation's lock. `InheritedLease::unlock` explicitly releases a lease designed to cross `exec`.
   - A record lock passes a pointer to a `libc::flock` value that is zero-initialized, which is a valid value of that C struct, and then filled in. `F_GETLK` writes into the same value.
 - **Inherited lock descriptors** (`fcntl` inside `Command::pre_exec`):
   - The closure runs in the forked child before `exec`. It only calls `fcntl` and reads `errno` through `io::Error::last_os_error`, which allocates nothing, so it is async-signal-safe.

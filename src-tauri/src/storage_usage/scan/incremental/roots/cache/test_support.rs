@@ -1,5 +1,27 @@
 use super::{AtomicBool, BTreeMap, Cache, Record};
 
+#[test]
+fn next_scan_cache_write_succeeds_while_a_child_inherits_the_previous_writers_descriptor() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let workspace = root.join("workspace");
+    std::fs::create_dir(&workspace).unwrap();
+    let cache = Cache::open(&root.join("cache"), &workspace, None, None).unwrap();
+    let records = BTreeMap::new();
+    let cancelled = AtomicBool::new(false);
+    let second_write = crate::test_support::inherited_writer::check_while_child_holds_descriptors(
+        || cache.write(&records, &cancelled).unwrap(),
+        || cache.write(&records, &cancelled),
+    );
+    cache
+        .write(&records, &cancelled)
+        .expect("checkpoint after the forked child exits");
+    second_write.expect("checkpoint while the forked child still holds the descriptor");
+}
+
 impl Cache {
     pub(in super::super) fn use_previous_task_layout(&mut self) {
         use sha2::{Digest, Sha256};
