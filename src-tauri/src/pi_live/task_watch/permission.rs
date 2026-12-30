@@ -194,7 +194,13 @@ impl<'a> Caller<'a> {
             None,
             |_| true,
         )
-        .map_err(|_| no_follow_up())?;
+        .map_err(|reason| {
+            if reason.starts_with("No live session") {
+                no_follow_up()
+            } else {
+                "More than one live implementation worker holds that task".into()
+            }
+        })?;
         if handles[follow_up]
             .task_watch
             .binding()

@@ -439,6 +439,12 @@ fn replaced_never_falls_back_to_the_current_worker_or_an_unrelated_transcript() 
         .unwrap_err()
         .contains("No live follow-up"));
     world.link("follow-up", json!({}));
+    world.session("duplicate", true);
+    assert!(world
+        .replaced(None)
+        .unwrap_err()
+        .contains("More than one live implementation"));
+    drop(world.state.0.lock().unwrap().remove("duplicate").unwrap());
     assert!(world
         .replaced(Some(World::worker_transcript("follow-up")))
         .unwrap_err()
