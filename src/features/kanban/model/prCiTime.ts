@@ -125,15 +125,7 @@ export function presentPrCiTime(record: KanbanCiTime) {
     };
   });
   const totals = summarizeCiTime(runs);
-  const { count, resultMinutes, usedMinutes } = totals;
-  const usedSummary = usedMinutes === null ? "used time unavailable" : `${usedMinutes} min used`;
-  const summary = `CI time · ${count} ${count === 1 ? "run" : "runs"} · ${usedSummary}`;
-  return {
-    rows,
-    totals,
-    summary:
-      resultMinutes === null
-        ? summary
-        : `${summary} · ${count > 1 ? "slowest " : ""}result after ${resultMinutes} min`,
-  };
+  const { count, usedMinutes } = totals;
+  const duration = usedMinutes === null ? "Used time unavailable" : `${usedMinutes} min`;
+  return { rows, totals, summary: `${duration} · ${count} ${count === 1 ? "run" : "runs"}` };
 }

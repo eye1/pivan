@@ -53,10 +53,26 @@ function comparable(value: string | null | undefined) {
 }
 
 export function prCiToneClass(label: string): string {
-  if (/fail|error|cancel|timed|action required/i.test(label))
-    return "kanban-pr-ci kanban-pr-ci--danger";
-  if (/pend|queue|progress|wait|running/i.test(label)) return "kanban-pr-ci kanban-pr-ci--warning";
-  return "kanban-pr-ci";
+  switch (comparable(label).replace(/[_-]/g, " ")) {
+    case "failure":
+    case "failed":
+    case "error":
+    case "cancelled":
+    case "canceled":
+    case "timed out":
+    case "action required":
+    case "startup failure":
+      return "kanban-pr-ci kanban-pr-ci--danger";
+    case "pending":
+    case "queued":
+    case "in progress":
+    case "waiting":
+    case "requested":
+    case "running":
+      return "kanban-pr-ci kanban-pr-ci--warning";
+    default:
+      return "kanban-pr-ci";
+  }
 }
 
 function pullRequestLabel(pr: KanbanPullRequest) {

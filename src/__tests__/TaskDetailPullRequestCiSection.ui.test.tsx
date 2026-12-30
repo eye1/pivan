@@ -88,11 +88,12 @@ it.each([
 );
 
 it.each([
-  [1, 1],
-  [2, 2],
-  [4, 1],
-  [1, 0],
-])("presents CI time for %i PRs with %i measured runs", (count, measuredRuns) => {
+  [1, 1, "another-app"],
+  [2, 2, "another-app"],
+  [2, 2, "app"],
+  [4, 1, "another-app"],
+  [1, 0, "another-app"],
+])("%i PRs, %i measured runs, second repository %s", (count, measuredRuns, secondRepo) => {
   const recordedAt = "2026-12-25T10:00:00Z";
   const record: KanbanCiTime = {
     mergeCommit: "c".repeat(40),
@@ -144,9 +145,9 @@ it.each([
           pullRequests: pullRequests.slice(0, 1),
         },
         {
-          name: "another-app",
+          name: secondRepo,
           baseBranch: "main",
-          featureBranch: "task",
+          featureBranch: "task-follow-up",
           deployTarget: null,
           pullRequests: pullRequests.slice(1),
         },
@@ -192,17 +193,27 @@ it.each([
     );
     expect(ci.closest("details")).toBeNull();
     expect(ci).toHaveClass("kanban-frame");
-    const perPr = within(list).getByText(/^CI time ·/);
+    const perPr = within(list).getByText(
+      measuredRuns === 2 ? "2.1 min · 2 runs" : "<0.1 min · 1 run",
+    );
     expect(perPr.closest("details")?.open).toBe(false);
+    expect(within(list).queryByLabelText("CI time totals")).toBeNull();
     expect(within(list).queryByText(/^Change size ·/)).toBeNull();
     expect(list).toHaveClass("kanban-frame");
-    expect(list.querySelector("li")).toHaveTextContent("app #1 · Merged · CI success");
+    const rows = within(list).getAllByRole("listitem");
+    if (secondRepo === "app") {
+      expect(rows[0]).toHaveTextContent(/^#1 · Merged · CI success/);
+      expect(rows[1]).toHaveTextContent(/^#2 · Merged · CI success/);
+    } else {
+      expect(rows[0]).toHaveTextContent(/^app #1 · Merged · CI success/);
+      expect(rows[1]).toHaveTextContent(/^another-app #2 · Merged · CI success/);
+    }
     expect(within(list).getByRole("link", { name: "Pull request #1" })).toHaveAttribute(
       "title",
       "https://github.com/example/app/pull/1",
     );
     fireEvent.click(perPr);
-    expect(perPr).toHaveTextContent(/^CI time$/);
+    expect(perPr.closest("details")?.open).toBe(true);
     const totals = within(list).getByLabelText("CI time totals");
     expect(Array.from(totals.querySelectorAll("dd"), (value) => value.textContent)).toEqual(
       measuredRuns === 2 ? ["2.0", "2.1", "2"] : ["1.0", "<0.1", "1"],
@@ -215,7 +226,7 @@ it.each([
     );
     expect(ci.closest("details")?.open).toBe(false);
     expect(ci.closest("details")).toHaveClass("kanban-frame");
-    expect(within(list).queryByText(/^CI time ·|^Change size ·/)).toBeNull();
+    expect(list.querySelector("details")).toBeNull();
     expect(list.querySelector("li")).toHaveTextContent(/^#1 · Merged · CI success/);
     fireEvent.click(ci);
     expect(ci.closest("details")?.open).toBe(true);
@@ -275,7 +286,7 @@ it("links pending checks with a web URL and shows the other checks as plain text
   expect(within(checks).getAllByRole("link")).toEqual([run]);
 });
 
-it("emphasises failing and pending PR CI on a one-line PR row", () => {
+it("emphasises exact PR CI statuses, not historical notes", () => {
   const snapshot = buildKanbanBranchPrSnapshot(
     {
       repositories: [
@@ -299,6 +310,13 @@ it("emphasises failing and pending PR CI on a one-line PR row", () => {
               ci: "pending",
               taskLink: null,
             },
+            {
+              number: 3,
+              url: "https://github.com/example/app/pull/3",
+              state: "MERGED",
+              ci: "passed; prior failures retained",
+              taskLink: null,
+            },
           ],
         },
       ],
@@ -316,6 +334,9 @@ it("emphasises failing and pending PR CI on a one-line PR row", () => {
   expect(list.querySelector("li")).toHaveTextContent("#1 · Open · CI failure");
   expect(within(list).getByText("CI failure")).toHaveClass("kanban-pr-ci--danger");
   expect(within(list).getByText("CI pending")).toHaveClass("kanban-pr-ci--warning");
+  const historicalNote = within(list).getByText("CI passed; prior failures retained");
+  expect(historicalNote).not.toHaveClass("kanban-pr-ci--danger");
+  expect(historicalNote).not.toHaveClass("kanban-pr-ci--warning");
   expect(within(list).getByRole("link", { name: "Pull request #2" })).toHaveAttribute(
     "href",
     "https://github.com/example/app/pull/2",
