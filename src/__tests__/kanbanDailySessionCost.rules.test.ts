@@ -109,40 +109,55 @@ describe("session cost by model", () => {
     return deriveSessionCost(own, period, "monthly", null, "model");
   }
 
-  it("keeps colours when consecutive periods rank the same models differently", () => {
-    const own = [
-      day("2026-06-02", "review", 21, false, "p/alpha"),
-      day("2026-06-02", "review", 10, false, "p/beta"),
-      of("p/alpha", 5),
-      of("p/beta", 15),
+  const colorsOf = (model: ReturnType<typeof month>) =>
+    Object.fromEntries(model.legend.map((entry) => [entry.label, entry.color]));
+  const on = (date: string, model: string, usd = 1) => day(date, "review", usd, false, model);
+
+  it("keeps a model's colour in neighbouring months while later cost changes the ranking", () => {
+    const own = [on("2026-06-02", "p/alpha", 21), on("2026-06-03", "p/beta", 10)];
+    const before = colorsOf(month(own, "2026-06-01"));
+    const later = [
+      ...own,
+      on("2026-07-01", "p/alpha", 5),
+      on("2026-07-01", "p/beta", 500),
+      on("2026-07-02", "p/gamma", 900),
     ];
-    const june = month(own, "2026-06-01").legend;
-    const july = month(own, "2026-07-01").legend;
-    expect(june.map((entry) => entry.label)).toEqual(["alpha", "beta"]);
-    expect(july.map((entry) => entry.label)).toEqual(["beta", "alpha"]);
-    expect(june.map((entry) => entry.color)).toEqual(july.map((entry) => entry.color).reverse());
+    const july = month(later, "2026-07-01");
+    expect(july.legend.map((entry) => entry.label)).toEqual(["gamma", "beta", "alpha"]);
+    expect(colorsOf(month(later, "2026-06-01"))).toEqual(before);
+    expect(colorsOf(july)).toMatchObject(before);
   });
 
-  it("keeps preferred colours for higher history ranks even after a wrap-around clash", () => {
-    const own = [
-      day("2026-06-02", "review", 110, false, "p/first"),
-      day("2026-06-02", "review", 105, false, "p/second"),
-      ...Array.from({ length: 6 }, (_, index) =>
-        day("2026-05-01", "review", 90 - index, false, `p/history-${index}`),
+  const onePerColour = [
+    ...Array.from({ length: 12 }, (_, index) =>
+      on(
+        `2026-05-${String(index + 1).padStart(2, "0")}`,
+        `p/model-${String(index).padStart(2, "0")}`,
       ),
-      of("p/first", 1),
-      of("p/second", 2),
-      of("p/wrapped", 50),
-      day("2026-08-02", "review", 1, false, "p/wrapped"),
+    ),
+    on("2026-05-20", "p/model-00"),
+  ];
+  const may = (label: string) =>
+    month(onePerColour.slice(0, 8), "2026-05-01").legend.find((entry) => entry.label === label)!
+      .color;
+
+  it("gives a new model the colour unused longest once all are taken", () => {
+    const own = [...onePerColour, on("2026-07-01", "p/newcomer")];
+    expect(month(own, "2026-07-01").legend[0]!.color).toBe(may("model-01"));
+  });
+
+  it("never shows two models in one colour: the one that had it first keeps it", () => {
+    const own = [
+      ...onePerColour,
+      on("2026-06-01", "p/newcomer"),
+      on("2026-07-01", "p/newcomer", 9),
+      on("2026-07-02", "p/model-01", 1),
     ];
-    const june = month(own, "2026-06-01").legend;
-    const july = month(own, "2026-07-01").legend;
-    const august = month(own, "2026-08-01").legend;
-    expect(july.map((entry) => entry.label)).toEqual(["wrapped", "second", "first"]);
-    expect(july[2]!.color).toBe(june[0]!.color);
-    expect(july[1]!.color).toBe(june[1]!.color);
-    expect(august[0]!.color).toBe(june[0]!.color);
-    expect(new Set(july.map((entry) => entry.color)).size).toBe(3);
+    const june = colorsOf(month(own, "2026-06-01"));
+    const july = colorsOf(month(own, "2026-07-01"));
+    expect(june.newcomer).toBe(may("model-01"));
+    expect(july["model-01"]).toBe(may("model-01"));
+    expect(july.newcomer).not.toBe(july["model-01"]);
   });
 
   it("drops only complete zero or absent named costs, without creating an Other entry", () => {

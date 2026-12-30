@@ -4,4 +4,4 @@ category: Fixed
 release_note_required: true
 ---
 
-- T2594 — The cost chart keeps model colours steadier across periods, hides models with no cost unless their cost is incomplete, and lines up the heading, total and switch.
+- T2594 — The cost chart keeps each model's colour as cost is added and from month to month, now from twelve colours, hides models with no cost unless their cost is incomplete, lines up the heading, total and switch, and keeps legend names and amounts on one line in narrow windows.

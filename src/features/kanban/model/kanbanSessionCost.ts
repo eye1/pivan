@@ -25,6 +25,10 @@ const MODEL_COLORS = [
   "#c4b5fd",
   "#2dd4bf",
   "#f87171",
+  "#fcf983",
+  "#b961fb",
+  "#9aae2f",
+  "#22d3ee",
 ];
 const OTHER_MODELS = { key: "other", label: "Other models", color: "#cbd5e1" };
 const UNKNOWN_MODEL = { key: "unknown", label: "Unknown model", color: "#64748b" };
@@ -82,16 +86,46 @@ function modelsByCost(days: SessionCostDay[]): [string, Sum][] {
   );
 }
 
-function assignModelColors(historyOrder: string[], shown: Set<string>): Map<string, string> {
+function hasCost({ known, incomplete }: Sum): boolean {
+  return (known ?? 0) !== 0 || incomplete;
+}
+
+function colorsFromFirstCost(days: SessionCostDay[]): Map<string, string> {
+  const modelsByDate = new Map<string, Set<string>>();
+  for (const { date, model, knownCostUsd, incomplete } of days) {
+    if (model === null || !hasCost({ known: knownCostUsd, incomplete })) continue;
+    modelsByDate.set(date, (modelsByDate.get(date) ?? new Set<string>()).add(model));
+  }
+  const colors = new Map<string, string>();
+  const lastUsed = new Map(MODEL_COLORS.map((color) => [color, ""]));
+  for (const [date, models] of [...modelsByDate].sort(([a], [b]) => a.localeCompare(b))) {
+    const newcomers: string[] = [];
+    for (const model of models) {
+      const color = colors.get(model);
+      if (color) lastUsed.set(color, date);
+      else newcomers.push(model);
+    }
+    for (const model of newcomers.sort()) {
+      const [color] = [...lastUsed].reduce((oldest, next) => (next[1] < oldest[1] ? next : oldest));
+      colors.set(model, color);
+      lastUsed.set(color, date);
+    }
+  }
+  return colors;
+}
+
+function assignModelColors(
+  byFirstCost: Map<string, string>,
+  shown: Set<string>,
+): Map<string, string> {
   const colors = new Map<string, string>();
   const available = new Set(MODEL_COLORS);
   const clashes: string[] = [];
-  historyOrder.forEach((model, rank) => {
-    if (!shown.has(model)) return;
-    const preferred = MODEL_COLORS[rank % MODEL_COLORS.length]!;
-    if (available.delete(preferred)) colors.set(model, preferred);
+  for (const [model, color] of byFirstCost) {
+    if (!shown.has(model)) continue;
+    if (available.delete(color)) colors.set(model, color);
     else clashes.push(model);
-  });
+  }
   const spareColors = [...available];
   clashes.forEach((model, index) => colors.set(model, spareColors[index]!));
   return colors;
@@ -99,15 +133,12 @@ function assignModelColors(historyOrder: string[], shown: Set<string>): Map<stri
 
 function byModel(days: SessionCostDay[], shown: SessionCostDay[]): Grouping {
   const visible = modelsByCost(shown)
-    .filter(([, { known, incomplete }]) => (known ?? 0) !== 0 || incomplete)
+    .filter(([, sum]) => hasCost(sum))
     .map(([model]) => model);
   const top = visible.slice(0, TOP_MODELS);
   const named = new Set(top);
   const other = new Set(visible.slice(TOP_MODELS));
-  const colors = assignModelColors(
-    modelsByCost(days).map(([model]) => model),
-    named,
-  );
+  const colors = assignModelColors(colorsFromFirstCost(days), named);
   const ids = top.map((model) => modelName(model).id);
   const groups = top.map((model) => {
     const { provider, id } = modelName(model);
