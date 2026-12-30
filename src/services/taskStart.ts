@@ -12,6 +12,7 @@ export type TaskStartResult = {
   reviewRequest?: string;
   message?: string;
   selection?: { model?: { provider: string; id: string }; thinkingLevel?: string };
+  coordinator?: { sessionId: string; duty: boolean };
 };
 export function taskChainSnapshot(taskPath: string): Promise<ChainNode[]> {
   return invoke("task_chain_snapshot", { taskPath });

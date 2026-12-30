@@ -43,6 +43,18 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
+  it("adds only the starter line to an app-started worker's prompt", async () => {
+    const input = { task, metadata: null, runId: "starter", hitlGates: null };
+    const plain = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    const started = await renderWorkspaceSingleCardDispatcherPrompt({
+      ...input,
+      startedBy: { sessionId: "duty-rpc", duty: true },
+    });
+    const added = started.split("\n").filter((line) => !plain.split("\n").includes(line));
+    expect(added).toEqual([expect.stringMatching(/^Started by: Duty session duty-rpc,/)]);
+    expect(started.replace(`\n${added[0]}`, "")).toBe(plain);
+  });
+
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {
     const metadata = makeKanbanMetadata({
       autonomyLevel: "A2",
