@@ -7,7 +7,7 @@ use super::{
     starts::{self, Admission},
     store, task_reference, Binding, PiRpcSessionHandle, Role, WatchSession,
 };
-use crate::duty::work;
+use crate::{duty::work, task_start::StartClaim};
 use pivan_domain::duty::{check_start, may_close, CloseTarget, ItemState, StartTarget};
 use pivan_domain::task::worker_transcript::is_earlier_worker_than;
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
@@ -397,6 +397,27 @@ impl Snapshot {
         }
     }
 
+    fn epic_task(&self, task: &str) -> Result<String, String> {
+        let task = task_reference(Path::new(&self.workspace), task, true)?;
+        if work::epic_of(&task) != Some(self.epic.as_str()) {
+            return Err(format!("Task {task} is outside this duty session's epic"));
+        }
+        Ok(task)
+    }
+
+    pub(super) fn check_named(&self, task: &str) -> Result<(), String> {
+        let task = self.epic_task(task)?;
+        let watched = store::read(&self.store, &self.workspace, |watches| {
+            self.live.watched(watches, &task)
+        })?;
+        if watched {
+            return Err(format!(
+                "Task {task} is watched by a live epic assistant, so Duty cannot start it"
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn check_start(&self, action: &str, task: &str) -> Result<(), String> {
         self.check_action(action, task, Admission::Root)
     }
@@ -404,10 +425,7 @@ impl Snapshot {
     fn check_action(&self, action: &str, task: &str, mode: Admission<'_>) -> Result<(), String> {
         let since = self.active_since()?;
         let workspace = Path::new(&self.workspace);
-        let task = task_reference(workspace, task, true)?;
-        if work::epic_of(&task) != Some(self.epic.as_str()) {
-            return Err(format!("Task {task} is outside this duty session's epic"));
-        }
+        let task = self.epic_task(task)?;
         let (coordinator_watched, autostart) =
             store::read(&self.store, &self.workspace, |watches| {
                 (
@@ -443,20 +461,29 @@ impl Snapshot {
 
 pub(crate) fn check_spawn(
     handles: &Handles,
-    caller: &str,
+    claim: &StartClaim,
     task: &str,
     role: Role,
     rpc: &str,
 ) -> Result<(), String> {
-    snapshot(handles, caller).map_or(Ok(()), |duty| {
-        duty.check_action(
-            if role.is_side_session() {
-                role.label()
-            } else {
-                "start"
-            },
-            task,
-            Admission::Spawn(rpc),
-        )
-    })
+    let Some(duty) = snapshot(handles, &claim.session_id) else {
+        return Ok(());
+    };
+    let operator_named = handles
+        .get(&claim.session_id)
+        .and_then(|handle| handle.start_channel.as_ref())
+        .and_then(|channel| channel.lock().ok())
+        .is_some_and(|channel| channel.operator_named(&claim.request_id));
+    if operator_named {
+        return duty.check_named(task);
+    }
+    duty.check_action(
+        if role.is_side_session() {
+            role.label()
+        } else {
+            "start"
+        },
+        task,
+        Admission::Spawn(rpc),
+    )
 }

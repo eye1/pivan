@@ -402,7 +402,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(piRpcStartSession).toHaveBeenCalledTimes(1);
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
-      expect(store.getState().uiPrefs.workspaceError).toBeTruthy();
+      expect(store.getState().uiPrefs.workspaceError).toBeNull();
     },
   );
 
@@ -848,7 +848,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).toHaveLength(2);
     expect(piRpcSendInput).not.toHaveBeenCalled();
     expect(store.getState().harness.piRpcSessionIds).toEqual([]);
-    expect(store.getState().uiPrefs.workspaceError).toContain("model unavailable");
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
     expect(latestKanbanMetadata().scheduler).toMatchObject({
       runState: "failed",
       lastOutcome: expect.stringContaining("No prompt was sent"),
@@ -1226,6 +1226,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       );
 
       expect(piRpcResolveSessionPath).toHaveBeenCalledWith(null);
+      expect(store.getState().uiPrefs.workspaceError).toBeNull();
       expect(piRpcStartSession).not.toHaveBeenCalled();
       expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
     });

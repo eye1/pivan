@@ -10,6 +10,7 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { reconcileTaskSuccessors } from "../features/kanban/events/taskSuccessorThunks";
 import { pendingTaskSuccessors, taskSuccessorOperation } from "../services/taskSuccessor";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
+import { scanCurrentWorkspace } from "../services/workspace";
 import wire from "../../tools/pivan-harness/tests/fixtures/task-successor-v1.json";
 
 vi.mock("../services/taskSuccessor", () => ({
@@ -85,5 +86,21 @@ it("retains ambiguous startup without undoing predecessor completion or retrying
   await store.dispatch(reconcileTaskSuccessors({ workspaceRoot: workspace.root })).unwrap();
   expect(taskSuccessorOperation).toHaveBeenLastCalledWith(wire.request.id, "finish", "uncertain");
   expect(startKanbanSchedulerDispatcher).toHaveBeenCalledTimes(1);
-  expect(store.getState().uiPrefs.notifications[0].message).toContain("uncertain");
+  expect(store.getState().uiPrefs.notifications).toEqual([
+    expect.objectContaining({
+      message:
+        "T0002 may not have started: RPC outcome unknown. Check its session before starting it again.",
+    }),
+  ]);
+});
+it("says once that a successor refused before dispatch did not start", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce({ ...workspace, epics: [] });
+  await store.dispatch(reconcileTaskSuccessors({ workspaceRoot: workspace.root })).unwrap();
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(taskSuccessorOperation).toHaveBeenLastCalledWith(wire.request.id, "finish", "skipped");
+  expect(store.getState().uiPrefs.notifications).toEqual([
+    expect.objectContaining({ message: "T0002 did not start: Successor no longer exists." }),
+  ]);
 });

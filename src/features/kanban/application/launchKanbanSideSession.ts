@@ -58,7 +58,6 @@ export async function launchKanbanSideSession(
     } catch (error) {
       if (error instanceof StartModelError) {
         await closeAfterModelRefusal(ports, rpcSessionId, error);
-        facts.error(error.message);
       } else {
         await register();
       }

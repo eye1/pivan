@@ -128,7 +128,7 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_pref
     assert!(world.check("start").is_err());
     assert!(check_spawn(
         &world.handles(),
-        "duty",
+        &claim("duty"),
         folder.to_str().unwrap(),
         super::super::super::Role::Implementation,
         "different-worker"
@@ -136,7 +136,7 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_pref
     .is_err());
     check_spawn(
         &world.handles(),
-        "duty",
+        &claim("duty"),
         folder.to_str().unwrap(),
         super::super::super::Role::Implementation,
         "fresh-worker",

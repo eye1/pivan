@@ -26,6 +26,8 @@ Modes (after the task path):
 
 Review and friction need an in-scope epic assistant, Duty or --operator-message.
 --operator-message latest (or a native message ID) must name the action and target.
+From Duty it starts, reviews or inspects any task in Duty's epic that no live epic
+assistant watches, listed or not.
 For chain changes an epic assistant needs all affected tasks in scope. Duty may approve,
 not revoke, a chain of eligible Autostart tasks.
 Model/thinking choices apply to session launch, not chains. Omitted choices use defaults;

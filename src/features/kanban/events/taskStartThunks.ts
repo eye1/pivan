@@ -1,5 +1,4 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { formatError } from "../../../lib/format";
 import { pendingTaskStarts, taskStartOperation } from "../../../services/taskStart";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
@@ -8,6 +7,7 @@ import {
   startKanbanSideSession,
   startKanbanSchedulerDispatcher,
 } from "../state/kanbanThunks";
+import { errorReason, startFailureMessage } from "../domain/startFailure";
 import type { RootState } from "../../../store/store";
 
 export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: string }>(
@@ -27,6 +27,7 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
         healthy = false;
         continue;
       }
+      const { action, taskPath } = result;
       if (result.status === "claimed") {
         try {
           const workspace = await scanCurrentWorkspace(
@@ -68,13 +69,10 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
           }
           result = await taskStartOperation(claim, "finish", "started");
         } catch (error) {
-          result = await taskStartOperation(claim, "finish", "uncertain").catch(() => ({
+          result = await taskStartOperation(claim, "finish", "skipped").catch(() => ({
             status: "uncertain",
           }));
-          result = {
-            ...result,
-            message: typeof error === "string" ? error : formatError(error, "start requested task"),
-          };
+          result = { ...result, message: errorReason(error) };
         }
       }
       if (result.status !== "started") {
@@ -83,7 +81,12 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
           notificationPush({
             id: `task-start-${request.id}`,
             type: "warning",
-            message: `Task ${result.action ?? "start"} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
+            message: startFailureMessage({
+              taskPath,
+              action,
+              status: result.status,
+              reason: result.message,
+            }),
           }),
         );
       }
