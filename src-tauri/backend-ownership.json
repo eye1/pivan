@@ -705,7 +705,6 @@
     },
     "domain:duty": {
       "domain:task": "Lifecycle, friction and fence rules that define open duty work.",
-      "domain:session_idle": "Session roles in the Duty helper-close rule.",
       "domain:remote_ci": "Which observed rows are current protected-branch runs."
     },
     "outer:duty": {
