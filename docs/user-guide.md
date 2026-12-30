@@ -100,7 +100,7 @@ Take these seriously. This is the cheapest point to correct a misunderstanding.
 
 When the questions are answered, the session writes the task: a plan, a checklist and, when the change needs a technical contract, a technical specification. A card appears in the **Intake** column of the board. Read the plan before you start the task. If it is wrong, say so in the same session and it will be revised.
 
-**Looked after by** defaults to Duty. If the epic has an open assistant, you can choose it instead. Whoever it is follows the planning from the start: it answers the planner's settled and ordinary questions, leaves the rest to you in its brief, and closes the planning tab when done. You can always answer in the Create tab yourself: what you are typing there is never replaced, and your answer wins.
+**Looked after by** defaults to Duty. If the epic has an open assistant, you can choose it instead. Whoever it is follows the planning from the start: it answers the planner's settled and ordinary questions, leaves the rest to you in its brief, and closes the planning tab when done. You can always answer in the Create tab yourself: what you are typing there is never replaced, and your answer wins. If theirs is waiting on your unsent input, the tab says so and lets you use theirs instead.
 
 **Autostart implementation** lets the chosen assistant or Duty check the plan and start the task. The option is available if Duty is on or you picked an assistant. Leave it off to read the plan before you start.
 
@@ -189,7 +189,7 @@ For **Epic assistant** and **Plain session**, fill in **Name (optional)** to cho
 
 ### Let Duty pick up what nobody coordinates
 
-An epic assistant follows up on finished tasks it watches, even without a Coordinator template: it decides whether to review the work and handles recorded friction. **Duty** is on by default. If no live epic assistant watches the task, Pivan starts a session for that epic, marked **Duty** in AI Sessions. It stays open for later work until you close it. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. What it asks you or decides for you goes on one page per epic, in the Duty tab's **Brief** tab. Its sidebar row and that tab show how many questions wait for you. Only work finished or failed since Duty came on for the workspace counts.
+An epic assistant follows up on finished tasks it watches, even without a Coordinator template: it decides whether to review the work and handles recorded friction. **Duty** is on by default. If no live epic assistant watches the task, Pivan starts a session for that epic, marked **Duty** in AI Sessions. It stays open for later work until you close it. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. What it asks you or decides for you goes on one page per epic, in the Duty tab's **Brief** tab. Its sidebar row and that tab show how many questions wait for you; select the number on the row to open the brief. Only work finished or failed since Duty came on for the workspace counts.
 
 Turn it off in App Settings → AI sessions → **Duty**. Keep it on for one Mac per shared workspace: two Macs, or two people, with Duty on can handle the same task twice and create two repair tasks for one failed run. [What it may do](session-event-workflows.md#duty).
 

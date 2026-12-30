@@ -235,14 +235,17 @@ describe("a helper closed for its watcher", () => {
     });
     const tabs = [tab("watcher"), tab("helper"), tab("other")];
     store.dispatch(harnessSlice.actions.userPendingPiSessionSelected(viewing));
+    const showLatest = vi.fn();
     await closeShellSession(store, { local: tabs, displayed: tabs }, "helper", undefined, {
       preserveTiming: async () => {},
       clearPresentation: () => {},
       closeNative: async () => {},
       retainSelection: true,
       fallbackSessionId: "watcher",
+      showLatest,
     });
     expect(selectActivePiSession(state())).toBe(shown);
+    expect(showLatest.mock.calls).toEqual(viewing === "helper" ? [["watcher"]] : []);
   });
 });
 

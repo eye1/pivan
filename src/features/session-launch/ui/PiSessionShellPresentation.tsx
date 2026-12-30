@@ -12,7 +12,10 @@ import {
 import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { EmptyState } from "../../../sharedComponents";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import { userAiSessionsSubtabChanged } from "../../../store/slices/uiPrefsSlice";
+import {
+  cockpitRailPanelSet,
+  userAiSessionsSubtabChanged,
+} from "../../../store/slices/uiPrefsSlice";
 import {
   ActivePiSessionContext,
   usePiSessionShell,
@@ -56,6 +59,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   transcriptDocked,
   copyAssistantReply,
   focusCounter,
+  showLatest,
   draft,
   questionnaireDrafts,
   actions,
@@ -66,6 +70,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   transcriptDocked: boolean;
   copyAssistantReply?: boolean;
   focusCounter?: number;
+  showLatest?: number;
   draft: string;
   questionnaireDrafts: QuestionnaireDraftsByInstance;
   actions: HarnessActions;
@@ -92,6 +97,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
         sessionId={id}
         cockpitSessionId={tab.cockpitSessionId}
         focusCounter={focusCounter}
+        showLatest={showLatest}
         defaultSessionName={tab.label}
         initializeName={!actions.isRecoveredSession?.(id)}
         generateDefaultSessionName={actions.generateDefaultSessionName}
@@ -112,6 +118,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
   copyAssistantReply,
   transcriptDocked = true,
   focusCounter,
+  latestRequest,
   inputDraftsBySessionId,
   questionnaireDraftsBySessionId,
   isRecoveredSession,
@@ -129,6 +136,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
   copyAssistantReply?: boolean;
   transcriptDocked?: boolean;
   focusCounter: number;
+  latestRequest?: { sessionId: string; count: number };
   inputDraftsBySessionId: Record<string, string>;
   questionnaireDraftsBySessionId: Record<string, QuestionnaireDraftsByInstance>;
 }) {
@@ -186,6 +194,9 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
             transcriptDocked={transcriptDocked}
             copyAssistantReply={copyAssistantReply}
             focusCounter={isActive ? focusCounter : undefined}
+            showLatest={
+              latestRequest?.sessionId === tab.sessionId ? latestRequest.count : undefined
+            }
             draft={inputDraftsBySessionId[tab.sessionId] ?? ""}
             questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? EMPTY_DRAFTS}
             actions={actions}
@@ -376,6 +387,7 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
     commit: (identity: string) => boolean;
   }) {
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
+  const dispatch = useAppDispatch();
   const titleId = useId();
   const statusId = useId();
   const statusClass = piSessionStatusClass(tab.status);
@@ -451,9 +463,23 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         <SidebarSessionTypeIcon role={tab.displayRole} />
         {tab.displayRole === "duty" ? <span className="pi-session-tab-role-tag">Duty</span> : null}
         {waiting ? (
-          <span className="pi-session-tab-waiting-tag" title={`${waiting} for you in its brief`}>
+          <button
+            type="button"
+            className="pi-session-tab-waiting-tag"
+            aria-label={`Open brief: ${waiting} for you`}
+            title={`${waiting} for you. Open the brief`}
+            onPointerDown={() => begin(identity)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") begin(identity);
+            }}
+            onClick={() => {
+              if (!commit(identity)) return;
+              selectPiSession(tab.sessionId);
+              dispatch(cockpitRailPanelSet({ panel: "brief", rpcSessionId: tab.sessionId }));
+            }}
+          >
             {waiting}
-          </span>
+          </button>
         ) : null}
         {tab.followUpWorker ? <span className="pi-session-tab-role-tag">Follow-up</span> : null}
         <span className="pi-session-tab-status-dot" aria-hidden="true" />

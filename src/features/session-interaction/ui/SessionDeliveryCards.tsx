@@ -5,6 +5,7 @@ import type {
   PiSessionDeliveryNotice,
 } from "../../../shared/piSessionDelivery";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
+import { readableAnswers } from "../domain/questionnaire";
 import { decisionPreview, presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
@@ -108,7 +109,7 @@ function SessionMessageCard({
           <header className="pi-delivery-header pi-delivery-meta">Session {message.sender}</header>
         )}
         <PiTextBody
-          text={message.text}
+          text={readableAnswers(message.text)}
           renderMarkdown
           nestedLists={message.decision && Boolean(message.answers?.length)}
           {...links}

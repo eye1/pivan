@@ -61,6 +61,7 @@ interface ShellSessionClosePorts {
   closeNative(): Promise<void>;
   retainSelection?: boolean;
   fallbackSessionId?: string;
+  showLatest?(sessionId: string): void;
 }
 
 export async function closeShellSession(
@@ -90,7 +91,9 @@ export async function closeShellSession(
         return;
       }
       const fallback = tabs.displayed.find((tab) => tab.sessionId === ports.fallbackSessionId);
-      if (fallback) dispatch(selectionForTab(fallback));
+      if (!fallback) return;
+      dispatch(selectionForTab(fallback));
+      ports.showLatest?.(fallback.sessionId);
     },
     clearFacts: () => {
       if (cockpitSessionId !== null && cockpitSessionId !== undefined) {
