@@ -53,7 +53,9 @@ Git and `gh` use the managed tool root before `PATH`; use the [comparison fixtur
 
 ## Build and admission
 
-Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Smoke launches always run `tauri dev --no-watch` (not overridable): `src-tauri` edits do not rebuild a live instance, so stop and relaunch; Vite hot reload still applies. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](../development-testing.md#checkout-local-compiler-reuse-and-admission).
+Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Smoke launches always run `tauri dev --no-watch` (not overridable): stop and relaunch after a `src-tauri` edit. Vite still reloads saved frontend edits. On macOS, these launches use Vite's polling watcher because event-based watchers can miss worktree saves.
+
+Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](../development-testing.md#checkout-local-compiler-reuse-and-admission).
 
 ## Receipt, readiness and stop
 

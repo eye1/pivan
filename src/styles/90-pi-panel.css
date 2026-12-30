@@ -262,15 +262,30 @@
   flex-shrink: 0;
 }
 
+.pi-watcher-waiting-content {
+  flex: 1 1 42rem;
+  min-width: 0;
+}
+
+.pi-watcher-waiting > button {
+  flex: none;
+  margin-left: auto;
+}
+
 .pi-watcher-waiting-answer {
-  flex-basis: 100%;
-  order: 1;
   max-height: 30vh;
   overflow-y: auto;
-  padding: 4px 8px;
+  margin-top: 4px;
+  padding: 0 8px;
   border-left: 2px solid var(--warning-border);
   color: var(--text-main);
   overflow-wrap: anywhere;
+}
+
+.pi-watcher-waiting-answer .pi-entry-markdown,
+.pi-watcher-waiting-answer .pi-entry-markdown pre {
+  background: transparent;
+  color: inherit;
 }
 
 .pi-error-banner {
@@ -801,6 +816,11 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.pi-questionnaire-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pi-read-row > .pi-entry-summary {

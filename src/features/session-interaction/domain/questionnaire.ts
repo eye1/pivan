@@ -299,10 +299,10 @@ function questionAnswerHeading({ label, id }: QuestionnaireQuestion): string {
   return `- ${label} (${id}):`;
 }
 
-export function readableAnswers(text: string): string {
-  return text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)
-    ? text.replace(/^(- .+?) \([\w.-]+\):/gm, "$1:")
-    : text;
+export function readableAnswers(text: string, { showHeading = true } = {}): string {
+  if (!text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)) return text;
+  const body = showHeading ? text : text.slice(QUESTIONNAIRE_ANSWERS_PREFIX.length);
+  return body.replace(/^(- .+?) \([\w.-]+\):/gm, "$1:");
 }
 
 export function questionnaireAnswerRows(text: string): string[] {
