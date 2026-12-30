@@ -31,9 +31,18 @@ vi.mock("../services/piRpcEvents", () => ({
 function snapshot(fields: Partial<SessionCostSnapshot> = {}): SessionCostSnapshot {
   return {
     revision: 1,
-    days: [{ date: "2026-07-20", type: "review", knownCostUsd: 12.34, incomplete: false }],
+    days: [
+      {
+        date: "2026-07-20",
+        type: "review",
+        model: "p/opus",
+        knownCostUsd: 12.34,
+        incomplete: false,
+      },
+    ],
     updating: false,
     completeFrom: null,
+    readingModels: false,
     failedFiles: 0,
     error: null,
     ...fields,
@@ -81,6 +90,20 @@ describe("KanbanSessionCostChart", () => {
     expect(status()).toBe("Costs unavailable: disk full");
   });
 
+  it("switches to models without reading again and keeps the total", async () => {
+    await open(snapshot({ readingModels: true }));
+    const models = screen.getByRole("button", { name: "Model" });
+    expect(models).toHaveAttribute("aria-pressed", "false");
+    expect(status()).toBe("");
+    act(() => models.click());
+    expect(models).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Cost by model" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Models" })).toHaveTextContent("opus$12.34");
+    expect(screen.getByText("Total $12.34")).toBeVisible();
+    expect(status()).toBe("Still reading older sessions for their models.");
+    expect(native.read).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps focus on a bucket while figures change", async () => {
     await open(snapshot());
     const bucket = screen.getByRole("button", { name: /July 20, 2026|20 July 2026/ });
@@ -89,7 +112,15 @@ describe("KanbanSessionCostChart", () => {
       native.changed?.(
         snapshot({
           revision: 2,
-          days: [{ date: "2026-07-20", type: "review", knownCostUsd: 20, incomplete: false }],
+          days: [
+            {
+              date: "2026-07-20",
+              type: "review",
+              model: "p/opus",
+              knownCostUsd: 20,
+              incomplete: false,
+            },
+          ],
         }),
       ),
     );
@@ -114,7 +145,9 @@ describe("KanbanSessionCostChart", () => {
       native.changed?.(
         snapshot({
           revision: 3,
-          days: [{ date: "2026-07-21", type: "duty", knownCostUsd: 1, incomplete: false }],
+          days: [
+            { date: "2026-07-21", type: "duty", model: null, knownCostUsd: 1, incomplete: false },
+          ],
         }),
       ),
     );

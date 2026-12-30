@@ -1223,9 +1223,19 @@
 
 .kanban-cost-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 16px;
+}
+
+.kanban-cost-header > :is(h3, .kanban-cost-total) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-velocity-controls.kanban-cost-breakdown {
+  flex: none;
+  margin-left: auto;
+  align-self: center;
 }
 
 .kanban-cost-total {

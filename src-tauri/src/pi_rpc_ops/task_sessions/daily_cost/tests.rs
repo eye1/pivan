@@ -341,3 +341,89 @@ fn a_request_returns_saved_data_at_once_and_publishes_the_finished_update() {
     assert!(finished.revision > first.revision);
     assert_eq!(finished.days.len(), 1);
 }
+
+fn cache_path(fixture: &Fixture) -> PathBuf {
+    fs::read_dir(fixture.path("store"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "lock"))
+        .unwrap()
+        .with_extension("json")
+}
+
+fn version_1_record(id: &str, usd: f64) -> String {
+    format!(
+        "\"{id}.jsonl\":{{\"headerId\":\"{id}\",\"size\":1,\"modifiedNs\":1,\"consumed\":0,\
+         \"fingerprint\":\"\",\"role\":\"epic\",\"state\":{{\"modelReply\":true}},\
+         \"days\":{{\"2026-03-01\":{{\"usd\":{usd}}}}}}}"
+    )
+}
+
+fn models(progress: &Progress) -> Vec<(Option<&str>, f64)> {
+    progress
+        .rows
+        .iter()
+        .map(|row| (row.model.as_deref(), row.known_cost_usd.unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+fn a_version_1_file_is_kept_converted_and_read_again_across_a_quit() {
+    let fixture = Fixture::new();
+    fixture.write("new.jsonl", &(header("new") + &reply(1, 1.0)), 1);
+    fixture.write("old.jsonl", &(header("old") + &reply(1, 2.0)), 40);
+    let saved = format!(
+        "{{\"version\":1,\"files\":{{{},{},{}}}}}",
+        version_1_record("new", 1.0),
+        version_1_record("old", 2.0),
+        version_1_record("gone", 4.0),
+    );
+    let store = fixture.store();
+    fixture.run();
+    let path = cache_path(&fixture);
+    fs::write(&path, &saved).unwrap();
+    assert_eq!(models(&Progress::of(&store.peek())), [(None, 7.0)]);
+
+    let mut checks = 0;
+    let stopped = pass::run(
+        &fixture.target(),
+        &|_| None,
+        &mut || {
+            checks += 1;
+            checks > 1
+        },
+        &mut |_| {},
+    );
+    assert_eq!(models(&stopped), [(None, 6.0), (Some("p/m"), 1.0)]);
+    assert!(stopped.reading_models);
+    assert_eq!(stopped.complete_from, None);
+    assert!(store.peek().models_pending);
+
+    let finished = fixture.run();
+    assert_eq!(models(&finished), [(None, 4.0), (Some("p/m"), 3.0)]);
+    assert!(!finished.reading_models);
+    assert!(finished
+        .rows
+        .iter()
+        .all(|row| row.kind == CostType::EpicAssistant));
+    assert_eq!(
+        fs::read_to_string(path.with_extension("version-1")).unwrap(),
+        saved
+    );
+    assert_eq!(total(&fixture.run()), 7.0);
+}
+
+#[test]
+fn a_failed_re_read_keeps_the_old_figures() {
+    let fixture = Fixture::new();
+    fixture.write("bad.jsonl", &(header("bad") + "not json\n"), 1);
+    fixture.run();
+    let saved = format!(
+        "{{\"version\":1,\"files\":{{{}}}}}",
+        version_1_record("bad", 5.0)
+    );
+    fs::write(cache_path(&fixture), saved).unwrap();
+    let progress = fixture.run();
+    assert_eq!(models(&progress), [(None, 5.0)]);
+    assert_eq!((progress.failed_files, progress.reading_models), (1, false));
+}
