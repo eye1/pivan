@@ -1,8 +1,10 @@
+use super::epics;
 use super::pass::{self, Progress};
 use super::reader::{Listed, Outcome, Reader};
 use super::store::Store;
 use super::{DailyCost, Snapshot, Target};
 use pivan_domain::task::session_details::{CostType, SessionCost};
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -47,6 +49,7 @@ impl Fixture {
             sessions_root: self.path("sessions"),
             directory: self.path("sessions/this"),
             store_directory: self.path("store"),
+            records_root: self.path("records"),
         }
     }
 
@@ -76,6 +79,36 @@ impl Fixture {
     fn store(&self) -> Store {
         let target = self.target();
         Store::new(&target.store_directory, &target.workspace)
+    }
+
+    fn progress(&self) -> Progress {
+        let records = epics::read(&self.path("workspace"), &self.path("records"));
+        Progress::of(&self.store().peek(), &records)
+    }
+
+    fn task(&self, folder: &str, planner: &str) {
+        let task = self.path("workspace/epics").join(folder);
+        fs::create_dir_all(&task).unwrap();
+        let record = serde_json::json!({"plannerSessionPath": planner});
+        fs::write(task.join("kanban.json"), record.to_string()).unwrap();
+    }
+
+    fn session_record(&self, file: &str, header_id: &str, generation: u64, epic: &str) {
+        let directory = self.path("records");
+        fs::create_dir_all(&directory).unwrap();
+        let record = serde_json::json!({
+            "schemaVersion": 2,
+            "identity": {
+                "transcript": self.session(file),
+                "workspace": self.path("workspace"),
+                "headerId": header_id,
+                "inode": generation,
+            },
+            "generation": generation,
+            "epicId": epic,
+        });
+        let name = format!("{file}-{generation}.json");
+        fs::write(directory.join(name), record.to_string()).unwrap();
     }
 
     fn record(&self, name: &str) -> SessionCost {
@@ -382,7 +415,7 @@ fn a_version_1_file_is_kept_converted_and_read_again_across_a_quit() {
     fixture.run();
     let path = cache_path(&fixture);
     fs::write(&path, &saved).unwrap();
-    assert_eq!(models(&Progress::of(&store.peek())), [(None, 7.0)]);
+    assert_eq!(models(&fixture.progress()), [(None, 7.0)]);
 
     let mut checks = 0;
     let stopped = pass::run(
@@ -426,4 +459,73 @@ fn a_failed_re_read_keeps_the_old_figures() {
     let progress = fixture.run();
     assert_eq!(models(&progress), [(None, 5.0)]);
     assert_eq!((progress.failed_files, progress.reading_models), (1, false));
+}
+
+fn by_epic(progress: &Progress) -> Vec<(Option<&str>, f64)> {
+    let mut sums = BTreeMap::<Option<&str>, f64>::new();
+    for row in &progress.rows {
+        *sums.entry(row.epic_id.as_deref()).or_default() += row.known_cost_usd.unwrap_or_default();
+    }
+    sums.into_iter().collect()
+}
+
+#[test]
+fn epics_come_from_the_task_that_names_a_planner_then_from_its_saved_record() {
+    let fixture = Fixture::new();
+    let published = "guided-create-origin-published.jsonl";
+    let preset = "guided-create-origin-preset.jsonl";
+    for (name, id, usd) in [
+        (published, "published", 1.0),
+        (preset, "preset", 2.0),
+        ("assistant.jsonl", "assistant", 4.0),
+        ("replaced.jsonl", "new-header", 8.0),
+    ] {
+        fixture.write(name, &(header(id) + &reply(1, usd)), 1);
+    }
+    let elsewhere = format!("/another/Mac/sessions/{published}");
+    fixture.task("E0002-later/T0002-thing", &elsewhere);
+    fixture.task("E0001-broken/T0001-thing", "");
+    fs::write(
+        fixture.path("workspace/epics/E0001-broken/T0001-thing/kanban.json"),
+        "{",
+    )
+    .unwrap();
+    fixture.session_record(published, "published", 1, "E0009");
+    fixture.session_record(preset, "preset", 1, "E0003");
+    fixture.session_record("assistant.jsonl", "assistant", 2, "E0005");
+    fixture.session_record("assistant.jsonl", "assistant", 1, "E0004");
+    fixture.session_record("replaced.jsonl", "old-header", 1, "E0006");
+    fs::write(fixture.path("records/damaged.json"), "{").unwrap();
+    let expected = [
+        (None, 8.0),
+        (Some("E0002"), 1.0),
+        (Some("E0003"), 2.0),
+        (Some("E0005"), 4.0),
+    ];
+    let read = fixture.run();
+    assert_eq!((by_epic(&read), read.failed_files), (expected.to_vec(), 0));
+
+    for name in [published, preset, "assistant.jsonl", "replaced.jsonl"] {
+        fs::remove_file(fixture.session(name)).unwrap();
+    }
+    assert_eq!(by_epic(&fixture.run()), expected);
+    let _held = fixture.store().lease().unwrap().unwrap();
+    assert_eq!(by_epic(&fixture.run()), expected);
+}
+
+#[test]
+fn the_first_answer_already_has_epics() {
+    let fixture = Fixture::new();
+    fixture.write("a.jsonl", &(header("a") + &reply(1, 1.0)), 1);
+    fixture.run();
+    fixture.session_record("a.jsonl", "a", 1, "E0005");
+    let first = DailyCost::default()
+        .request(fixture.target(), Box::new(|_| {}), Box::new(|| true))
+        .unwrap();
+    let epics: Vec<_> = first
+        .days
+        .iter()
+        .map(|row| row.epic_id.as_deref())
+        .collect();
+    assert_eq!(epics, [Some("E0005")]);
 }

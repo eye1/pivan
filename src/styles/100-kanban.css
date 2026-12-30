@@ -1299,6 +1299,10 @@
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 }
 
+.kanban-velocity-legend.kanban-cost-legend[data-breakdown="epic"] {
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+}
+
 .kanban-cost-legend .kanban-velocity-swatch {
   flex: none;
 }

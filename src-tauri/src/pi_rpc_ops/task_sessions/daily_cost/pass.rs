@@ -1,8 +1,9 @@
+use super::epics;
 use super::reader::{Listed, Outcome, Reader};
 use super::store::Store;
 use super::Target;
 use pivan_domain::pi_history::PiSessionDisplayType as Role;
-use pivan_domain::task::session_details::{calendar_day, CostCache, DailyCostRow};
+use pivan_domain::task::session_details::{calendar_day, CostCache, DailyCostRow, EpicRecords};
 use std::cmp::Reverse;
 use std::collections::VecDeque;
 use std::fs;
@@ -23,19 +24,19 @@ pub(super) struct Progress {
 }
 
 impl Progress {
-    pub(super) fn of(cache: &CostCache) -> Self {
+    pub(super) fn of(cache: &CostCache, epics: &EpicRecords) -> Self {
         Self {
-            rows: cache.daily_rows(),
+            rows: cache.daily_rows(epics),
             complete_from: cache.complete_from(),
             reading_models: cache.models_pending,
             ..Self::default()
         }
     }
 
-    fn failed(cache: &CostCache, error: String) -> Self {
+    fn failed(cache: &CostCache, epics: &EpicRecords, error: String) -> Self {
         Self {
             error: Some(error),
-            ..Self::of(cache)
+            ..Self::of(cache, epics)
         }
     }
 }
@@ -78,19 +79,21 @@ pub(super) fn run(
     report: &mut dyn FnMut(Progress),
 ) -> Progress {
     let store = Store::new(&target.store_directory, &target.workspace);
+    let epics = || epics::read(&target.workspace, &target.records_root);
     let _lease = match store.lease() {
         Ok(Some(lease)) => lease,
-        Ok(None) => return Progress::of(&store.peek()),
-        Err(error) => return Progress::failed(&store.peek(), error),
+        Ok(None) => return Progress::of(&store.peek(), &epics()),
+        Err(error) => return Progress::failed(&store.peek(), &epics(), error),
     };
     let mut cache = match store.open() {
         Ok(cache) => cache,
-        Err(error) => return Progress::failed(&store.peek(), error),
+        Err(error) => return Progress::failed(&store.peek(), &epics(), error),
     };
     let mut due = match list(&target.directory, &target.sessions_root) {
         Ok(listed) => listed,
-        Err(error) => return Progress::failed(&cache, error),
+        Err(error) => return Progress::failed(&cache, &epics(), error),
     };
+    let epics = epics();
     due.retain(|file| !cache.is_unchanged(&file.name, file.size, file.modified_ns));
     due.sort_by_key(|file| (Reverse(file.modified_ns), file.name.clone()));
 
@@ -153,7 +156,7 @@ pub(super) fn run(
         if reported.elapsed() >= REPORT_EVERY {
             report(Progress {
                 failed_files: failed,
-                ..Progress::of(&cache)
+                ..Progress::of(&cache, &epics)
             });
             reported = Instant::now();
         }
@@ -172,6 +175,6 @@ pub(super) fn run(
     Progress {
         failed_files: failed,
         error,
-        ..Progress::of(&cache)
+        ..Progress::of(&cache, &epics)
     }
 }

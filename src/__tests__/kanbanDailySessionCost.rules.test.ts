@@ -6,6 +6,7 @@ import {
 } from "../features/kanban/model/kanbanSessionCost";
 import { deriveKanbanVelocity } from "../features/kanban/model/kanbanVelocity";
 import type { SessionCostDay, SessionCostType } from "../shared/sessionCost";
+import type { EpicSummary } from "../types";
 
 const now = new Date(2026, 6, 21, 12, 0);
 
@@ -15,8 +16,9 @@ function day(
   knownCostUsd: number | null,
   incomplete = false,
   model: string | null = "p/m",
+  epicId: string | null = null,
 ): SessionCostDay {
-  return { date, type, model, knownCostUsd, incomplete };
+  return { date, type, model, epicId, knownCostUsd, incomplete };
 }
 
 const days = [
@@ -187,5 +189,85 @@ describe("session cost by model", () => {
       "vendor/other",
       "same (b)",
     ]);
+  });
+});
+
+describe("session cost by epic", () => {
+  const { buckets } = deriveKanbanVelocity(null, "monthly", now);
+  const id = (number: number) => `E${String(number).padStart(4, "0")}`;
+  const epics = Array.from(
+    { length: 13 },
+    (_, index) => ({ id: id(index + 1), slug: `slug-${index + 1}`, tasks: [] }) as never,
+  ) as EpicSummary[];
+  const of = (epicId: string | null, usd: number, date = "2026-07-13") =>
+    day(date, "review", usd, false, "p/m", epicId);
+  const byEpic = (own: SessionCostDay[], key?: string) =>
+    deriveSessionCost(
+      own,
+      key ? [{ key, label: key, detailLabel: key }] : buckets,
+      "monthly",
+      null,
+      "epic",
+      epics,
+    );
+  const colorOf = (model: ReturnType<typeof byEpic>, label: string) =>
+    model.legend.find((entry) => entry.label.startsWith(label))!.color;
+
+  it("shows the top eight epics, then other and no epic, adding up to the total", () => {
+    const own = [
+      of(null, 1000),
+      of("E0099", 500),
+      ...Array.from({ length: 9 }, (_, index) => of(id(index + 1), index + 1)),
+    ];
+    const model = byEpic(own);
+    expect(model.legend.map((entry) => entry.label)).toEqual([
+      "E0099",
+      "E0009 — slug-9",
+      "E0008 — slug-8",
+      "E0007 — slug-7",
+      "E0006 — slug-6",
+      "E0005 — slug-5",
+      "E0004 — slug-4",
+      "E0003 — slug-3",
+      "Other epics",
+      "No epic",
+    ]);
+    expect(new Set(model.legend.map((entry) => entry.color)).size).toBe(10);
+    expect(model.legend.reduce((sum, entry) => sum + entry.known!, 0)).toBe(model.known);
+    expect(model.known).toBe(deriveSessionCost(own, buckets, "monthly", null).known);
+  });
+
+  it("gives each epic its Velocity colour in every period, whatever it costs", () => {
+    const own = [
+      of("E0002", 1, "2026-06-02"),
+      of("E0005", 9, "2026-06-02"),
+      of("E0002", 9),
+      of("E0005", 1),
+    ];
+    const velocity = deriveKanbanVelocity(
+      {
+        epics: epics.map((epic) => ({
+          ...epic,
+          tasks: [{ statusText: "✅ Done", completedAt: "2026-07-13T12:00:00Z" }],
+        })),
+      } as never,
+      "monthly",
+      now,
+    ).legend;
+    for (const label of ["E0002", "E0005"]) {
+      const expected = velocity.find((entry) => entry.epicId === label)?.color;
+      expect(colorOf(byEpic(own, "2026-06-01"), label)).toBe(expected);
+      expect(colorOf(byEpic(own, "2026-07-01"), label)).toBe(expected);
+    }
+  });
+
+  it("leaves a shared colour with the epic that cost something first", () => {
+    const shared = colorOf(byEpic([of("E0001", 1)]), "E0001");
+    const sameDay = byEpic([of("E0001", 1), of("E0013", 50)]);
+    expect(colorOf(sameDay, "E0001")).toBe(shared);
+    expect(colorOf(sameDay, "E0013")).not.toBe(shared);
+    const thirteenthFirst = byEpic([of("E0001", 900), of("E0013", 1, "2026-06-02")]);
+    expect(colorOf(thirteenthFirst, "E0013")).toBe(shared);
+    expect(colorOf(thirteenthFirst, "E0001")).not.toBe(shared);
   });
 });
