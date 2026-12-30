@@ -134,9 +134,9 @@ epic, shows under **Other** and has no epic shell context. It gets its epic once
 [`session-epic`](session-event-workflows.md#attach-an-epic-assistant-to-its-epic), in the
 same conversation; Resume then restores epic and role like any other epic assistant.
 
-The same companion stores the [linked brief](session-event-workflows.md#link-a-brief-to-an-epic-assistant)
+The same companion stores the [linked brief](session-event-workflows.md#link-a-brief)
 as a filename under the saved epic, so an epic folder rename does not invalidate the
-link. Resume restores it; confirmed forks and clones copy it. New and switched
+link. Duty conversations use it too. Resume restores it; confirmed forks and clones copy it. New and switched
 conversations use their own link, if any. An older app cannot read a companion with
 the brief field and will not restore its saved grouping or type. Link briefs only
 after updating the app and runtime together.

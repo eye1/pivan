@@ -106,6 +106,16 @@ impl Fixture {
         )
     }
 
+    fn assign(&self, sid: &str, epic: &str) {
+        let state = self.app.state::<RpcGlobalState>();
+        let mut handles = state.0.lock().unwrap();
+        let mut recovery = handles.get_mut(sid).unwrap().recovery.lock().unwrap();
+        recovery.update_grouping_context(Some(PiRpcShellContextInput {
+            epic_id: Some(epic.into()),
+            ..Default::default()
+        }));
+    }
+
     fn close(self) {
         self.app.state::<RpcGlobalState>().0.lock().unwrap().clear();
         for mut child in self.children {
@@ -180,7 +190,7 @@ fn an_epic_assistant_attaches_its_epic_once_and_reports_only_a_saved_result() {
 }
 
 #[test]
-fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchanged() {
+fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_change_nothing() {
     let _env = env_guard();
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().canonicalize().unwrap();
@@ -201,7 +211,7 @@ fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchan
     let alias = directory.join("escape.md");
     std::os::unix::fs::symlink(&foreign, &alias).unwrap();
     let link = |binding: &Binding, file: &Path| {
-        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file)
+        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file, false)
     };
     let projected = |binding: &Binding| {
         pi_session_grouping::linked_brief_path(Path::new(&binding.transcript), &workspace)
@@ -229,9 +239,31 @@ fn brief_links_belong_to_one_saved_epic_assistant_and_refusals_leave_them_unchan
     assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
     assert_eq!(link(&a, &second).unwrap(), Some(second.clone()));
     assert_eq!(projected(&a), Some(second.clone()));
-    assert_eq!(projected(&b), Some(first));
+    assert_eq!(projected(&b), Some(first.clone()));
     fs::remove_file(&second).unwrap();
     assert_eq!(projected(&a), Some(second));
+
+    let duty = fixture.open("duty", Some(PiSessionDisplayType::Duty), false);
+    fixture.assign("duty", "E0001");
+    let page = make(directory.join("duty.md"));
+    let on_duty = |file: &Path| {
+        pi_session_grouping::link_brief(Path::new(&duty.transcript), &workspace, file, true)
+    };
+    assert!(link(&duty, &page).unwrap_err().contains("duty session"));
+    assert_eq!(projected(&duty), None);
+    assert!(on_duty(&workspace.join("epics/E0002-other/briefs/other.md"))
+        .unwrap_err()
+        .contains("directly inside"));
+    assert_eq!(on_duty(&page).unwrap(), Some(page.clone()));
+    assert_eq!(projected(&duty), Some(page));
+    assert!(pi_session_grouping::link_brief(
+        Path::new(&plain.transcript),
+        &workspace,
+        &first,
+        true
+    )
+    .unwrap_err()
+    .contains("duty session"));
     let renamed = workspace.join("epics/E0001-renamed");
     fs::rename(epic, &renamed).unwrap();
     assert_eq!(projected(&b), Some(renamed.join("briefs/first.md")));
