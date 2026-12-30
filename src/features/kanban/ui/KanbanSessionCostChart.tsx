@@ -115,7 +115,11 @@ export function KanbanSessionCostChart({ workspaceRoot, velocity, epics }: Props
               </button>
             ))}
           </div>
-          <ul className="kanban-velocity-legend kanban-cost-legend" aria-label={names.legend}>
+          <ul
+            className="kanban-velocity-legend kanban-cost-legend"
+            aria-label={names.legend}
+            data-breakdown={breakdown}
+          >
             {model.legend.map((entry) => (
               <li className="kanban-velocity-legend-item" key={entry.key}>
                 <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
