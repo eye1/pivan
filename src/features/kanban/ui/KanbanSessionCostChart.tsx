@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { init, type ECharts } from "echarts/core";
 import { useSessionCost, type SessionCostState } from "../hooks/useSessionCost";
 import {
@@ -6,6 +6,7 @@ import {
   describeSessionCostBucket,
   formatCompleteFrom,
   formatCost,
+  type SessionCostBreakdown,
   type SessionCostModel,
 } from "../model/kanbanSessionCost";
 import { buildSessionCostChartOption } from "../model/kanbanSessionCostChart";
@@ -22,6 +23,14 @@ const BUCKET_NAMES: Record<KanbanVelocityMode, [string, string]> = {
   monthly: ["month includes", "months include"],
 };
 
+const BREAKDOWNS: Record<
+  SessionCostBreakdown,
+  { button: string; heading: string; legend: string }
+> = {
+  type: { button: "Session type", heading: "Cost by session type", legend: "Session types" },
+  model: { button: "Model", heading: "Cost by model", legend: "Models" },
+};
+
 function statusLines(
   { snapshot, failure }: SessionCostState,
   model: SessionCostModel,
@@ -31,6 +40,9 @@ function statusLines(
   const lines = problem ? [`Costs unavailable: ${problem}`] : [];
   if (!snapshot) return problem ? lines : ["No costs ready yet."];
   if (snapshot.updating && !snapshot.days.length) return [...lines, "No costs ready yet."];
+  if (model.breakdown === "model" && snapshot.readingModels) {
+    lines.push("Still reading older sessions for their models.");
+  }
   if (snapshot.completeFrom) {
     lines.push(`Adding older days. Complete from ${formatCompleteFrom(snapshot.completeFrom)}.`);
   }
@@ -47,22 +59,41 @@ function statusLines(
 export function KanbanSessionCostChart({ workspaceRoot, velocity }: Props) {
   const { mode, buckets, period } = velocity;
   const state = useSessionCost(workspaceRoot);
+  const [breakdown, setBreakdown] = useState<SessionCostBreakdown>("type");
   const days = state.snapshot?.days;
   const completeFrom = state.snapshot?.completeFrom ?? null;
   const model = useMemo(
-    () => deriveSessionCost(days ?? [], buckets, mode, completeFrom),
-    [days, buckets, mode, completeFrom],
+    () => deriveSessionCost(days ?? [], buckets, mode, completeFrom, breakdown),
+    [days, buckets, mode, completeFrom, breakdown],
   );
+  const names = BREAKDOWNS[breakdown];
   return (
     <section
       className="kanban-analytics-section kanban-cost-section"
       aria-labelledby="kanban-cost-heading"
     >
       <div className="kanban-cost-header">
-        <h3 id="kanban-cost-heading">Cost by session type</h3>
+        <h3 id="kanban-cost-heading">{names.heading}</h3>
         {model.legend.length ? (
           <span className="kanban-cost-total">Total {formatCost(model)}</span>
         ) : null}
+        <div
+          className="kanban-velocity-controls kanban-cost-breakdown"
+          role="group"
+          aria-label="Cost breakdown"
+        >
+          {(Object.keys(BREAKDOWNS) as SessionCostBreakdown[]).map((value) => (
+            <button
+              type="button"
+              key={value}
+              className={breakdown === value ? "active" : ""}
+              aria-pressed={breakdown === value}
+              onClick={() => setBreakdown(value)}
+            >
+              {BREAKDOWNS[value].button}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="kanban-cost-states" aria-live="polite">
         {statusLines(state, model, mode).map((line) => (
@@ -81,9 +112,9 @@ export function KanbanSessionCostChart({ workspaceRoot, velocity }: Props) {
               </button>
             ))}
           </div>
-          <ul className="kanban-velocity-legend kanban-cost-legend" aria-label="Session types">
+          <ul className="kanban-velocity-legend kanban-cost-legend" aria-label={names.legend}>
             {model.legend.map((entry) => (
-              <li className="kanban-velocity-legend-item" key={entry.type}>
+              <li className="kanban-velocity-legend-item" key={entry.key}>
                 <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
                 <span>{entry.label}</span>
                 <strong>{formatCost(entry)}</strong>
@@ -149,7 +180,7 @@ function CostPlot({
         ref={containerRef}
         className="kanban-cost-echarts"
         role="img"
-        aria-label="Cost by session type chart"
+        aria-label={`Cost by ${model.breakdown === "model" ? "model" : "session type"} chart`}
       />
     </div>
   );

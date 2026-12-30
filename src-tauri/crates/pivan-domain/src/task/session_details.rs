@@ -18,7 +18,7 @@ pub use sources::{
     planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,
 };
 pub use spend::SpendState;
-use spend::{priced_usd, EntryFacts};
+use spend::{priced_usd, EntryFacts, Priced};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -232,7 +232,6 @@ impl SessionDetailsBuilder {
         entries: impl IntoIterator<Item = Result<Value, E>>,
     ) -> Result<Vec<SessionRow>, E> {
         let mut rows = BTreeMap::<_, SessionRow>::new();
-        let mut current_model = None;
         let mut spend = SpendState::default();
         let mut session_start = None;
         let mut previous_entry_time = None;
@@ -267,21 +266,14 @@ impl SessionDetailsBuilder {
                 turn_open = false;
             }
             session_start = session_start.or(time);
-            if entry_type == Some("model_change") {
-                current_model = model(&entry, "modelId");
-            } else if assistant {
-                if let Some(reply_model) = model(message, "model") {
-                    current_model = Some(reply_model);
-                }
-            }
-            let Some(owner) = priced else {
+            let Some(Priced {
+                entry: owner,
+                model,
+            }) = priced
+            else {
                 continue;
             };
-            let usage = owner.get("usage");
             let kind = role.kind_at(time, self.reopened);
-            let model = model(owner, "model")
-                .or_else(|| model(usage?, "model"))
-                .or_else(|| current_model.clone());
             let started = if kind == SessionKind::FollowUpFixes {
                 session_start.max(self.reopened)
             } else {

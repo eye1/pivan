@@ -83,15 +83,17 @@ A copy is never dropped because its file is missing. A task renumbered after its
 
 ### Daily session cost
 
-[Analytics](features.md) reads one saved file per workspace in the app data directory (`session-cost/`), not the transcripts. It holds file names, dates, types and amounts, never transcript text. The [owner](backend-architecture.md#daily-session-cost) updates it when the dialog opens, when an AI session settles while it is open, and after each hourly cleanup.
+[Analytics](features.md) reads one saved file per workspace in the app data directory (`session-cost/`), not the transcripts. It holds file names, dates, types, model names and amounts, never transcript text. The [owner](backend-architecture.md#daily-session-cost) updates it when the dialog opens, when an AI session settles while it is open, and after each hourly cleanup.
 
-Cost counts once per reply, on its local calendar day, as the Sessions card counts it. A fork's replies from before the fork are left out. The first type that applies wins:
+Cost counts once per reply, on its local calendar day, and to the model the Sessions card names for it: the reply's own, else its usage record's, else the session's current one. A fork's replies from before the fork are left out. The first type that applies wins:
 
 1. A review or friction run's file name gives **Review** or **Friction**.
 2. A task worker's file name gives **Implementation**, or **Follow-up** from the task's first reopening on.
 3. A guided Create file name gives **Planning**.
 4. Otherwise the session's saved role gives **Epic assistant**, **Duty**, **Friction**, **Review**, **Planning** or **Implementation**.
 5. Anything else is **Other**.
+
+The chart splits by **Session type** or by **Model**. The model view names the eight costliest models in the period shown, then **Other models**, then **Unknown model**. Unknown is mostly cost saved before models were recorded whose transcript is gone.
 
 A deleted transcript keeps its saved cost, but only what was read: delete one only once its cost is saved at its current size. A file that cannot be read keeps its earlier figures, is counted in the dialog and is tried again. Until every file has been read once, the dialog names the date from which the days are complete.
 
