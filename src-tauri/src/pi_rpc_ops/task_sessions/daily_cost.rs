@@ -22,6 +22,7 @@ pub(crate) struct Snapshot {
     days: Vec<DailyCostRow>,
     updating: bool,
     complete_from: Option<String>,
+    reading_models: bool,
     failed_files: usize,
     error: Option<String>,
 }
@@ -79,6 +80,7 @@ impl Inner {
             days: progress.rows,
             updating,
             complete_from: progress.complete_from,
+            reading_models: progress.reading_models,
             failed_files: progress.failed_files,
             error: progress.error,
         };

@@ -11,6 +11,7 @@ export type SessionCostType =
 export type SessionCostDay = {
   date: string;
   type: SessionCostType;
+  model: string | null;
   knownCostUsd: number | null;
   incomplete: boolean;
 };
@@ -20,6 +21,7 @@ export type SessionCostSnapshot = {
   days: SessionCostDay[];
   updating: boolean;
   completeFrom: string | null;
+  readingModels: boolean;
   failedFiles: number;
   error: string | null;
 };

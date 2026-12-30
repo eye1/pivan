@@ -145,13 +145,14 @@ Details uses the excerpt. Neither field is written to task files.
 
 `pi_rpc_ops/task_sessions/daily_cost` owns the saved file and its one background
 update per app, with a writer lease so only one process writes it. Domain
-`task/session_details` owns the reply-cost step it shares with the Sessions card,
+`task/session_details` owns the reply-cost and model step it shares with the Sessions card,
 the day and type rules and the file format. An unchanged file (size and
 modification time) is not opened; a grown one continues after its last complete
 line if its header and tail still match, and is otherwise read whole. An unusable
 saved file is moved aside, never overwritten: it may be the only record of
-deleted sessions, so a format change must convert it. The update runs at
-background priority. Behavior is in [Kanban workflows](kanban-workflows.md#daily-session-cost).
+deleted sessions, so a format change must convert it. Version 1, which had no
+models, is converted on read; an untouched `.version-1` copy is kept and each
+remaining transcript is read whole once. The update runs at background priority. Behavior is in [Kanban workflows](kanban-workflows.md#daily-session-cost).
 
 ## Workspace lifecycle and bounded files
 
