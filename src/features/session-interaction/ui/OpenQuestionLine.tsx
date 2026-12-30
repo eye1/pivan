@@ -21,7 +21,6 @@ function expandDisclosures(target: HTMLElement, viewport: HTMLElement) {
   }
 }
 
-/** Outlines the jump target briefly; a second click starts it again. */
 function highlight(target: HTMLElement) {
   clearTimeout(highlights.get(target));
   delete target.dataset.jumpedTo;

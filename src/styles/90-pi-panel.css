@@ -370,7 +370,6 @@
   padding: 1px 0;
 }
 
-/* The form or quick replies the Open question line just jumped to. */
 .pi-activity-feed [data-jumped-to] {
   border-radius: 6px;
   outline: 2px solid #a7cbff;

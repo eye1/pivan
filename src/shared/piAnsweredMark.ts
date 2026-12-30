@@ -1,4 +1,3 @@
-// The hidden mark a session writes when it accepts an answer given in the operator's own words.
 const MARK_START = "<!-- pivan-answered:";
 const MARK_LINE = /^\s*<!-- pivan-answered:(.*?)-->\s*$/;
 
@@ -23,7 +22,6 @@ export function answeredMarks(text: string): string[][] {
   });
 }
 
-/** `streaming` also hides a last line that may still grow into the mark. */
 export function hideAnsweredMarks(text: string, streaming = false): string {
   if (!text.includes(streaming ? "<" : MARK_START)) return text;
   const lines = readLines(text);

@@ -69,11 +69,10 @@ it("leaves a sent form as sent and a newer question open", () => {
   expect(openKey(log)).toBe("protocol:newer:part:0");
 });
 
-it("settles only the newest form that asks exactly the listed ids", () => {
+it("settles only the newest form with exactly the listed ids, never falling back to an older one", () => {
   const again = reply(form(), "again");
   const log = [asked, again, said("yes to all"), accepted];
   expect([...planOpenInteractions(log).answersByKey.keys()]).toEqual(["protocol:again:part:0"]);
-  // Asked again after the last operator message: the mark does not fall back to the older form.
   expect([
     ...planOpenInteractions([asked, said("hm"), again, accepted]).answersByKey.keys(),
   ]).toEqual([]);
@@ -105,7 +104,7 @@ it("settles a confirmation and a native form", () => {
   expect(planOpenInteractions(log).answersByKey.get("tool:q")).toBe("chat");
 });
 
-it("does not bring the line back once history is compacted", () => {
+it("does not bring the line back once the marked reply is compacted, even before its form", () => {
   const filler = Array.from({ length: 250 }, (_, index): PiRpcActivityEntry => ({
     type: "status",
     status: `step ${index}`,
@@ -117,7 +116,6 @@ it("does not bring the line back once history is compacted", () => {
     detail: "Done as you said.",
     answeredKeys: [askedKey],
   });
-  // The mark's reply compacted while the form is still whole, as under the body budget.
   expect(openKey([asked, said("yes to all"), compacted[2]])).toBeUndefined();
 });
 

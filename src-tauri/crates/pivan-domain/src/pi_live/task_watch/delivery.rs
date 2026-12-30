@@ -82,6 +82,24 @@ fn is_message(entry: &Queued) -> bool {
     matches!(entry, Queued::Message { .. })
 }
 
+pub fn held_answer(queued: &[Queued]) -> Option<(&'static str, String)> {
+    let held: Vec<_> = queued
+        .iter()
+        .filter_map(|entry| match entry {
+            Queued::Message {
+                text,
+                duty,
+                yields: true,
+                ..
+            } => Some((if *duty { "duty" } else { "coordinator" }, text.as_str())),
+            Queued::Message { .. } | Queued::Event(_) | Queued::Notice(_) => None,
+        })
+        .collect();
+    let by = held.first()?.0;
+    let texts: Vec<_> = held.iter().map(|(_, text)| *text).collect();
+    Some((by, texts.join("\n\n")))
+}
+
 pub fn cleared_steer_notice(entries: &[Queued]) -> String {
     let senders = entries
         .iter()

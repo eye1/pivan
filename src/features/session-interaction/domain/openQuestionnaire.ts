@@ -24,7 +24,6 @@ type OpenQuickReplies = InteractionLocation & { labels: string[] };
 export type PiWatcher = "coordinator" | "duty";
 export type AnswerSource = "operator" | "chat" | PiWatcher | `${PiWatcher}-partial`;
 
-/** The label of a form settled without being sent; such a form offers nothing to send. */
 export function settledAnswerLabel(source: AnswerSource | undefined): string | undefined {
   if (!source || source === "operator") return;
   if (source === "chat") return "Answered in chat";
@@ -159,7 +158,6 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
       for (const key of entry.answeredKeys ?? []) settle(key, "chat", index);
     }
     if (entry.type === "text") {
-      // Before this message registers its own forms: a mark names an earlier one.
       for (const ids of answeredMarks(entry.delta)) settleMarked(ids, index);
       const parts = parseInteractionMessageParts(hideAnsweredMarks(entry.delta));
       if (!parts) continue;

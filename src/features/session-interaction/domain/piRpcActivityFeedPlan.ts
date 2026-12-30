@@ -354,7 +354,6 @@ export function buildActivityFeedPresentationPlan(
           ),
         );
         const repliesActive = activeReplyRows.has(index);
-        // A form answered in chat collapses alone, so its reply's text and label stay in view.
         const answeredByWatcher =
           keys.length > 0 &&
           keys.every(

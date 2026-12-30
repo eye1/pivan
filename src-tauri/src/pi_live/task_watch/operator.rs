@@ -1,8 +1,8 @@
 use super::{
-    channel::Route, delivery, store, EventLoopEmitter, IdleEvent, PiRpcSessionHandle, Queued, Role,
-    Sessions, WatchSession,
+    channel::Route, delivery, progress, store, EventLoopEmitter, IdleEvent, PiRpcSessionHandle,
+    Queued, Role, Sessions, WatchSession,
 };
-use crate::pi_rpc_ops::events::{emit_event, PiRpcEventPayload};
+use pivan_domain::pi_live::task_watch::delivery::held_answer;
 use serde_json::Value;
 use std::collections::HashMap;
 use tauri::Runtime;
@@ -170,24 +170,8 @@ pub(crate) fn closing(handles: &mut Handles, sid: &str) -> Vec<String> {
     )
 }
 
-/// Who has an answer waiting on the operator's input, and everything that answer says.
 pub(super) fn waiting(planner: &WatchSession) -> Option<(&'static str, String)> {
-    let held: Vec<_> = planner
-        .queued
-        .iter()
-        .filter_map(|entry| match entry {
-            Queued::Message {
-                text,
-                duty,
-                yields: true,
-                ..
-            } => Some((if *duty { "duty" } else { "coordinator" }, text.as_str())),
-            Queued::Message { .. } | Queued::Event(_) | Queued::Notice(_) => None,
-        })
-        .collect();
-    let by = held.first()?.0;
-    let text = held.iter().map(|(_, text)| *text).collect::<Vec<_>>();
-    planner.operator.unsent.then(|| (by, text.join("\n\n")))
+    held_answer(&planner.queued).filter(|_| planner.operator.unsent)
 }
 
 pub(super) fn take_waiting(planner: &mut WatchSession) {
@@ -203,19 +187,10 @@ pub(crate) fn announce<R: Runtime>(
     sid: &str,
     waiting: Option<(&'static str, String)>,
 ) {
+    let emitter = EventLoopEmitter::new(app.clone(), sid.to_owned(), 0);
     let (by, text) =
         waiting.map_or_else(Default::default, |(by, text)| (by.to_owned(), Some(text)));
-    emit_event(
-        app,
-        "pi-rpc:progress",
-        PiRpcEventPayload {
-            session_id: sid.to_owned(),
-            event_type: Some("task_session_waiting".into()),
-            message: Some(by),
-            content: text,
-            ..Default::default()
-        },
-    );
+    progress(&emitter, sid, "task_session_waiting", by, text, None);
 }
 
 pub(super) fn announce_waiting<R: Runtime>(state: &Sessions, app: &tauri::AppHandle<R>, sid: &str) {
