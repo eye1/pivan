@@ -25,11 +25,12 @@ pub(super) struct Taken {
 
 fn on_duty(handles: &Handles, workspace: &str, epic: &str) -> Option<String> {
     handles.values().find_map(|handle| {
-        let duty = handle.task_watch.duty.as_deref()?;
-        (duty.workspace() == workspace && duty.epic() == epic)
-            .then(|| handle.task_watch.binding())
-            .flatten()
-            .map(|binding| binding.transcript.clone())
+        handle
+            .task_watch
+            .duty
+            .as_deref()
+            .filter(|duty| duty.workspace() == workspace && duty.epic() == epic)?;
+        Some(handle.task_watch.binding()?.transcript.clone())
     })
 }
 

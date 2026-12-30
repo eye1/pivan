@@ -136,6 +136,7 @@ pub(super) fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<Strin
         .map(|binding| binding.transcript.clone())
         .collect()
 }
+
 pub(super) fn unwatched(
     handles: &Handles,
     store: &Path,
@@ -563,7 +564,6 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Opti
         .and_then(|handle| handle.task_watch.binding())
         .cloned();
     let mut duty = DutySession::new(lease);
-    let mut fresh = fresh;
     if let Some(binding) = &binding {
         let workspace = duty.workspace().to_owned();
         let planners = care::take(&binding.store, &workspace, duty.epic(), &binding.transcript)
@@ -574,10 +574,9 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Opti
                 },
                 |taken| taken.creators,
             );
-        if let Some(work) = &mut fresh {
+        if let Some(mut work) = fresh {
             duty.seen_planners.extend(planners);
-            let items = std::mem::take(&mut work.items);
-            work.items = unwatched(handles, &binding.store, &workspace, items);
+            work.items = unwatched(handles, &binding.store, &workspace, work.items);
             let to_start = duty.since().map_or_else(Vec::new, |since| {
                 starts::candidates(handles, &binding.store, &workspace, duty.epic(), since)
             });
@@ -586,11 +585,9 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Opti
                 Some(binding),
                 handed(&workspace, &work.items, starting, &work.runs),
             );
+            duty.observe(&work.items);
+            duty.observe_runs(&work.runs);
         }
-    }
-    if let Some(work) = fresh {
-        duty.observe(&work.items);
-        duty.observe_runs(&work.runs);
     }
     if let Some(handle) = handles.get_mut(sid) {
         handle.task_watch.duty = Some(Box::new(duty));
