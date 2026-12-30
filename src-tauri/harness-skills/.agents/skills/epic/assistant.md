@@ -57,7 +57,7 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` and its li
 - task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
 - how to report a blocker without stopping unrelated tasks.
 
-Read creator `session.idle` replies. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. Reconcile submitted, claimed or unknown requests before acting; they aren't published tasks.
+Read creator `session.idle` replies; a dialog task you were chosen for sends them from its first turn. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. Leave scope, unclear intent, safety and hard-to-undo choices to the operator. Reconcile submitted, claimed or unknown requests before acting; they aren't published tasks.
 
 Seek the highest-value outcome within the goal using the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none). Try no change, deletion or reuse first. Use code for procedures that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations and recommendations against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall the whole task.
 
@@ -83,13 +83,13 @@ A busy worker can receive a decision as steering, but acceptance isn't delivery.
 
 ### Close a planner after its worker starts
 
-When you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Leave the worker open for operator questions. If no live planner remains, no action is needed. Inspect other refusals or unknown outcomes; do not retry blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
+`coordinator-defaults.md` sets when, if it says. Otherwise, when you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Never close one with an open question; leave the worker open. No live planner needs no action. Don't retry other refusals or unknown outcomes blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
 
 ## Merges, Done replies and friction
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, identify the introducing commit and any running repair owner before assigning work. Tell workers with stale diagnoses to stop rather than duplicate a fix. Don't create a repair task for a failed protected-branch run when `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; Duty owns it.
 
-For finished tasks you own, read the handoff and `recordedFacts` (Duty: list item). Follow up without run setup unless instructed otherwise. Decide on review if open. Read unprocessed `friction.md` entries; judge clear ones yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply and close with `task-session-close <task> --role friction`. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
+For finished tasks you own, read the handoff and `recordedFacts` (Duty: list item). Follow up without run setup unless instructed otherwise. Decide on review if open. Judge clear unprocessed `friction.md` entries yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply and close with `task-session-close <task> --role friction`. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
 
 ### Have merged work reviewed
 

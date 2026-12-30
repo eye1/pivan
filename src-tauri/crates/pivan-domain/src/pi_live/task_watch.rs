@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod care;
 pub mod delivery;
 pub mod eviction;
 pub mod ready;
@@ -23,7 +24,7 @@ pub struct Watches {
     creators_without_watch: BTreeSet<String>,
     created_tasks: BTreeMap<String, (String, String)>,
     creator_launches: BTreeMap<String, Option<i64>>,
-    quiet_creators: BTreeMap<String, String>,
+    looked_after: BTreeMap<String, care::Care>,
     publications: BTreeMap<String, Publication>,
     inbox: BTreeMap<String, Vec<IdleEvent>>,
 }
@@ -208,9 +209,15 @@ impl Watches {
             .get(creator)
             .map_or(creator, String::as_str)
             .to_owned();
+        let care = self.looked_after.get(creator);
+        let ready = care.map(|care| ready::Recipient {
+            assistant: owner.clone(),
+            planner_session_id: care.planner_session_id.clone(),
+        });
+        let held_by_duty = care.is_some_and(|care| care.held_by_duty(&owner));
         if self.delegated_creators.contains_key(creator) {
             self.finish_creator_request(creator, &owner);
-            if !self.creators_without_watch.contains(creator) {
+            if !held_by_duty && !self.creators_without_watch.contains(creator) {
                 self.insert_watch(task, &owner);
             }
         }
@@ -220,13 +227,7 @@ impl Watches {
                 creator: creator.into(),
                 identity: identity.into(),
                 opted_in_at: self.creator_launches.get(creator).copied().flatten(),
-                ready: self
-                    .quiet_creators
-                    .get(creator)
-                    .map(|rpc| ready::Recipient {
-                        assistant: owner.clone(),
-                        planner_session_id: rpc.clone(),
-                    }),
+                ready,
             },
         );
         self.created_tasks
@@ -243,7 +244,12 @@ impl Watches {
 
     fn unreserved_creator_watch(&self, creator: &str, task: &str) -> Option<&str> {
         let subscriber = self.delegated_creators.get(creator)?;
-        (!self.creators_without_watch.contains(creator)
+        let held_by_duty = self
+            .looked_after
+            .get(creator)
+            .is_some_and(|care| care.held_by_duty(subscriber));
+        (!held_by_duty
+            && !self.creators_without_watch.contains(creator)
             && self.creator_watch(creator).is_none()
             && !self.contains(task, subscriber))
         .then_some(subscriber)
@@ -251,7 +257,7 @@ impl Watches {
 
     fn remove_creator(&mut self, creator: &str) -> Option<String> {
         self.creator_launches.remove(creator);
-        self.quiet_creators.remove(creator);
+        self.looked_after.remove(creator);
         self.creators_without_watch.remove(creator);
         let subscriber = self.delegated_creators.remove(creator)?;
         self.finish_creator_request(creator, &subscriber);
@@ -280,18 +286,23 @@ impl Watches {
             Some(request) => {
                 self.creator_watch(&event.payload.transcript) == Some((request, subscriber))
             }
-            None => self.contains(&event.source.task, subscriber),
+            None => {
+                self.contains(&event.source.task, subscriber)
+                    || self.looks_after(subscriber, &event)
+            }
         };
         if !watched {
             return;
         }
         let pending = self.inbox.entry(subscriber.into()).or_default();
+        let is_ready = |event: &IdleEvent| event.payload.ended_with == ready::PLAN_READY;
         if let Some(prior) = pending.iter_mut().find(|prior| {
             prior.source.task == event.source.task
                 && prior.source.role == event.source.role
                 && prior.source.creator_request_id == event.source.creator_request_id
+                && is_ready(prior) == is_ready(&event)
         }) {
-            if prior.time <= event.time && prior.payload.ended_with != ready::PLAN_READY {
+            if prior.time <= event.time {
                 *prior = event;
             }
         } else {

@@ -1,4 +1,4 @@
-use super::{IdleEvent, Watches};
+use super::{care::Care, IdleEvent, Watches};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
@@ -287,24 +287,42 @@ impl<'a, F: Facts> Edit<'a, F> {
             .delegate(creator, subscriber, request_id, subscribe)
     }
 
-    pub fn assign_creator(
+    pub fn look_after(
         &mut self,
         creator: &str,
-        assistant: &str,
-        planner_session_id: &str,
+        request_id: &str,
+        watcher: &str,
+        care: Care,
     ) -> Result<(), String> {
         self.protected.creators.insert(creator.into());
-        self.protected.live.insert(assistant.into());
+        self.protected.live.insert(watcher.into());
         if let Err(limit) = self.watches.check_creator_capacity() {
             self.make_room(limit);
+            self.watches
+                .check_creator_capacity()
+                .map_err(Limit::message)?;
         }
-        self.make_watch_room(assistant);
-        self.watches
-            .set_delegation(creator.into(), assistant.into(), None, true)?;
-        self.watches
-            .quiet_creators
-            .insert(creator.into(), planner_session_id.into());
+        if !care.held_by_duty(watcher) {
+            self.make_watch_room(watcher);
+            self.watches
+                .check_watch_capacity(watcher)
+                .map_err(Limit::message)?;
+        }
+        let watches = &mut self.watches;
+        watches
+            .creator_request_ids
+            .insert(creator.into(), request_id.into());
+        watches
+            .delegated_creators
+            .insert(creator.into(), watcher.into());
+        watches.looked_after.insert(creator.into(), care);
         Ok(())
+    }
+
+    pub fn hand_over(&mut self, creator: &str, watcher: &str) {
+        self.protected.creators.insert(creator.into());
+        self.protected.live.insert(watcher.into());
+        self.watches.hand_over(creator, watcher);
     }
 
     pub fn finish_ready(&mut self, task: &str, identity: &str, event: IdleEvent) -> Option<String> {

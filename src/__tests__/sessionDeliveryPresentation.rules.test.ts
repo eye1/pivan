@@ -76,7 +76,7 @@ describe("session delivery presentation", () => {
     expect(
       presentSessionDeliveryEvent({ ...event, task: "", taskId: "", role: "planning", lane: null }),
     ).toMatchObject({
-      taskLabel: "Delegated creator",
+      taskLabel: "Task creator",
       role: "planner",
       lane: null,
     });

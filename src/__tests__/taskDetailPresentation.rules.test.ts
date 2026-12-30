@@ -391,16 +391,16 @@ it.each([
   [
     "plural with grouped lines and compact characters",
     { files: 3, linesAdded: 1200, linesRemoved: 40, charsAdded: 12000, charsRemoved: 400 },
-    "3 files · +1,200 / −40 lines · +12.0k / −400 chars",
+    ["3", "files", "+1,200 / −40", "+12.0k / −400"],
   ],
   [
     "singular with no removals",
     { files: 1, linesAdded: 20, linesRemoved: 0, charsAdded: 99, charsRemoved: 0 },
-    "1 file · +20 / −0 lines · +99 / −0 chars",
+    ["1", "file", "+20 / −0", "+99 / −0"],
   ],
-] satisfies Array<[string, ChangeSizeCounts, string]>)(
+] satisfies Array<[string, ChangeSizeCounts, [string, string, string, string]]>)(
   "summarizes headline change size only: %s",
-  (_name, headline, expected) => {
+  (_name, headline, [files, fileUnit, lines, characters]) => {
     const size: ChangeSize = {
       schemaVersion: 1,
       baseCommit: "a".repeat(40),
@@ -414,9 +414,17 @@ it.each([
       renameCount: 0,
       binaryFiles: 0,
     };
-    const summary = recordedChangeSizeSummaryParts(size)
-      .map((part) => `${part.figure ?? ""}${part.text}`)
-      .join("");
-    expect(summary).toBe(`Change size · ${expected}`);
+    expect(recordedChangeSizeSummaryParts(size, "lines")).toEqual({
+      files,
+      fileUnit,
+      delta: lines,
+      unit: "lines",
+    });
+    expect(recordedChangeSizeSummaryParts(size, "characters")).toEqual({
+      files,
+      fileUnit,
+      delta: characters,
+      unit: "chars",
+    });
   },
 );

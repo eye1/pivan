@@ -150,7 +150,7 @@ fn a_manual_assignee_owns_all_tickets_and_gets_only_finalized_plans_even_after_c
     store::read(&store, root, |w| {
         assert_eq!(w.creator_requests(&assistant).count(), 0);
         assert!(w.contains(FIRST, &assistant) && w.contains(NEXT, &assistant));
-        assert!(w.waiting_for_plan(FIRST, &assistant) && w.waiting_for_plan(NEXT, &assistant));
+        assert_eq!(w.pending_ready().count(), 2);
     })
     .unwrap();
     world.handles.lock().unwrap().remove("assistant");
@@ -183,7 +183,7 @@ fn a_manual_assignee_owns_all_tickets_and_gets_only_finalized_plans_even_after_c
     assert_eq!(both[0].id, first[0].id);
     assert_eq!(both[1].source.task, NEXT);
     store::read(&store, root, |w| {
-        assert!(!w.waiting_for_plan(FIRST, &assistant) && !w.waiting_for_plan(NEXT, &assistant));
+        assert_eq!(w.pending_ready().count(), 0);
     })
     .unwrap();
 }

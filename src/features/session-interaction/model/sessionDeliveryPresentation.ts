@@ -8,7 +8,7 @@ const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
 };
 
 function eventTaskLabel({ task, taskId }: Pick<PiSessionDeliveryEvent, "task" | "taskId">) {
-  return task ? taskId || "Task" : "Delegated creator";
+  return task ? taskId || "Task" : "Task creator";
 }
 
 function eventBadge({ endedWith }: Pick<PiSessionDeliveryEvent, "endedWith">) {

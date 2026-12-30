@@ -1,4 +1,5 @@
 use super::{
+    care,
     creator_ready::{self, Scope},
     facts, starts, store, task_reference, Binding, EventLoopEmitter, PiRpcSessionHandle, Sessions,
     WatchSession,
@@ -30,6 +31,7 @@ pub(crate) struct DutySession {
     seen_starts: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
     seen_runs: BTreeSet<RunKey>,
+    seen_planners: BTreeSet<String>,
     pub(super) repairs: BTreeSet<String>,
 }
 
@@ -52,6 +54,7 @@ impl DutySession {
             seen_starts: BTreeSet::new(),
             told: BTreeSet::new(),
             seen_runs: BTreeSet::new(),
+            seen_planners: BTreeSet::new(),
             repairs: BTreeSet::new(),
         };
         duty.observe(items);
@@ -185,6 +188,7 @@ pub(super) fn evaluate(
     let to_start = duty::on_since(workspace).map_or_else(Vec::new, |since| {
         starts::candidates(handles, store, workspace, epic, since)
     });
+    let planners = care::waiting(handles, store, workspace, epic);
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
             .task_watch
@@ -194,42 +198,93 @@ pub(super) fn evaluate(
     });
     if let Some((session_id, handle)) = live {
         let session_id = session_id.clone();
-        let mut notified = false;
-        if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
-            let new = duty.observe(&items);
-            let tasks = (!new.is_empty()).then(|| notice(epic, &new));
-            let ready: Vec<_> = to_start
-                .iter()
-                .filter(|item| duty.seen_starts.insert(item.task.clone()))
-                .filter_map(|item| item.task.rsplit('/').next())
-                .collect();
-            let opening = (!ready.is_empty()).then(|| {
-                format!(
-                    "New tasks to start in {epic}: {}. Run `pivan-harness duty list`.",
-                    ready.join(", ")
-                )
-            });
-            let failed = duty.observe_runs(&runs);
-            let notices = tasks
-                .into_iter()
-                .chain(opening)
-                .chain(failed.iter().map(|item| run_notice(epic, item)));
-            for text in notices {
-                notified |= handle.task_watch.enqueue(Queued::Notice(text));
-            }
-        }
+        let pending = Pending {
+            items,
+            runs,
+            to_start,
+            planners,
+        };
+        let notified = notify_live(handle, store, workspace, epic, pending);
         return Reconsidered::Live {
             session_id,
             notified,
         };
     }
-    if (!items.is_empty() || !to_start.is_empty() || !runs.is_empty())
+    let unclaimed = planners.iter().any(|planner| planner.unclaimed);
+    if (!items.is_empty() || !to_start.is_empty() || !runs.is_empty() || unclaimed)
         && slots.request(workspace, epic)
     {
         Reconsidered::Requested
     } else {
         Reconsidered::Nothing
     }
+}
+
+struct Pending {
+    items: Vec<OpenItem>,
+    runs: Vec<RunItem>,
+    to_start: Vec<starts::Candidate>,
+    planners: Vec<care::Waiting>,
+}
+
+fn notify_live(
+    handle: &mut PiRpcSessionHandle,
+    store: &Path,
+    workspace: &str,
+    epic: &str,
+    pending: Pending,
+) -> bool {
+    let Pending {
+        items,
+        runs,
+        to_start,
+        planners,
+    } = pending;
+    let mut notified = false;
+    let transcript = handle
+        .task_watch
+        .binding()
+        .map(|binding| binding.transcript.clone());
+    if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
+        let arrived: Vec<_> = planners
+            .iter()
+            .filter(|planner| duty.seen_planners.insert(planner.creator.clone()))
+            .map(|planner| planner_notice(epic, planner.request.as_deref()))
+            .collect();
+        let new = duty.observe(&items);
+        let tasks = (!new.is_empty()).then(|| notice(epic, &new));
+        let ready: Vec<_> = to_start
+            .iter()
+            .filter(|item| duty.seen_starts.insert(item.task.clone()))
+            .filter_map(|item| item.task.rsplit('/').next())
+            .collect();
+        let opening = (!ready.is_empty()).then(|| {
+            format!(
+                "New tasks to start in {epic}: {}. Run `pivan-harness duty list`.",
+                ready.join(", ")
+            )
+        });
+        let failed = duty.observe_runs(&runs);
+        let notices = tasks
+            .into_iter()
+            .chain(arrived)
+            .chain(opening)
+            .chain(failed.iter().map(|item| run_notice(epic, item)));
+        for text in notices {
+            notified |= handle.task_watch.enqueue(Queued::Notice(text));
+        }
+        if let Some(transcript) = transcript {
+            match care::take(store, workspace, epic, &transcript) {
+                Ok(taken) if taken.moved => {
+                    handle.task_watch.restore_pending = true;
+                    notified = true;
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("[duty] {error}"),
+            }
+        }
+    }
+    notified
 }
 
 fn notice(epic: &str, items: &[OpenItem]) -> String {
@@ -239,6 +294,13 @@ fn notice(epic: &str, items: &[OpenItem]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("New duty work in {epic}: {tasks}. Run `pivan-harness duty list`.")
+}
+
+fn planner_notice(epic: &str, request: Option<&str>) -> String {
+    let request = request.map_or_else(String::new, |id| format!(" (creator request {id})"));
+    format!(
+        "A task you look after is being planned in {epic}{request}. Its planner turns arrive here. Run `pivan-harness duty list`."
+    )
 }
 
 fn run_notice(epic: &str, item: &RunItem) -> String {
@@ -491,6 +553,46 @@ pub(crate) fn session_state(
     }))
 }
 
+pub(super) fn heard_planner(handles: &mut Handles, watcher: &Binding, creator: &str) {
+    if let Some(duty) = handles
+        .values_mut()
+        .filter(|handle| super::owns_conversation(handle, watcher))
+        .find_map(|handle| handle.task_watch.duty.as_mut())
+    {
+        duty.seen_planners.insert(creator.to_owned());
+    }
+}
+
+pub(super) fn plan_announced(
+    handles: &mut Handles,
+    store: &Path,
+    watcher: &Binding,
+    creator: &str,
+) {
+    let Some((sid, workspace, epic)) = handles.iter().find_map(|(sid, handle)| {
+        let duty = handle.task_watch.duty.as_deref()?;
+        super::owns_conversation(handle, watcher).then(|| {
+            (
+                sid.clone(),
+                duty.workspace().to_owned(),
+                duty.epic().to_owned(),
+            )
+        })
+    }) else {
+        return;
+    };
+    let Some(since) = duty::on_since(&workspace) else {
+        return;
+    };
+    let tasks = starts::planned(handles, store, &workspace, &epic, since, creator);
+    if let Some(duty) = handles
+        .get_mut(&sid)
+        .and_then(|handle| handle.task_watch.duty.as_mut())
+    {
+        duty.seen_starts.extend(tasks);
+    }
+}
+
 pub(super) fn record_started(handles: &mut Handles, caller: &str, child: &str) {
     if let Some(duty) = handles
         .get_mut(caller)
@@ -507,15 +609,33 @@ pub(super) fn attach(
     items: Vec<OpenItem>,
     runs: Vec<RunItem>,
 ) {
-    let store = handles
+    let binding = handles
         .get(sid)
         .and_then(|handle| handle.task_watch.binding())
-        .map(|binding: &Binding| binding.store.clone());
-    let items = store.map_or_else(Vec::new, |store| {
-        unwatched(handles, &store, &lease.workspace, items)
+        .cloned();
+    let (items, planners) = binding.map_or_else(Default::default, |binding: Binding| {
+        let planners = care::take(
+            &binding.store,
+            &lease.workspace,
+            &lease.epic,
+            &binding.transcript,
+        )
+        .map_or_else(
+            |error| {
+                eprintln!("[duty] {error}");
+                Vec::new()
+            },
+            |taken| taken.creators,
+        );
+        (
+            unwatched(handles, &binding.store, &lease.workspace, items),
+            planners,
+        )
     });
     if let Some(handle) = handles.get_mut(sid) {
-        handle.task_watch.duty = Some(Box::new(DutySession::new(lease, sid, &items, &runs)));
+        let mut duty = DutySession::new(lease, sid, &items, &runs);
+        duty.seen_planners.extend(planners);
+        handle.task_watch.duty = Some(Box::new(duty));
     }
 }
 
@@ -574,6 +694,22 @@ pub(crate) fn install<R: Runtime>(app: AppHandle<R>) {
     });
 }
 
+fn autostart_epics(workspace: &str, creator: &str) -> BTreeSet<String> {
+    store::path()
+        .and_then(|path| {
+            store::read(&path, workspace, |w| {
+                w.autostarts()
+                    .filter(|(_, p)| p.creator == creator)
+                    .filter_map(|(task, _)| work::epic_of(task).map(str::to_owned))
+                    .collect()
+            })
+        })
+        .unwrap_or_else(|error| {
+            eprintln!("[duty] {error}");
+            BTreeSet::new()
+        })
+}
+
 fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Trigger) {
     let run = |workspace: &str, epic: &str, runs: Vec<RunItem>| {
         if let Err(error) = reconsider(app, state, workspace, epic, runs) {
@@ -594,6 +730,9 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
     };
     match trigger {
         Trigger::DecisionsChanged => decisions_changed(app),
+        Trigger::PlannerWaiting { workspace, epic } => {
+            run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
+        }
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
             announce(&workspace, Scope::Workspace);
@@ -646,21 +785,8 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             if current().as_deref() != Some(&workspace) || duty::on_since(&workspace).is_none() {
                 return;
             }
-            let epics = store::path().and_then(|path| {
-                store::read(&path, &workspace, |w| {
-                    w.autostarts()
-                        .filter(|(_, p)| p.creator == transcript)
-                        .filter_map(|(task, _)| work::epic_of(task).map(str::to_owned))
-                        .collect::<BTreeSet<_>>()
-                })
-            });
-            match epics {
-                Ok(epics) => {
-                    for epic in epics {
-                        run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
-                    }
-                }
-                Err(error) => eprintln!("[duty] {error}"),
+            for epic in autostart_epics(&workspace, &transcript) {
+                run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
             }
         }
         Trigger::RunsFailed {

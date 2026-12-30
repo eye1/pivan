@@ -15,6 +15,9 @@ impl PiRpcSessionHandle {
         {
             return Err("Input is withheld until the requested launch model is confirmed".into());
         }
+        if cmd_type == "prompt" {
+            self.task_watch.startup_input_sent();
+        }
         if cmd_type == model_refresh::REQUEST {
             return self.write_stdin(&model_refresh::probe(&val)?.to_string());
         }

@@ -96,7 +96,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const autostart = Boolean(intake.autostartImplementation);
       const assistantId = delegation ? undefined : intake.assistantId;
       return await launchGuidedSession(
-        { rpcSessionId, prompt, sessionName, autostart, assistantId },
+        { rpcSessionId, prompt, sessionName, autostart, assistantId, fromDialog: !delegation },
         {
           ...(delegation
             ? {

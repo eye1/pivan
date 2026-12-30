@@ -662,7 +662,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBe(
       "guided-create-task-20260615-230000Z",
     );
-    expect(setCreatorOptions).not.toHaveBeenCalled();
+    expect(setCreatorOptions).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      false,
+      undefined,
+    );
   });
   it("dispatches the pilot snapshot and custom session label without authorizing autostart", async () => {
     const store = createTestStore();
@@ -689,7 +693,7 @@ describe("startGuidedCreateTaskSession", () => {
       }),
       ["set_session_name"],
     );
-    expect(setCreatorOptions).not.toHaveBeenCalled();
+    expect(setCreatorOptions).toHaveBeenCalledWith(payload.rpcSessionId, false, undefined);
     expect(payload.prompt).not.toContain("pivan-harness task-start");
   });
   it("dispatches type guidance for a blank built-in idea without images or autostart", async () => {
@@ -711,7 +715,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(payload.prompt).not.toContain("Inspect the attached screenshots");
     expect(piRpcSendInputMock).toHaveBeenCalledWith(payload.rpcSessionId, payload.prompt);
-    expect(setCreatorOptions).not.toHaveBeenCalled();
+    expect(setCreatorOptions).toHaveBeenCalledWith(payload.rpcSessionId, false, undefined);
   });
   it("rejects a foreign pilot before creating a session or configuring consent", async () => {
     const store = createTestStore();
@@ -802,7 +806,7 @@ describe("startGuidedCreateTaskSession", () => {
     });
     expect(payload.prompt).toContain("Task template: Improve architectural guardrails");
     expect(payload.prompt).not.toContain("pivan-harness task-start");
-    expect(setCreatorOptions).not.toHaveBeenCalled();
+    expect(setCreatorOptions).toHaveBeenCalledWith(payload.rpcSessionId, false, undefined);
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
     expect(piRpcStartSessionMock).toHaveBeenCalledWith(

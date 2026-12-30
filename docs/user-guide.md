@@ -100,7 +100,7 @@ Take these seriously. This is the cheapest point to correct a misunderstanding.
 
 When the questions are answered, the session writes the task: a plan, a checklist and, when the change needs a technical contract, a technical specification. A card appears in the **Intake** column of the board. Read the plan before you start the task. If it is wrong, say so in the same session and it will be revised.
 
-**Looked after by** defaults to Duty. If the epic has an open assistant, you can choose it instead. Clarification stays in the Create tab; the assistant hears once the plan is ready.
+**Looked after by** defaults to Duty. If the epic has an open assistant, you can choose it instead. Whoever it is follows the planning from the start: it answers the planner's settled and ordinary questions, leaves the rest to you in its brief, and closes the planning tab when done. You can always answer in the Create tab yourself.
 
 **Autostart implementation** lets the chosen assistant or Duty check the plan and start the task. The option is available if Duty is on or you picked an assistant. Leave it off to read the plan before you start.
 

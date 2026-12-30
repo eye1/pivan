@@ -26,6 +26,68 @@ const changeSize: KanbanChangeSize = {
 };
 
 it.each([
+  { count: 1, left: "Change size · 1 file", characters: "+40 / −90 chars", lines: "+2 / −3 lines" },
+  {
+    count: 2,
+    left: "Change size · 2 files · sum of 2 PRs",
+    characters: "+80 / −180 chars",
+    lines: "+4 / −6 lines",
+  },
+])(
+  "shows only the current total, open or collapsed, for $count PRs",
+  ({ count, left, characters, lines }) => {
+    const snapshot = buildKanbanBranchPrSnapshot(
+      {
+        repositories: [
+          {
+            name: "app",
+            baseBranch: "main",
+            featureBranch: "task",
+            deployTarget: null,
+            pullRequests: Array.from({ length: count }, (_, index) => ({
+              number: index + 1,
+              url: `https://github.com/example/app/pull/${index + 1}`,
+              state: "MERGED",
+              ci: "success",
+              taskLink: null,
+              changeSize,
+            })),
+          },
+        ],
+      },
+      null,
+    );
+    render(
+      <TaskDetailPullRequestCiSection
+        taskId="T0001"
+        sessions={null}
+        repositoryRecords={snapshot.repositoryRecords}
+      />,
+    );
+    const summary = screen.getByText(/^Change size ·/).closest("summary")!;
+    const details = summary.closest("details")!;
+    const widget = within(details);
+    const heading = (total: string) => expect(summary.textContent).toBe(`${left} ${total}`);
+    expect(details.open).toBe(true);
+    heading(characters);
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    heading(characters);
+    fireEvent.click(summary);
+    fireEvent.click(widget.getByRole("button", { name: "Lines" }));
+    heading(lines);
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    heading(lines);
+    fireEvent.click(summary);
+    expect(widget.getByRole("button", { name: "Lines", pressed: true })).toBeVisible();
+    heading(lines);
+    fireEvent.click(widget.getByRole("button", { name: "Characters" }));
+    heading(characters);
+  },
+);
+
+it.each([
   [1, 1, "another-app"],
   [2, 2, "another-app"],
   [2, 2, "app"],
@@ -119,7 +181,7 @@ it.each([
   expect(size.closest("details")?.open).toBe(true);
   expect(size.closest("details")).toHaveClass("kanban-frame");
   expect(Array.from(size.querySelectorAll("strong"), (element) => element.textContent)).toEqual(
-    count === 4 ? ["2", "+4 / −6", "+80 / −180"] : ["1", "+2 / −3", "+40 / −90"],
+    count === 4 ? ["2", "+80 / −180"] : ["1", "+40 / −90"],
   );
   expect(results.queryByRole("list", { name: "CI run attempts" })).toBeNull();
   if (count > 1) {

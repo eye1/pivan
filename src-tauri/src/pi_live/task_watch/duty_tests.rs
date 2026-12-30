@@ -335,7 +335,7 @@ fn duty_replaces_the_worker_of_a_task_it_reopened_and_cannot_close_one() {
     assert_eq!(replaced(&world).as_deref(), Some("worker"));
     assert_eq!(
         world.close("implementation").unwrap_err(),
-        "A duty session closes only its reviewers, friction sessions and creators"
+        "A duty session closes only its reviewers, friction sessions, creators and planners it looks after"
     );
 }
 
@@ -643,7 +643,7 @@ const DUTY_OFF: &str =
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
 const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
 const DUTY_CLOSES: &str =
-    "A duty session closes only its reviewers, friction sessions and creators";
+    "A duty session closes only its reviewers, friction sessions, creators and planners it looks after";
 
 fn case_world() -> World {
     let mut world = World::new();

@@ -258,7 +258,6 @@
         "src/shared/rendering/syntaxHighlight.ts",
         "src/shared/taskArtifacts.ts",
         "src/shared/taskCreation.ts",
-        "src/shared/ui/ChangeSizeTable.tsx",
         "src/shared/ui/ChangeSizeView.tsx",
         "src/shared/ui/changeSizeChartOption.ts",
         "src/shared/ui/DiffTable.tsx",

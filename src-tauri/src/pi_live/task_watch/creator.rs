@@ -1,7 +1,7 @@
 use super::{
     diagnostic, schedule, store, Binding, EventLoopEmitter, PiRpcSessionHandle, Queued, Sessions,
 };
-use pivan_domain::pi_history::PiSessionDisplayType;
+use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::task_watch::care::Care};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::{collections::HashMap, path::Path};
@@ -97,6 +97,10 @@ pub(crate) fn configure(
     autostart: bool,
 ) -> Result<Option<&'static str>, String> {
     let workspace_key = workspace.to_str().ok_or("Invalid creation workspace")?;
+    let duty_on = crate::duty::on_since(workspace_key).is_some();
+    if assistant_id.is_none() && !autostart && !duty_on {
+        return Ok(None);
+    }
     let creator = handles.get(sid).ok_or("Creation session unavailable")?;
     let binding = creator
         .task_watch
@@ -104,6 +108,25 @@ pub(crate) fn configure(
         .filter(|binding| binding.workspace == workspace_key)
         .ok_or("Creator is not bound to this workspace")?;
     let assistant = assistant_id.and_then(|id| assignee(handles, workspace_key, creator, id));
+    let epic = creator
+        .recovery
+        .lock()
+        .map_err(|error| error.to_string())?
+        .epic_for(workspace_key, PiSessionDisplayType::Creator);
+    let care = epic.filter(|_| assistant.is_some() || duty_on).map(|epic| {
+        let watcher = assistant.map_or_else(
+            || Care::duty_watcher(&epic),
+            |assistant| assistant.transcript.clone(),
+        );
+        let care = Care {
+            epic,
+            planner_session_id: sid.to_owned(),
+            assistant: assistant.map(|assistant| assistant.transcript.clone()),
+            since_ms: chrono::Utc::now().timestamp_millis(),
+        };
+        (watcher, care)
+    });
+    let mut waiting_epic = None;
     let mut channel = creator
         .task_created_channel
         .as_ref()
@@ -115,8 +138,11 @@ pub(crate) fn configure(
             return Err("The creator conversation changed before launch".into());
         }
         store::update(&binding.store, workspace_key, |watches| {
-            if let Some(assistant) = assistant {
-                watches.assign_creator(&binding.transcript, &assistant.transcript, sid)?;
+            if let Some((watcher, care)) = care.filter(|_| !watches.delegated(&binding.transcript))
+            {
+                waiting_epic = care.held_by_duty(&watcher).then(|| care.epic.clone());
+                let request = uuid::Uuid::new_v4().simple().to_string();
+                watches.look_after(&binding.transcript, &request, &watcher, care)?;
             }
             watches.record_creator_launch(
                 &binding.transcript,
@@ -124,5 +150,11 @@ pub(crate) fn configure(
             )
         })
     })?;
+    if let Some(epic) = waiting_epic {
+        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
+            workspace: workspace_key.to_owned(),
+            epic,
+        });
+    }
     Ok((assistant_id.is_some() && assistant.is_none()).then_some(UNAVAILABLE_ASSISTANT))
 }
