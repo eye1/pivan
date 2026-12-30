@@ -144,10 +144,14 @@ fn a_reopened_duty_conversation_is_on_duty_when_its_epic_has_no_other() {
     let resume = |path: &str| resume_duty(LaunchOrigin::Ordinary, Some(path), &saved.workspace);
 
     assert!(resume(&assistant).is_none());
-    assert!(resume_duty(LaunchOrigin::Successor("next"), Some(&duty), &saved.workspace).is_none());
-    let held = resume(&duty).unwrap();
+    assert!(resume_duty(
+        LaunchOrigin::Successor("next"),
+        Some(&duty),
+        &saved.workspace
+    )
+    .is_none());
+    let mut held = resume(&duty).unwrap();
     assert!(resume(&duty).is_none(), "the place is taken");
-    let mut held = held;
     held.keep();
     drop(held);
 

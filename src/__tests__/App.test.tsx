@@ -218,14 +218,11 @@ vi.mock("../features/monitoring/hooks/useRemoteCiMonitor", () => ({
 }));
 
 vi.mock("../app/hooks/useTaskRetention", () => ({ useTaskRetention: vi.fn() }));
-vi.mock("../app/SessionRestore", () => ({ SessionRestore: () => null }));
+vi.mock("../app/SessionRestore", () => ({ SessionRestore: vi.fn(() => null) }));
 vi.mock("../app/NeedsYouNavigation", () => ({ NeedsYouNavigation: () => null }));
 vi.mock("../features/kanban/events/useTaskSuccessors", () => ({ useTaskSuccessors: vi.fn() }));
 vi.mock("../features/session-launch/hooks/useCreatorRequests", () => ({
   useCreatorRequests: vi.fn(),
-}));
-vi.mock("../features/session-launch/hooks/useDutyLaunches", () => ({
-  useDutyLaunches: vi.fn(),
 }));
 afterEach(() => vi.unstubAllEnvs());
 
@@ -291,7 +288,7 @@ describe("App", () => {
       const { useTaskSuccessors } = await import("../features/kanban/events/useTaskSuccessors");
       const { useCreatorRequests } =
         await import("../features/session-launch/hooks/useCreatorRequests");
-      const { useDutyLaunches } = await import("../features/session-launch/hooks/useDutyLaunches");
+      const { SessionRestore } = await import("../app/SessionRestore");
       const view = render(<App />);
       for (const hook of [
         useCiFailureMonitor,
@@ -299,10 +296,10 @@ describe("App", () => {
         useTaskRetention,
         useTaskSuccessors,
         useCreatorRequests,
-        useDutyLaunches,
       ]) {
         expect(hook).toHaveBeenLastCalledWith(enabled);
       }
+      expect(vi.mocked(SessionRestore).mock.lastCall?.[0]).toEqual({ dutyLaunches: enabled });
       expect(view.container.querySelector(".app-shell")).not.toBeNull();
       view.unmount();
     },

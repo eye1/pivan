@@ -57,9 +57,10 @@ export interface OpenSessionRestoreOptions {
     entry: { taskPath: string; runId: string },
     sendContinue: boolean,
   ) => Promise<TaskRestoreResult>;
+  onSettled: (workspaceRoot: string) => void;
 }
 
-export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions) {
+export function useOpenSessionRestore({ restoreTask, onSettled }: OpenSessionRestoreOptions) {
   const store = useAppStore();
   const dispatch = useAppDispatch();
   const { tabs, openPiSession } = usePiSessionShell();
@@ -70,6 +71,7 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
   const tabsRef = useRef(tabs);
   const openRef = useRef(openPiSession);
   const restoreTaskRef = useRef(restoreTask);
+  const startsRef = useRef<Promise<unknown>[]>([]);
   const latest = useRef<{ workspaceRoot: string | null; enabled: boolean } | null>(null);
   const lifetimeRef = useRef<OpenSessionRestoreLifetime>({
     initialization: null,
@@ -130,8 +132,18 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
       schedule: (run, delayMs) => void setTimeout(run, delayMs),
       resolveHistory: piRpcResolveSessionPath,
       isOpen: (path) => isResumeSessionOpenNow(store.getState(), tabsRef.current, path),
-      openHistory: (resumeSession, sendContinue) =>
-        openRef.current({ label: resumeSession.label, resumeSession, restore: { sendContinue } }),
+      openHistory: (resumeSession, sendContinue) => {
+        let started!: (accepted: boolean) => void;
+        const start = new Promise<boolean>((resolve) => (started = resolve));
+        const id = openRef.current({
+          label: resumeSession.label,
+          resumeSession,
+          restore: { sendContinue },
+          onInitialPromptResult: started,
+        });
+        if (id) startsRef.current.push(start);
+        return id;
+      },
       openTask: (entry, sendContinue) =>
         restoreTaskRef.current({ taskPath: entry.taskPath!, runId: entry.runId! }, sendContinue),
       trace: (outcome) =>
@@ -142,6 +154,7 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
             ? { reason: outcome.reason }
             : { continueRequested: outcome.continueRequested }),
         }),
+      settled: (root) => void Promise.all(startsRef.current.splice(0)).then(() => onSettled(root)),
       warn: (message) =>
         dispatch(
           notificationPush({
@@ -152,5 +165,5 @@ export function useOpenSessionRestore({ restoreTask }: OpenSessionRestoreOptions
           }),
         ),
     });
-  }, [dispatch, enabled, store, workspaceRoot]);
+  }, [dispatch, enabled, onSettled, store, workspaceRoot]);
 }

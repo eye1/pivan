@@ -188,7 +188,6 @@ impl World {
         })
         .unwrap();
     }
-
 }
 
 impl Drop for World {
@@ -547,7 +546,6 @@ const NOT_ASSISTANT: &str =
     "Only an epic assistant can message other sessions. No message was sent.";
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
 const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
-/// An epic assistant, a Duty conversation without the epic's place and the one holding it.
 const ASSISTANTS: [(PiSessionDisplayType, bool); 3] = [
     (PiSessionDisplayType::Epic, false),
     (PiSessionDisplayType::Duty, false),
@@ -912,7 +910,6 @@ fn stop_and_the_switch_keep_the_permission_and_a_forked_conversation_gets_its_ow
         });
         world.confirm(sid, &fork);
         if kind == PiSessionDisplayType::Duty {
-            // A copy keeps its saved type only when one was recorded.
             world.on(sid, |handle| handle.task_watch.display_type = Some(kind));
         }
         let after = world.grant_id(sid);

@@ -129,7 +129,6 @@ impl WatchSession {
         Ok(())
     }
 
-    /// The rights of an epic assistant; `duty` only labels what it sends.
     fn assistant(&self) -> Option<CoordinatorGrant> {
         let kind = self.display_type.filter(|kind| kind.is_assistant())?;
         self.binding()?;
@@ -138,7 +137,6 @@ impl WatchSession {
         Some(grant)
     }
 
-    /// Whether this is an assistant that counts beside the session on duty.
     fn beside_duty(&self) -> bool {
         self.duty.is_none()
             && self
@@ -370,7 +368,6 @@ pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, e
 
 pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: &str) {
     let duty_lease = startup.duty.take();
-    // A resumed Duty conversation has no initial prompt and hears of open work as a notice.
     let resumed = startup.session_file_path.is_some();
     let resumed_epic = duty_lease
         .as_ref()

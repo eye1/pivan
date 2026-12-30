@@ -112,11 +112,10 @@ fn eligible(
         return None;
     }
     if start_held(
-            &work::read_optional(&path.join("trace.md"))
-                .ok()?
-                .unwrap_or_default(),
-        )
-    {
+        &work::read_optional(&path.join("trace.md"))
+            .ok()?
+            .unwrap_or_default(),
+    ) {
         return None;
     }
     Some(Candidate {
@@ -164,9 +163,7 @@ fn listed(live: &Live, path: &Path, workspace: &str, epic: &str, since: i64) -> 
         watches
             .autostarts()
             .filter(|(task, _)| work::epic_of(task) == Some(epic))
-            .filter_map(|(task, _)| {
-                eligible(Path::new(workspace), watches, live, task, since)
-            })
+            .filter_map(|(task, _)| eligible(Path::new(workspace), watches, live, task, since))
             .collect()
     })
     .unwrap_or_else(|error| {

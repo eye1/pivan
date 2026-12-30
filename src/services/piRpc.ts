@@ -12,18 +12,6 @@ import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
-export type PiDutySession = { on: boolean; stopped: boolean };
-
-export function piRpcDutySession(sessionId: string) {
-  return invoke<PiDutySession | null>("pi_rpc_duty_session", { sessionId });
-}
-
-export function listenPiDutySession(sessionId: string, onChange: () => void) {
-  return listen<string>("pi-rpc:duty-session-changed", ({ payload }) => {
-    if (payload === sessionId) onChange();
-  });
-}
-
 export type PiRpcShellContext = {
   templateRepairRoot?: string;
   taskPath?: string | null;

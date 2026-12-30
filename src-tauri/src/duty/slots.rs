@@ -18,12 +18,10 @@ pub(crate) struct Lease {
     slots: Arc<Slots>,
     pub(crate) workspace: String,
     pub(crate) epic: String,
-    /// A launch request to hand back if the resumed conversation never comes up.
     requested: bool,
 }
 
 impl Lease {
-    /// The session is live: closing it frees the place.
     pub(crate) fn keep(&mut self) {
         self.requested = false;
     }
@@ -85,7 +83,6 @@ impl Slots {
         }
     }
 
-    /// Takes a free or requested place for a resumed Duty conversation.
     pub(crate) fn resume(self: &Arc<Self>, workspace: &str, epic: &str) -> Option<Lease> {
         let previous = {
             let mut slots = self.lock();

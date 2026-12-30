@@ -23,7 +23,6 @@ pub(super) struct Taken {
     pub(super) moved: bool,
 }
 
-/// The conversation of the session that is on duty for the epic.
 fn on_duty(handles: &Handles, workspace: &str, epic: &str) -> Option<String> {
     handles.values().find_map(|handle| {
         let duty = handle.task_watch.duty.as_deref()?;

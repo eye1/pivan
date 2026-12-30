@@ -28,6 +28,7 @@ const ids = [
   "guided-create-image-retention",
   "guided-create-autostart-handoff",
   "epic-assistant",
+  "epic-assistant-rules",
   "epic-assistant-epic-context",
   "epic-assistant-no-epic",
   "duty-session",

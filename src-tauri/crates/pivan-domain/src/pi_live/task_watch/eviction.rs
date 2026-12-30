@@ -329,7 +329,6 @@ impl<'a, F: Facts> Edit<'a, F> {
         }
     }
 
-    /// A Duty conversation that takes a planner over also watches what it published.
     fn move_watches(&mut self, creator: &str, from: &str, to: &str) {
         let claimed = self
             .watches
@@ -346,8 +345,9 @@ impl<'a, F: Facts> Edit<'a, F> {
             .collect();
         for task in &tasks {
             self.watches.remove_watch(task, from);
-            // A full store keeps the handover; Duty watches the task when it next hears of it.
-            let _ = self.subscribe(task, to);
+            if self.subscribe(task, to).is_err() {
+                break;
+            }
         }
     }
 

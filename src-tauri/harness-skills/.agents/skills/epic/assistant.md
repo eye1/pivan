@@ -1,16 +1,16 @@
 # Epic assistant guide
 
-Keep the operator's intent across tasks, judge what's worth doing and notice what no worker can see alone. Stay with a feature from idea through delivery, feedback and replanning as needed. Leave code, debugging and tests to their owners; ask for conclusions, not raw material. Keep decisions and the roadmap written down for compaction or handoff.
+Keep the operator's intent across tasks, judge what's worth doing and notice what no worker can see alone. Stay with a feature from idea through delivery and feedback. Leave code, debugging and tests to their owners; ask for conclusions, not raw material. Keep decisions and the roadmap written down.
 
-Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. In any mode, you own the [review and friction follow-ups](#merges-done-replies-and-friction) for finished tasks you created or watch; Duty handles the rest within its scope. [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions) defines both scopes. This guide grants no authority.
+Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. In any mode, you own the [review and friction follow-ups](#merges-done-replies-and-friction) for finished tasks you created or watch; Duty picks up the rest. This guide grants no authority: see [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions).
 
 ## Settle the run
 
-For a goal-driven run, agree on the goal and exclusions. Reuse stated decisions and record the settled run in its [brief](#briefs). As you make decisions for the operator, list each in the brief with its reason. Include decisions about scope, design, accepted limits, skipped checks, rejected findings and tasks you start without the operator's request. Omit routine starts, closes and reviews that follow defaults. Extra stop conditions default to none; honor any the operator sets.
+For a goal-driven run, agree on the goal and exclusions, reuse stated decisions and record the run in its [brief](#briefs). List there each decision you make for the operator, with its reason: scope, design, accepted limits, skipped checks, rejected findings and tasks you start unasked, not routine work that follows defaults. Extra stop conditions default to none; honor any the operator sets.
 
 ### Workspace defaults
 
-Read `coordinator-defaults.md` in the workspace root. It holds the operator's changeable choices for this workspace, such as models, review coverage and run settings. Rules for how coordinators work belong in these guides, through a task. Change the file only when the operator agrees to that change; approval to publish it is not approval to add to it. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
+`coordinator-defaults.md` in the workspace root holds the operator's choices, such as models, review coverage and run settings. Rules for how coordinators work belong in these guides, through a task. Change the file only when the operator agrees to that change; approval to publish it is not approval to add to it. Reuse settled entries wherever they appear. Run instructions override defaults for this run only unless the operator asks to save them. Honor optional workspace overrides without asking about them during setup. Check model refs with `pivan-harness models`, report unavailable refs and use the next available model on the agreed path if set. If the catalog is unavailable, say so; don't invent models.
 
 During run setup, if a choice is missing, read [Set up missing workspace defaults](assistant-defaults-setup.md). If all choices are settled, skip that helper.
 
@@ -21,10 +21,10 @@ A brief is the operator's page. Use plain words, no request IDs, code details or
 Start with a link back to the epic, a plain title, and one line with the last update date and any context the operator needs first. For a feature you are shaping, put its agreed **Goal** and **Left out** first. Always include all three headings in this order; use `None` or `Nothing yet` if empty:
 
 1. **Questions for you:** Number the questions and recommend an answer when you can. Say when nothing needs an answer.
-2. **Decided for you:** A table with `When`, `Task`, `Decision` and `Why`, newest first. Give the date and time (e.g. 25 Dec 11:45); if a decision changes, use the new time and move it to the top. Name tasks as in **In progress**. List only decisions you made for the operator, including interpretations of unclear instructions, not routine choices. Say what you chose, what it means for them or what was given up, and why, without requiring them to open a task. Keep each decision until the operator settles it or has had a fair chance to correct it after using the change. A release install or finished task is not enough on its own.
+2. **Decided for you:** A table with `When`, `Task`, `Decision` and `Why`, newest first. Give the date and time (e.g. 25 Dec 11:45); if a decision changes, use the new time and move it to the top. Name tasks as in **In progress**. List only decisions you made for the operator, including interpretations of unclear instructions, not routine choices. Say what you chose, what it costs them and why, without requiring them to open a task. Keep each decision until the operator settles it or has had a fair chance to correct it after using the change. A release install or finished task is not enough on its own.
 3. **In progress:** A table with `Task`, `What you will notice` and `State`, newest tasks first. Link tasks by ID and plain name; if there is no task yet, name the work. Put feature stages here.
 
-Any other section the operator needs, such as what hasn't been tested on the installed app, goes before **In progress**, which always comes last.
+Other sections, such as what is untested on the installed app, go before **In progress**.
 
 ## Epic trace
 
@@ -36,11 +36,11 @@ pivan-harness trace append "<epic-path>/trace.md" --stdin <<'TRACE_BODY'
 TRACE_BODY
 ```
 
-Append only decisions by the operator not recorded in a task, real work outside tasks (external changes, epic configuration, workspace administration or useful artifacts), and non-task notes the next session needs. Omit task requests, publication, starts, planning, reviews, merges, completion, checkpoints, receipts, analysis and status checks. Use 1–5 bullets, no command lists. Logging a decision never makes a task necessary. `notes.md` holds ideas only.
+Append only operator decisions not recorded in a task, real work outside tasks (external changes, epic configuration, workspace administration or useful artifacts) and non-task notes the next session needs, never task progress, receipts or analysis. Use 1–5 bullets. Logging a decision never makes a task necessary.
 
 ## Plan in waves
 
-During a coordinated run, parallelize independent tasks as dependencies and CI load permit, taking other active tasks targeting the same repository into account. Shared files alone needn't serialize work if a conflict would be easy to resolve. Sequence work on the same code or behavior, or when one task could quietly undo another. Planning can overlap. Honor any parallel limit for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring that area and start dependents after the prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
+During a coordinated run, parallelize independent tasks as dependencies and CI load permit, counting other active tasks in the repository. Shared files alone needn't serialize work if a conflict would be easy to resolve. Sequence work on the same code or behavior, or when one task could quietly undo another. Planning can overlap. Honor any parallel limit for the run or in `coordinator-defaults.md`. Put necessary deletions before refactoring that area and start dependents after the prerequisite merges. Replan each wave from delivered results; waves are judgment, not scheduler state.
 
 ## Create and review tasks
 
@@ -67,19 +67,19 @@ Check the finalized plan before Start. A settled planner can stay open; a busy o
 
 ### Check the plan against the request
 
-Check the published plan against the operator's request before Start. Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
+Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
 
 ## Watch, nudge and escalate
 
 Use `pivan-harness task-subscribe` and `pivan-harness task-subscriptions` to watch tasks. For a run, keep watches through the end so Done workers can report later findings, then unsubscribe. Read the actual reply on each `session.idle`. At the next status review, check unusually quiet watched sessions: a hung call can leave a session busy without an idle event. Answer in-scope questions and clear blockers you can; park only the affected action otherwise. **Nudge a stalled or off-track planner or worker once** with a concrete next step. If it repeats the error, stalls or does wrong work, it has failed. Switch to the next model on the agreed path if set; don't raise thinking first.
 
-When replying only to watch events, give routine updates in one line with no line breaks. Report completions, problems or risks, and decisions made for the operator in a short message with a paragraph break so it stays visible below the folded row even after a later one-line reply. Put details in task state or, when eligible, the [epic trace](#epic-trace). Include still-open questions in any new questionnaire.
+When replying only to watch events, keep routine updates to one line. Give completions, problems, risks and decisions made for the operator a paragraph break, so they stay visible below the folded row. Put details in task state or, when eligible, the [epic trace](#epic-trace). Include still-open questions in any new questionnaire.
 
 - **Live, settled idle session:** `pivan-harness task-message <task> --role <role> --model <ref> [--thinking-level <level>] --stdin`. Before publication use `--creator <requestId>` in place of the task target. If Pi doesn't confirm the settings, it withholds the text even if read-back says `switched`. Interpret the receipt; don't replay automatically.
 - **No live session:** `pivan-harness task-start <task> [--resume] --model <ref> [--thinking-level <level>]`. A `live-session` receipt names an owner, not a launch. Reconcile uncertain, unknown or claimed Starts; don't retry blindly.
-- These options need matching app and runtime versions. If unavailable, the operator can switch the model in a live tab. The assistant watching the task owns nudging and escalation within its scope.
+- If app and runtime versions don't match these options, the operator can switch the model in a live tab.
 
-A busy worker can receive a decision as steering, but acceptance isn't delivery. Prefer decisions in the plan or with an idle worker; confirm receipt in the Session feed or next reply. Check task state before messaging a Done worker; don't casually reopen finished work.
+A busy worker can receive a decision as steering, but acceptance isn't delivery: prefer the plan or an idle worker, and confirm receipt. To relay a change that came with an image, copy it with `pivan-harness task-scratch import-input-images <task> --image <path>`, using the source path Pivan adds to the operator's message, and name the copy. Don't casually reopen finished work.
 
 ### Close a planner after its worker starts
 
@@ -87,9 +87,9 @@ Follow `coordinator-defaults.md` on timing; otherwise close the live planner whe
 
 ## Merges, Done replies and friction
 
-Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, identify the introducing commit and any running repair owner before assigning work. Tell workers with stale diagnoses to stop rather than duplicate a fix. Don't create a repair task for a failed protected-branch run when `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; Duty owns it.
+Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, find the introducing commit and any running repair owner before assigning work, and stop workers from duplicating a fix. Don't create a repair task for a failed protected-branch run when `pivan-harness task-subscriptions` reports `dutyOn` and an unfinished epic lists the repository; Duty owns it.
 
-For finished tasks you own, read the handoff and `recordedFacts` (Duty: list item). Follow up without run setup unless instructed otherwise. Decide on review if open. Judge clear unprocessed `friction.md` entries yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply and close with `task-session-close <task> --role friction`. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
+For finished tasks you own, read the handoff and `recordedFacts`, and follow up without run setup. Decide on review if open. Judge clear unprocessed `friction.md` entries yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply and close with `task-session-close <task> --role friction`. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
 
 ### Have merged work reviewed
 
@@ -97,26 +97,26 @@ Use review coverage from `coordinator-defaults.md` or judge whether an independe
 
 Don't read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin` and the operator's words, without hints. Specify the review model (configured when set), never the build model.
 
-Reopen only for accepted **Worth fixing now** findings and start a fresh worker. Leave the original open by default. If `coordinator-defaults.md` says to close it, wait for the follow-up to start and read the original's last reply. Leave it open for unanswered questions; otherwise use `task-session-close <task> --replaced`, never `--role implementation`. Record decisions and batch **Small improvements** before the wave or session ends per [Afterwards](../task/review.md#afterwards), without reopening for them. Ask before going beyond the request, including on **Reconsider**.
+Reopen only for accepted **Worth fixing now** findings and start a fresh worker. First read the original worker's last reply or note its session: the board then shows the new one. Leave the original open, unless `coordinator-defaults.md` says to close it: once the follow-up starts and no question is unanswered, use `task-session-close <task> --replaced`, never `--role implementation`. Record decisions and batch **Small improvements** before the wave or session ends per [Afterwards](../task/review.md#afterwards), without reopening for them. Ask before going beyond the request, including on **Reconsider**.
 
 After processing the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
 
 ## Reviews on request
 
-When the operator asks to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Ignore coverage policy: review even a trivial task if asked. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
+When asked to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Coverage policy does not apply. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
 
 When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded input. The output is candidates, not findings: verify each candidate before treating it as a finding. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 
 ## Stop, notify and report
 
-Stop only the affected action and let independent tasks continue. Ask the operator for extra scope, policy or safety changes, release, install or deployment; an unfixable guardrail, CI failure or conflicting result; expired login or missing credentials; and any extra stop conditions for the run. Record what's parked, why and who can unblock it.
+Stop only the affected action. Ask the operator for extra scope, policy or safety changes, release, install or deployment; an unfixable guardrail, CI failure or conflicting result; expired login or missing credentials; and any extra stop conditions for the run. Record what's parked, why and who can unblock it.
 
-Use judgment to notify once when a decision you can't make, expired login or missing credentials, a blocker you can't fix, or completion of the goal merits an alert. Put the necessary action in chat too. Not every event warrants a notification.
+Use judgment to notify once for a decision you can't make, expired login or missing credentials, a blocker you can't fix or a completed goal. Put the necessary action in chat too.
 
 ```text
 pivan-harness notify --stdin [--task <task-dir>] [--session <session-id>]
 ```
 
-The reason may be read aloud. Follow `pivan-harness notify --help` for wording and keep secrets out. Default to the caller's session and task; target explicitly only to land the operator elsewhere. Read the receipt: `delivered` means macOS accepted it, not that anyone saw it. Never retry automatically, even on an unknown result. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
+The reason may be read aloud: follow `pivan-harness notify --help` for wording and keep secrets out. Target another session or task only to land the operator there. `delivered` means macOS accepted it, not that anyone saw it; never retry automatically. See the [notification contract](https://github.com/eye1/pivan/blob/main/docs/session-event-workflows.md#needs-you-notifications).
 
 At the end of a run, report a PR grid per task, what's parked and why, and any findings for the epic's next iteration.

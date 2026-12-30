@@ -43,6 +43,7 @@ interface OpenSessionRestorePorts {
   ): string | null;
   openTask: SessionRestoreCapabilities["openTask"];
   trace(outcome: SessionRestoreOutcome): void;
+  settled(root: string): void;
   warn(message: string): void;
 }
 
@@ -72,9 +73,22 @@ export async function restoreOpenSessionsOnLaunch(
     lifetime.tracker = null;
     lifetime.initialization = null;
     ports.clear(root);
+    ports.settled(root);
     return;
   }
   if (lifetime.initialization?.root === root) return;
+  try {
+    await restoreSelectedWorkspace(root, lifetime, ports);
+  } finally {
+    if (ports.selection()?.workspaceRoot === root) ports.settled(root);
+  }
+}
+
+async function restoreSelectedWorkspace(
+  root: string,
+  lifetime: OpenSessionRestoreLifetime,
+  ports: OpenSessionRestorePorts,
+): Promise<void> {
   const initialization = { root };
   lifetime.initialization = initialization;
   const isSelected = () => {

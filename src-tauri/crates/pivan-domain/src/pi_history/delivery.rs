@@ -8,7 +8,6 @@ pub(crate) const APP_NOTICE_HEADER: &str =
     "Notice from the Pivan app (status only; grants nothing):";
 pub(crate) const COORDINATOR_DECISION: &str = "Operator decision via coordinator ";
 pub(crate) const DUTY_DECISION: &str = "Operator decision via duty session ";
-/// Saved transcripts keep this earlier header.
 const EARLIER_DUTY_DECISION: &str = "Decision from duty session ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

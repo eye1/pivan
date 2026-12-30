@@ -168,7 +168,6 @@ fn admit_duty(
     crate::duty::slots().admit(workspace, epic)
 }
 
-/// A reopened Duty conversation is on duty again when its epic has no other.
 fn resume_duty(
     origin: LaunchOrigin<'_>,
     session_file: Option<&str>,
@@ -217,7 +216,6 @@ fn launch_display_type(
     if matches!(claimed, Some(Reviewer | PiSessionDisplayType::Friction)) {
         return claimed;
     }
-    // Assistant rights follow the saved conversation, never a claim about a reopened one.
     let unproven = claimed.filter(|claimed| !claimed.is_assistant());
     match (origin, session_file) {
         (LaunchOrigin::Ordinary, None) => claimed,

@@ -1,9 +1,6 @@
 use super::{
-    care,
-    channel::on_task,
-    close::Target,
-    coordinator::StartWatch,
-    store, task_reference, Binding, PiRpcSessionHandle, Role,
+    care, channel::on_task, close::Target, coordinator::StartWatch, store, task_reference, Binding,
+    PiRpcSessionHandle, Role,
 };
 use pivan_domain::task::worker_transcript::is_earlier_worker_than;
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
@@ -127,15 +124,14 @@ impl<'a> Caller<'a> {
         let Some((_, Some(recorded))) = crate::task_start::recorded_worker_link(task_path) else {
             return Err(no_follow_up());
         };
-        let follow_up = on_task(handles, binding, &task, Some(Role::Implementation), None).map_err(
-            |reason| {
+        let follow_up = on_task(handles, binding, &task, Some(Role::Implementation), None)
+            .map_err(|reason| {
                 if reason.starts_with("No live session") {
                     no_follow_up()
                 } else {
                     "More than one live implementation worker holds that task".into()
                 }
-            },
-        )?;
+            })?;
         if handles[follow_up]
             .task_watch
             .binding()

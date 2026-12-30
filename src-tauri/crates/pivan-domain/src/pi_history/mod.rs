@@ -28,7 +28,6 @@ pub enum PiSessionDisplayType {
 }
 
 impl PiSessionDisplayType {
-    /// Epic assistants, including the one Pivan starts for Duty.
     pub fn is_assistant(self) -> bool {
         matches!(self, Self::Epic | Self::Duty)
     }

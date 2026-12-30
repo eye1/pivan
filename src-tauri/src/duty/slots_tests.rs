@@ -39,7 +39,11 @@ fn a_resumed_conversation_takes_a_free_or_requested_place() {
     let failed = slots.resume("/w", "E0005").unwrap();
     assert!(slots.requested("/w").is_empty());
     drop(failed);
-    assert_eq!(slots.requested("/w"), ["E0005"], "the launch is still wanted");
+    assert_eq!(
+        slots.requested("/w"),
+        ["E0005"],
+        "the launch is still wanted"
+    );
 
     let mut live = slots.resume("/w", "E0005").unwrap();
     live.keep();

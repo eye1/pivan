@@ -51,13 +51,13 @@ function deliveryDecisions(entry: PiRpcActivityEntry): Array<{ text: string; by?
   if (!status?.startsWith("[Pivan session delivery]\n")) return [];
   return Array.from(
     status.matchAll(
-      /\n(Operator decision via coordinator|Decision from duty session) [^\n]+:\n(\{[^\n]+\})/g,
+      /\n(Operator decision via coordinator|Operator decision via duty session|Decision from duty session) [^\n]+:\n(\{[^\n]+\})/g,
     ),
   ).flatMap(([, source, raw]) => {
     try {
       const message = JSON.parse(raw) as { text?: unknown };
       return typeof message?.text === "string"
-        ? [{ text: message.text, by: watcher(source === "Decision from duty session") }]
+        ? [{ text: message.text, by: watcher(source.endsWith("duty session")) }]
         : [];
     } catch {
       return [];

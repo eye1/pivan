@@ -67,7 +67,6 @@ impl DutySession {
     }
 }
 
-/// What Pivan hands Duty it also watches, so that an assistant's rights cover it.
 fn watch(binding: Option<&Binding>, tasks: Vec<String>) {
     let Some(binding) = binding.filter(|binding| duty::on_since(&binding.workspace).is_some())
     else {
@@ -98,8 +97,6 @@ fn watch_missing(binding: &Binding, tasks: &[String]) -> Result<(), String> {
     })
 }
 
-/// The tasks behind a round of work. A task to start brings its declared chain,
-/// which Duty can then approve.
 fn handed<'a>(
     workspace: &str,
     items: &[OpenItem],
@@ -128,7 +125,6 @@ fn handed<'a>(
         .collect()
 }
 
-/// Live assistants whose tasks Duty leaves alone: every one that is not on duty.
 pub(super) fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<String> {
     handles
         .values()
@@ -268,7 +264,6 @@ fn notify_live(
             )
         });
         let failed = duty.observe_runs(&runs);
-        // A run announced earlier may only now have its repair task.
         watch(
             binding.as_ref(),
             handed(workspace, &new, ready.into_iter(), &runs),
@@ -562,8 +557,6 @@ pub(super) fn plan_announced(
     }
 }
 
-/// `fresh` is the work a new Duty session is told of in its first prompt. A
-/// resumed conversation gets none here and hears of it as a notice.
 pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Option<Work>) {
     let binding = handles
         .get(sid)

@@ -246,9 +246,11 @@ fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_cha
     let duty = fixture.open("duty", Some(PiSessionDisplayType::Duty), false);
     fixture.assign("duty", "E0001");
     let page = make(directory.join("duty.md"));
-    assert!(link(&duty, &workspace.join("epics/E0002-other/briefs/other.md"))
-        .unwrap_err()
-        .contains("directly inside"));
+    assert!(
+        link(&duty, &workspace.join("epics/E0002-other/briefs/other.md"))
+            .unwrap_err()
+            .contains("directly inside")
+    );
     assert_eq!(link(&duty, &page).unwrap(), Some(page.clone()));
     assert_eq!(projected(&duty), Some(page));
     let renamed = workspace.join("epics/E0001-renamed");

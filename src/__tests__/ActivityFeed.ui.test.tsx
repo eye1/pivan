@@ -485,6 +485,20 @@ it.each(["native", "protocol"] as const)(
   },
 );
 
+it.each(["Operator decision via duty session S", "Decision from duty session S"])(
+  "reads a saved Duty answer under the header %s",
+  (heading) => {
+    const text = "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]";
+    const notice: PiRpcActivityEntry = {
+      type: "status",
+      ts: 1,
+      status: `[Pivan session delivery]\n\n${heading}:\n${JSON.stringify({ text })}`,
+    };
+    renderWithProviders(feed([...questions("protocol"), notice]));
+    expect(screen.getByText("Answered by Duty")).toBeVisible();
+  },
+);
+
 it("retires a form after a partial Duty answer and shows the answer", () => {
   const checks = { ...scopeQuestion, id: "checks", label: "Checks" };
   const form = text(protocol({ questions: [scopeQuestion, checks] }));
