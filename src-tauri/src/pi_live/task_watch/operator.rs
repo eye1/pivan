@@ -77,8 +77,8 @@ pub(super) fn answers_planner(
 
 const HELD: &str =
     "The operator has unsent input in that planning tab, so your message waits. It is delivered if \
-     they clear the input or choose it, and dropped, with a notice to you, if they send. Do not resend it, and do \
-     not count it as given until the planner replies to it.";
+     they clear the input or choose your message, and dropped, with a notice to you, if they send. \
+     Do not resend it, and do not count it as given until the planner replies to it.";
 
 pub(super) fn queue_message(
     handles: &mut Handles,
