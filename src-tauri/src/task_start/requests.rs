@@ -8,7 +8,7 @@ use pivan_application::task_authority::start;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use pivan_domain::pi_live::task_watch::Role;
 use pivan_domain::task_authority::EarlierWorker;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{fs, path::Path, time::SystemTime};
 
 enum Claim {
@@ -145,6 +145,13 @@ impl Channel {
                     .into(),
             );
         }
+        if coordinator.is_none()
+            && (request.action == "start" || request.side_session_action().is_some())
+        {
+            if let Some(watch) = watch {
+                watch.check_named(&request.target)?;
+            }
+        }
         let mut evidence = NativeStart::new(workspace, &self.directory);
         let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
         if coordinator.is_some() {
@@ -211,12 +218,19 @@ impl Channel {
                 return Ok(None);
             }
             Ok(Claim::LiveSession { task, owner }) => live_session_outcome(&task, &owner),
-            Err(message) => match self.read_request(id) {
-                Ok(request) if request.side_session_action().is_some() => {
-                    json!({"status":"rejected","action":request.action,"message":message})
+            Err(message) => {
+                let mut rejected = Map::from_iter([
+                    ("status".into(), json!("rejected")),
+                    ("message".into(), json!(message)),
+                ]);
+                if let Ok(request) = self.read_request(id) {
+                    rejected.insert("taskPath".into(), json!(request.target));
+                    if request.action != "start" {
+                        rejected.insert("action".into(), json!(request.action));
+                    }
                 }
-                _ => json!({"status":"rejected","message":message}),
-            },
+                Value::Object(rejected)
+            }
         };
         write(&outcome, &result)?;
         Ok(Some(with_refusal_timing(
@@ -345,6 +359,12 @@ impl Channel {
             fields.insert("reviewRequest".into(), json!(text));
         }
         Ok(result)
+    }
+
+    pub(crate) fn operator_named(&self, id: &str) -> bool {
+        self.attempts
+            .get(id)
+            .is_some_and(|attempt| attempt.coordinator.is_none())
     }
 
     pub(crate) fn coordinator_choices_pending(&self, id: &str) -> bool {

@@ -14,6 +14,8 @@ import {
   writeWorkspaceFile,
 } from "../../../services/workspace";
 import { formatError } from "../../../lib/format";
+import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
+import { errorReason, startFailureMessage } from "../domain/startFailure";
 import {
   applyDefaultPiModelPreference,
   formatPiModelLabel,
@@ -262,6 +264,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
   { task: TaskSummary; restore?: { sendContinue: boolean }; taskStartClaim?: TaskStartClaim },
   { rejectValue: string }
 >("kanban/resumeSchedulerDispatcher", async (input, { dispatch, getState, rejectWithValue }) => {
+  let launched = false;
   try {
     const workspace = await scanCurrentWorkspace([input.task.path]);
     const task = workspace?.epics
@@ -293,9 +296,15 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
       () => !input.restore,
     );
     const start = capabilities.sessions.start;
-    capabilities.sessions.start = (...args) => {
+    capabilities.sessions.start = async (...args) => {
       assertResumable();
-      return start(...args);
+      launched = true;
+      try {
+        return await start(...args);
+      } catch (error) {
+        if (error instanceof PiRpcPreSpawnRejection) launched = false;
+        throw error;
+      }
     };
     await createKanbanRunWorkflows(capabilities).resume({
       task,
@@ -303,8 +312,16 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
       taskStartClaim: input.taskStartClaim,
     });
   } catch (error) {
-    if (typeof error === "string") return rejectWithValue(error);
-    if (error instanceof Error) return rejectWithValue(error.message);
-    throw error;
+    const reason = errorReason(error);
+    return rejectWithValue(
+      input.taskStartClaim || input.restore
+        ? reason
+        : startFailureMessage({
+            taskPath: input.task.path,
+            action: "resume",
+            status: launched ? "uncertain" : "skipped",
+            reason,
+          }),
+    );
   }
 });

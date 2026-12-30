@@ -58,7 +58,9 @@ const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
 };
 const MEDIAN_EXECUTION_TIME_SERIES_NAME = "Median execution time";
 const ROLLING_EXECUTION_TIME_SERIES_NAME = "7-day rolling median execution time";
-const EXECUTION_TIME_LINE_COLOR = "#f59e0b";
+const EXECUTION_TIME_OUTLINE_SERIES_NAME = "Execution time outline";
+const EXECUTION_TIME_LINE_COLOR = "#ffffff";
+const EXECUTION_TIME_OUTLINE_COLOR = "#14161a";
 const CHART_AXIS_TEXT_COLOR = "var(--text-soft)";
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -116,10 +118,25 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
       endValue: dataZoomRange.endValue,
     });
   }
-  const maxExecutionTimeMs = Math.max(
-    0,
-    ...model.buckets.map((bucket) => selectLineExecutionTime(bucket).medianMs ?? 0),
-  );
+  const medianData = model.buckets.map((bucket) => {
+    const lineStats = selectLineExecutionTime(bucket);
+    return {
+      value: lineStats.medianMs === null ? null : lineStats.medianMs / HOUR_MS,
+      ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
+      executionTime: lineStats.stats,
+      rolling: lineStats.rolling,
+      ...(model.mode === "daily"
+        ? { dailyTotal: bucket.total, dailyExecutionTime: bucket.executionTime }
+        : {}),
+    };
+  });
+  const hasPositiveMedian = medianData.some(({ value }) => value !== null && value > 0);
+  const medianLine = {
+    type: "line" as const,
+    yAxisIndex: 1,
+    connectNulls: model.mode !== "daily",
+    smooth: false,
+  };
 
   return {
     animation: false,
@@ -174,7 +191,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
           formatter: (value: number) => formatExecutionTimeDuration(value * HOUR_MS) ?? "0 min",
         },
         splitLine: { show: false },
-        max: maxExecutionTimeMs > 0 ? undefined : 1,
+        max: hasPositiveMedian ? undefined : 1,
       },
     ],
     dataZoom,
@@ -203,37 +220,41 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         }),
       })),
       {
+        ...medianLine,
+        name: EXECUTION_TIME_OUTLINE_SERIES_NAME,
+        z: 3,
+        silent: true,
+        tooltip: { show: false },
+        emphasis: { disabled: true },
+        symbol: "none",
+        lineStyle: { color: EXECUTION_TIME_OUTLINE_COLOR, width: 6 },
+        data: medianData.map(({ value }) => value),
+      },
+      {
+        ...medianLine,
         name:
           model.mode === "daily"
             ? ROLLING_EXECUTION_TIME_SERIES_NAME
             : MEDIAN_EXECUTION_TIME_SERIES_NAME,
-        type: "line" as const,
-        yAxisIndex: 1,
-        connectNulls: model.mode !== "daily",
+        z: 4,
         symbol: "circle",
-        symbolSize: 7,
-        smooth: false,
+        symbolSize: 8,
         lineStyle: { color: EXECUTION_TIME_LINE_COLOR, width: 2 },
-        itemStyle: { color: EXECUTION_TIME_LINE_COLOR },
-        data: model.buckets.map((bucket) => {
-          const lineStats = selectLineExecutionTime(bucket);
-          return {
-            value: lineStats.medianMs === null ? null : lineStats.medianMs / HOUR_MS,
-            ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
-            executionTime: lineStats.stats,
-            rolling: lineStats.rolling,
-            ...(model.mode === "daily"
-              ? { dailyTotal: bucket.total, dailyExecutionTime: bucket.executionTime }
-              : {}),
-          };
-        }),
+        itemStyle: {
+          color: EXECUTION_TIME_LINE_COLOR,
+          borderColor: EXECUTION_TIME_OUTLINE_COLOR,
+          borderWidth: 2,
+        },
+        data: medianData,
       },
     ],
   };
 }
 
 function formatKanbanVelocityTooltip(params: unknown): string {
-  const items = (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[];
+  const items = (
+    (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[]
+  ).filter((item) => item?.seriesName !== EXECUTION_TIME_OUTLINE_SERIES_NAME);
   const first = items[0];
   const firstData = typeof first?.data === "object" && first.data !== null ? first.data : null;
   const title =

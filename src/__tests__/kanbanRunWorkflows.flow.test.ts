@@ -249,6 +249,7 @@ describe("Kanban Start/Resume application contracts", () => {
         expect(f.events).not.toContain("input");
         expect(f.events).not.toContain("registered:reviewer");
         expect(f.events).toContain("close");
+        expect(f.events).not.toContain("error");
       } else {
         await review;
         expect(f.events.indexOf("setExplicitModel")).toBeLessThan(f.events.indexOf("input"));
@@ -753,9 +754,8 @@ describe("Kanban Start/Resume application contracts", () => {
     f.ports.admission.start = vi.fn(async () => ({ status: "skipped" }));
     f.events.length = 0;
 
-    await expect(f.workflow.resume({ task: f.task, taskStartClaim: claim })).rejects.toContain(
-      message,
-    );
+    await expect(f.workflow.resume({ task: f.task, taskStartClaim: claim })).rejects.toBe(message);
+    expect(f.events).not.toContain("error");
     expect(f.ports.sessions.start).toHaveBeenCalledWith(
       expect.any(String),
       undefined,
@@ -802,7 +802,8 @@ describe("Kanban Start/Resume application contracts", () => {
         task: f.task,
         taskStartClaim: { sessionId: "origin", requestId: "request" },
       }),
-    ).rejects.toContain("Protected channel capacity");
+    ).rejects.toBe("Protected channel capacity");
+    expect(f.events).not.toContain("error");
     expect(f.metadata().scheduler.runState).toBe("failed");
     expect(f.metadata().scheduler.lastOutcome).toContain("before spawn");
     expect(f.metadata().scheduler.piSession).not.toContain("cockpit:");

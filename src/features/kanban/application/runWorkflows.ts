@@ -1,4 +1,5 @@
 import { formatTaskPiSessionLabel } from "../domain/sessionLabel";
+import { errorReason } from "../domain/startFailure";
 import { evaluateDispatcherEligibility as deriveSingleCardDispatcherEligibility } from "../domain/index";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import {
@@ -271,7 +272,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     successorRequestId,
     taskStartClaim,
     repairStartKey,
-    origin,
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
@@ -553,7 +553,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
       const selectionFailure = error instanceof StartSelectionError ? error.message : undefined;
-      let message = selectionFailure ?? formatError(error, "start Kanban task run");
+      let message = errorReason(error);
       if (selectionFailure && !(error instanceof StartModelError)) {
         try {
           const tracePath = taskFilePath(task, "trace.md");
@@ -580,7 +580,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           "finish",
           launchAttempted ? "uncertain" : "skipped",
         ).catch(preserveOriginalLaunchError);
-      if (origin !== "start-dialog") facts.error(message);
       throw message;
     } finally {
       if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
@@ -737,9 +736,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       await facts.refreshWorkspace();
       facts.error(null);
     } catch (error) {
-      const message = formatError(error, "resume Kanban task run");
-      facts.error(message);
-      throw message;
+      throw errorReason(error);
     }
   }
   return {

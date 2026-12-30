@@ -266,15 +266,15 @@ Native gives each confirmed conversation one grant ID and records it with that c
 
 ## Duty
 
-A duty session handles eligible Autostart and finished tasks that no live epic assistant watches, and failed CI runs on protected branches. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator changes it there; no command or session can.
+A duty session handles eligible Autostart and finished tasks that no live epic assistant watches, and failed CI runs on protected branches. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator can change it.
 
 **Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; older finishes, failures and Autostart choices are not picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant.
 
-**Brief.** A duty session keeps one page per epic, `briefs/duty.md`, for everything it asks the operator or decides for them, and [links it](#link-a-brief) to its Cockpit Brief tab. A later duty session reads and relinks the same file.
+**Brief.** A duty session keeps one page per epic, `briefs/duty.md` for its questions and decisions, and [links it](#link-a-brief) to its Cockpit Brief tab. A later duty session reads and relinks the same file.
 
-**To start.** `toStart` lists tasks with native Autostart recorded after the cut-off, finalized and Not started, without a blocker, prior worker, busy planner, or live epic assistant watch. A `- Start held:` trace entry suppresses the item. The planner transcript path lets Duty compare the request and plan before deciding. Stopping Duty or switching it off never grants a replacement Start.
+**To start.** `toStart` lists tasks with native Autostart recorded after the cut-off, finalized and Not started, without a blocker, prior worker, busy planner, or live epic assistant watch. A `- Start held:` trace entry suppresses the item. Each has its planner transcript path. Stopping Duty or switching it off never grants a replacement Start.
 
 **Failed runs.** A run item is a run that [Remote CI](monitoring-workflows.md) currently shows as failed on a protected branch. A newer run or attempt of the same workflow and branch replaces it; a refused or missing read keeps it, in memory only. It belongs to one epic: the one with the most task folders among the unfinished epics (`epic.md` not Done or Cancelled) whose `repos.json` lists the repository under `repositories`, the lowest ID on a tie. An unreadable catalog of an epic ahead of that one leaves the run without an owner until it can be read. It counts only when the run was updated after the cut-off. It stops being an item once it is declined for that attempt, or once a repair task exists for the run and has started (checklist no longer Not started, or its board card records an implementation start).
 
@@ -289,7 +289,7 @@ A duty session handles eligible Autostart and finished tasks that no live epic a
 - `task-message`: reviewers, workers, friction sessions and creators it started. `task-session-close` reaches the same helpers except workers; `--replaced` requires Duty to have started the live follow-up instead.
 - Planners it [looks after](guided-publication-events.md#looked-after-by): `task-message --creator` or the task's planning role, and `task-session-close` for that planning tab, under the ordinary idle, unsent-input and pending-delivery checks. No model or thinking switch.
 
-Resume, revocation and merge approval stay outside Duty. Messages and starts attribute the Duty session.
+[Launches the operator names](task-successors.md#operator-directed-coding-requests) do not use it. Resume, revocation and merge approval stay outside Duty. Messages and starts attribute the Duty session.
 
 A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
 

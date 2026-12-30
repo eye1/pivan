@@ -65,7 +65,6 @@ export function EditorKanbanBoard({
         hitlGates,
         sessionOverrides,
         navigation,
-        origin: "start-dialog",
       }),
     ).unwrap();
   }

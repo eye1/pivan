@@ -14,8 +14,17 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 
 #[path = "duty_autostart_tests.rs"]
 mod autostart;
+#[path = "duty_named_tests.rs"]
+mod named;
 
 const EPIC: &str = "E0001";
+
+fn claim(sid: &str) -> crate::task_start::StartClaim {
+    crate::task_start::StartClaim {
+        session_id: sid.into(),
+        request_id: "a".repeat(64),
+    }
+}
 const TASK: &str = "epics/E0001-demo/T0001-one";
 
 struct World {
@@ -456,7 +465,7 @@ fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
     let spawn = |caller: &str| {
         check_spawn(
             &world.handles(),
-            caller,
+            &claim(caller),
             task.to_str().unwrap(),
             super::super::Role::Review,
             "new-reviewer",

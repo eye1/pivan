@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -167,6 +168,11 @@ class Session:
             if not turns and "was not delivered" in prompt:
                 return "You answered first, so my answer was dropped. I did not resend it."
             return " ".join(self.follow(event) for event in turns) if turns else self.duty_round()
+        named = re.fullmatch(r"Start (\S+)(?: with model (\S+))?", prompt.strip())
+        if self.duty and named:
+            model = ["--model", named[2]] if named[2] else []
+            return self.harness("task-start", str(self.workspace / named[1]),
+                                "--operator-message", "latest", *model, timeout=120)
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
         if lines:
             self.hold("hold-review-verdict")
@@ -218,8 +224,9 @@ def main():
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.get("type")
-        session.emit({"type": "response", "command": kind, "id": request.get("id"), "success": True,
-                      "data": session.data(kind)})
+        refused = kind == "set_model" and request.get("modelId") == "refused"
+        session.emit({"type": "response", "command": kind, "id": request.get("id"), "success": not refused,
+                      "data": session.data(kind), **({"error": "Model not found"} if refused else {})})
         if kind == "prompt":
             threading.Thread(target=session.turn, args=(request.get("message", ""),), daemon=True).start()
 

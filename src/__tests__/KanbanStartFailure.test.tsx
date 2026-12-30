@@ -185,14 +185,17 @@ describe("background Start failure", () => {
     expect(screen.queryByRole("form", startForm)).not.toBeInTheDocument();
   });
 
-  it("keeps non-dialog start failures in the workspace banner", async () => {
+  it("leaves other start failures to the caller", async () => {
     vi.mocked(kanbanStartClaim).mockRejectedValueOnce(new Error(failure));
     const store = setup();
     await act(async () => {
-      await store.dispatch(startKanbanSchedulerDispatcher({ task }));
+      await expect(
+        store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap(),
+      ).rejects.toContain(failure);
     });
-    expect(screen.getByRole("button", { name: "Dismiss workspace error" })).toBeInTheDocument();
-    expect(screen.getByText(failure, { exact: false })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Dismiss workspace error" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", failureDialog)).not.toBeInTheDocument();
   });
 });

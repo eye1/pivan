@@ -103,14 +103,8 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         }
         if let LaunchOrigin::TaskStart(claim) = origin {
             let sessions = state.lock().map_err(|e| e.to_string())?;
-            task_watch::permission::check_spawn(
-                &sessions,
-                &claim.session_id,
-                task,
-                role,
-                session_id,
-            )
-            .map_err(|message| pre_spawn_rejection(session_id, message))?;
+            task_watch::permission::check_spawn(&sessions, claim, task, role, session_id)
+                .map_err(|message| pre_spawn_rejection(session_id, message))?;
         }
     }
     let duty = duty_epic_id
