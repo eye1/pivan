@@ -416,6 +416,9 @@ fn replaced_never_falls_back_to_the_current_worker_or_an_unrelated_transcript() 
     let mut world = World::new();
     let _workspace =
         crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
+    world.target(|worker| {
+        worker.task_watch.binding.as_mut().unwrap().transcript = World::worker_transcript("worker");
+    });
     world.link("worker", json!({}));
     assert!(world
         .replaced(None)
