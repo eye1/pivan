@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 const host = process.env.TAURI_DEV_HOST;
 const devPort = Number(process.env.PIVAN_DEV_PORT ?? 1420);
 const hmrPort = Number(process.env.PIVAN_DEV_HMR_PORT ?? devPort + 1);
+const pollForDevEdits = process.platform === "darwin" && process.env.PIVAN_DEV_NO_WATCH === "1";
 
 const DEMO_WORKSPACE_MARKER = "# Disposable Pivan demo workspace\n";
 
@@ -65,6 +66,7 @@ export default defineConfig(async () => ({
       : undefined,
     watch: {
       ignored: ["**/src-tauri/**"],
+      ...(pollForDevEdits ? { usePolling: true, interval: 500 } : {}),
     },
   },
 }));
