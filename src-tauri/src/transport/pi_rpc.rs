@@ -497,7 +497,7 @@ fn send_input<R: Runtime>(
     if operator_input {
         let told = crate::pi_rpc_ops::task_watch::operator::sent(&mut sessions, &session_id);
         drop(sessions);
-        crate::pi_rpc_ops::task_watch::operator::announce(&app, &session_id, None);
+        crate::pi_rpc_ops::task_watch::operator::announce(app, &session_id, None);
         crate::pi_rpc_ops::task_watch::operator::wake(&state.0, app, told);
     }
     Ok(())
