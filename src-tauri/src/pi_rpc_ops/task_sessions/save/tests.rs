@@ -1,8 +1,8 @@
 use super::super::read_from;
 use super::*;
-use crate::pi_rpc_ops::kanban_session_stem;
 use crate::test_support::task_world::{kanban, write_kanban, write_status, TaskWorld};
 use pivan_domain::task::metadata::{KanbanScheduler, KanbanTransition};
+use pivan_domain::task::worker_transcript::kanban_session_stem;
 
 const EPIC: &str = "E0001-fixture";
 const TASK: &str = "T0001-short";

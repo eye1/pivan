@@ -186,7 +186,7 @@ impl World {
             &mut self.handles(),
             "duty",
             &binding,
-            super::super::close::Target {
+            super::super::close::Target::Helper {
                 task: Some(TASK.into()),
                 creator_request_id: None,
                 role: Some(target),
@@ -771,7 +771,7 @@ impl World {
             &mut self.handles(),
             sid,
             &binding,
-            super::super::close::Target {
+            super::super::close::Target::Helper {
                 task: Some(task.into()),
                 creator_request_id: None,
                 role,

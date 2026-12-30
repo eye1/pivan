@@ -83,7 +83,7 @@ A busy worker can receive a decision as steering, but acceptance isn't delivery.
 
 ### Close a planner after its worker starts
 
-`coordinator-defaults.md` sets when, if it says. Otherwise, when you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Never close one with an open question; leave the worker open. No live planner needs no action. Don't retry other refusals or unknown outcomes blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
+Follow `coordinator-defaults.md` on timing; otherwise close the live planner when you next look after Start. Read its final reply first; leave the planner open for unanswered questions and leave the worker open. Use `pivan-harness task-session-close <task> --role planning`, or `task-session-close --creator <requestId>` for a watched planner before publication. Don't retry refusals or unknown outcomes blindly.
 
 ## Merges, Done replies and friction
 
@@ -93,11 +93,11 @@ For finished tasks you own, read the handoff and `recordedFacts` (Duty: list ite
 
 ### Have merged work reviewed
 
-Apply review coverage from `coordinator-defaults.md` when set; otherwise judge whether the finished work warrants an independent look. Record the decision, including no review needed, as described under [`Review decided`](../task/review.md#afterwards).
+Use review coverage from `coordinator-defaults.md` or judge whether an independent look is warranted. Record [`Review decided`](../task/review.md#afterwards) even if no review is needed.
 
-Do not read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin`. Pass the request in the operator's own words, without hinting at suspected findings. Pass the review model explicitly: use the configured model when set, never the build model.
+Don't read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin` and the operator's words, without hints. Specify the review model (configured when set), never the build model.
 
-Reopen only for accepted **Worth fixing now** findings. Start a fresh worker; leave the original open. Follow [Afterwards](../task/review.md#afterwards) to record decisions and batch **Small improvements** before the wave or session ends, without reopening for them. Stay within the original request; ask before going beyond it, including on **Reconsider**.
+Reopen only for accepted **Worth fixing now** findings and start a fresh worker. Leave the original open by default. If `coordinator-defaults.md` says to close it, wait for the follow-up to start and read the original's last reply. Leave it open for unanswered questions; otherwise use `task-session-close <task> --replaced`, never `--role implementation`. Record decisions and batch **Small improvements** before the wave or session ends per [Afterwards](../task/review.md#afterwards), without reopening for them. Ask before going beyond the request, including on **Reconsider**.
 
 After processing the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
 

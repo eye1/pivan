@@ -282,7 +282,7 @@ A duty session handles eligible Autostart and finished tasks that no live epic a
 - `task-start`: eligible Autostart tasks, a not-started repair for a run this session saw, or a task it reopened with no live owner except its [settled original worker](task-successors.md#a-second-worker-after-reopening).
 - `task-start --approve-chain`: a root in this epic, with finalized, opted-in, unstarted, unwatched members. Downstream dependencies can remain.
 - `duty repair` or `decline`: a current run item of this epic. Decline requires no existing repair task.
-- `task-message`: reviewers, workers, friction sessions and creators it started. `task-session-close` reaches the same helpers except workers.
+- `task-message`: reviewers, workers, friction sessions and creators it started. `task-session-close` reaches the same helpers except workers; `--replaced` requires Duty to have started the live follow-up instead.
 - Planners it [looks after](guided-publication-events.md#looked-after-by): `task-message --creator` or the task's planning role, and `task-session-close` for that planning tab, under the ordinary idle, unsent-input and pending-delivery checks. No model or thinking switch.
 
 Resume, revocation and merge approval stay outside Duty. Messages and starts attribute the Duty session.
@@ -301,12 +301,15 @@ After reading the helper's final reply, an epic assistant can close it from that
 
 ```bash
 pivan-harness task-session-close epics/E0005-pivan/T0123-example --role implementation
+pivan-harness task-session-close epics/E0005-pivan/T0123-example --replaced
 pivan-harness task-session-close --creator <requestId>
 ```
 
-Use the task path after publication; use `--creator` for a watched planner before publication. Omit `--role` only when the task has one live session. A task target reaches the session that has the task; an original worker [replaced by a fresh one](task-successors.md#a-second-worker-after-reopening) no longer has it, so only the operator closes that tab. The helper must be in the epic assistant's created or watched scope. An implementation transcript reopened from Resume can still be targeted by its task when it exactly matches the task's recorded worker session. Pivan does not decide when the work is finished.
+Use `--creator` for a watched planner before publication and the task path afterwards. An unqualified task target requires one live session. `--role implementation` reaches the worker that holds the task, or its exact recorded transcript reopened from Resume.
 
-`closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the epic assistant's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input or a watch delivery still waiting. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
+When workspace policy calls for closing a [replaced worker](task-successors.md#a-second-worker-after-reopening), use `--replaced` only after the recorded follow-up holds the task. This reaches an earlier worker (including a reopened tab), never the follow-up. It refuses to guess between multiple matches; use `--transcript <path>` to select the earlier conversation whose reply you read. Leave any worker with an unanswered question open; Pivan cannot judge chat text. An epic assistant must have created or watched the task; Duty must have started the live follow-up. Do not fall back to `--role implementation` on an older app.
+
+`closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the epic assistant's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input, a pending watch delivery or the task's Stop/Pause. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
 
 ## Subscription disposal and failed setup
 
