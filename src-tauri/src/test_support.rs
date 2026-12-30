@@ -1,3 +1,4 @@
+pub(crate) mod inherited_writer;
 pub(crate) mod task_world;
 #[cfg(test)]
 mod tests;

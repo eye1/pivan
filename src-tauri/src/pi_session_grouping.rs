@@ -233,12 +233,14 @@ fn save(
             )
         })
         .map_err(|_e| "Grouping directory unavailable")?;
-    crate::writer_lock::exclusive(
-        &directory,
+    let _directory_lock = crate::writer_lock::acquire(
+        directory,
         crate::writer_lock::Resource::SessionGrouping,
         std::time::Duration::ZERO,
     )?
     .held()?;
+    #[cfg(test)]
+    crate::test_support::inherited_writer::after_lock_acquired();
     identity.revalidate()?;
     if epic
         .flatten()
