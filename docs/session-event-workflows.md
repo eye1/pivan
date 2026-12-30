@@ -237,8 +237,8 @@ pivan-harness session-brief epics/E0014-example/briefs/plan.md
 ```
 
 A duty session must add `--open-questions <n>`, the questions on its page that wait
-for the operator (`0` for none). The app shows the number as stated and never reads
-it from the page. Other sessions do not pass it.
+for the operator (`0` for none). Its sidebar row and Brief tab show the number as
+stated; the app never reads it from the page. Other sessions do not pass it.
 
 A relative path starts in the caller's directory. The resolved file must exist and
 be a `.md` file directly inside the session's epic's `briefs/` folder. If an
@@ -272,7 +272,7 @@ A duty session handles eligible Autostart and finished tasks that no live epic a
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant.
 
-**Brief.** A duty session keeps one page per epic, `briefs/duty.md`, for everything it asks the operator or decides for them, and [links it](#link-a-brief) to its Cockpit Brief tab. Each link states how many questions wait for the operator; its sidebar row and Brief tab show that number when it is not zero. A later duty session reads and relinks the same file.
+**Brief.** A duty session keeps one page per epic, `briefs/duty.md`, for everything it asks the operator or decides for them, and [links it](#link-a-brief) to its Cockpit Brief tab. A later duty session reads and relinks the same file.
 
 **To start.** `toStart` lists tasks with native Autostart recorded after the cut-off, finalized and Not started, without a blocker, prior worker, busy planner, or live epic assistant watch. A `- Start held:` trace entry suppresses the item. The planner transcript path lets Duty compare the request and plan before deciding. Stopping Duty or switching it off never grants a replacement Start.
 
