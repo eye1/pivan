@@ -200,5 +200,6 @@ fn message() -> Vec<Queued> {
         sender: "caller".into(),
         text: "Finalize".into(),
         duty: false,
+        yields: false,
     }]
 }

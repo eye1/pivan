@@ -149,6 +149,7 @@ export function replaceSessionPath(
   if (session.activeSessionPath !== sessionPath) {
     session.forkedFromSessionFile = undefined;
     session.linkedBriefPath = undefined;
+    session.openQuestions = undefined;
     clearConnectionRecovery(session);
     if (session.activityHistoryRequest?.sessionPath !== sessionPath)
       session.activityHistoryRequest = undefined;
@@ -179,6 +180,7 @@ export function receiveSessionPath(
 ) {
   const { sessionId, sessionPath, savedSessionId, forkedFromSessionFile, linkedBriefPath } =
     action.payload;
+  const { openQuestions } = action.payload;
   const session = state.sessions[sessionId];
   if (!session) return;
   if (
@@ -190,6 +192,7 @@ export function receiveSessionPath(
   replaceSessionPath(session, sessionPath);
   if (sessionPath && forkedFromSessionFile) session.forkedFromSessionFile = forkedFromSessionFile;
   if (linkedBriefPath !== undefined) session.linkedBriefPath = linkedBriefPath ?? undefined;
+  if (openQuestions !== undefined) session.openQuestions = openQuestions || undefined;
   if (savedSessionId) {
     const priorIdentity = session.activityRuntimeSessionId ?? session.activityRange?.sessionId;
     if (priorIdentity && priorIdentity !== savedSessionId) resetActivityIdentity(session);

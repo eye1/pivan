@@ -398,7 +398,7 @@ pub(crate) fn pi_rpc_release_chat_drop(
     clippy::too_many_arguments,
     reason = "preserve the flat Tauri input contract"
 )]
-pub(crate) fn pi_rpc_send_input(
+pub(crate) fn pi_rpc_send_input<R: Runtime>(
     session_id: String,
     message: String,
     images: Option<Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>>,
@@ -406,6 +406,7 @@ pub(crate) fn pi_rpc_send_input(
     request_id: Option<String>,
     streaming_behavior: Option<String>,
     liked_excerpts: Option<Vec<String>>,
+    app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     send_input(
@@ -419,6 +420,7 @@ pub(crate) fn pi_rpc_send_input(
             attachment_ids: vec![],
         },
         operator_input == Some(true),
+        &app,
         &state,
     )
 }
@@ -438,17 +440,19 @@ pub(crate) struct DropPromptInput {
 #[tauri::command]
 pub(crate) fn pi_rpc_send_attached_input(
     input: DropPromptInput,
+    app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     if input.attachment_ids.is_empty() {
         return Err("No dropped attachments to send".into());
     }
-    send_input(input, true, &state)
+    send_input(input, true, &app, &state)
 }
 
-fn send_input(
+fn send_input<R: Runtime>(
     input: DropPromptInput,
     operator_input: bool,
+    app: &AppHandle<R>,
     state: &RpcGlobalState,
 ) -> Result<(), String> {
     let DropPromptInput {
@@ -489,7 +493,23 @@ fn send_input(
         request_id.as_deref(),
         streaming_behavior.as_deref(),
         excerpts,
-    )
+    )?;
+    if operator_input {
+        let told = crate::pi_rpc_ops::task_watch::operator::sent(&mut sessions, &session_id);
+        drop(sessions);
+        crate::pi_rpc_ops::task_watch::operator::wake(&state.0, app, told);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn pi_rpc_composer_input(
+    session_id: String,
+    unsent: bool,
+    app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    crate::pi_rpc_ops::task_watch::operator::composer(&state.0, &app, &session_id, unsent)
 }
 
 #[tauri::command]
@@ -700,13 +720,15 @@ fn close_rpc_session<R: Runtime>(
     reply: Option<&crate::pi_rpc_ops::task_watch::close::Reply>,
 ) -> Result<bool, String> {
     use crate::pi_rpc_ops::task_watch::close;
-    let removed_handle = {
+    let (removed_handle, waiting) = {
         let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
         if reply.is_some_and(|reply| !close::permits(&mut sessions, session_id, reply)) {
             return Ok(false);
         }
-        sessions.remove(session_id)
+        let waiting = crate::pi_rpc_ops::task_watch::operator::closing(&mut sessions, session_id);
+        (sessions.remove(session_id), waiting)
     };
+    crate::pi_rpc_ops::task_watch::operator::wake(&state.0, app, waiting);
     if let Some(handle) = removed_handle.as_ref() {
         handle.terminate_child();
     }

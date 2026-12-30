@@ -24,6 +24,11 @@ export function presentEventTurn(events: PiSessionDeliveryEvent[]) {
   };
 }
 
+export function decisionPreview({ answers, text }: { answers?: string[]; text: string }) {
+  const line = answers?.[0] ?? text.split("\n").find((candidate) => candidate.trim()) ?? "";
+  return line.replace(/^[\s#>*-]+/, "").replace(/\*\*/g, "");
+}
+
 export function presentSessionDeliveryEvent(
   event: Pick<
     PiSessionDeliveryEvent,

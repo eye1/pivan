@@ -516,6 +516,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         {
           preserveTiming: () => (request ? Promise.resolve() : flushSessionTiming(sessionId)),
           retainSelection: Boolean(request),
+          fallbackSessionId: request?.fallbackSessionId,
           clearPresentation: (remainingLocalTabs) => {
             setPiTabs(remainingLocalTabs);
             if (!request?.hasComposerInput()) {

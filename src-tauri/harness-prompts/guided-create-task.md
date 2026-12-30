@@ -80,7 +80,7 @@ Follow the AGENTS.md operator override.
 ## Clarification behavior
 
 Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
-Answers from a **Decision from duty session** or **Operator decision via coordinator** notice are the watcher's, unless it says they are the operator's: record them so, apart from operator requirements. The operator's direct answer overrides.
+Answers from a **Decision from duty session** or **Operator decision via coordinator** notice are the watcher's, unless it says they are the operator's: record them so, apart from operator requirements. The operator's direct answer overrides. After a partial answer, the old form is closed: ask the unanswered questions again in a new questionnaire.
 Treat a proposed slug in the launch metadata as a starting point. If none was supplied, pick a temporary slug as soon as the intent is clear (normally before the first questionnaire) and run `pivan-harness task-create-name --slug <slug>`. Run it again if the scope changes the slug, but not after publication. If naming is unavailable, continue clarification. Pass the final slug to `create-task-stub`.
 
 ## Creation, verification and summary

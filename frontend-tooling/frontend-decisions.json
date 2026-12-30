@@ -8,11 +8,6 @@
   },
   "flagAllowlist": [
     {
-      "flag": "rulesInside",
-      "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
-      "reason": "Tab packing measures the live tab rail and applies offsets locally; keep this layout in the shell."
-    },
-    {
       "flag": "workflowInside",
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "reason": "Debug owns per-view hydration leases: claim selected originals, release them on scope cleanup, and publish only for the current lease. Eligibility and request validity are domain rules."
@@ -38,11 +33,6 @@
       "path": "src/features/cockpit/hooks/useCockpitActivityHydration.ts",
       "bytes": 6837,
       "reason": "Retains Debug lease ownership, scope effects and guarded Redux publication."
-    },
-    {
-      "path": "src/features/cockpit/ui/TaskCockpitShell.tsx",
-      "bytes": 6592,
-      "reason": "Renders the projected accessible Friction count beside the existing tab badges and measured rail."
     },
     {
       "path": "src/features/editor/ui/TabEditorPane.tsx",

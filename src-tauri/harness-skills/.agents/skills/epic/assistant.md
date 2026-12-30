@@ -57,7 +57,7 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` and its li
 - task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
 - how to report a blocker without stopping unrelated tasks.
 
-Read creator `session.idle` replies; a dialog task you were chosen for sends them from its first turn. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. Leave scope, unclear intent, safety and hard-to-undo choices to the operator. Reconcile submitted, claimed or unknown requests before acting; they aren't published tasks.
+Read creator `session.idle` replies; a dialog task that chose you sends them from turn 1. Before publication use `pivan-harness task-message --creator <requestId> --stdin` with `Questionnaire answers:` lines `- <label> (<id>): <answer>`; don't resend `held` or refused. Leave scope, unclear intent, safety and hard-to-undo choices to the operator. Submitted, claimed or unknown requests aren't published; reconcile first.
 
 Seek the highest-value outcome within the goal using the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none). Try no change, deletion or reuse first. Use code for procedures that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations and recommendations against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall the whole task.
 

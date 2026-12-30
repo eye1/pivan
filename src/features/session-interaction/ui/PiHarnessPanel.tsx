@@ -46,6 +46,8 @@ import { usePiRpcEvents, type PiRpcEventSetters } from "../../../hooks/usePiRpcE
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
+import { useReportUnsentInput } from "../hooks/useReportUnsentInput";
+import { hasOpenFormDraft } from "../domain/openQuestionnaire";
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
@@ -545,6 +547,13 @@ export function PiHarnessPanel({
     onAuthCommand: setAuthDialogRequest,
   });
 
+  useReportUnsentInput(sessionId, {
+    inputText,
+    composer: inputBarState,
+    activityLog,
+    questionnaireDrafts,
+  });
+
   useLayoutEffect(
     () =>
       registerCloseInputCheck?.(() =>
@@ -552,10 +561,10 @@ export function PiHarnessPanel({
           inputRef.current?.value ||
           inputText ||
           hasUnsentAttachments() ||
-          (questionnaireDrafts && Object.keys(questionnaireDrafts).length),
+          hasOpenFormDraft(activityLog, Object.keys(questionnaireDrafts ?? {})),
         ),
       ),
-    [hasUnsentAttachments, inputText, questionnaireDrafts, registerCloseInputCheck],
+    [activityLog, hasUnsentAttachments, inputText, questionnaireDrafts, registerCloseInputCheck],
   );
 
   const handleAnswer = useCallback(

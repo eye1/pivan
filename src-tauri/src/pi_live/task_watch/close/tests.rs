@@ -279,6 +279,7 @@ fn refuses_each_native_mechanical_blocker_for_a_replaced_worker() {
             sender: "caller".into(),
             text: "Waiting".into(),
             duty: false,
+            yields: false,
         });
     });
     assert_eq!(offer().unwrap_err(), "Session has queued or unsent input");
@@ -387,7 +388,7 @@ fn closes_after_a_questionnaire_reply_and_confirms_only_after_registry_removal()
         serde_json::from_str(&receive.recv_timeout(Duration::from_secs(2)).unwrap()).unwrap();
     assert_eq!(
         event,
-        json!({"sessionId":"worker", "requestId":reply.request_id})
+        json!({"sessionId":"worker", "requestId":reply.request_id, "fallbackSessionId":"caller"})
     );
     assert!(receive.try_recv().is_err());
     assert!(!outcome.exists());

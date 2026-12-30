@@ -16,6 +16,7 @@ pub enum Queued {
         sender: String,
         text: String,
         duty: bool,
+        yields: bool,
     },
     Notice(String),
 }
@@ -48,17 +49,33 @@ pub fn delivery_input(entries: &[Queued]) -> Input {
     }
 }
 
-pub fn take_batch(queued: &mut Vec<Queued>, busy: bool) -> (DeliveryRoute, Vec<Queued>) {
-    let entries = std::mem::take(queued);
-    if !busy {
+pub fn deliverable(queued: &[Queued], operator_typing: bool) -> bool {
+    queued.iter().any(|entry| !is_held(entry, operator_typing))
+}
+
+pub fn take_batch(
+    queued: &mut Vec<Queued>,
+    busy: bool,
+    operator_typing: bool,
+) -> (DeliveryRoute, Vec<Queued>) {
+    let (mut kept, entries): (Vec<_>, Vec<_>) = std::mem::take(queued)
+        .into_iter()
+        .partition(|entry| is_held(entry, operator_typing));
+    let batch = if !busy {
         (DeliveryRoute::Prompt, entries)
     } else if delivery_input(&entries) == Input::TaskMessage {
-        let (messages, events) = entries.into_iter().partition(is_message);
-        *queued = events;
+        let (messages, events): (Vec<_>, Vec<_>) = entries.into_iter().partition(is_message);
+        kept.extend(events);
         (DeliveryRoute::Steer, messages)
     } else {
         (DeliveryRoute::FollowUp, entries)
-    }
+    };
+    *queued = kept;
+    batch
+}
+
+fn is_held(entry: &Queued, operator_typing: bool) -> bool {
+    operator_typing && matches!(entry, Queued::Message { yields: true, .. })
 }
 
 fn is_message(entry: &Queued) -> bool {
@@ -116,7 +133,9 @@ pub fn render_delivery(
     }
     for entry in entries {
         match entry {
-            Queued::Message { sender, text, duty } => {
+            Queued::Message {
+                sender, text, duty, ..
+            } => {
                 let raw = serde_json::json!({"text": text}).to_string();
                 let source = if *duty {
                     DUTY_DECISION

@@ -323,6 +323,7 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
         Some("plain-request".into()),
         None,
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -343,6 +344,7 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
         Some("image-request".into()),
         None,
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -425,6 +427,7 @@ fn pi_rpc_message_likes_reach_pi_but_not_operator_authority() {
         Some("with-like".into()),
         None,
         Some(vec![excerpt.into()]),
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -468,6 +471,7 @@ fn pi_rpc_send_input_forwards_streaming_behavior_only_when_present() {
             Some(id.into()),
             behavior.map(str::to_owned),
             None,
+            app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -480,6 +484,7 @@ fn pi_rpc_send_input_forwards_streaming_behavior_only_when_present() {
         Some("bad".into()),
         Some("interrupt".into()),
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap_err();
@@ -522,6 +527,7 @@ fn pi_rpc_send_input_keeps_images_id_and_streaming_behavior_together() {
             Some(id.into()),
             Some(behavior.into()),
             None,
+            app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )
         .unwrap();
@@ -566,6 +572,7 @@ fn pi_rpc_send_input_answer_and_abort_error_when_session_missing() {
         None,
         None,
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap_err();

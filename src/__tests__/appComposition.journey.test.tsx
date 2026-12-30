@@ -137,6 +137,8 @@ function configureNative(
         return false;
       case "get_scheduler_observations":
         return [];
+      case "pi_rpc_composer_input":
+        return null;
       case "pi_rpc_duty_session":
         expect(args).toStrictEqual({ sessionId: expect.any(String) });
         return null;

@@ -165,7 +165,7 @@ Idle receivers get one prompt: events by time, then pending messages. For a busy
 
 Clearing Pi's queue re-queues cleared event follow-ups and drops cleared steered messages. Neither becomes draft text. A diagnostic names the sender in the receiving session only. For closed subscribers, Pivan keeps the latest undelivered event per task and role and groups them on reopen. Failed delivery is a session diagnostic. Filesystem changes notify the private command inbox; there's no polling.
 
-`task-message` reads up to 8192 UTF-8 bytes from stdin and queues them for exactly one live session. Omit `--role` only when there is a single live target. Before publication, use `pivan-harness task-message --creator <requestId> --stdin` from the creator's watching conversation. After publication, use the task path. An opted-out, closed or unconfirmed creator has no message route. The `delivery: "queued"` receipt reports the route at acceptance: `route: "prompt"` for idle or `route: "steer"` for busy. The actual route uses the receiver's state at send time. For delivery confirmation, check the worker's `session.idle` reply or the receiving Session feed's delivery card. Messages never replay to a replacement session or start or reopen one. Inspect an unknown outcome before sending again.
+`task-message` reads up to 8192 UTF-8 bytes from stdin and queues them for exactly one live session. Omit `--role` only when there is a single live target. Before publication, use `pivan-harness task-message --creator <requestId> --stdin` from the creator's watching conversation. After publication, use the task path. An opted-out, closed or unconfirmed creator has no message route. A planner's watcher can also get `delivery: "held"`; see [the operator's input wins](guided-publication-events.md#looked-after-by). The `delivery: "queued"` receipt reports the route at acceptance: `route: "prompt"` for idle or `route: "steer"` for busy. The actual route uses the receiver's state at send time. For delivery confirmation, check the worker's `session.idle` reply or the receiving Session feed's delivery card. Messages never replay to a replacement session or start or reopen one. Inspect an unknown outcome before sending again.
 
 An epic assistant can add `--model provider/model` and/or `--thinking-level level` to `task-message`. Use these options only for a settled idle worker or watched creator in scope. Pivan checks its authority, Stop/Pause, session identity, pending activity and available choices before proceeding. Pi must acknowledge the changes and report the requested settings before the message is queued. A successful receipt includes `applied.model` and `applied.thinkingLevel` from Pi.
 
@@ -235,6 +235,10 @@ In the live session of an epic assistant or a [duty session](#duty), run:
 ```bash
 pivan-harness session-brief epics/E0014-example/briefs/plan.md
 ```
+
+A duty session must add `--open-questions <n>`, the questions on its page that wait
+for the operator (`0` for none). Its sidebar row and Brief tab show the number as
+stated; the app never reads it from the page. Other sessions do not pass it.
 
 A relative path starts in the caller's directory. The resolved file must exist and
 be a `.md` file directly inside the session's epic's `briefs/` folder. If an

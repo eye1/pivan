@@ -697,6 +697,21 @@ fn rpc_story_session_phase(
     (numeric, pid, context)
 }
 
+fn send_story(app: &tauri::App<tauri::test::MockRuntime>, message: &str) {
+    crate::transport::pi_rpc::pi_rpc_send_input(
+        "story".into(),
+        message.into(),
+        None,
+        None,
+        None,
+        None,
+        None,
+        app.handle().clone(),
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap();
+}
+
 #[cfg(test)]
 #[allow(
     clippy::too_many_arguments,
@@ -716,17 +731,7 @@ fn rpc_story_finish_phase(
     root: &Path,
     workspace: &Path,
 ) {
-    crate::transport::pi_rpc::pi_rpc_send_input(
-        "story".into(),
-        "lifecycle".into(),
-        None,
-        None,
-        None,
-        None,
-        None,
-        app.state::<RpcGlobalState>(),
-    )
-    .unwrap();
+    send_story(app, "lifecycle");
     wait("initial retry", &|name, value| {
         name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
     });
@@ -758,17 +763,7 @@ fn rpc_story_finish_phase(
         !exclusive_available(),
         "idle session released admission early"
     );
-    crate::transport::pi_rpc::pi_rpc_send_input(
-        "story".into(),
-        "hold".into(),
-        None,
-        None,
-        None,
-        None,
-        None,
-        app.state::<RpcGlobalState>(),
-    )
-    .unwrap();
+    send_story(app, "hold");
     wait("held retry", &|name, value| {
         name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
     });

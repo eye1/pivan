@@ -12,8 +12,8 @@ use pivan_domain::{
     pi_history::delivery::SessionDelivery,
     pi_live::task_watch::{
         delivery::{
-            cleared_steer_notice, delivery_input, render_delivery, take_batch, user_message_text,
-            DeliveryRoute, Queued,
+            cleared_steer_notice, deliverable, delivery_input, render_delivery, take_batch,
+            user_message_text, DeliveryRoute, Queued,
         },
         turn::Input,
     },
@@ -36,6 +36,10 @@ impl WatchSession {
         }
         self.queued.push(item);
         true
+    }
+
+    fn has_deliverable(&self) -> bool {
+        deliverable(&self.queued, self.operator.unsent)
     }
 
     pub(super) fn discard_events(&mut self, task: &str) {
@@ -92,7 +96,7 @@ pub(in super::super) fn schedule<R: Runtime>(
         };
         if handle.task_watch.scheduled
             || blocked(handle)
-            || (handle.task_watch.queued.is_empty()
+            || (!handle.task_watch.has_deliverable()
                 && (!handle.task_watch.restore_pending || handle.notification.busy))
         {
             return;
@@ -153,7 +157,7 @@ fn flush(handle: &mut PiRpcSessionHandle) -> Result<(), String> {
             return send(handle, pending, false);
         }
     }
-    if handle.task_watch.queued.is_empty() {
+    if !handle.task_watch.has_deliverable() {
         return Ok(());
     }
     send(handle, Vec::new(), was_busy)
@@ -164,7 +168,8 @@ fn send(
     retained: Vec<IdleEvent>,
     was_busy: bool,
 ) -> Result<(), String> {
-    let (route, entries) = take_batch(&mut handle.task_watch.queued, was_busy);
+    let unsent = handle.task_watch.operator.unsent;
+    let (route, entries) = take_batch(&mut handle.task_watch.queued, was_busy, unsent);
     let (prompt, display) = render_delivery(&entries, &retained)?;
     let id = format!("task-session-{}", uuid::Uuid::new_v4());
     let behavior = match route {
@@ -260,6 +265,16 @@ impl PiRpcSessionHandle {
         if delivered {
             if let Some(delivery) = self.task_watch.delivery.take() {
                 input = delivery_input(&delivery.entries);
+                self.task_watch.operator.heard(
+                    delivery
+                        .entries
+                        .iter()
+                        .filter_map(|entry| match entry {
+                            Queued::Event(event) => Some(event.as_ref()),
+                            Queued::Message { .. } | Queued::Notice(_) => None,
+                        })
+                        .chain(&delivery.retained),
+                );
                 self.acknowledge_watch_events(&delivery, emitter);
                 progress(
                     emitter,

@@ -43,6 +43,7 @@ fn coordinator_message() -> Queued {
         sender: "caller-42".into(),
         text: "Direction to worker".into(),
         duty: false,
+        yields: false,
     }
 }
 

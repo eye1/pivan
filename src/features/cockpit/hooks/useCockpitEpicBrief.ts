@@ -23,6 +23,9 @@ export function useCockpitEpicBrief(root: string | null, taskPath: string | null
       rpcSessionId !== null &&
       state.uiPrefs.epicBriefPanelOwner === rpcSessionId,
   );
+  const openQuestions = useAppSelector((state) =>
+    path && rpcSessionId ? state.piRpc.sessions[rpcSessionId]?.openQuestions : undefined,
+  );
   const artifact = useAppSelector((state) =>
     cockpitSessionId === null ? undefined : state.sessions.byId[cockpitSessionId]?.cockpitBrief,
   );
@@ -37,6 +40,7 @@ export function useCockpitEpicBrief(root: string | null, taskPath: string | null
     rpcSessionId,
     active,
     path,
+    openQuestions,
     content: read?.content ?? null,
     error: read?.error ?? null,
     missing: read?.content === null && read.error === null,

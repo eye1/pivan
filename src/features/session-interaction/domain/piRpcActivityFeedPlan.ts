@@ -2,7 +2,11 @@ import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { planEventTurns } from "./eventTurnPlan";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
-import { interactionProtocolKey, planOpenInteractions } from "./openQuestionnaire";
+import {
+  interactionProtocolKey,
+  planOpenInteractions,
+  watcherAnswerLabel,
+} from "./openQuestionnaire";
 import type { InteractionMessagePart } from "./questionnaire";
 import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
 
@@ -290,7 +294,8 @@ export function buildActivityFeedPresentationPlan(
     if (entry.type === "tool-use") {
       const instanceKey = entry.name === "questionnaire" ? `tool:${entry.id}` : undefined;
       const coordinatorAnswered =
-        instanceKey !== undefined && answersByKey.get(instanceKey) === "coordinator";
+        instanceKey !== undefined &&
+        watcherAnswerLabel(answersByKey.get(instanceKey)) !== undefined;
       const collapseQuestionnaire =
         openQuestion?.index !== index && (!recent || coordinatorAnswered);
       if (instanceKey && collapseQuestionnaire) collapsedQuestionnaireKeys.push(instanceKey);
@@ -334,7 +339,8 @@ export function buildActivityFeedPresentationPlan(
         collapsedQuestionnaireKeys.push(
           ...keys.filter(
             (key) =>
-              openQuestion?.key !== key && (!recent || answersByKey.get(key) === "coordinator"),
+              openQuestion?.key !== key &&
+              (!recent || watcherAnswerLabel(answersByKey.get(key)) !== undefined),
           ),
         );
         const repliesActive = activeReplyRows.has(index);
@@ -349,7 +355,8 @@ export function buildActivityFeedPresentationPlan(
             !repliesActive &&
             openQuestion?.index !== index &&
             (!recent ||
-              (keys.length > 0 && keys.every((key) => answersByKey.get(key) === "coordinator"))),
+              (keys.length > 0 &&
+                keys.every((key) => watcherAnswerLabel(answersByKey.get(key)) !== undefined))),
           recent,
         });
         continue;

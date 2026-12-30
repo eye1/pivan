@@ -5,7 +5,7 @@ import type {
   PiSessionDeliveryNotice,
 } from "../../../shared/piSessionDelivery";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
-import { presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
+import { decisionPreview, presentSessionDeliveryEvent } from "../model/sessionDeliveryPresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 
@@ -89,16 +89,24 @@ function SessionMessageCard({
     <LazyActivityDetails
       className="pi-delivery-card"
       summaryClassName="pi-delivery-summary"
+      defaultOpen={message.decision && Boolean(message.answers?.length)}
       summary={
         <>
           <strong>
             {message.duty ? "Duty decision" : message.decision ? "Operator decision" : "Direction"}
           </strong>
-          <span className="pi-delivery-meta">Session {message.sender}</span>
+          {message.decision ? (
+            <span className="pi-delivery-preview">{decisionPreview(message)}</span>
+          ) : (
+            <span className="pi-delivery-meta">Session {message.sender}</span>
+          )}
         </>
       }
     >
       <div className="pi-delivery-body">
+        {message.decision && (
+          <header className="pi-delivery-header pi-delivery-meta">Session {message.sender}</header>
+        )}
         <PiTextBody
           text={message.text}
           renderMarkdown

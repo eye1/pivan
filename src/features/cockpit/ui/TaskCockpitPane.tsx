@@ -595,6 +595,7 @@ export function TaskCockpitPane() {
         tabAvailability={tabAvailability}
         frictionBadge={frictionBadge}
         smokeBadgeCount={smokeMetadata.files.length}
+        briefQuestions={epicBrief.openQuestions}
         checklistProgress={checklistProgress}
         gitBadgeCount={gitBadge}
         onSelectTab={(tabId) =>

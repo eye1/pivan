@@ -379,6 +379,8 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   const titleId = useId();
   const statusId = useId();
   const statusClass = piSessionStatusClass(tab.status);
+  const questions = useAppSelector((state) => state.piRpc.sessions[tab.sessionId]?.openQuestions);
+  const waiting = questions ? `${questions} question${questions === 1 ? "" : "s"}` : undefined;
   return (
     <div className={`pi-session-sidebar-row ${statusClass}`}>
       <button
@@ -398,7 +400,11 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
         role="tab"
         aria-selected={isActive}
         aria-labelledby={`${titleId} ${statusId}`}
-        aria-description={[sidebarTabDescription(tab), childOf && `Child of ${childOf}`]
+        aria-description={[
+          sidebarTabDescription(tab),
+          waiting && `${waiting} for you`,
+          childOf && `Child of ${childOf}`,
+        ]
           .filter(Boolean)
           .join(" · ")}
         title={`Pi Harness · ${tab.label}`}
@@ -444,6 +450,11 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
       <div className="pi-session-tab-subtitle">
         <SidebarSessionTypeIcon role={tab.displayRole} />
         {tab.displayRole === "duty" ? <span className="pi-session-tab-role-tag">Duty</span> : null}
+        {waiting ? (
+          <span className="pi-session-tab-waiting-tag" title={`${waiting} for you in its brief`}>
+            {waiting}
+          </span>
+        ) : null}
         {tab.followUpWorker ? <span className="pi-session-tab-role-tag">Follow-up</span> : null}
         <span className="pi-session-tab-status-dot" aria-hidden="true" />
         <span
