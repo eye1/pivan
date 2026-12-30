@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-pub const COST_CACHE_VERSION: u32 = 1;
+pub const COST_CACHE_VERSION: u32 = 2;
+
+type DayModelCosts = BTreeMap<String, BTreeMap<String, DayCost>>;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,13 +132,15 @@ pub struct SessionCost {
     pub fingerprint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_models: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copies_before: Option<i64>,
     state: SpendState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    days: BTreeMap<String, DayCost>,
+    days: DayModelCosts,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    follow_up: BTreeMap<String, DayCost>,
+    follow_up: DayModelCosts,
 }
 
 impl SessionCost {
@@ -175,7 +179,9 @@ impl SessionCost {
         };
         days.entry(day.to_string())
             .or_default()
-            .add(priced_usd(priced));
+            .entry(priced.model.unwrap_or_default())
+            .or_default()
+            .add(priced_usd(priced.entry));
     }
 }
 
@@ -204,6 +210,10 @@ pub struct CostCache {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_through: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub models_pending: bool,
+    #[serde(skip)]
+    pub converted: bool,
     pub files: BTreeMap<String, SessionCost>,
 }
 
@@ -223,16 +233,40 @@ impl CostCache {
         let version = serde_json::from_slice::<Version>(bytes)
             .map_err(|error| format!("not a cost cache: {error}"))?
             .version;
-        if version != COST_CACHE_VERSION {
-            return Err(format!("unknown cost cache version {version}"));
+        match version {
+            COST_CACHE_VERSION => serde_json::from_slice(bytes),
+            1 => Self::from_version_1(bytes),
+            _ => return Err(format!("unknown cost cache version {version}")),
         }
-        serde_json::from_slice(bytes).map_err(|error| format!("damaged cost cache: {error}"))
+        .map_err(|error| format!("damaged cost cache: {error}"))
+    }
+
+    fn from_version_1(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        let mut old: Value = serde_json::from_slice(bytes)?;
+        let files = old.get_mut("files").and_then(Value::as_object_mut);
+        for file in files.into_iter().flat_map(|files| files.values_mut()) {
+            let Some(file) = file.as_object_mut() else {
+                continue;
+            };
+            for split in ["days", "followUp"] {
+                let days = file.get_mut(split).and_then(Value::as_object_mut);
+                for cost in days.into_iter().flat_map(|days| days.values_mut()) {
+                    *cost = serde_json::json!({ "": cost.take() });
+                }
+            }
+            file.insert("needsModels".into(), true.into());
+        }
+        let mut cache: Self = serde_json::from_value(old)?;
+        cache.version = COST_CACHE_VERSION;
+        cache.models_pending = !cache.files.is_empty();
+        cache.converted = true;
+        Ok(cache)
     }
 
     pub fn is_unchanged(&self, name: &str, size: u64, modified_ns: i64) -> bool {
-        self.files
-            .get(name)
-            .is_some_and(|file| file.size == size && file.modified_ns == modified_ns)
+        self.files.get(name).is_some_and(|file| {
+            !file.needs_models && file.size == size && file.modified_ns == modified_ns
+        })
     }
 
     pub fn complete_from(&self) -> Option<String> {
@@ -241,7 +275,7 @@ impl CostCache {
     }
 
     pub fn daily_rows(&self) -> Vec<DailyCostRow> {
-        let mut totals = BTreeMap::<(&str, CostType), DayCost>::new();
+        let mut totals = BTreeMap::<(&str, CostType, &str), DayCost>::new();
         for (name, file) in &self.files {
             if !file.state.has_model_reply() {
                 continue;
@@ -257,16 +291,19 @@ impl CostCache {
                 }
             };
             for (kind, days) in [(kind, &file.days), (follow_up, &file.follow_up)] {
-                for (day, cost) in days {
-                    totals.entry((day, kind)).or_default().merge(*cost);
+                for (day, models) in days {
+                    for (model, cost) in models {
+                        totals.entry((day, kind, model)).or_default().merge(*cost);
+                    }
                 }
             }
         }
         totals
             .into_iter()
-            .map(|((date, kind), cost)| DailyCostRow {
+            .map(|((date, kind, model), cost)| DailyCostRow {
                 date: date.to_owned(),
                 kind,
+                model: (!model.is_empty()).then(|| model.to_owned()),
                 known_cost_usd: cost.usd,
                 incomplete: cost.unknown,
             })
@@ -280,6 +317,7 @@ pub struct DailyCostRow {
     pub date: String,
     #[serde(rename = "type")]
     pub kind: CostType,
+    pub model: Option<String>,
     pub known_cost_usd: Option<f64>,
     pub incomplete: bool,
 }

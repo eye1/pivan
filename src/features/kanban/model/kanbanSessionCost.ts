@@ -13,19 +13,40 @@ const SESSION_COST_TYPES: { type: SessionCostType; label: string; color: string 
   { type: "other", label: "Other", color: "#a8adb7" },
 ];
 
+export type SessionCostBreakdown = "type" | "model";
+
+const TOP_MODELS = 8;
+const MODEL_COLORS = [
+  "#60a5fa",
+  "#fb923c",
+  "#4ade80",
+  "#f472b6",
+  "#fbbf24",
+  "#c4b5fd",
+  "#2dd4bf",
+  "#f87171",
+];
+const OTHER_MODELS = { key: "other", label: "Other models", color: "#cbd5e1" };
+const UNKNOWN_MODEL = { key: "unknown", label: "Unknown model", color: "#64748b" };
+
 type Sum = { known: number | null; incomplete: boolean };
 
-type SessionCostEntry = Sum & { type: SessionCostType; label: string; color: string };
+type Group = { key: string; label: string; color: string };
+
+type Grouping = { groups: Group[]; keyOf: (day: SessionCostDay) => string };
+
+type SessionCostEntry = Sum & Group;
 
 export type SessionCostBucket = Sum & {
   key: string;
   label: string;
   detailLabel: string;
-  types: SessionCostEntry[];
+  entries: SessionCostEntry[];
   pending: boolean;
 };
 
 export type SessionCostModel = Sum & {
+  breakdown: SessionCostBreakdown;
   buckets: SessionCostBucket[];
   legend: SessionCostEntry[];
   partialBuckets: number;
@@ -38,11 +59,50 @@ function add(sum: Sum, day: SessionCostDay) {
   sum.incomplete ||= day.incomplete;
 }
 
-function sumByType(days: SessionCostDay[]): SessionCostEntry[] {
-  return SESSION_COST_TYPES.flatMap((type) => {
-    const own = days.filter((day) => day.type === type.type);
+const BY_TYPE: Grouping = {
+  groups: SESSION_COST_TYPES.map(({ type, label, color }) => ({ key: type, label, color })),
+  keyOf: (day) => day.type,
+};
+
+function modelName(model: string) {
+  const slash = model.indexOf("/");
+  return { provider: model.slice(0, Math.max(slash, 0)), id: model.slice(slash + 1) };
+}
+
+function byModel(shown: SessionCostDay[]): Grouping {
+  const totals = new Map<string, number>();
+  for (const { model, knownCostUsd } of shown) {
+    if (model !== null) totals.set(model, (totals.get(model) ?? 0) + (knownCostUsd ?? 0));
+  }
+  const top = [...totals]
+    .sort(([a, costA], [b, costB]) => costB - costA || a.localeCompare(b))
+    .slice(0, TOP_MODELS)
+    .map(([model]) => model);
+  const ids = top.map((model) => modelName(model).id);
+  const groups = top.map((model, index) => {
+    const { provider, id } = modelName(model);
+    const shared = ids.indexOf(id) !== ids.lastIndexOf(id);
+    return {
+      key: `model:${model}`,
+      label: shared ? `${id} (${provider})` : id,
+      color: MODEL_COLORS[index]!,
+    };
+  });
+  const named = new Set(top);
+  return {
+    groups: [...groups, OTHER_MODELS, UNKNOWN_MODEL],
+    keyOf: ({ model }) => {
+      if (model === null) return UNKNOWN_MODEL.key;
+      return named.has(model) ? `model:${model}` : OTHER_MODELS.key;
+    },
+  };
+}
+
+function sumByGroup(days: SessionCostDay[], { groups, keyOf }: Grouping): SessionCostEntry[] {
+  return groups.flatMap((group) => {
+    const own = days.filter((day) => keyOf(day) === group.key);
     if (!own.length) return [];
-    const entry: SessionCostEntry = { ...type, known: null, incomplete: false };
+    const entry: SessionCostEntry = { ...group, known: null, incomplete: false };
     own.forEach((day) => add(entry, day));
     return [entry];
   });
@@ -64,6 +124,7 @@ export function deriveSessionCost(
   periodBuckets: PeriodBucket[],
   mode: KanbanVelocityMode,
   completeFrom: string | null,
+  breakdown: SessionCostBreakdown = "type",
 ): SessionCostModel {
   const byBucket = new Map<string, SessionCostDay[]>(
     periodBuckets.map((bucket) => [bucket.key, []]),
@@ -71,6 +132,8 @@ export function deriveSessionCost(
   for (const day of days) {
     byBucket.get(kanbanCompletionBucketKey(localDate(day.date), mode))?.push(day);
   }
+  const shown = [...byBucket.values()].flat();
+  const grouping = breakdown === "model" ? byModel(shown) : BY_TYPE;
   const buckets = periodBuckets.map(({ key, label, detailLabel }) => {
     const own = byBucket.get(key) ?? [];
     return {
@@ -78,14 +141,14 @@ export function deriveSessionCost(
       label,
       detailLabel,
       ...sumOf(own),
-      types: sumByType(own),
+      entries: sumByGroup(own, grouping),
       pending: completeFrom !== null && key < completeFrom,
     };
   });
-  const shown = [...byBucket.values()].flat();
   return {
+    breakdown,
     buckets,
-    legend: sumByType(shown),
+    legend: sumByGroup(shown, grouping),
     ...sumOf(shown),
     partialBuckets: buckets.filter((bucket) => bucket.incomplete).length,
   };
@@ -96,12 +159,12 @@ export function formatCost({ known, incomplete }: Sum): string {
 }
 
 export function describeSessionCostBucket(bucket: SessionCostBucket): string {
-  const types = bucket.types.length
-    ? bucket.types.map((entry) => `${entry.label} ${formatCost(entry)}`).join(", ")
+  const entries = bucket.entries.length
+    ? bucket.entries.map((entry) => `${entry.label} ${formatCost(entry)}`).join(", ")
     : "no session cost";
-  const total = bucket.types.length ? `total ${formatCost(bucket)} — ` : "";
+  const total = bucket.entries.length ? `total ${formatCost(bucket)} — ` : "";
   const pending = bucket.pending ? "; older sessions are still being added" : "";
-  return `${bucket.detailLabel}: ${total}${types}${pending}`;
+  return `${bucket.detailLabel}: ${total}${entries}${pending}`;
 }
 
 export function formatCompleteFrom(key: string): string {

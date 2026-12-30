@@ -17,6 +17,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 pub(super) struct Progress {
     pub(super) rows: Vec<DailyCostRow>,
     pub(super) complete_from: Option<String>,
+    pub(super) reading_models: bool,
     pub(super) failed_files: usize,
     pub(super) error: Option<String>,
 }
@@ -26,6 +27,7 @@ impl Progress {
         Self {
             rows: cache.daily_rows(),
             complete_from: cache.complete_from(),
+            reading_models: cache.models_pending,
             ..Self::default()
         }
     }
@@ -62,6 +64,13 @@ fn modified_day(listed: &Listed) -> Option<String> {
     calendar_day(&chrono::Local, listed.modified_ns / 1_000_000).map(|day| day.to_string())
 }
 
+fn set_pending(cache: &mut CostCache, through: Option<String>, models: bool) -> bool {
+    let changed = cache.pending_through != through || cache.models_pending != models;
+    cache.pending_through = through;
+    cache.models_pending = models;
+    changed
+}
+
 pub(super) fn run(
     target: &Target,
     role: &dyn Fn(&Path) -> Option<Role>,
@@ -76,7 +85,7 @@ pub(super) fn run(
     };
     let mut cache = match store.open() {
         Ok(cache) => cache,
-        Err(error) => return Progress::failed(&CostCache::empty(), error),
+        Err(error) => return Progress::failed(&store.peek(), error),
     };
     let mut due = match list(&target.directory, &target.sessions_root) {
         Ok(listed) => listed,
@@ -92,8 +101,12 @@ pub(super) fn run(
         .map(|(index, file)| (index, modified_day(file)))
         .collect();
     let pending = unread.front().and_then(|(_, day)| day.clone());
-    let mut dirty = cache.pending_through != pending;
-    cache.pending_through = pending;
+    let last_without_models = due.iter().rposition(|file| {
+        let record = cache.files.get(&file.name);
+        record.is_some_and(|record| record.needs_models)
+    });
+    let mut dirty =
+        set_pending(&mut cache, pending, last_without_models.is_some()) || cache.converted;
 
     let started = Instant::now();
     let (mut reported, mut saved) = (started, started);
@@ -125,8 +138,8 @@ pub(super) fn run(
             unread.pop_front();
         }
         let pending = unread.front().and_then(|(_, day)| day.clone());
-        dirty |= cache.pending_through != pending;
-        cache.pending_through = pending;
+        let models = last_without_models.is_some_and(|last| index < last);
+        dirty |= set_pending(&mut cache, pending, models);
         if dirty && saved.elapsed() >= SAVE_EVERY {
             match store.save(&cache) {
                 Ok(()) => dirty = false,

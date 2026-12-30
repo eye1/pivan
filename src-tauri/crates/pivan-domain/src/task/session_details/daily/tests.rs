@@ -49,6 +49,7 @@ fn row(day: &str, kind: CostType, usd: Option<f64>, incomplete: bool) -> DailyCo
     DailyCostRow {
         date: day.to_owned(),
         kind,
+        model: Some("p/m".to_owned()),
         known_cost_usd: usd,
         incomplete,
     }
@@ -246,6 +247,79 @@ fn a_saved_record_keeps_reading_and_an_unknown_version_is_refused() {
         .unwrap()
         .add(&entries[2], None, &utc);
     assert_eq!(saved.files[WORKER], read(&entries, None));
-    assert!(CostCache::parse(br#"{"version":2,"files":{}}"#).is_err());
+    assert!(CostCache::parse(br#"{"version":9,"files":{}}"#).is_err());
     assert!(CostCache::parse(b"{").is_err());
+}
+
+#[test]
+fn each_cost_goes_to_the_model_the_sessions_card_names() {
+    let priced = |total: f64| serde_json::json!({"cost": {"total": total}});
+    let at = |minute: u32| format!("2026-03-01T10:{minute:02}:00Z");
+    let entries = [
+        header(&at(0)),
+        reply(&at(1), Some(1.0)),
+        serde_json::json!({"type": "model_change", "timestamp": at(2),
+            "provider": "p", "modelId": "next"}),
+        serde_json::json!({"type": "compaction", "timestamp": at(3), "usage": priced(2.0)}),
+        serde_json::json!({"type": "branch_summary", "timestamp": at(4), "usage": priced(4.0)}),
+        serde_json::json!({"type": "usage", "timestamp": at(5), "provider": "q",
+            "model": "side", "usage": priced(8.0)}),
+        serde_json::json!({"type": "message", "timestamp": at(6), "message": {
+            "role": "toolResult", "usage": {"provider": "q", "model": "tool",
+                "cost": {"total": 16.0}}}}),
+        serde_json::json!({"type": "message", "timestamp": at(7), "message": {
+            "role": "toolResult", "usage": priced(32.0)}}),
+        reply(&at(8), Some(64.0)),
+    ];
+    let card = SessionDetailsBuilder::new(&KanbanMetadata::default())
+        .session_rows(
+            SessionRole::Worker,
+            entries.iter().cloned().map(Ok::<_, ()>),
+        )
+        .unwrap();
+    let card: BTreeMap<_, _> = card
+        .into_iter()
+        .map(|row| (row.model, row.known_cost_usd))
+        .collect();
+    let days: BTreeMap<_, _> = rows(WORKER, read(&entries, None))
+        .into_iter()
+        .map(|row| (row.model, row.known_cost_usd))
+        .collect();
+    let expected: BTreeMap<_, _> = [
+        ("p/m", 65.0),
+        ("p/next", 38.0),
+        ("q/side", 8.0),
+        ("q/tool", 16.0),
+    ]
+    .into_iter()
+    .map(|(model, usd)| (Some(model.to_owned()), Some(usd)))
+    .collect();
+    assert_eq!(days, expected);
+    assert_eq!(card, expected);
+}
+
+#[test]
+fn a_version_1_file_converts_to_unknown_models_without_losing_cost() {
+    let saved = br#"{"version":1,"pendingThrough":"2026-03-01","files":{"a.jsonl":{
+        "headerId":"a","size":10,"modifiedNs":5,"consumed":10,"fingerprint":"f",
+        "state":{"lastTime":1,"modelReply":true},
+        "days":{"2026-03-02":{"usd":1.5},"2026-03-03":{"unknown":true}},
+        "followUp":{"2026-03-04":{"usd":2.0,"unknown":true}}}}}"#;
+    let cache = CostCache::parse(saved).unwrap();
+    assert!(cache.converted && cache.models_pending);
+    assert!(!cache.is_unchanged("a.jsonl", 10, 5));
+    let unknown = |day, usd, incomplete| DailyCostRow {
+        model: None,
+        ..row(day, CostType::Other, usd, incomplete)
+    };
+    let expected = [
+        unknown("2026-03-02", Some(1.5), false),
+        unknown("2026-03-03", None, true),
+        unknown("2026-03-04", Some(2.0), true),
+    ];
+    assert_eq!(cache.daily_rows(), expected);
+    let again = CostCache::parse(&serde_json::to_vec(&cache).unwrap()).unwrap();
+    assert!(!again.converted && again.models_pending);
+    assert_eq!(again.daily_rows(), expected);
+    assert_eq!(again.complete_from().as_deref(), Some("2026-03-02"));
 }

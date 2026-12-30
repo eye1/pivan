@@ -1,5 +1,6 @@
 import type { EChartsOption } from "echarts";
 import type { KanbanVelocityMode } from "./kanbanVelocity";
+import { escapeHtml } from "./kanbanVelocityChart";
 import { formatCost, type SessionCostModel } from "./kanbanSessionCost";
 
 const AXIS_TEXT_COLOR = "var(--text-soft)";
@@ -15,9 +16,9 @@ function tooltip(model: SessionCostModel, params: unknown): string {
   const first = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number } | undefined;
   const bucket = model.buckets[first?.dataIndex ?? -1];
   if (!bucket) return "";
-  const rows = bucket.types.map((entry) => {
+  const rows = bucket.entries.map((entry) => {
     const marker = `<span style="display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:6px;background:${entry.color}"></span>`;
-    return `${marker}${entry.label}: ${formatCost(entry)}`;
+    return `${marker}${escapeHtml(entry.label)}: ${formatCost(entry)}`;
   });
   const total = rows.length ? `Total: ${formatCost(bucket)}` : "No session cost";
   const pending = bucket.pending ? ["Older sessions are still being added"] : [];
@@ -32,7 +33,9 @@ export function buildSessionCostChartOption(
     animation: false,
     aria: {
       enabled: true,
-      label: { description: `Session cost by type, ${mode}, total ${formatCost(model)}.` },
+      label: {
+        description: `Session cost by ${model.breakdown}, ${mode}, total ${formatCost(model)}.`,
+      },
     },
     grid: { top: 14, right: 12, bottom: 46, left: 60 },
     tooltip: {
@@ -63,15 +66,15 @@ export function buildSessionCostChartOption(
         formatter: (value: number) => AXIS_AMOUNT.format(value),
       },
     },
-    series: model.legend.map(({ type, label, color }) => ({
-      id: type,
+    series: model.legend.map(({ key, label, color }, index) => ({
+      id: String(index),
       name: label,
       type: "bar" as const,
       stack: "cost",
       barMaxWidth: mode === "daily" ? 18 : 28,
       itemStyle: { color },
       data: model.buckets.map((bucket) => {
-        const value = bucket.types.find((entry) => entry.type === type)?.known ?? 0;
+        const value = bucket.entries.find((entry) => entry.key === key)?.known ?? 0;
         return bucket.pending
           ? {
               value,

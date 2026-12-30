@@ -1228,6 +1228,11 @@
   gap: 4px 16px;
 }
 
+.kanban-cost-breakdown {
+  margin-left: auto;
+  align-self: center;
+}
+
 .kanban-cost-total {
   color: var(--text-heading);
   font-size: 0.95rem;
