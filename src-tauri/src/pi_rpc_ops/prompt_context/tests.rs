@@ -9,7 +9,7 @@ fn reference(command: &Command) -> Option<&str> {
 }
 
 #[test]
-fn checklist_reminder_is_attached_only_to_native_worker_launches() {
+fn checklist_reminder_uses_native_worker_classification() {
     use super::super::launch_origin::LaunchOrigin;
     use pivan_domain::pi_live::task_watch::Role;
 
@@ -17,11 +17,7 @@ fn checklist_reminder_is_attached_only_to_native_worker_launches() {
         session_id: "coordinator".into(),
         request_id: "request".into(),
     };
-    let root = tempfile::tempdir().unwrap();
-    let guard = root.path().join("guard.ts");
-    let runtime = root.path().join("runtime");
     let task_path = "/workspace/epics/E0001-tools/T0001-test";
-    let extension = guard.with_file_name(CHECKLIST_REMINDER_FILE);
     for (origin, role, guidance, task, expected) in [
         (
             LaunchOrigin::Ordinary,
@@ -94,15 +90,25 @@ fn checklist_reminder_is_attached_only_to_native_worker_launches() {
             false,
         ),
     ] {
+        assert_eq!(
+            origin.worker_task(role, guidance, task),
+            expected.then(|| Path::new(task_path))
+        );
+    }
+}
+
+#[test]
+fn checklist_reminder_binds_the_extension_to_the_worker_task_and_transcript() {
+    let root = tempfile::tempdir().unwrap();
+    let guard = root.path().join("guard.ts");
+    let runtime = root.path().join("runtime");
+    let task_path = "/workspace/epics/E0001-tools/T0001-test";
+    let extension = guard.with_file_name(CHECKLIST_REMINDER_FILE);
+    for task in [None, Some(Path::new(task_path))] {
+        let expected = task.is_some();
         let mut pi = Command::new("pi");
         pi.env("PIVAN_CHECKLIST_WORKER_TASK", "/inherited-task");
-        attach_checklist_reminder(
-            &mut pi,
-            origin.worker_task(role, guidance, task),
-            "/saved.jsonl",
-            &guard,
-            &runtime,
-        );
+        attach_checklist_reminder(&mut pi, task, "/saved.jsonl", &guard, &runtime);
         let args: Vec<_> = pi.get_args().collect();
         assert_eq!(
             args.iter().any(|arg| *arg == extension.as_os_str()),
