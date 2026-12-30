@@ -46,10 +46,12 @@ export interface ActivityQuickReplyProps {
 }
 
 function questionnaireSummary(payload: QuestionnairePayload | null, fallback = "") {
-  if (payload?.confirmation) return { label: "Confirmation", meta: "confirm or comment" };
+  if (payload?.confirmation) {
+    return { label: payload.title ?? "Confirmation", meta: "confirm or comment" };
+  }
   const count = payload?.questions.length;
   return {
-    label: "Questionnaire",
+    label: payload?.title ?? "Questionnaire",
     meta: count === undefined ? fallback : `${count} question${count === 1 ? "" : "s"}`,
   };
 }
@@ -147,7 +149,7 @@ function QuestionnaireProtocolDetails({
       summary={
         <>
           <span className="pi-tool-icon">❔</span>
-          <strong>{label}</strong>
+          <strong className={payload.title ? "pi-questionnaire-title" : undefined}>{label}</strong>
           <span className="pi-tool-meta">
             {settledAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>
@@ -199,7 +201,7 @@ export function QuestionnaireToolPairEntry({
       summary={
         <>
           <span className="pi-tool-icon">❔</span>
-          <strong>{label}</strong>
+          <strong className={payload?.title ? "pi-questionnaire-title" : undefined}>{label}</strong>
           <span className="pi-tool-meta">
             {settledAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>

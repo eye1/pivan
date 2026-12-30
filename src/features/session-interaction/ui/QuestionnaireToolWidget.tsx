@@ -177,7 +177,9 @@ export function QuestionnaireToolWidget({
     <div className="pi-questionnaire-widget" aria-label={widgetLabel}>
       {showHeader ? (
         <div className="pi-questionnaire-header">
-          <strong>{widgetLabel}</strong>
+          <strong className={parsedPayload.title ? "pi-questionnaire-title" : undefined}>
+            {parsedPayload.title ?? widgetLabel}
+          </strong>
           <span className="pi-tool-meta">
             {isConfirmation ? "confirm or comment" : questionCount}
           </span>

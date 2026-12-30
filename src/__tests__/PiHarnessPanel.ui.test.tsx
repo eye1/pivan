@@ -572,7 +572,12 @@ it("says a watcher's answer is waiting and takes it on request, clearing the for
   const waiting = screen.getByRole("region", { name: "Duty's waiting answer" });
   expect(waiting).toHaveTextContent("Scope: user selected: A");
   expect(waiting).toHaveTextContent("Q2: user wrote: Later");
-  fireEvent.click(screen.getByRole("button", { name: "Use Duty's answer" }));
+  expect(waiting).not.toHaveTextContent("Questionnaire answers:");
+  const useAnswer = screen.getByRole("button", { name: "Use Duty's answer" });
+  expect(
+    waiting.compareDocumentPosition(useAnswer) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(useAnswer);
   expect(mockComposerInput).toHaveBeenLastCalledWith("s1", true, true);
   expect(clear).toHaveBeenCalledWith(key);
 });

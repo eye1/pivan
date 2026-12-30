@@ -343,11 +343,10 @@ describe("QuestionnaireToolWidget", () => {
     );
   });
 
-  it("keeps a provided title out of the inline widget", () => {
+  it("shows the supplied title in the standalone widget header", () => {
     render(<QuestionnaireToolWidget input={titledInput} onSubmitAnswers={vi.fn()} />);
 
-    expect(screen.getByText("Questionnaire")).toBeInTheDocument();
-    expect(screen.queryByText("Clarify shortcut task scope")).not.toBeInTheDocument();
+    expect(screen.getByText("Clarify shortcut task scope")).toBeVisible();
   });
 
   it("renders confirmation-style questionnaires as Confirm plus comment submission", () => {

@@ -381,8 +381,9 @@ const scopeQuestion = {
   options: [{ value: "a", label: "Answer A" }],
   allowOther: true,
 };
+const formTitle = "Epic review scope";
 function protocol(overrides = {}) {
-  return `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", title: "Hidden protocol title", questions: [scopeQuestion], ...overrides })}\n~~~`;
+  return `~~~json\n${JSON.stringify({ type: "pivan-questionnaire", title: formTitle, questions: [scopeQuestion], ...overrides })}\n~~~`;
 }
 it("copies the original mixed reply and only its prose code, not the questionnaire widget", async () => {
   const { writeText } = installClipboardMock();
@@ -421,7 +422,11 @@ it.each(["native", "protocol"] as const)(
       onSubmitQuestionnaireAnswers,
     });
     const details = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
-    expect(details.querySelector("summary")).toHaveTextContent(/Questionnaire.*1 question/);
+    expect(
+      within(details.querySelector("summary")!).getByText(
+        source === "native" ? "Questionnaire" : formTitle,
+      ),
+    ).toBeVisible();
     expect(details.open).toBe(false);
     expect(screen.queryByText(scopeQuestion.prompt)).toBeNull();
     open(details);
@@ -435,7 +440,7 @@ it.each(["native", "protocol"] as const)(
       false,
     );
     expect(details).not.toHaveTextContent(
-      /pivan-questionnaire|Hidden protocol title|needs answers|Pivan fallback UI is active|Native tool error|Cannot read properties of undefined/,
+      /pivan-questionnaire|needs answers|Pivan fallback UI is active|Native tool error|Cannot read properties of undefined/,
     );
     expect(details.querySelector(".pi-questionnaire-header")).toBeNull();
   },
@@ -473,11 +478,13 @@ it.each(["native", "protocol"] as const)(
         },
       };
     }
-    const log = questions(source);
+    const prose = "Set the scope before starting.";
+    const log = source === "native" ? questions(source) : [text(`${prose}\n\n${protocol()}`)];
     const { rerender } = renderWithProviders(feed([...log, structured(false)]));
     expect(screen.getByText(scopeQuestion.prompt)).toBeVisible();
     rerender(feed([...log, user("New conversation, not an answer"), structured(true)]));
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
+    if (source === "protocol") expect(screen.getByText(prose)).toBeVisible();
     expect(screen.getByText("Operator decision", { exact: true })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
     rerender(feed([...log, notice("Operator decision via coordinator S")]));
@@ -487,8 +494,9 @@ it.each(["native", "protocol"] as const)(
 
 it("retires a form after a partial Duty answer and shows the answer", () => {
   const checks = { ...scopeQuestion, id: "checks", label: "Checks" };
-  const form = text(protocol({ questions: [scopeQuestion, checks] }));
-  const key = "protocol:0:1:part:0";
+  const prose = "These checks need a decision before delivery.";
+  const form = text(`${prose}\n\n${protocol({ questions: [scopeQuestion, checks] })}`);
+  const key = "protocol:0:1:part:1";
   const answer = "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]";
   const decision: PiRpcActivityEntry = {
     type: "status",
@@ -508,11 +516,15 @@ it("retires a form after a partial Duty answer and shows the answer", () => {
       ],
     },
   };
-  const { rerender } = renderWithProviders(feed([form]));
+  const { container, rerender } = renderWithProviders(feed([form]));
+  const disclosure = container.querySelector<HTMLDetailsElement>(".pi-tool-questionnaire")!;
+  expect(disclosure.open).toBe(true);
   expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeInTheDocument();
   expect(hasOpenFormDraft([form], [key])).toBe(true);
 
   rerender(feed([form, decision]));
+  expect(screen.getByText(prose)).toBeVisible();
+  expect(disclosure.open).toBe(false);
   expect(screen.getByText("Partly answered by Duty")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
   const shown = screen.getByRole("listitem");
@@ -630,14 +642,13 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
     clientHeight: { value: 500 },
   });
   viewport.getBoundingClientRect = () => new DOMRect(0, 100, 500, 500);
-  form.getBoundingClientRect = () => new DOMRect(0, 120 - viewport.scrollTop, 450, 180);
+  form.getBoundingClientRect = () => new DOMRect(0, 220 - viewport.scrollTop, 450, 180);
   await act(() => flushAnimationFrames());
   fireEvent.scroll(viewport);
-  const reminder = () =>
-    screen.queryByRole("button", { name: "Open question: Hidden protocol title" });
+  const reminder = () => screen.queryByRole("button", { name: `Open question: ${formTitle}` });
   expect(reminder()).toBeVisible();
   fireEvent.click(reminder()!);
-  expect(viewport.scrollTop).toBe(20);
+  expect(form.getBoundingClientRect().top - viewport.getBoundingClientRect().top).toBe(48);
   expect(form.querySelector("summary")).toHaveFocus();
   expect(form).toHaveAttribute("data-jumped-to");
   fireEvent.scroll(viewport);
@@ -646,7 +657,7 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
   const updated = [...log, text("Activity arriving after the jump")];
   rerender(<Transcript log={updated} />);
   await act(() => flushAnimationFrames());
-  expect(viewport.scrollTop).toBe(20);
+  expect(viewport.scrollTop).toBe(72);
   fireEvent.wheel(viewport, { deltaY: 400 });
   viewport.scrollTop = 750;
   fireEvent.scroll(viewport);
@@ -698,6 +709,7 @@ it.each([false, true])(
       .mockReturnValue(true);
     const confirmMessage = "Confirmation: create the task ticket as drafted.";
     const block = protocol({
+      title: mixed ? formTitle : undefined,
       style: "confirmation",
       confirmLabel: "Confirm",
       confirmMessage,
@@ -707,12 +719,12 @@ it.each([false, true])(
       ? `## Final draft summary\n\n- **Goal:** Keep the draft visible.\n\n${block}\n\nAfter confirmation, create the canonical task files.`
       : block;
     const { container } = show([text(delta)], { onSubmitQuestionnaireAnswers });
-    expect(container.querySelector("details.pi-tool-questionnaire summary")).toHaveTextContent(
-      /Confirmation.*confirm or comment/,
-    );
+    const summary = container.querySelector<HTMLElement>("details.pi-tool-questionnaire summary")!;
+    expect(within(summary).getByText(mixed ? formTitle : "Confirmation")).toBeVisible();
+    expect(within(summary).getByText("confirm or comment")).toBeVisible();
     expect(screen.getByText("Create the task ticket as drafted?")).toBeVisible();
     expect(container).toHaveTextContent("Comment does not confirm.");
-    expect(container).not.toHaveTextContent(/pivan-questionnaire|Hidden protocol title/);
+    expect(container).not.toHaveTextContent(/pivan-questionnaire/);
     if (mixed) {
       expect(screen.getByRole("heading", { name: "Final draft summary" })).toBeVisible();
       expect(container).toHaveTextContent("Keep the draft visible.");
@@ -777,10 +789,10 @@ it("renders decoupled Markdown prose above a brief ordinary questionnaire, submi
   const widget = container.querySelector<HTMLDetailsElement>("details.pi-tool-questionnaire")!;
   expect(heading).toBeVisible();
   expect(widget.open).toBe(true);
-  expect(widget.querySelector("summary")).toHaveTextContent(/Questionnaire.*1 question/);
+  expect(within(widget.querySelector("summary")!).getByText(formTitle)).toBeVisible();
   expect(heading.compareDocumentPosition(widget) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container).toHaveTextContent("Unused since the parser migration.");
-  expect(container).not.toHaveTextContent(/pivan-questionnaire|Hidden protocol title/);
+  expect(container).not.toHaveTextContent(/pivan-questionnaire/);
 
   fireEvent.click(screen.getByRole("checkbox", { name: /Legacy helper/ }));
   fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
@@ -1105,7 +1117,9 @@ it.each(["", "Two choices are open.\n\n"])(
       ]),
     );
     expect(details().open).toBe(false);
-    expect(details().querySelector("summary")).toHaveTextContent("Answered in chat");
+    const summary = within(details().querySelector("summary")!);
+    expect(summary.getByText(formTitle)).toBeVisible();
+    expect(summary.getByText("Answered in chat")).toBeVisible();
     if (prose) expect(screen.getByText("Two choices are open.")).toBeVisible();
     open(details());
     toggle(details(), true);
