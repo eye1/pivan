@@ -206,7 +206,7 @@ fn check_root(root: &Path) -> Result<(), String> {
     }
 }
 enum BriefUpdate<'a> {
-    Link(&'a Path),
+    Link { path: &'a Path, on_duty: bool },
     Copy(Option<&'a str>),
 }
 
@@ -258,8 +258,8 @@ fn save(
         .unwrap_or_else(|| saved.as_ref().and_then(|value| value.epic_id.clone()));
     let display_type = display_type.or_else(|| saved.as_ref().and_then(|value| value.display_type));
     let (brief_file, linked_path) = match brief {
-        Some(BriefUpdate::Link(path)) => {
-            let (name, path) = validate_brief(&identity.workspace, saved.as_ref(), path)?;
+        Some(BriefUpdate::Link { path, on_duty }) => {
+            let (name, path) = validate_brief(&identity.workspace, saved.as_ref(), path, on_duty)?;
             (Some(name), Some(path))
         }
         Some(BriefUpdate::Copy(name)) => (name.map(str::to_owned), None),
@@ -341,10 +341,15 @@ fn validate_brief(
     workspace: &Path,
     saved: Option<&SavedEnvelope>,
     path: &Path,
+    on_duty: bool,
 ) -> Result<(String, PathBuf), String> {
     let saved = saved
-        .filter(|saved| saved.display_type == Some(DisplayType::Epic))
-        .ok_or("Open or resume an epic assistant to link its brief")?;
+        .filter(|saved| match saved.display_type {
+            Some(DisplayType::Epic) => true,
+            Some(DisplayType::Duty) => on_duty,
+            _ => false,
+        })
+        .ok_or("Only a duty session or an open or resumed epic assistant can link a brief")?;
     let folder = saved
         .epic_id
         .as_deref()
@@ -369,6 +374,7 @@ pub(crate) fn link_brief(
     path: &Path,
     workspace: &Path,
     brief: &Path,
+    on_duty: bool,
 ) -> Result<Option<PathBuf>, String> {
     let identity = Identity::read(path, workspace)?;
     let root = root();
@@ -378,7 +384,10 @@ pub(crate) fn link_brief(
         generation(),
         None,
         None,
-        Some(BriefUpdate::Link(brief)),
+        Some(BriefUpdate::Link {
+            path: brief,
+            on_duty,
+        }),
     )?;
     let confirmed = load(&root, &identity)
         .ok()

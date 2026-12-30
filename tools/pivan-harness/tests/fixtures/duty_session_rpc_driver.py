@@ -81,6 +81,15 @@ class Session:
                 started = self.harness("task-start", repair["task"], timeout=120)
                 self.report(f"{label}: repair task {Path(repair['task']).name} created and started. {started}")
 
+    def brief(self):
+        page = self.epic / "briefs/duty.md"
+        if not page.exists():
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_text("# Duty — fixture brief\n\n## Questions for you\n\n"
+                            "1. Fixture question: keep the current wording? Recommended: yes.\n\n"
+                            "## Decided for you\n\nNothing yet\n\n## In progress\n\nNothing yet\n")
+        self.harness("session-brief", str(page))
+
     def duty_round(self):
         listed = json.loads(self.harness("duty", "list"))
         self.failed_runs(listed["failedRuns"])
@@ -110,6 +119,8 @@ class Session:
     def handle(self, prompt):
         if prompt.startswith("You are the duty session for"):
             self.duty = True
+            self.epic = Path(next(line for line in prompt.splitlines() if line.startswith("Epic: ")).removeprefix("Epic: "))
+            self.brief()
             return self.duty_round()
         if self.duty and prompt.startswith("[Pivan session delivery]"):
             return self.duty_round()

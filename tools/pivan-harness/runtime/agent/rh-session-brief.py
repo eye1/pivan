@@ -11,7 +11,7 @@ from task_watch import request
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness session-brief",
-        description="Link or replace the brief shown for this live epic assistant session.",
+        description="Link or replace the brief shown for this live epic assistant or duty session.",
         epilog="Prints one JSON result: status and path, or status and message. "
                "Exit 0 only when the app confirmed the saved link. Running it again is safe.",
     )

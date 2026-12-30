@@ -243,7 +243,7 @@ through the session's ordinary trace read and file-watcher refresh, so an append
 place, and shows "No epic trace entries yet" when the file is missing or deleted.
 
 **Brief**, immediately after Indicators, shows the one brief a live, unassigned epic
-assistant has [linked to its session](session-event-workflows.md#link-a-brief-to-an-epic-assistant).
+assistant or duty session has [linked to its session](session-event-workflows.md#link-a-brief).
 Without a link there is no tab. Brief shows the filename and **Open in editor**,
 resolves relative links from the brief's folder, and refreshes when the file changes
 regardless of what edited it. A deleted or renamed brief keeps its tab and shows a

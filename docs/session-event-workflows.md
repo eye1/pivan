@@ -228,18 +228,20 @@ The argument is an epic ID or exact folder name in the workspace. The command us
 
 The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
 
-## Link a brief to an epic assistant
+## Link a brief
 
-In the epic assistant's own live session, run:
+In the live session of an epic assistant or a [duty session](#duty), run:
 
 ```bash
 pivan-harness session-brief epics/E0014-example/briefs/plan.md
 ```
 
 A relative path starts in the caller's directory. The resolved file must exist and
-be a `.md` file directly inside the session's attached epic's `briefs/` folder. If
-the assistant has no epic yet, run `session-epic` first. For a closed session, Resume
+be a `.md` file directly inside the session's epic's `briefs/` folder. If an
+assistant has no epic yet, run `session-epic` first. For a closed assistant, Resume
 that exact saved conversation as the epic assistant, then run `session-brief` there.
+A resumed, forked, cloned or new conversation of a duty session is not on duty and
+cannot link one; a brief it linked earlier still shows. Other session types refuse.
 
 The command returns one JSON receipt: `ok` with `path` after saved readback, or
 `rejected` or `unknown` with `message`. Only `ok` exits zero. Running it again is
@@ -265,6 +267,8 @@ A duty session handles eligible Autostart and finished tasks that no live epic a
 **Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; older finishes, failures and Autostart choices are not picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant.
+
+**Brief.** A duty session keeps one page per epic, `briefs/duty.md`, for everything it asks the operator or decides for them, and [links it](#link-a-brief) to its Cockpit Brief tab. A later duty session reads and relinks the same file.
 
 **To start.** `toStart` lists tasks with native Autostart recorded after the cut-off, finalized and Not started, without a blocker, prior worker, busy planner, or live epic assistant watch. A `- Start held:` trace entry suppresses the item. The planner transcript path lets Duty compare the request and plan before deciding. Stopping Duty or switching it off never grants a replacement Start.
 
