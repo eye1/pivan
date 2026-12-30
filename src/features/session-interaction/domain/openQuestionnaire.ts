@@ -8,6 +8,7 @@ import {
   questionnaireAnswerRows,
   type InteractionMessagePart,
   type QuestionnairePayload,
+  type QuestionnaireQuestion,
 } from "./questionnaire";
 
 interface InteractionLocation {
@@ -19,7 +20,14 @@ interface InteractionLocation {
 type OpenQuestionnaire = InteractionLocation & { payload: QuestionnairePayload };
 type OpenQuickReplies = InteractionLocation & { labels: string[] };
 
-type AnswerSource = "operator" | "coordinator";
+type Watcher = "coordinator" | "duty";
+export type AnswerSource = "operator" | Watcher | `${Watcher}-partial`;
+
+export function watcherAnswerLabel(source: AnswerSource | undefined): string | undefined {
+  if (!source || source === "operator") return;
+  const by = source.startsWith("duty") ? "Duty" : "coordinator";
+  return `${source.endsWith("-partial") ? "Partly answered" : "Answered"} by ${by}`;
+}
 
 export function interactionProtocolKey(
   entry: Extract<PiRpcActivityEntry, { type: "text" }>,
@@ -29,13 +37,13 @@ export function interactionProtocolKey(
   return `protocol:${entry.traceId ?? `${index}:${entry.ts}`}:part:${partIndex}`;
 }
 
-function deliveryDecisions(entry: PiRpcActivityEntry) {
+function deliveryDecisions(entry: PiRpcActivityEntry): Array<{ text: string; by?: Watcher }> {
   if (entry.type !== "status" && !(entry.type === "compact" && entry.originalType === "status"))
     return [];
   if (entry.delivery) {
     return entry.delivery.inputs.flatMap((input) =>
       input.kind === "message" && input.decision
-        ? [{ text: input.text, questionnaire: Boolean(input.answers?.length) }]
+        ? [{ text: input.text, by: input.answers?.length ? watcher(input.duty) : undefined }]
         : [],
     );
   }
@@ -49,7 +57,7 @@ function deliveryDecisions(entry: PiRpcActivityEntry) {
     try {
       const message = JSON.parse(raw) as { text?: unknown };
       return typeof message?.text === "string"
-        ? [{ text: message.text, questionnaire: source === "Operator decision via coordinator" }]
+        ? [{ text: message.text, by: watcher(source === "Decision from duty session") }]
         : [];
     } catch {
       return [];
@@ -57,13 +65,34 @@ function deliveryDecisions(entry: PiRpcActivityEntry) {
   });
 }
 
+function watcher(duty: boolean | undefined): Watcher {
+  return duty ? "duty" : "coordinator";
+}
+
+function answersQuestion(row: string, { id }: QuestionnaireQuestion): boolean {
+  return (
+    (row.includes(`(${id}):`) || row.startsWith(`- ${id}:`)) &&
+    !row.trimEnd().endsWith("unanswered")
+  );
+}
+
+function watcherSettlements(pending: Iterable<OpenQuestionnaire>, text: string, by: Watcher) {
+  const rows = questionnaireAnswerRows(text);
+  return [...pending].flatMap(({ key, payload }) => {
+    const answered = payload.questions.filter((question) =>
+      rows.some((row) => answersQuestion(row, question)),
+    ).length;
+    if (payload.confirmation || !answered) return [];
+    const source: AnswerSource = answered === payload.questions.length ? by : `${by}-partial`;
+    return [{ key, source }];
+  });
+}
+
 function matchTranscriptAnswer(
   pending: Iterable<OpenQuestionnaire>,
   text: string,
-  source: AnswerSource,
 ): string | undefined {
   const ordinary = text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX);
-  if (!ordinary && source === "coordinator") return;
   const rows = questionnaireAnswerRows(text);
   let key: string | undefined;
   for (const { key: candidate, payload } of pending) {
@@ -85,11 +114,13 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
   const pending = new Map<string, OpenQuestionnaire>();
   const answersByKey = new Map<string, AnswerSource>();
   const questionnaireAnswerKeys = new Map<number, string>();
+  const draftableKeys = new Set<string>();
   let latestKey: string | undefined;
 
   function register(location: InteractionLocation, payload: QuestionnairePayload) {
     latestKey = location.key;
     pending.set(location.key, { ...location, payload });
+    draftableKeys.add(location.key);
   }
 
   function retireReplies() {
@@ -99,6 +130,7 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
 
   function settle(key: string | undefined, source: AnswerSource, index: number) {
     if (key === undefined || !pending.delete(key)) return;
+    draftableKeys.delete(key);
     answersByKey.set(key, source);
     if (source === "operator") questionnaireAnswerKeys.set(index, key);
   }
@@ -132,25 +164,23 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
       retireReplies();
       if (pending.size) {
         settle(
-          entry.questionnaireAnswerKey ??
-            matchTranscriptAnswer(pending.values(), entry.text, "operator"),
+          entry.questionnaireAnswerKey ?? matchTranscriptAnswer(pending.values(), entry.text),
           "operator",
           index,
         );
       }
+      draftableKeys.clear();
     } else if (entry.type === "compact" && entry.originalType === "user-input") {
       retireReplies();
       settle(entry.questionnaireAnswerKey, "operator", index);
+      draftableKeys.clear();
     } else if (pending.size || openReplies) {
       const decisions = deliveryDecisions(entry);
       if (decisions.length) retireReplies();
-      for (const { text, questionnaire } of decisions) {
-        if (questionnaire) {
-          settle(
-            matchTranscriptAnswer(pending.values(), text, "coordinator"),
-            "coordinator",
-            index,
-          );
+      for (const { text, by } of decisions) {
+        if (!by || !text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)) continue;
+        for (const { key, source } of watcherSettlements(pending.values(), text, by)) {
+          settle(key, source, index);
         }
       }
     }
@@ -164,7 +194,14 @@ export function planOpenInteractions(log: PiRpcActivityEntry[]) {
     answersByKey,
     questionnaireAnswerKeys,
     questionnaireIndexes,
+    draftableKeys,
   };
+}
+
+export function hasOpenFormDraft(log: PiRpcActivityEntry[], draftKeys: string[]): boolean {
+  if (draftKeys.length === 0) return false;
+  const { draftableKeys } = planOpenInteractions(log);
+  return draftKeys.some((key) => draftableKeys.has(key));
 }
 
 export function compactSessionActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {

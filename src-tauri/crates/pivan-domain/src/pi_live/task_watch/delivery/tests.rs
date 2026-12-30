@@ -44,12 +44,14 @@ fn delivery_prompt_and_live_inputs_round_trip_in_display_order() {
             sender: "31".into(),
             text: "Keep the agreed scope.".into(),
             duty: false,
+            yields: false,
         },
         Queued::Event(Box::new(earlier)),
         Queued::Message {
             sender: "32".into(),
             text: "Questionnaire answers:\n- Scope: minimal".into(),
             duty: false,
+            yields: false,
         },
     ];
     let (prompt, display) = render_delivery(&entries, &[later]).unwrap();
@@ -64,4 +66,26 @@ fn delivery_prompt_and_live_inputs_round_trip_in_display_order() {
         )
     );
     assert_eq!(parse(&prompt), Some(display));
+}
+
+#[test]
+fn a_yielding_message_waits_while_the_operator_is_typing_and_nothing_else_does() {
+    let message = |sender: &str, yields| Queued::Message {
+        sender: sender.into(),
+        text: "Answer".into(),
+        duty: true,
+        yields,
+    };
+    for busy in [false, true] {
+        let mut queued = vec![message("watcher", true)];
+        assert!(!deliverable(&queued, true));
+        assert!(deliverable(&queued, false));
+        queued.push(message("coordinator", false));
+        assert!(deliverable(&queued, true));
+
+        let (_, batch) = take_batch(&mut queued, busy, true);
+        assert_eq!((batch.len(), queued.len()), (1, 1));
+        let (_, batch) = take_batch(&mut queued, busy, false);
+        assert_eq!((batch.len(), queued.len()), (1, 0));
+    }
 }

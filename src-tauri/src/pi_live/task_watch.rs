@@ -38,6 +38,8 @@ pub(crate) mod duty;
 pub(crate) mod earlier_worker;
 #[path = "task_watch/facts.rs"]
 mod facts;
+#[path = "task_watch/operator.rs"]
+pub(crate) mod operator;
 #[path = "task_watch/permission.rs"]
 pub(crate) mod permission;
 #[path = "task_watch/relations.rs"]
@@ -86,6 +88,7 @@ pub(crate) struct WatchSession {
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
     duty_changed: Option<Box<dyn Fn() + Send + Sync>>,
+    operator: operator::OperatorInput,
 }
 
 struct Left {
@@ -157,6 +160,7 @@ impl WatchSession {
         }
         self.creator_request_id = None;
         self.turn = Turn::default();
+        self.operator = operator::OperatorInput::default();
         self.scheduled = false;
         if matches!(
             self.input_hold,
@@ -700,6 +704,9 @@ fn route_idle(
         ended_with,
         response,
     );
+    if let Some(planner) = handles.get_mut(sid) {
+        planner.task_watch.operator.settled(event.time.clone());
+    }
     let retained = deliver_idle(&mut handles, sid, &binding, subscribers, &event, &mut wake);
     drop(handles);
     if let Some(epic) = listener.and_then(|listener| listener.waiting_epic) {

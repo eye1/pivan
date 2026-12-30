@@ -36,6 +36,47 @@ export function cockpitTabTooltip(tab: CockpitTabId, hasAssignedTask: boolean) {
     : COCKPIT_TAB_TOOLTIPS[tab];
 }
 
+function compactGitCount(value: number | string | null): string | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  }
+  if (typeof value !== "string") return null;
+  const match = /^([1-9][0-9]*)(\+| · Last-known(?: \/ incomplete)?)?$/.exec(value);
+  if (!match || match[0] !== value) return null;
+  return `${match[1]}${match[2] === "+" || match[2]?.endsWith(" / incomplete") ? "+" : ""}`;
+}
+
+export function cockpitTabBadge(
+  tab: CockpitTabId,
+  facts: {
+    gitBadgeCount: number | string | null;
+    frictionBadge: { label: string; description: string } | null;
+    smokeBadgeCount: number;
+    checklistProgress: { total: number; checked: number } | null;
+    briefQuestions?: number;
+  },
+): { badge: string | null; label?: string; waiting?: string } {
+  const { frictionBadge, smokeBadgeCount, checklistProgress, briefQuestions } = facts;
+  if (tab === "git") {
+    const badge = compactGitCount(facts.gitBadgeCount);
+    return { badge, label: `Git${badge ? ` ${badge}` : ""}` };
+  }
+  if (tab === "friction" && frictionBadge) {
+    return { badge: frictionBadge.label, label: `Friction, ${frictionBadge.description}` };
+  }
+  if (tab === "brief" && briefQuestions) {
+    const waiting = `${briefQuestions} question${briefQuestions === 1 ? "" : "s"} for you`;
+    return { badge: String(briefQuestions), label: `Brief, ${waiting}`, waiting };
+  }
+  if (tab === "smoke-screenshots" && smokeBadgeCount > 0) {
+    return { badge: String(smokeBadgeCount) };
+  }
+  if (tab === "checklist" && checklistProgress && checklistProgress.total > 0) {
+    return { badge: `${checklistProgress.checked}/${checklistProgress.total}` };
+  }
+  return { badge: null };
+}
+
 export type CockpitContentState = "has-content" | "empty" | "unknown";
 
 export function smokeContentState(known: boolean, count: number): CockpitContentState {

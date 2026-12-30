@@ -57,7 +57,7 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` and its li
 - task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
 - how to report a blocker without stopping unrelated tasks.
 
-Read creator `session.idle` replies; a dialog task you were chosen for sends them from its first turn. Before publication use `pivan-harness task-message --creator <requestId> --stdin` and the normal `Questionnaire answers:` format. Leave scope, unclear intent, safety and hard-to-undo choices to the operator. Reconcile submitted, claimed or unknown requests before acting; they aren't published tasks.
+Read creator `session.idle` replies; a dialog task that chose you sends them from turn one. Before publication use `pivan-harness task-message --creator <requestId> --stdin` with `Questionnaire answers:` lines `- <label> (<id>): <answer>`; never resend `held` or refused ones. Leave scope, unclear intent, safety and hard-to-undo choices to the operator. Submitted, claimed or unknown requests aren't published tasks; reconcile first.
 
 Seek the highest-value outcome within the goal using the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none). Try no change, deletion or reuse first. Use code for procedures that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations and recommendations against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall the whole task.
 
@@ -83,7 +83,7 @@ A busy worker can receive a decision as steering, but acceptance isn't delivery.
 
 ### Close a planner after its worker starts
 
-`coordinator-defaults.md` sets when, if it says. Otherwise, when you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Never close one with an open question; leave the worker open. No live planner needs no action. Don't retry other refusals or unknown outcomes blindly. Before publication, address the watched planner with `pivan-harness task-session-close --creator <requestId>` under the same final-reply and safety rules.
+`coordinator-defaults.md` sets when, if it says. Otherwise, when you next look after the worker starts, read the planner's final reply and close it with `pivan-harness task-session-close <task> --role planning`. Never close one with an open question; leave the worker open. No live planner needs no action. Don't blindly retry other refusals or unknowns. Before publication, use `pivan-harness task-session-close --creator <requestId>` under the same rules.
 
 ## Merges, Done replies and friction
 

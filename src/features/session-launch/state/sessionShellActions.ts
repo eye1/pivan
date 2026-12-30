@@ -60,6 +60,7 @@ interface ShellSessionClosePorts {
   clearPresentation(remainingLocalTabs: PiSessionTabInfo[]): void;
   closeNative(): Promise<void>;
   retainSelection?: boolean;
+  fallbackSessionId?: string;
 }
 
 export async function closeShellSession(
@@ -82,10 +83,14 @@ export async function closeShellSession(
     preserveTiming: ports.preserveTiming,
     clearPresentation: () => {
       ports.clearPresentation(remainingLocalTabs);
-      if (wasActive && !ports.retainSelection) {
+      if (!wasActive) return;
+      if (!ports.retainSelection) {
         dispatch(userNavigated());
         dispatch(selectionForTab(nextActiveTab));
+        return;
       }
+      const fallback = tabs.displayed.find((tab) => tab.sessionId === ports.fallbackSessionId);
+      if (fallback) dispatch(selectionForTab(fallback));
     },
     clearFacts: () => {
       if (cockpitSessionId !== null && cockpitSessionId !== undefined) {

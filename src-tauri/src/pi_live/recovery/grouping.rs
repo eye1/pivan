@@ -27,6 +27,10 @@ impl LiveRecovery {
         self.grouping.recovery_grouping().epic_for(workspace, role)
     }
 
+    pub(crate) fn report_open_questions(&mut self, count: u32) {
+        self.grouping.open_questions = Some(count);
+    }
+
     pub(crate) fn publish_grouping(&mut self) {
         if !self.flags.timing_closed {
             if let Some(workspace) = &self.workspace {
@@ -48,6 +52,7 @@ pub(super) struct GroupingCapture {
     path: Option<String>,
     copy: Option<CopyCommand>,
     source_path: Option<String>,
+    open_questions: Option<u32>,
 }
 
 pub(super) struct RecoveryGrouping {
@@ -99,6 +104,7 @@ impl GroupingCapture {
         self.path = None;
         self.copy = None;
         self.source_path = None;
+        self.open_questions = None;
     }
 
     pub(super) fn copying(&mut self, command: &'static str, id: Value) {
@@ -175,6 +181,7 @@ impl GroupingCapture {
         };
         data.remove("forkedFromSessionFile");
         data.remove("linkedBriefPath");
+        data.remove("openQuestions");
         let path = data.get("sessionFile").and_then(Value::as_str);
         if path != self.path.as_deref() && self.copy.is_some() {
             data.remove("sessionFile");
@@ -182,6 +189,9 @@ impl GroupingCapture {
         } else if let Some(path) = path.filter(|path| Some(*path) == self.path.as_deref()) {
             let brief = workspace.map_or(Value::Null, |root| brief_fact(root, path));
             data.insert("linkedBriefPath".into(), brief);
+            if let Some(count) = self.open_questions {
+                data.insert("openQuestions".into(), count.into());
+            }
             if let Some(source) = &self.source_path {
                 data.insert(
                     "forkedFromSessionFile".into(),

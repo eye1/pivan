@@ -724,6 +724,7 @@ fn rpc_story_finish_phase(
         None,
         None,
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -766,6 +767,7 @@ fn rpc_story_finish_phase(
         None,
         None,
         None,
+        app.handle().clone(),
         app.state::<RpcGlobalState>(),
     )
     .unwrap();

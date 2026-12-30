@@ -375,11 +375,13 @@ impl Attempt {
         if super::super::current_workspace_root()? != Path::new(&self.caller_binding.workspace) {
             return Err("The active workspace changed before message delivery".into());
         }
+        let yields = super::operator::answers_planner(&handles, &self.caller, &self.route.target)?;
         let handle = self.checked(&mut handles, message)?;
         if !handle.task_watch.enqueue(Queued::Message {
             sender: self.caller.clone(),
             text: message.text.clone(),
             duty: self.route.duty,
+            yields,
         }) {
             return Err("The target inbox filled before the message could be queued".into());
         }

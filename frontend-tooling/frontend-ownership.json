@@ -151,6 +151,7 @@
         "src/services/piChatDrop.ts",
         "src/services/piRpc.ts",
         "src/services/piRpcCloseRequests.ts",
+        "src/services/piRpcComposerInput.ts",
         "src/services/piRpcEvents.ts",
         "src/services/piRpcMutations.ts",
         "src/services/piRpcRefresh.ts",

@@ -2,7 +2,11 @@ import type { ReactNode, Ref } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { formatToolResultMeta, getToolDisplayInfo } from "../../../shared/pi";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { interactionProtocolKey } from "../domain/openQuestionnaire";
+import {
+  interactionProtocolKey,
+  watcherAnswerLabel,
+  type AnswerSource,
+} from "../domain/openQuestionnaire";
 import {
   createEmptyQuestionnaireDraft,
   parseQuestionnairePayload,
@@ -22,7 +26,7 @@ export interface ActivityQuestionnaireProps extends QuestionnaireLinkProps {
   isRunning: boolean;
   openQuestionnaireKey?: string;
   openQuestionnaireRef?: Ref<HTMLDetailsElement>;
-  answersByKey?: ReadonlyMap<string, "operator" | "coordinator">;
+  answersByKey?: ReadonlyMap<string, AnswerSource>;
   queuedQuestionnaireKey?: string;
   onSubmitQuestionnaireAnswers?: (
     message: string,
@@ -75,7 +79,7 @@ function QuestionnaireBody({
         : undefined;
   return (
     <div className="pi-entry-body pi-tool-body">
-      {answerSource === "coordinator" ? (
+      {watcherAnswerLabel(answerSource) ? (
         <span>See the attributed decision in this conversation.</span>
       ) : (
         <QuestionnaireToolWidget
@@ -135,9 +139,7 @@ function QuestionnaireProtocolDetails({
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {formProps.answersByKey?.get(instanceKey) === "coordinator"
-              ? "Answered by coordinator"
-              : meta}
+            {watcherAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>
           {summaryControl}
         </>
@@ -189,9 +191,7 @@ export function QuestionnaireToolPairEntry({
           <span className="pi-tool-icon">❔</span>
           <strong>{label}</strong>
           <span className="pi-tool-meta">
-            {formProps.answersByKey?.get(instanceKey) === "coordinator"
-              ? "Answered by coordinator"
-              : meta}
+            {watcherAnswerLabel(formProps.answersByKey?.get(instanceKey)) ?? meta}
           </span>
           <ToolRouteIndicator
             status={tr.isError ? "error" : "done"}
@@ -326,7 +326,7 @@ export function InteractionProtocolEntry({
             payload={part.payload}
             defaultOpen={
               key === formProps.openQuestionnaireKey ||
-              (recent && formProps.answersByKey?.get(key) !== "coordinator")
+              (recent && !watcherAnswerLabel(formProps.answersByKey?.get(key)))
             }
           />
         );

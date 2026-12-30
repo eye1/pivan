@@ -120,6 +120,7 @@ export type PiRpcSessionState = ContextFacts &
     activeSessionPath?: string | null;
     forkedFromSessionFile?: string;
     linkedBriefPath?: string;
+    openQuestions?: number;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";

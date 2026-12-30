@@ -3,6 +3,7 @@ use crate::{
     pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState},
     task_created, task_start,
 };
+use pivan_domain::pi_live::task_watch::delivery::Queued;
 use std::process::{Child, Command, Stdio};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 
@@ -272,7 +273,7 @@ fn assert_creator_delivery_routes(
         handle.notification.busy = false;
         let queued = handle.task_watch.queued.pop().unwrap();
         assert!(
-            matches!(queued, Queued::Message { sender, text, duty: false } if sender == "caller" && text.starts_with("Questionnaire answers:"))
+            matches!(queued, Queued::Message { sender, text, duty: false, .. } if sender == "caller" && text.starts_with("Questionnaire answers:"))
         );
     }
 }
@@ -367,6 +368,7 @@ fn obstruct_fixture(state: &RpcGlobalState, flag: &str) {
             sender: "caller".into(),
             text: "Already queued".into(),
             duty: false,
+            yields: false,
         });
     }
     let mut live = target.recovery.lock().unwrap();
@@ -1017,4 +1019,12 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     for mut child in children {
         assert!(child.wait().unwrap().success());
     }
+}
+
+#[test]
+fn only_a_duty_session_states_open_questions_and_it_always_does() {
+    assert!(check_open_questions(true, Some(0)).is_ok());
+    assert!(check_open_questions(false, None).is_ok());
+    assert!(check_open_questions(true, None).is_err());
+    assert!(check_open_questions(false, Some(1)).is_err());
 }

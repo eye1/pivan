@@ -139,8 +139,9 @@ it("discloses each grouped input in order", () => {
   expect(event).toHaveAccessibleName("Message from worker · T0001 · Review/PR");
   expect(event).not.toHaveTextContent("normal");
   expect(direction).toHaveTextContent(/Direction.*Session 22/);
-  expect(answer).toHaveTextContent(/Operator decision.*Session 31/);
-  expect(container.querySelectorAll("details[open]")).toHaveLength(0);
+  expect(answer).toHaveTextContent(/Operator decision.*Scope: minimal/);
+  expect(answer).not.toHaveTextContent("Session 31");
+  expect([...container.querySelectorAll("details[open] > summary")]).toEqual([answer]);
   expect(screen.queryByText("Review ready")).not.toBeInTheDocument();
   expect(screen.queryByText(/Model-facing authority line/)).not.toBeInTheDocument();
 
@@ -154,7 +155,10 @@ it("discloses each grouped input in order", () => {
   expect(expand(eventCard.getByText("Raw event")).getByText(source.raw)).toBeVisible();
 
   expect(expand(direction).getByText("the patch").tagName).toBe("STRONG");
-  const decisionCard = expand(answer);
+  const decisionCard = within(
+    answer.parentElement!.querySelector<HTMLElement>(".pi-delivery-body")!,
+  );
+  expect(decisionCard.getByText("Session 31")).toBeVisible();
   expect(decisionCard.getByText("Scope: minimal")).toBeVisible();
   const options = within(decisionCard.getByText("Checks:")).getByRole("list");
   expect(

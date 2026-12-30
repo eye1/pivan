@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
+  cockpitTabBadge,
   cockpitTabTooltip,
   visibleCockpitTabs,
   type CockpitTabAvailability,
@@ -102,16 +103,6 @@ function observeCockpitTabLayout(nav: HTMLElement) {
   return () => observer.disconnect();
 }
 
-function compactGitCount(value: number | string | null): string | null {
-  if (typeof value === "number") {
-    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
-  }
-  if (typeof value !== "string") return null;
-  const match = /^([1-9][0-9]*)(\+| · Last-known(?: \/ incomplete)?)?$/.exec(value);
-  if (!match || match[0] !== value) return null;
-  return `${match[1]}${match[2] === "+" || match[2]?.endsWith(" / incomplete") ? "+" : ""}`;
-}
-
 export function TaskCockpitTabs({
   activeTab,
   hasAssignedTask,
@@ -119,6 +110,7 @@ export function TaskCockpitTabs({
   gitBadgeCount,
   frictionBadge,
   smokeBadgeCount,
+  briefQuestions,
   checklistProgress,
   onSelectTab,
 }: {
@@ -128,6 +120,7 @@ export function TaskCockpitTabs({
   gitBadgeCount: number | string | null;
   frictionBadge: { label: string; description: string } | null;
   smokeBadgeCount: number;
+  briefQuestions?: number;
   checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
@@ -141,17 +134,14 @@ export function TaskCockpitTabs({
     <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       <div className="task-cockpit-tab-rail">
         {visibleCockpitTabs(tabAvailability, hasAssignedTask).map((tab) => {
-          const badge =
-            tab.id === "git"
-              ? compactGitCount(gitBadgeCount)
-              : tab.id === "friction" && frictionBadge
-                ? frictionBadge.label
-                : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
-                  ? String(smokeBadgeCount)
-                  : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
-                    ? `${checklistProgress.checked}/${checklistProgress.total}`
-                    : null;
-          const tooltip = cockpitTabTooltip(tab.id, hasAssignedTask);
+          const { badge, label, waiting } = cockpitTabBadge(tab.id, {
+            gitBadgeCount,
+            frictionBadge,
+            smokeBadgeCount,
+            checklistProgress,
+            briefQuestions,
+          });
+          const tooltip = waiting ?? cockpitTabTooltip(tab.id, hasAssignedTask);
           return (
             <button
               key={tab.id}
@@ -160,19 +150,17 @@ export function TaskCockpitTabs({
               data-secondary={tab.id === "trace" ? "true" : undefined}
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={activeTab === tab.id}
-              aria-label={
-                tab.id === "git"
-                  ? `Git${badge ? ` ${badge}` : ""}`
-                  : tab.id === "friction" && frictionBadge
-                    ? `Friction, ${frictionBadge.description}`
-                    : undefined
-              }
+              aria-label={label}
               title={tooltip}
               aria-description={tooltip}
             >
               <span aria-hidden="true">{tab.icon}</span>
               <span>{tab.label}</span>
-              {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
+              {badge ? (
+                <span className={`task-cockpit-tab-badge${waiting ? " is-waiting" : ""}`}>
+                  {badge}
+                </span>
+              ) : null}
             </button>
           );
         })}

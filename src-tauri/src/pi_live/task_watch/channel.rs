@@ -1,9 +1,9 @@
 use super::{
-    close, delivery, diagnostic, permission::Caller, store, task_reference, Binding,
+    close, delivery, diagnostic, operator, permission::Caller, store, task_reference, Binding,
     EventLoopEmitter, PiRpcSessionHandle, Role, Sessions,
 };
 use crate::task_created::notification::{identity, Notification};
-use pivan_domain::{pi_live::task_watch::delivery::Queued, task_authority::StartSelection};
+use pivan_domain::task_authority::StartSelection;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::{
@@ -60,6 +60,8 @@ enum Request {
     },
     SessionBrief {
         path: PathBuf,
+        #[serde(rename = "openQuestions")]
+        open_questions: Option<u32>,
     },
     Notify {
         task: Option<String>,
@@ -112,7 +114,7 @@ enum FollowUp {
     },
     DutyRead,
     SessionEpic(String),
-    SessionBrief(PathBuf),
+    SessionBrief(PathBuf, Option<u32>),
     Switch(Box<Message>, StartSelection),
 }
 
@@ -321,7 +323,7 @@ fn drain<R: Runtime>(
             Some(
                 FollowUp::DutyRead
                 | FollowUp::SessionEpic(_)
-                | FollowUp::SessionBrief(_)
+                | FollowUp::SessionBrief(..)
                 | FollowUp::Switch(..),
             )
             | None => {}
@@ -371,10 +373,12 @@ fn process<R: Runtime>(
             let receipt = super::session_epic::attach(state, emitter, &binding, &epic_id)?;
             Ok((receipt, None))
         }
-        Some(FollowUp::SessionBrief(path)) => {
+        Some(FollowUp::SessionBrief(path, open_questions)) => {
             let handle = handles
                 .get_mut(&emitter.sid)
                 .ok_or("The calling conversation is no longer live")?;
+            let on_duty = handle.task_watch.duty.is_some();
+            check_open_questions(on_duty, open_questions)?;
             handle
                 .recovery
                 .lock()
@@ -382,7 +386,6 @@ fn process<R: Runtime>(
                     format!("Session state unavailable ({error}); retry session-brief")
                 })?
                 .publish_grouping();
-            let on_duty = handle.task_watch.duty.is_some();
             let Some(path) = crate::pi_session_grouping::link_brief(
                 Path::new(&binding.transcript),
                 Path::new(&binding.workspace),
@@ -395,6 +398,9 @@ fn process<R: Runtime>(
                     None,
                 ));
             };
+            if let (Some(count), Ok(mut recovery)) = (open_questions, handle.recovery.lock()) {
+                recovery.report_open_questions(count);
+            }
             let refresh = json!({"type":"get_state", "id":uuid::Uuid::new_v4().to_string()});
             if let Err(error) = handle.send_raw(&refresh.to_string()) {
                 diagnostic(emitter, &emitter.sid, error);
@@ -413,6 +419,14 @@ fn process<R: Runtime>(
             Ok((attempt.run(state, emitter, &message, &selection), None))
         }
         follow_up => Ok((receipt, follow_up)),
+    }
+}
+
+fn check_open_questions(on_duty: bool, count: Option<u32>) -> Result<(), &'static str> {
+    match (on_duty, count) {
+        (true, None) => Err("A duty session states how many questions on its page wait for the operator: add --open-questions <n>, 0 when none."),
+        (false, Some(_)) => Err("Only a duty session reports --open-questions."),
+        _ => Ok(()),
     }
 }
 
@@ -532,7 +546,10 @@ fn apply(
             return Ok(later(FollowUp::Notify(notice)));
         }
         Request::SessionEpic { epic_id } => return Ok(later(FollowUp::SessionEpic(epic_id))),
-        Request::SessionBrief { path } => return Ok(later(FollowUp::SessionBrief(path))),
+        Request::SessionBrief {
+            path,
+            open_questions,
+        } => return Ok(later(FollowUp::SessionBrief(path, open_questions))),
         Request::Message(message) => {
             if let Some(selection) = message.selection.clone() {
                 return Ok(later(FollowUp::Switch(Box::new(message), selection)));
@@ -543,17 +560,7 @@ fn apply(
                 );
             }
             let route = message.route(handles, sid, binding)?;
-            let handle = handles
-                .get_mut(&route.target)
-                .ok_or("Target session no longer live")?;
-            if !handle.task_watch.enqueue(Queued::Message {
-                sender: sid.to_owned(),
-                text: message.text,
-                duty: route.duty,
-            }) {
-                return Err("Target session inbox is full; wait for it to drain before sending a new message".into());
-            }
-            let receipt = Value::Object(route.queued_receipt(handle.notification.busy));
+            let receipt = operator::queue_message(handles, sid, &route, message.text)?;
             return Ok((receipt, Some(FollowUp::Deliver(route.target))));
         }
     };

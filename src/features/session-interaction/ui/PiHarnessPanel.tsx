@@ -46,6 +46,7 @@ import { usePiRpcEvents, type PiRpcEventSetters } from "../../../hooks/usePiRpcE
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
+import { useReportUnsentInput } from "../hooks/useReportUnsentInput";
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
@@ -543,6 +544,13 @@ export function PiHarnessPanel({
     onOpenUi: openInputUi,
     onPromptSubmit: activityScroll.resumeActivityFollow,
     onAuthCommand: setAuthDialogRequest,
+  });
+
+  useReportUnsentInput(sessionId, {
+    inputText,
+    composer: inputBarState,
+    activityLog,
+    questionnaireDrafts,
   });
 
   useLayoutEffect(

@@ -1,7 +1,11 @@
 import { invoke, listen } from "./nativeTransport";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
 
-export type PiCloseRequest = { sessionId: string; requestId: string };
+export type PiCloseRequest = {
+  sessionId: string;
+  requestId: string;
+  fallbackSessionId?: string;
+};
 
 export function listenPiCloseRequested(onRequest: (request: PiCloseRequest) => void) {
   return listen<PiCloseRequest>("pi-rpc:close-requested", ({ payload }) => onRequest(payload));

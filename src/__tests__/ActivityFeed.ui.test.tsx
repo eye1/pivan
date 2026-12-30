@@ -2,7 +2,10 @@ import { Activity, useState, type ComponentProps } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
-import { compactSessionActivity } from "../features/session-interaction/domain/openQuestionnaire";
+import {
+  compactSessionActivity,
+  hasOpenFormDraft,
+} from "../features/session-interaction/domain/openQuestionnaire";
 import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
 import {
   activityLoaded,
@@ -481,6 +484,43 @@ it.each(["native", "protocol"] as const)(
     expect(screen.getByText("Answered by coordinator")).toBeVisible();
   },
 );
+
+it("retires a form after a partial Duty answer and shows the answer", () => {
+  const checks = { ...scopeQuestion, id: "checks", label: "Checks" };
+  const form = text(protocol({ questions: [scopeQuestion, checks] }));
+  const key = "protocol:0:1:part:0";
+  const answer = "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]";
+  const decision: PiRpcActivityEntry = {
+    type: "status",
+    ts: 1,
+    status: "Delivery",
+    delivery: {
+      inputs: [
+        {
+          kind: "message",
+          sender: "S",
+          decision: true,
+          duty: true,
+          text: answer,
+          answers: ["Scope (scope): user selected: Answer A [a]"],
+          raw: "{}",
+        },
+      ],
+    },
+  };
+  const { rerender } = renderWithProviders(feed([form]));
+  expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeInTheDocument();
+  expect(hasOpenFormDraft([form], [key])).toBe(true);
+
+  rerender(feed([form, decision]));
+  expect(screen.getByText("Partly answered by Duty")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Send answers to Pi" })).not.toBeInTheDocument();
+  const shown = screen.getByRole("listitem");
+  expect(shown).toHaveTextContent("user selected: Answer A");
+  expect(shown).toBeVisible();
+  expect(hasOpenFormDraft([form, decision], [key])).toBe(false);
+  expect(hasOpenFormDraft([form, user("Something else")], [key])).toBe(false);
+});
 
 it.each([
   ["protocol", "manual"],

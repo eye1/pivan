@@ -489,6 +489,18 @@
   font-size: 12px;
 }
 
+.pi-delivery-preview {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pi-delivery-card[open] > .pi-delivery-summary > .pi-delivery-preview {
+  display: none;
+}
+
 .pi-delivery-summary::-webkit-details-marker,
 .pi-delivery-raw-summary::-webkit-details-marker {
   display: none;

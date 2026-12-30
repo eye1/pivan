@@ -185,6 +185,7 @@ fn messages_and_mixed_deliveries_report_normal_error_and_stop() {
             sender: "caller".into(),
             text: "Next step".into(),
             duty: false,
+            yields: false,
         }];
         if mixed {
             entries.push(Queued::Event(Box::new(event(

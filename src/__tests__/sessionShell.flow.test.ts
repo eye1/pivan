@@ -222,6 +222,30 @@ describe("session row actions", () => {
   });
 });
 
+describe("a helper closed for its watcher", () => {
+  it.each([
+    { viewing: "helper", shown: "watcher" },
+    { viewing: "other", shown: "other" },
+  ])("shows the $shown tab when the operator views the $viewing", async ({ viewing, shown }) => {
+    const { store, state } = setup();
+    const tab = (sessionId: string): PiSessionTabInfo => ({
+      sessionId,
+      label: sessionId,
+      cockpitSessionId: null,
+    });
+    const tabs = [tab("watcher"), tab("helper"), tab("other")];
+    store.dispatch(harnessSlice.actions.userPendingPiSessionSelected(viewing));
+    await closeShellSession(store, { local: tabs, displayed: tabs }, "helper", undefined, {
+      preserveTiming: async () => {},
+      clearPresentation: () => {},
+      closeNative: async () => {},
+      retainSelection: true,
+      fallbackSessionId: "watcher",
+    });
+    expect(selectActivePiSession(state())).toBe(shown);
+  });
+});
+
 describe("ordinary session assembly", () => {
   it.each(["Starting analysis: wasted tool calls", "Starting storage cleanup"])(
     "tracks %s until connect without landing or waiting for the prompt",

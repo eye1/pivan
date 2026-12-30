@@ -69,15 +69,16 @@ def test_link_needs_its_own_capability(workspace):
     assert not list(inbox.glob("request-*.json"))
 
 
-@pytest.mark.parametrize("status", ["ok", "rejected", "unknown"])
-def test_link_sends_an_absolute_path_from_the_callers_directory(workspace, status):
+@pytest.mark.parametrize(("status", "questions"), [("ok", 2), ("rejected", None), ("unknown", None)])
+def test_link_sends_an_absolute_path_from_the_callers_directory(workspace, status, questions):
     inbox = workspace / "session-watch-v1"
     publish(inbox / "session-brief.json", {"sessionBrief": 1})
     directory = workspace / "epics/E0014-demo"
     path = directory / "briefs/my draft.md"
     outcome = ({"status": "ok", "path": str(path)} if status == "ok"
                else {"status": "rejected", "message": "Fixture refusal"})
-    with subprocess.Popen([sys.executable, CLI, "session-brief", "briefs/my draft.md"],
+    flags = [] if questions is None else ["--open-questions", str(questions)]
+    with subprocess.Popen([sys.executable, CLI, "session-brief", "briefs/my draft.md", *flags],
                           cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as runner:
         try:
             deadline = time.monotonic() + 10
@@ -85,7 +86,9 @@ def test_link_sends_an_absolute_path_from_the_callers_directory(workspace, statu
                 assert time.monotonic() < deadline, "session-brief did not submit to the inbox"
                 time.sleep(0.02)
             request, = requests
-            assert json.loads(request.read_text()) == {"action": "session-brief", "path": str(path)}
+            stated = {} if questions is None else {"openQuestions": questions}
+            assert json.loads(request.read_text()) == {
+                "action": "session-brief", "path": str(path), **stated}
             suffix = request.name.removeprefix("request-")
             request.rename(inbox / f"claim-{suffix}")
             publish(inbox / f"outcome-{suffix}", outcome)

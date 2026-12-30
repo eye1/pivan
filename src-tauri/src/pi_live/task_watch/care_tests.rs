@@ -1,6 +1,8 @@
 use super::super::{
+    channel::Route,
     close, creator, creator_ready,
     duty::{attach, evaluate, list, Reconsidered, Work},
+    operator,
     permission::Caller,
     route_idle, Binding, PiRpcSessionHandle, Queued,
 };
@@ -16,7 +18,7 @@ use crate::{
 use pivan_application::pi_live::Settlement;
 use pivan_domain::{
     pi_history::PiSessionDisplayType,
-    pi_live::task_watch::{care::Care, turn::Input, IdleEvent},
+    pi_live::task_watch::{care::Care, delivery::deliverable, turn::Input, IdleEvent},
 };
 use serde_json::{json, Value};
 use std::{
@@ -600,6 +602,74 @@ fn watchers_message_and_close_only_the_planners_they_look_after() {
     assert_eq!(world.watcher(&other), None);
     assert!(world.message("duty", Some(NEXT), None).is_err());
     assert!(world.close("duty", Some(NEXT), None).is_err());
+}
+
+fn answer(world: &World, request: &str) -> Result<Value, String> {
+    let binding = world.binding("duty");
+    let mut handles = world.handles.lock().unwrap();
+    let caller = Caller::sending(handles.get("duty"))?;
+    let (target, key, reference) =
+        caller.message_target(&handles, &binding, None, Some(request), None)?;
+    let route = Route {
+        target: target.to_owned(),
+        key,
+        reference,
+        duty: true,
+    };
+    operator::queue_message(
+        &mut handles,
+        "duty",
+        &route,
+        "Questionnaire answers:".into(),
+    )
+}
+
+fn hear(world: &World) {
+    let events = world.queued("duty");
+    world.on("duty", |handle| {
+        handle.task_watch.operator.heard(events.iter());
+        handle.task_watch.queued.clear();
+    });
+}
+
+fn waiting_answers(world: &World) -> (usize, bool) {
+    world.on("planner", |handle| {
+        let queued = &handle.task_watch.queued;
+        (queued.len(), deliverable(queued, true))
+    })
+}
+
+#[test]
+fn the_operators_input_beats_a_watchers_answer() {
+    let _env = env_guard();
+    let mut world = World::new(true);
+    world.duty("duty");
+    let planner = world.planner(None, false);
+    world.evaluate();
+    let request = world.request(&planner);
+    world.settle("First question");
+    hear(&world);
+
+    world.on("planner", |handle| handle.task_watch.operator.unsent = true);
+    assert_eq!(answer(&world, &request).unwrap()["delivery"], "held");
+    assert_eq!(waiting_answers(&world), (1, false));
+
+    operator::sent(&mut world.handles.lock().unwrap(), "planner");
+    assert_eq!(waiting_answers(&world), (0, false));
+    assert!(world.notices("duty")[0].contains("was not delivered"));
+    assert!(answer(&world, &request).unwrap_err().contains("own input"));
+
+    world.settle("Second question");
+    assert!(answer(&world, &request).is_err());
+    hear(&world);
+    world.on("planner", |handle| {
+        handle.task_watch.operator.unsent = false
+    });
+    assert_eq!(answer(&world, &request).unwrap()["delivery"], "queued");
+
+    world.on("duty", |handle| handle.task_watch.queued.clear());
+    operator::closing(&mut world.handles.lock().unwrap(), "planner");
+    assert!(world.notices("duty")[0].contains("that tab closed"));
 }
 
 #[test]

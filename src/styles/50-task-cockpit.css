@@ -644,6 +644,12 @@ button.task-inline-link {
   font-variant-numeric: tabular-nums;
 }
 
+.task-cockpit-tab-badge.is-waiting {
+  background: #f4c15d;
+  color: #231a05;
+  font-weight: 700;
+}
+
 .task-cockpit-tab-panel {
   flex: 1;
   min-height: 0;

@@ -37,6 +37,7 @@ pub(super) struct Pending {
 #[derive(Debug)]
 pub(super) struct Offer {
     sid: String,
+    caller: String,
     id: String,
     deadline: Instant,
     result: mpsc::Receiver<Value>,
@@ -97,6 +98,7 @@ pub(super) fn prepare(
     });
     Ok(Offer {
         sid,
+        caller: caller_sid.into(),
         id,
         deadline,
         result: receive,
@@ -176,6 +178,7 @@ impl Offer {
                     "pi-rpc:close-requested",
                     json!({
                         "sessionId": self.sid, "requestId": self.id,
+                        "fallbackSessionId": self.caller,
                     }),
                 )
                 .is_ok();

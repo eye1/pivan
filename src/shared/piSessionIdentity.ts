@@ -41,6 +41,7 @@ export interface PiSessionPathFact {
   savedSessionId?: string | null;
   forkedFromSessionFile?: string;
   linkedBriefPath?: string | null;
+  openQuestions?: number;
 }
 
 export function sessionPathFact(data: unknown): PiSessionPathFact | undefined {
@@ -66,6 +67,10 @@ export function sessionPathFact(data: unknown): PiSessionPathFact | undefined {
             data.linkedBriefPath.startsWith("/")
               ? data.linkedBriefPath
               : null,
+          openQuestions:
+            "openQuestions" in data && typeof data.openQuestions === "number"
+              ? data.openQuestions
+              : 0,
         }
       : {}),
   };
