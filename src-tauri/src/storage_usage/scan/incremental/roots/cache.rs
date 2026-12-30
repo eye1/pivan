@@ -408,15 +408,17 @@ impl Cache {
             libc::O_CREAT | libc::O_RDWR,
         )
         .map_err(|_e| "cache-lease-open")?;
-        match crate::writer_lock::exclusive(
-            &lease,
+        let _lease = match crate::writer_lock::acquire(
+            lease,
             crate::writer_lock::Resource::ScanCache,
             Duration::ZERO,
         ) {
-            Ok(crate::writer_lock::Admission::Held(())) => {}
+            Ok(crate::writer_lock::Admission::Held(guard)) => guard,
             Ok(crate::writer_lock::Admission::Busy(_)) => return Err("cache-writer-busy"),
             Err(_) => return Err("cache-lease-open"),
-        }
+        };
+        #[cfg(test)]
+        crate::test_support::inherited_writer::after_lock_acquired();
         let mut latest = None;
         for slot in 0..2 {
             if let Ok(Some((generation, bytes))) = self.read_slot(slot) {

@@ -861,9 +861,12 @@
   display: grid;
   gap: 5px;
   margin: 0;
-  padding-left: 16px;
   color: var(--text-main);
   font-size: 12px;
+}
+
+.kanban-detail-list:not(.kanban-frame) {
+  padding-inline-start: 16px;
 }
 
 .kanban-detail-list li {
@@ -932,7 +935,7 @@
 }
 
 .kanban-pr-ci-evidence-list {
-  padding-left: 24px;
+  list-style: none;
 }
 
 .kanban-pr-row {
@@ -945,6 +948,10 @@
 
 .kanban-pr-row > .pr-measurement-details {
   min-width: 0;
+}
+
+.kanban-pr-row > .pr-measurement-details > summary {
+  font-size: 12px;
 }
 
 .kanban-pr-row > .pr-measurement-details[open] {

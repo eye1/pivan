@@ -139,6 +139,9 @@ class Session:
                     raise ValueError(f"Chain approval refused: {approval}")
             outcome = json.loads(self.harness("task-start", str(task), "--model", "fixture/worker", timeout=120))
             summaries.append(f"Autostart {task.name}: {outcome['status']}.")
+            if outcome["status"] == "started":
+                self.harness("task-message", str(task), "--role", "implementation", "--stdin",
+                             text="Keep the agreed scope.\n")
         for item in listed["items"]:
             path = Path(item["path"])
             if any(session["role"] == "review" for session in item["sessions"]):

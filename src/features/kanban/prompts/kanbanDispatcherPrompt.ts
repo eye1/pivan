@@ -1,4 +1,8 @@
-import type { KanbanTask as TaskSummary } from "../domain/runContract";
+import {
+  taskStarterLabel,
+  type KanbanTask as TaskSummary,
+  type TaskStarter,
+} from "../domain/runContract";
 import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
 import {
   readBundledPromptTemplate,
@@ -24,6 +28,7 @@ type DispatcherPromptInput = {
   metadata: KanbanMetadata | null | undefined;
   runId: string;
   hitlGates?: Partial<KanbanStartHitlGates> | null;
+  startedBy?: TaskStarter;
 };
 
 function buildDispatcherPromptContext({
@@ -31,6 +36,7 @@ function buildDispatcherPromptContext({
   metadata,
   runId,
   hitlGates = DEFAULT_HITL_GATES,
+  startedBy,
 }: DispatcherPromptInput) {
   return {
     taskId: task.id,
@@ -39,6 +45,9 @@ function buildDispatcherPromptContext({
     taskStatePath: task.path,
     runId,
     lane: formatKanbanLane(metadata?.currentLane),
+    startedBy: startedBy
+      ? `\nStarted by: ${taskStarterLabel(startedBy)}, as recorded by the Pivan app. The "one-click" controller name is the launch path, not who started you.`
+      : "",
     policySummary: formatPolicyExceptions(metadata),
     hitlGateSummary: formatHitlGateSummary(normalizeKanbanStartHitlGates(hitlGates)),
     transitionCommand,

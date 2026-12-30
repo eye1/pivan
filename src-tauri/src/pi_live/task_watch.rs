@@ -123,6 +123,7 @@ impl WatchSession {
         self.grant = Some(CoordinatorGrant {
             session_id: session_id.to_owned(),
             grant_id: new_grant_id(),
+            duty: false,
         });
         self.restore_pending = true;
         Ok(())

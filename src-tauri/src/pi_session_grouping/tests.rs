@@ -13,8 +13,9 @@ fn save(
 fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("workspace");
-    fs::create_dir_all(workspace.join("epics/E0007-seven")).unwrap();
-    fs::create_dir_all(workspace.join("epics/E0005-five")).unwrap();
+    let world = crate::test_support::task_world::TaskWorld::new(&workspace);
+    world.epic("E0007-seven");
+    world.epic("E0005-five");
     let path = dir.path().join("saved.jsonl");
     fs::write(
         &path,
@@ -26,6 +27,21 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
     .unwrap();
     let root = dir.path().join("metadata");
     (dir, workspace, path, root)
+}
+
+#[test]
+fn next_save_succeeds_while_a_child_inherits_the_previous_writers_descriptor() {
+    if crate::test_support::relaunch_for_env_isolation() {
+        return;
+    }
+    let (_dir, workspace, path, root) = fixture();
+    let identity = Identity::read(&path, &workspace).unwrap();
+    let second_save = crate::test_support::inherited_writer::check_while_child_holds_descriptors(
+        || save(&root, &identity, 1, Some("E0007")).unwrap(),
+        || save(&root, &identity, 2, Some("E0005")),
+    );
+    save(&root, &identity, 3, Some("E0005")).expect("save after the forked child exits");
+    second_save.expect("save while the forked child still holds the descriptor");
 }
 
 #[test]

@@ -16,6 +16,8 @@ CAPABILITIES = {
                "Notifications need a matching app/runtime upgrade; no notification was sent."),
     "close": ("session-close.json", {"sessionClose": 1},
               "Task session closing needs a matching app/runtime upgrade."),
+    "close-replaced": ("session-close-replaced.json", {"sessionCloseReplaced": 1},
+                       "Closing a replaced worker needs a matching app/runtime upgrade; nothing was closed."),
     "session-epic": ("session-epic.json", {"sessionEpic": 1},
                      "Attaching a session to its epic needs a matching app/runtime upgrade."),
     "session-brief": ("session-brief.json", {"sessionBrief": 1},
@@ -73,7 +75,7 @@ def require_capability(directory, name, record, refusal):
 
 def request(payload, wait=10, *, directory=None):
     directory = directory if directory is not None else inbox()
-    closing = payload.get("action") == "close"
+    closing = payload.get("action") in {"close", "close-replaced"}
     notifying = payload.get("action") == "notify"
     attaching = payload.get("action") == "session-epic"
     linking = payload.get("action") == "session-brief"

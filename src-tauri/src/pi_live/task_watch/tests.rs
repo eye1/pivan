@@ -8,6 +8,7 @@ pub(super) fn assist(handle: &mut crate::pi_rpc_ops::PiRpcSessionHandle, sid: &s
     handle.task_watch.grant = Some(pivan_domain::task_authority::CoordinatorGrant {
         session_id: sid.into(),
         grant_id: new_grant_id(),
+        duty: false,
     });
 }
 

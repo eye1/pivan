@@ -183,6 +183,7 @@ fn a_helper_claim_is_not_a_native_coordinator_grant() {
     let grant = CoordinatorGrant {
         session_id: "rpc".into(),
         grant_id: "grant".into(),
+        duty: false,
     };
     let mut request = request();
     request.operator_message_id.clear();
@@ -209,6 +210,7 @@ fn coordinator_choices_require_the_live_grant_and_a_start_or_resume_action() {
     let grant = CoordinatorGrant {
         session_id: "rpc".into(),
         grant_id: "grant".into(),
+        duty: false,
     };
     let mut req = request();
     req.operator_message_id.clear();

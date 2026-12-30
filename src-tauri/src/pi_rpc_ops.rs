@@ -1,6 +1,7 @@
 use crate::app_paths::pivan_app_support_dir;
 use crate::pi_history::pi_agent_dir;
 
+use pivan_domain::task::worker_transcript::{kanban_session_stem, sanitize_session_file_segment};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -304,39 +305,6 @@ fn default_session_dir_for_cwd(cwd: &Path) -> PathBuf {
     pi_agent_dir()
         .join("sessions")
         .join(format!("--{}--", trimmed))
-}
-
-fn sanitize_session_file_segment(value: &str) -> String {
-    let mut sanitized = String::new();
-    let mut previous_dash = false;
-    for ch in value.chars() {
-        let mapped = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
-            ch
-        } else {
-            '-'
-        };
-        if mapped == '-' {
-            if previous_dash {
-                continue;
-            }
-            previous_dash = true;
-        } else {
-            previous_dash = false;
-        }
-        sanitized.push(mapped);
-    }
-    let trimmed = sanitized.trim_matches(['.', '_', '-']).to_string();
-    if trimmed.is_empty() {
-        "session".to_string()
-    } else {
-        trimmed.chars().take(180).collect()
-    }
-}
-
-fn kanban_session_stem(run_id: &str, attempt: u32, epic: &str, task: &str) -> String {
-    sanitize_session_file_segment(&format!(
-        "kanban__{run_id}__attempt-{attempt}__{epic}__epic.md__{task}"
-    ))
 }
 
 pub(crate) fn build_kanban_session_path(

@@ -24,6 +24,9 @@ DUTY = SHELL.with_name("rh-duty.py")
      {"action": "message", "creatorRequestId": "a" * 32, "role": None, "text": "Questionnaire answers:\nFixture only"}, "ok"),
     ("task-session-close", ["task", "--role", "implementation"], "", {"action": "close", "role": "implementation"}, "closed"),
     ("task-session-close", ["task", "--role", "review"], "", {"action": "close", "role": "review"}, "closed"),
+    ("task-session-close", ["task", "--replaced"], "", {"action": "close-replaced", "transcript": None}, "closed"),
+    ("task-session-close", ["task", "--replaced", "--transcript", "/a path/old.jsonl"], "",
+     {"action": "close-replaced", "transcript": "/a path/old.jsonl"}, "closed"),
     ("task-session-close", ["--creator", "a" * 32], "", {"action": "close", "creatorRequestId": "a" * 32}, "refused"),
     ("task-session-close", ["task"], "", {"action": "close", "role": None}, "unknown"),
     ("duty", ["list"], "", {"action": "duty-list"}, "ok"),
@@ -44,6 +47,9 @@ def test_session_watch_shell_submits_to_live_origin(tmp_path, monkeypatch, comma
     if action["action"] == "close":
         publish(inbox / "session-close.json", {"sessionClose": 1})
         markers.add("session-close.json")
+    if action["action"] == "close-replaced":
+        publish(inbox / "session-close-replaced.json", {"sessionCloseReplaced": 1})
+        markers.add("session-close-replaced.json")
     if command == "duty":
         publish(inbox / "duty.json", {"dutySession": 1})
         markers.add("duty.json")
@@ -111,23 +117,25 @@ def test_old_watch_app_refuses_creator_message_without_submitting(tmp_path, monk
     assert {path.name for path in inbox.iterdir()} == {"capability.json"}
 
 
-@pytest.mark.parametrize("args", [[], ["task", "--creator", "x"], ["--creator", "x", "--role", "planning"], ["task", "--role", "worker"], ["task", "--stdin"]])
+@pytest.mark.parametrize("args", [[], ["task", "--creator", "x"], ["--creator", "x", "--role", "planning"],
+                                  ["task", "--role", "worker"], ["task", "--stdin"],
+                                  ["task", "--role", "implementation", "--replaced"],
+                                  ["--creator", "x", "--replaced"], ["task", "--transcript", "/old.jsonl"]])
 def test_close_rejects_invalid_arguments(args):
     result = subprocess.run([sys.executable, str(CLOSE), *args], capture_output=True, timeout=5)
     assert result.returncode == 2
     assert not result.stdout
 
 
-@pytest.mark.parametrize("creator", [False, True])
-def test_close_checks_capabilities_before_publishing(tmp_path, monkeypatch, creator):
+@pytest.mark.parametrize("args", [["task"], ["--creator", "a" * 32], ["task", "--replaced"]])
+def test_close_checks_capabilities_before_publishing(tmp_path, monkeypatch, args):
     origin = tmp_path.resolve()
     inbox = origin / "session-watch-v1"
     inbox.mkdir()
     publish(inbox / "capability.json", {"taskSessionWatch": 1})
-    if creator:
+    if args != ["task"]:
         publish(inbox / "session-close.json", {"sessionClose": 1})
     monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(origin))
-    args = ["--creator", "a" * 32] if creator else ["task"]
     result = subprocess.run([sys.executable, str(CLOSE), *args], capture_output=True, text=True, timeout=5)
     assert result.returncode == 1
     outcome = json.loads(result.stdout)

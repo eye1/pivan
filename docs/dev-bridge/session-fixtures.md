@@ -212,7 +212,7 @@ then replays one exact `read` of its alpha.ts file in the src directory and thre
 Bash calls (a chain, a pipe into `head` and a failed call) whose live and saved
 results carry estimated `pivanInferredReads` sized from those files. Assert
 Inferred rows for the three skills and all four sources beside the unchanged exact row and
-total, live and after reopen. The real Bash delegate is covered separately by
+total, live and after reopen. Name the fixture session with `/name` before reopening it so you can find it in Resume. The real Bash delegate is covered separately by
 `npm run smoke:tool-log-origin`.
 
 ## Indicators widget evidence fixture

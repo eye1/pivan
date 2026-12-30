@@ -94,6 +94,7 @@ def watch_smoke(workspace, root, message, emit, session, steer_during_hold):
                 "close-creator": ["task-session-close", "--creator", target],
                 "close-planner": ["task-session-close", target, "--role", "planning"],
                 "close-worker": ["task-session-close", target, "--role", "implementation"],
+                "close-replaced": ["task-session-close", target, "--replaced"],
                 "approve-chain": ["task-start", target, "--approve-chain"],
                 "finalize": ["task-message", target, "--role", "implementation", "--stdin"],
                 "review": ["task-start", target, "--review", "--stdin", "--model", "fixture/worker"],

@@ -90,7 +90,7 @@ impl World {
             &mut self.state.0.lock().unwrap(),
             "caller",
             &self.binding,
-            Target {
+            Target::Helper {
                 task: Some(TASK.into()),
                 creator_request_id: None,
                 role: Some(role),
@@ -100,6 +100,65 @@ impl World {
 
     fn watch(&self) {
         super::super::channel::subscribe(&self.binding, TASK).unwrap();
+    }
+
+    fn replaced(&self, transcript: Option<String>) -> Result<Offer, String> {
+        prepare(
+            &mut self.state.0.lock().unwrap(),
+            "caller",
+            &self.binding,
+            Target::Replaced {
+                task: TASK.into(),
+                transcript,
+            },
+        )
+    }
+
+    fn worker_transcript(run: &str) -> String {
+        format!("/kanban__workflow-{run}__attempt-1__E0001-demo__epic.md__T0001-one.jsonl")
+    }
+
+    fn link(&self, sid: &str, controls: Value) {
+        let mut scheduler = controls;
+        scheduler["piSession"] = json!(sid);
+        scheduler["piSessionPath"] = json!(Self::worker_transcript(sid));
+        write_json(
+            &self.workspace.join(TASK).join("kanban.json"),
+            &json!({"scheduler": scheduler}),
+        )
+        .unwrap();
+    }
+
+    fn pair(&mut self) {
+        self.target(|worker| {
+            worker.task_path = None;
+            worker.task_watch.binding.as_mut().unwrap().transcript =
+                Self::worker_transcript("worker");
+        });
+        self.session("follow-up", true);
+        self.state
+            .0
+            .lock()
+            .unwrap()
+            .get_mut("follow-up")
+            .unwrap()
+            .task_watch
+            .binding
+            .as_mut()
+            .unwrap()
+            .transcript = Self::worker_transcript("follow-up");
+        self.link("follow-up", json!({}));
+    }
+
+    fn acknowledge(&self, offer: &Offer, composer_has_input: bool) -> bool {
+        permits(
+            &mut self.state.0.lock().unwrap(),
+            &offer.sid,
+            &Reply {
+                request_id: offer.id.clone(),
+                composer_has_input,
+            },
+        )
     }
 
     fn target(&self, effect: impl FnOnce(&mut PiRpcSessionHandle)) {
@@ -174,13 +233,15 @@ fn restored_worker_matches_the_exact_recorded_transcript_without_a_task_context(
 }
 
 #[test]
-fn refuses_each_native_mechanical_blocker() {
+fn refuses_each_native_mechanical_blocker_for_a_replaced_worker() {
     let _env = crate::test_support::env_guard();
-    let world = World::new();
+    let mut world = World::new();
     let _workspace =
         crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
     world.authorize();
     world.watch();
+    world.pair();
+    let offer = || world.replaced(None);
     for (event, reason) in [
         (
             json!({"type":"agent_start"}),
@@ -204,17 +265,14 @@ fn refuses_each_native_mechanical_blocker() {
         ),
     ] {
         world.observe(event);
-        assert_eq!(world.offer().unwrap_err(), reason);
+        assert_eq!(offer().unwrap_err(), reason);
         world.observe(json!({"type":"compaction_end"}));
         world.observe(json!({"type":"ui_prompt_end"}));
         world.observe(json!({"type":"agent_settled"}));
         world.target(|target| target.notification.question = false);
     }
     world.target(|target| target.task_watch.input_hold = InputHold::InitialPrompt);
-    assert_eq!(
-        world.offer().unwrap_err(),
-        "Session has queued or unsent input"
-    );
+    assert_eq!(offer().unwrap_err(), "Session has queued or unsent input");
     world.target(|target| {
         target.task_watch.input_hold = InputHold::None;
         target.task_watch.queued.push(Queued::Message {
@@ -224,22 +282,31 @@ fn refuses_each_native_mechanical_blocker() {
             yields: false,
         });
     });
-    assert_eq!(
-        world.offer().unwrap_err(),
-        "Session has queued or unsent input"
-    );
+    assert_eq!(offer().unwrap_err(), "Session has queued or unsent input");
     world.target(|target| {
         target.task_watch.queued.clear();
         target.notification.notification_turn = true;
     });
     assert_eq!(
-        world.offer().unwrap_err(),
+        offer().unwrap_err(),
         "Session has an undelivered watch delivery"
     );
     world.target(|target| {
         target.notification.notification_turn = false;
         assert!(target.task_watch.pending_close.is_none());
     });
+    for flag in ["pauseRequested", "stopRequested"] {
+        world.link("follow-up", json!({(flag): true}));
+        assert!(offer().unwrap_err().contains("Stop/Pause"), "{flag}");
+    }
+    world.link("follow-up", json!({}));
+    let offer = offer().unwrap();
+    assert!(!world.acknowledge(&offer, true));
+    assert_eq!(
+        offer.result.try_recv().unwrap(),
+        refused(Some("worker"), "Composer has unsent input")
+    );
+    assert_eq!(world.state.0.lock().unwrap().len(), 3);
 }
 
 #[test]
@@ -342,6 +409,100 @@ fn closes_after_a_questionnaire_reply_and_confirms_only_after_registry_removal()
         closed("worker")
     );
     assert!(super::super::permission::in_scope(&world.binding, TASK).unwrap());
+}
+
+#[test]
+fn replaced_never_falls_back_to_the_current_worker_or_an_unrelated_transcript() {
+    let _env = crate::test_support::env_guard();
+    let mut world = World::new();
+    let _workspace =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
+    world.target(|worker| {
+        worker.task_watch.binding.as_mut().unwrap().transcript = World::worker_transcript("worker");
+    });
+    world.link("worker", json!({}));
+    assert!(world
+        .replaced(None)
+        .unwrap_err()
+        .contains("Only an epic assistant"));
+    world.authorize();
+    assert!(world.replaced(None).unwrap_err().contains("outside"));
+    world.watch();
+    assert!(world
+        .replaced(None)
+        .unwrap_err()
+        .contains("No live replaced worker"));
+    world.pair();
+    world.session("unrelated", false);
+    world.link("worker", json!({}));
+    assert!(world
+        .replaced(None)
+        .unwrap_err()
+        .contains("No live follow-up"));
+    world.link("follow-up", json!({}));
+    world.session("duplicate", true);
+    assert!(world
+        .replaced(None)
+        .unwrap_err()
+        .contains("More than one live implementation"));
+    drop(world.state.0.lock().unwrap().remove("duplicate").unwrap());
+    assert!(world
+        .replaced(Some(World::worker_transcript("follow-up")))
+        .unwrap_err()
+        .contains("No live replaced worker"));
+    assert_eq!(world.offer().unwrap().sid, "follow-up");
+    let offer = world.replaced(None).unwrap();
+    assert_eq!(offer.sid, "worker");
+    let mut handles = world.state.0.lock().unwrap();
+    drop(handles.remove("follow-up").unwrap());
+    drop(handles);
+    assert!(!world.acknowledge(&offer, false));
+    assert!(offer.result.try_recv().unwrap()["reason"]
+        .as_str()
+        .unwrap()
+        .contains("No live follow-up"));
+    assert!(world.state.0.lock().unwrap().contains_key("worker"));
+}
+
+#[test]
+fn duty_must_have_started_the_follow_up_and_closes_only_the_reviewed_transcript() {
+    let _env = crate::test_support::env_guard();
+    let mut world = World::new();
+    let _workspace =
+        crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
+    world.pair();
+    world.session("older", false);
+    crate::duty::open_workspace(&world.binding.workspace).unwrap();
+    let slots = Arc::<crate::duty::Slots>::default();
+    assert!(slots.request(&world.binding.workspace, "E0001"));
+    let lease = slots.admit(&world.binding.workspace, "E0001").unwrap();
+    {
+        let mut handles = world.state.0.lock().unwrap();
+        let older = handles.get_mut("older").unwrap();
+        older.task_watch.binding.as_mut().unwrap().transcript = World::worker_transcript("older");
+        older.notification.question = true;
+        super::super::duty::attach(&mut handles, "caller", lease, Vec::new(), Vec::new());
+    }
+    let exact = || world.replaced(Some(World::worker_transcript("worker")));
+    assert!(exact().unwrap_err().contains("this Duty session started"));
+    super::super::duty::record_started(&mut world.state.0.lock().unwrap(), "caller", "follow-up");
+    assert!(world
+        .offer()
+        .unwrap_err()
+        .contains("closes only its reviewers"));
+    let ambiguous = world.replaced(None).unwrap_err();
+    assert!(
+        ambiguous.contains("--transcript")
+            && ambiguous.contains(&World::worker_transcript("older"))
+    );
+    let offer = exact().unwrap();
+    assert_eq!(offer.sid, "worker");
+    assert!(world.acknowledge(&offer, false));
+    let mut handles = world.state.0.lock().unwrap();
+    confirm_removed(handles.remove("worker").unwrap(), "worker");
+    assert_eq!(offer.result.try_recv().unwrap(), closed("worker"));
+    assert!(handles["follow-up"].task_path.is_some());
+    assert!(handles.contains_key("older"));
 }
 
 #[test]

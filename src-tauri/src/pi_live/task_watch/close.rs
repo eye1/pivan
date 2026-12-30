@@ -17,10 +17,16 @@ use tauri::{Emitter, Runtime};
 const WAIT: Duration = Duration::from_secs(10);
 type Handles = HashMap<String, PiRpcSessionHandle>;
 
-pub(super) struct Target {
-    pub(super) task: Option<String>,
-    pub(super) creator_request_id: Option<String>,
-    pub(super) role: Option<Role>,
+pub(super) enum Target {
+    Helper {
+        task: Option<String>,
+        creator_request_id: Option<String>,
+        role: Option<Role>,
+    },
+    Replaced {
+        task: String,
+        transcript: Option<String>,
+    },
 }
 
 pub(super) struct Pending {

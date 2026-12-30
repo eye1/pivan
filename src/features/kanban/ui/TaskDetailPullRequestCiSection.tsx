@@ -90,13 +90,11 @@ function GitHubPullRequestState({
 function PrMeasurement({
   initiallyOpen,
   summary,
-  openSummary = summary,
   children,
   className = "",
 }: {
   initiallyOpen: boolean;
   summary: ReactNode;
-  openSummary?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -110,7 +108,7 @@ function PrMeasurement({
           setManualOpen(!open);
         }}
       >
-        {open ? openSummary : summary}
+        {summary}
       </summary>
       {(open || manualOpen !== undefined) && children}
     </details>
@@ -165,7 +163,6 @@ function RecordedCiTime({
       initiallyOpen={false}
       className={className}
       summary={compact ? <TaskCiTime totals={totals} /> : summary}
-      openSummary={compact ? undefined : "CI time"}
     >
       {!compact && <CiTimeFigures totals={totals} />}
       <ul className="pr-ci-time-runs" aria-label="CI run attempts">
@@ -319,10 +316,14 @@ function PullRequestEvidenceList({
   prChecks?: PullRequestStateChecks;
   showMeasurements: boolean;
 }) {
-  const multipleRepos = repositoryRecords.filter((repo) => repo.pullRequests.length > 0).length > 1;
+  const prRepoNames = new Set(
+    repositoryRecords.filter((repo) => repo.pullRequests.length > 0).map((repo) => repo.repoLabel),
+  );
+  const multipleRepos = prRepoNames.size > 1;
   return (
     <ul
       className="kanban-detail-list kanban-frame kanban-pr-ci-evidence-list"
+      role="list"
       aria-label="Repository PR and CI evidence"
     >
       {repositoryRecords.flatMap((repo) =>

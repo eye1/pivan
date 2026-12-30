@@ -8,7 +8,8 @@ use super::{
     store, task_reference, Binding, PiRpcSessionHandle, Role, WatchSession,
 };
 use crate::duty::work;
-use pivan_domain::duty::{check_start, may_close, ItemState, StartTarget};
+use pivan_domain::duty::{check_start, may_close, CloseTarget, ItemState, StartTarget};
+use pivan_domain::task::worker_transcript::is_earlier_worker_than;
 use pivan_domain::task_authority::{CoordinatorGrant as Grant, StartRequest};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -110,7 +111,17 @@ impl<'a> Caller<'a> {
         binding: &Binding,
         target: &Target,
     ) -> Result<&'h str, String> {
-        let sid = match (&target.task, &target.creator_request_id, target.role) {
+        let (task, creator_request_id, role) = match target {
+            Target::Helper {
+                task,
+                creator_request_id,
+                role,
+            } => (task, creator_request_id, *role),
+            Target::Replaced { task, transcript } => {
+                return self.replaced_target(handles, binding, task, transcript.as_deref());
+            }
+        };
+        let sid = match (task, creator_request_id, role) {
             (Some(task), None, role) => {
                 let workspace = Path::new(&binding.workspace);
                 let task = task_reference(workspace, task, true)?;
@@ -148,7 +159,7 @@ impl<'a> Caller<'a> {
                 .watch_role();
             let ours =
                 duty.started(sid) || care::duty_cares_for(handles, binding, duty.epic(), sid);
-            if !may_close(role, ours) {
+            if !may_close(CloseTarget::Helper(role), ours) {
                 return Err(
                     "A duty session closes only its reviewers, friction sessions, creators and planners it looks after"
                         .into(),
@@ -156,6 +167,78 @@ impl<'a> Caller<'a> {
             }
         }
         Ok(sid)
+    }
+
+    fn replaced_target<'h>(
+        &self,
+        handles: &'h Handles,
+        binding: &Binding,
+        task: &str,
+        transcript: Option<&str>,
+    ) -> Result<&'h str, String> {
+        let workspace = Path::new(&binding.workspace);
+        let task = task_reference(workspace, task, true)?;
+        self.check_task(binding, &task)?;
+        let task_path = workspace.join(&task);
+        let task_path = task_path.to_str().ok_or("Invalid target task path")?;
+        crate::task_start::check_worker_controls(task_path)?;
+        let no_follow_up = || "No live follow-up worker holds that task".to_owned();
+        let Some((_, Some(recorded))) = crate::task_start::recorded_worker_link(task_path) else {
+            return Err(no_follow_up());
+        };
+        let follow_up = on_task(
+            handles,
+            binding,
+            &task,
+            Some(Role::Implementation),
+            None,
+            |_| true,
+        )
+        .map_err(|reason| {
+            if reason.starts_with("No live session") {
+                no_follow_up()
+            } else {
+                "More than one live implementation worker holds that task".into()
+            }
+        })?;
+        if handles[follow_up]
+            .task_watch
+            .binding()
+            .map(|live| live.transcript.as_str())
+            != Some(recorded.as_str())
+        {
+            return Err(no_follow_up());
+        }
+        if self
+            .duty
+            .is_some_and(|duty| !may_close(CloseTarget::ReplacedWorker, duty.started(follow_up)))
+        {
+            return Err("Duty can close a replaced worker only if this Duty session started the live follow-up".into());
+        }
+        let mut candidates = handles.iter().filter_map(|(id, handle)| {
+            let live = handle.task_watch.binding()?;
+            (id != follow_up
+                && handle.task_path.is_none()
+                && handle.watch_role() == Role::Implementation
+                && live.workspace == binding.workspace
+                && transcript.is_none_or(|path| path == live.transcript)
+                && is_earlier_worker_than(task_path, &live.transcript, &recorded))
+            .then_some((id.as_str(), live.transcript.as_str()))
+        });
+        let Some((id, first)) = candidates.next() else {
+            return Err("No live replaced worker matches that task and transcript".into());
+        };
+        if let Some((_, second)) = candidates.next() {
+            if transcript.is_some() {
+                return Err("More than one live tab has that transcript; leave them open or close the exact tab manually".into());
+            }
+            let mut paths = vec![first, second];
+            paths.extend(candidates.map(|(_, path)| path));
+            paths.sort_unstable();
+            paths.dedup();
+            return Err(format!("More than one live replaced worker; read its final reply and select one with --transcript. Candidates: {paths:?}"));
+        }
+        Ok(id)
     }
 }
 
