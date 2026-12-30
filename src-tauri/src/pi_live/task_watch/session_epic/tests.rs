@@ -251,9 +251,11 @@ fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_cha
     };
     assert!(link(&duty, &page).unwrap_err().contains("duty session"));
     assert_eq!(projected(&duty), None);
-    assert!(on_duty(&workspace.join("epics/E0002-other/briefs/other.md"))
-        .unwrap_err()
-        .contains("directly inside"));
+    assert!(
+        on_duty(&workspace.join("epics/E0002-other/briefs/other.md"))
+            .unwrap_err()
+            .contains("directly inside")
+    );
     assert_eq!(on_duty(&page).unwrap(), Some(page.clone()));
     assert_eq!(projected(&duty), Some(page));
     assert!(pi_session_grouping::link_brief(

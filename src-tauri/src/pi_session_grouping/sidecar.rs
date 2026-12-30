@@ -44,7 +44,10 @@ impl SavedEnvelope {
             .brief_file
             .as_deref()
             .filter(|name| valid_brief_file(name))?;
-        if !matches!(self.display_type, Some(DisplayType::Epic | DisplayType::Duty)) {
+        if !matches!(
+            self.display_type,
+            Some(DisplayType::Epic | DisplayType::Duty)
+        ) {
             return None;
         }
         Some(
