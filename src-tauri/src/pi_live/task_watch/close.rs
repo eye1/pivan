@@ -65,8 +65,8 @@ pub(super) fn prepare(
     let caller = handles
         .get(caller_sid)
         .ok_or("Calling session is no longer live")?;
-    let permission = Caller::of(caller)
-        .ok_or_else(|| refusal(caller, "Only an epic assistant can close other sessions."))?;
+    let permission =
+        Caller::of(caller).ok_or("Only an epic assistant can close other sessions.")?;
     let sid = permission
         .close_target(handles, binding, &target)?
         .to_owned();
@@ -109,14 +109,6 @@ pub(super) fn prepare(
         deadline,
         result: receive,
     })
-}
-
-fn refusal(caller: &PiRpcSessionHandle, assistant: &str) -> String {
-    if caller.task_watch.duty.is_some() {
-        "Duty is off for this epic or this session was stopped. Nothing was closed.".into()
-    } else {
-        assistant.into()
-    }
 }
 
 pub(super) fn worker_controls(handle: &PiRpcSessionHandle) -> Result<(), String> {
@@ -267,12 +259,7 @@ pub(crate) fn permits(handles: &mut Handles, sid: &str, reply: &Reply) -> bool {
         }
         let permission = Caller::of(caller)
             .filter(|caller| caller.grant.grant_id == pending.grant)
-            .ok_or_else(|| {
-                refusal(
-                    caller,
-                    "This session's conversation changed; nothing was closed",
-                )
-            })?;
+            .ok_or("This session's conversation changed; nothing was closed")?;
         if permission.close_target(handles, &pending.binding, &pending.target)? != sid {
             return Err("Target session changed".into());
         }

@@ -23,25 +23,15 @@ pub(super) struct Taken {
     pub(super) moved: bool,
 }
 
-enum DutyTab {
-    Live(String),
-    Stopped,
-    Closed,
-}
-
-fn duty_tab(handles: &Handles, workspace: &str, epic: &str) -> DutyTab {
-    handles
-        .values()
-        .find_map(|handle| {
-            let duty = handle.task_watch.duty.as_deref()?;
-            (duty.workspace() == workspace && duty.epic() == epic).then(|| {
-                match handle.task_watch.binding() {
-                    Some(binding) if !duty.stopped() => DutyTab::Live(binding.transcript.clone()),
-                    _ => DutyTab::Stopped,
-                }
-            })
-        })
-        .unwrap_or(DutyTab::Closed)
+/// The conversation of the session that is on duty for the epic.
+fn on_duty(handles: &Handles, workspace: &str, epic: &str) -> Option<String> {
+    handles.values().find_map(|handle| {
+        let duty = handle.task_watch.duty.as_deref()?;
+        (duty.workspace() == workspace && duty.epic() == epic)
+            .then(|| handle.task_watch.binding())
+            .flatten()
+            .map(|binding| binding.transcript.clone())
+    })
 }
 
 pub(super) fn picked_up(workspace: &str, care: &Care) -> bool {
@@ -79,14 +69,10 @@ pub(super) fn listener(handles: &Handles, planner: &Binding) -> Result<Option<Li
     let target = if assistant_is_live {
         Some(watcher.clone())
     } else if picked_up(workspace, &care) {
-        Some(match duty_tab(handles, workspace, &care.epic) {
-            DutyTab::Live(transcript) => transcript,
-            DutyTab::Stopped => Care::duty_watcher(&care.epic),
-            DutyTab::Closed => {
-                waiting_epic = Some(care.epic.clone());
-                Care::duty_watcher(&care.epic)
-            }
-        })
+        Some(on_duty(handles, workspace, &care.epic).unwrap_or_else(|| {
+            waiting_epic = Some(care.epic.clone());
+            Care::duty_watcher(&care.epic)
+        }))
     } else {
         (!held_by_duty).then(|| watcher.clone())
     };
@@ -159,31 +145,6 @@ pub(super) fn take(store: &Path, workspace: &str, epic: &str, duty: &str) -> Res
         creators: held.into_iter().map(|(creator, _)| creator).collect(),
         moved,
     })
-}
-
-pub(super) fn duty_cares_for(
-    handles: &Handles,
-    duty: &Binding,
-    epic: &str,
-    session_id: &str,
-) -> bool {
-    let Some(planner) = handles
-        .get(session_id)
-        .filter(|handle| !handle.watch_role().is_side_session())
-        .and_then(|handle| handle.task_watch.binding())
-        .filter(|binding| binding.workspace == duty.workspace)
-    else {
-        return false;
-    };
-    store::read(&duty.store, &duty.workspace, |w| {
-        w.care(&planner.transcript).is_some_and(|(care, watcher)| {
-            care.epic == epic
-                && watcher == duty.transcript
-                && care.held_by_duty(watcher)
-                && picked_up(&duty.workspace, care)
-        })
-    })
-    .unwrap_or(false)
 }
 
 pub(super) fn planner<'a>(

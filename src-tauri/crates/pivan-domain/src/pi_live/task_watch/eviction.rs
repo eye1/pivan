@@ -322,7 +322,33 @@ impl<'a, F: Facts> Edit<'a, F> {
     pub fn hand_over(&mut self, creator: &str, watcher: &str) {
         self.protected.creators.insert(creator.into());
         self.protected.live.insert(watcher.into());
+        let prior = self.watches.delegated_creators.get(creator).cloned();
         self.watches.hand_over(creator, watcher);
+        if let Some(prior) = prior.filter(|prior| prior != watcher) {
+            self.move_watches(creator, &prior, watcher);
+        }
+    }
+
+    /// A Duty conversation that takes a planner over also watches what it published.
+    fn move_watches(&mut self, creator: &str, from: &str, to: &str) {
+        let claimed = self
+            .watches
+            .looked_after
+            .get(creator)
+            .is_some_and(|care| !care.unclaimed(to));
+        if !claimed || self.watches.creators_without_watch.contains(creator) {
+            return;
+        }
+        let tasks: Vec<String> = self
+            .watches
+            .published_by(creator)
+            .map(str::to_owned)
+            .collect();
+        for task in &tasks {
+            self.watches.remove_watch(task, from);
+            // A full store keeps the handover; Duty watches the task when it next hears of it.
+            let _ = self.subscribe(task, to);
+        }
     }
 
     pub fn finish_ready(&mut self, task: &str, identity: &str, event: IdleEvent) -> Option<String> {

@@ -18,7 +18,7 @@ static NOTIFIER: OnceLock<Box<dyn Fn(Trigger) + Send + Sync>> = OnceLock::new();
 pub(crate) enum Trigger {
     AllEpics,
     DecisionsChanged,
-    PlannerWaiting {
+    EpicWork {
         workspace: String,
         epic: String,
     },

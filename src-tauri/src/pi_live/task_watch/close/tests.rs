@@ -465,47 +465,6 @@ fn replaced_never_falls_back_to_the_current_worker_or_an_unrelated_transcript() 
 }
 
 #[test]
-fn duty_must_have_started_the_follow_up_and_closes_only_the_reviewed_transcript() {
-    let _env = crate::test_support::env_guard();
-    let mut world = World::new();
-    let _workspace =
-        crate::test_support::IsolatedWorkspaceRootGuard::set(&world.workspace, &world.workspace);
-    world.pair();
-    world.session("older", false);
-    crate::duty::open_workspace(&world.binding.workspace).unwrap();
-    let slots = Arc::<crate::duty::Slots>::default();
-    assert!(slots.request(&world.binding.workspace, "E0001"));
-    let lease = slots.admit(&world.binding.workspace, "E0001").unwrap();
-    {
-        let mut handles = world.state.0.lock().unwrap();
-        let older = handles.get_mut("older").unwrap();
-        older.task_watch.binding.as_mut().unwrap().transcript = World::worker_transcript("older");
-        older.notification.question = true;
-        super::super::duty::attach(&mut handles, "caller", lease, Vec::new(), Vec::new());
-    }
-    let exact = || world.replaced(Some(World::worker_transcript("worker")));
-    assert!(exact().unwrap_err().contains("this Duty session started"));
-    super::super::duty::record_started(&mut world.state.0.lock().unwrap(), "caller", "follow-up");
-    assert!(world
-        .offer()
-        .unwrap_err()
-        .contains("closes only its reviewers"));
-    let ambiguous = world.replaced(None).unwrap_err();
-    assert!(
-        ambiguous.contains("--transcript")
-            && ambiguous.contains(&World::worker_transcript("older"))
-    );
-    let offer = exact().unwrap();
-    assert_eq!(offer.sid, "worker");
-    assert!(world.acknowledge(&offer, false));
-    let mut handles = world.state.0.lock().unwrap();
-    confirm_removed(handles.remove("worker").unwrap(), "worker");
-    assert_eq!(offer.result.try_recv().unwrap(), closed("worker"));
-    assert!(handles["follow-up"].task_path.is_some());
-    assert!(handles.contains_key("older"));
-}
-
-#[test]
 fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
     let _env = crate::test_support::env_guard();
     let world = World::new();
@@ -533,46 +492,5 @@ fn a_grant_ending_between_offer_and_acknowledgement_refuses_the_close() {
     answer(
         &offer,
         "This session's conversation changed; nothing was closed",
-    );
-
-    crate::duty::open_workspace(&world.binding.workspace).unwrap();
-    let slots = Arc::<crate::duty::Slots>::default();
-    assert!(slots.request(&world.binding.workspace, "E0001"));
-    let lease = slots.admit(&world.binding.workspace, "E0001").unwrap();
-    let closed_at = chrono::Utc::now() + chrono::Duration::seconds(5);
-    fs::write(
-        world.workspace.join(TASK).join("checklist.md"),
-        format!(
-            "## Status: ✅ Done\n**Closed at:** {}\n",
-            closed_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-        ),
-    )
-    .unwrap();
-    world
-        .state
-        .0
-        .lock()
-        .unwrap()
-        .get_mut("caller")
-        .unwrap()
-        .task_watch
-        .display_type = None;
-    super::super::duty::attach(
-        &mut world.state.0.lock().unwrap(),
-        "caller",
-        lease,
-        Vec::new(),
-        Vec::new(),
-    );
-    world.target(|target| {
-        target.task_watch.display_type =
-            Some(pivan_domain::pi_history::PiSessionDisplayType::Reviewer)
-    });
-    super::super::duty::record_started(&mut world.state.0.lock().unwrap(), "caller", "worker");
-    let offer = world.offer_to(Role::Review).unwrap();
-    crate::duty::set_enabled(Some(&world.binding.workspace), false).unwrap();
-    answer(
-        &offer,
-        "Duty is off for this epic or this session was stopped. Nothing was closed.",
     );
 }

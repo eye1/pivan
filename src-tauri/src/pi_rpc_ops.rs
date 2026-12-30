@@ -129,7 +129,6 @@ impl PiRpcSessionHandle {
     }
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
-        self.task_watch.stop_duty();
         drop(self.cancel_successor());
         let payload = serde_json::json!({"type": "abort"});
         if let Ok(mut recovery) = self.recovery.lock() {

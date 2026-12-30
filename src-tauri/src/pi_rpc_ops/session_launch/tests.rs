@@ -124,3 +124,33 @@ fn a_start_successor_repair_or_creator_launch_is_never_an_epic_assistant() {
         }
     }
 }
+
+#[test]
+fn a_reopened_duty_conversation_is_on_duty_when_its_epic_has_no_other() {
+    let saved = Saved::new();
+    fs::create_dir_all(saved.workspace.join("epics/E0001-demo")).unwrap();
+    let conversation = |id: &str, kind, epic: &str| {
+        let path = saved.conversation(id, None);
+        let mut grouping = LiveGrouping::default();
+        grouping.display_type(Some(kind));
+        grouping.context(Some(epic.into()), true);
+        grouping
+            .observe(saved.workspace.to_str().unwrap(), &path)
+            .unwrap();
+        path
+    };
+    let duty = conversation("duty", Duty, "E0001");
+    let assistant = conversation("assistant", Epic, "E0001");
+    let resume = |path: &str| resume_duty(LaunchOrigin::Ordinary, Some(path), &saved.workspace);
+
+    assert!(resume(&assistant).is_none());
+    assert!(resume_duty(LaunchOrigin::Successor("next"), Some(&duty), &saved.workspace).is_none());
+    let held = resume(&duty).unwrap();
+    assert!(resume(&duty).is_none(), "the place is taken");
+    let mut held = held;
+    held.keep();
+    drop(held);
+
+    fs::remove_dir(saved.workspace.join("epics/E0001-demo")).unwrap();
+    assert!(resume(&duty).is_none(), "the epic is unknown");
+}

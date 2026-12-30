@@ -145,13 +145,6 @@ impl Channel {
                     .into(),
             );
         }
-        if coordinator.is_none()
-            && (request.action == "start" || request.side_session_action().is_some())
-        {
-            if let Some(watch) = watch {
-                watch.check_named(&request.target)?;
-            }
-        }
         let mut evidence = NativeStart::new(workspace, &self.directory);
         let check_scope = |task: &str| watch.ok_or("No live coordinator")?.check_scope(task);
         if coordinator.is_some() {
@@ -359,12 +352,6 @@ impl Channel {
             fields.insert("reviewRequest".into(), json!(text));
         }
         Ok(result)
-    }
-
-    pub(crate) fn operator_named(&self, id: &str) -> bool {
-        self.attempts
-            .get(id)
-            .is_some_and(|attempt| attempt.coordinator.is_none())
     }
 
     pub(crate) fn coordinator_choices_pending(&self, id: &str) -> bool {

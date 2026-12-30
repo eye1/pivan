@@ -87,13 +87,13 @@ pub(crate) struct WatchSession {
     pub(crate) launch_model_pending: bool,
     channel: Option<channel::Listener>,
     pending_close: Option<close::Pending>,
-    duty_changed: Option<Box<dyn Fn() + Send + Sync>>,
     operator: operator::OperatorInput,
 }
 
 struct Left {
     transcript: String,
     copies_only: bool,
+    on_duty: bool,
 }
 
 #[derive(Clone)]
@@ -129,16 +129,21 @@ impl WatchSession {
         Ok(())
     }
 
-    fn assistant(&self) -> Option<&CoordinatorGrant> {
-        self.grant.as_ref().filter(|_| {
-            self.display_type == Some(PiSessionDisplayType::Epic) && self.binding().is_some()
-        })
+    /// The rights of an epic assistant; `duty` only labels what it sends.
+    fn assistant(&self) -> Option<CoordinatorGrant> {
+        let kind = self.display_type.filter(|kind| kind.is_assistant())?;
+        self.binding()?;
+        let mut grant = self.grant.clone()?;
+        grant.duty = kind == PiSessionDisplayType::Duty;
+        Some(grant)
     }
 
-    fn duty_changed(&self) {
-        if let Some(changed) = &self.duty_changed {
-            changed();
-        }
+    /// Whether this is an assistant that counts beside the session on duty.
+    fn beside_duty(&self) -> bool {
+        self.duty.is_none()
+            && self
+                .display_type
+                .is_some_and(PiSessionDisplayType::is_assistant)
     }
 
     pub(super) fn leaving(&mut self, copy: bool) {
@@ -151,14 +156,13 @@ impl WatchSession {
                     self.left = Some(Left {
                         transcript,
                         copies_only: copy,
+                        on_duty: self.duty.is_some(),
                     });
                 }
             }
         }
         self.identity_probe = None;
-        if self.duty.take().is_some() {
-            self.duty_changed();
-        }
+        self.duty = None;
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.operator = operator::OperatorInput::default();
@@ -195,7 +199,10 @@ impl WatchSession {
         let Some(left) = left.filter(|left| left.transcript != transcript) else {
             return;
         };
-        let assisted = self.display_type == Some(PiSessionDisplayType::Epic);
+        let assisted = !left.on_duty
+            && self
+                .display_type
+                .is_some_and(PiSessionDisplayType::is_assistant);
         if !left.copies_only {
             let saved = crate::pi_session_grouping::saved_display_type(
                 Path::new(transcript),
@@ -226,7 +233,7 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
-        if self.display_type == Some(PiSessionDisplayType::Epic) {
+        if self.beside_duty() {
             crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }
         if self.display_type == Some(PiSessionDisplayType::Creator) {
@@ -363,14 +370,21 @@ pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, e
 
 pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: &str) {
     let duty_lease = startup.duty.take();
-    let duty_items = duty_lease.as_ref().map(|lease| {
-        crate::duty::on_since(&lease.workspace).map_or_else(Vec::new, |since| {
-            crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
-        })
-    });
-    let duty_runs = duty_lease.as_ref().map_or_else(Vec::new, |lease| {
-        crate::duty::runs::items_or_report(&lease.workspace, &lease.epic)
-    });
+    // A resumed Duty conversation has no initial prompt and hears of open work as a notice.
+    let resumed = startup.session_file_path.is_some();
+    let resumed_epic = duty_lease
+        .as_ref()
+        .filter(|_| resumed)
+        .map(|lease| (lease.workspace.clone(), lease.epic.clone()));
+    let fresh_work = duty_lease
+        .as_ref()
+        .filter(|_| !resumed)
+        .map(|lease| duty::Work {
+            items: crate::duty::on_since(&lease.workspace).map_or_else(Vec::new, |since| {
+                crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
+            }),
+            runs: crate::duty::runs::items_or_report(&lease.workspace, &lease.epic),
+        });
     let emitter = EventLoopEmitter::new(
         startup.app_handle.clone(),
         startup.session_id.to_owned(),
@@ -397,25 +411,16 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         handle
             .task_watch
             .configure(startup.session_id, &startup.workspace_root, transcript)?;
-        handle.task_watch.duty_changed = Some(duty::changed_notifier(
-            startup.app_handle.clone(),
-            startup.session_id.to_owned(),
-        ));
         handle.task_watch.input_hold = if coordinator_selection_pending {
             InputHold::CoordinatorSelection
-        } else if startup.session_prompt.is_some() || duty_lease.is_some() {
+        } else if startup.session_prompt.is_some() || fresh_work.is_some() {
             InputHold::InitialPrompt
         } else {
             InputHold::None
         };
-        if let LaunchOrigin::TaskStart(claim) | LaunchOrigin::Creator(claim) = startup.origin {
-            duty::record_started(&mut handles, &claim.session_id, startup.session_id);
-        }
-        if let Some((lease, items)) = duty_lease.zip(duty_items) {
-            duty::attach(&mut handles, startup.session_id, lease, items, duty_runs);
-            if let Some(handle) = handles.get(startup.session_id) {
-                handle.task_watch.duty_changed();
-            }
+        if let Some(mut lease) = duty_lease {
+            lease.keep();
+            duty::attach(&mut handles, startup.session_id, lease, fresh_work);
         }
         if let LaunchOrigin::Creator(claim) = startup.origin {
             let binding = handles.get(&claim.session_id).and_then(|origin| {
@@ -448,6 +453,9 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         diagnostic(&emitter, startup.session_id, error);
     }
     schedule(&startup.state, &emitter, startup.session_id);
+    if let Some((workspace, epic)) = resumed_epic {
+        crate::duty::trigger(crate::duty::Trigger::EpicWork { workspace, epic });
+    }
 }
 
 pub(crate) fn release_launch_model_hold<R: Runtime>(
@@ -711,7 +719,7 @@ fn route_idle(
     let retained = deliver_idle(&mut handles, sid, &binding, subscribers, &event, &mut wake);
     drop(handles);
     if let Some(epic) = listener.and_then(|listener| listener.waiting_epic) {
-        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
+        crate::duty::trigger(crate::duty::Trigger::EpicWork {
             workspace: binding.workspace,
             epic,
         });

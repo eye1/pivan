@@ -35,7 +35,6 @@ pub(crate) struct LiveOwner {
 pub(crate) trait CoordinatorAuthority {
     fn authorize(&self, request: &Request) -> Result<CoordinatorGrant, String>;
     fn check_scope(&self, task: &str) -> Result<(), String>;
-    fn check_named(&self, task: &str) -> Result<(), String>;
     fn earlier_worker(&self, task: &str) -> Option<EarlierWorker>;
     fn live_owner(&self, task: &str) -> Option<LiveOwner>;
     fn live_side_session(&self, task: &str, action: &str) -> Option<LiveOwner>;

@@ -43,7 +43,7 @@ fn copies_saved_grouping_only_after_a_current_success_and_new_path() {
     }));
     snapshot(&mut original, &source);
     assert_eq!(
-        crate::pi_session_grouping::link_brief(&source, &workspace, &brief, false).unwrap(),
+        crate::pi_session_grouping::link_brief(&source, &workspace, &brief).unwrap(),
         Some(brief.clone())
     );
     let groups = crate::pi_history::pi_agent_dir().join("pivan-session-groups");

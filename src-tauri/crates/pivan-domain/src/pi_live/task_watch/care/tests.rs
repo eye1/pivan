@@ -121,3 +121,20 @@ fn a_later_turn_and_an_undelivered_plan_ready_notice_do_not_replace_each_other()
     watches.retain(&duty, turn("task", None, "normal", "latest"));
     assert_eq!(pending(&watches, &duty), ["ready", "latest"]);
 }
+
+#[test]
+fn a_duty_conversation_that_takes_a_planner_over_watches_what_it_published() {
+    let placeholder = Care::duty_watcher("E0001");
+    let mut watches = looked_after(None, &placeholder);
+    watches.bind_creator(PLANNER, "task", "identity").unwrap();
+    for (watcher, watching) in [
+        ("/first", vec!["/first"]),
+        (placeholder.as_str(), vec!["/first"]),
+        ("/second", vec!["/first", "/second"]),
+        ("/third", vec!["/first", "/third"]),
+    ] {
+        Edit::new(&mut watches, &mut Kept).hand_over(PLANNER, watcher);
+        let subscribers: Vec<_> = watches.subscribers("task").collect();
+        assert_eq!(subscribers, watching, "{watcher}");
+    }
+}

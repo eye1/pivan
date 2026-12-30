@@ -39,3 +39,21 @@ fn malformed_items_do_not_project_partial_deliveries() {
     assert!(parse(SESSION_DELIVERY_HEADER).is_none());
     assert!(parse(&format!("ordinary prompt\n{heading}\n{valid}")).is_none());
 }
+
+#[test]
+fn a_duty_decision_reads_the_same_under_its_current_and_earlier_header() {
+    for heading in [
+        "Operator decision via duty session S:",
+        "Decision from duty session S:",
+    ] {
+        let prompt = format!("{SESSION_DELIVERY_HEADER}\n{heading}\n{{\"text\":\"Ready\"}}\n");
+        let parsed = parse(&prompt).unwrap();
+        assert!(
+            matches!(
+                &parsed.inputs[..],
+                [SessionInput::Message { sender, decision: true, duty: true, .. }] if sender == "S"
+            ),
+            "{heading}"
+        );
+    }
+}

@@ -535,14 +535,6 @@ pub(crate) fn pi_rpc_send_answer(
     handle.send_answer(&question_id, &value)
 }
 
-#[tauri::command(async)]
-pub(crate) fn pi_rpc_duty_session(
-    session_id: String,
-    state: State<RpcGlobalState>,
-) -> Result<Option<crate::pi_rpc_ops::task_watch::duty::SessionState>, String> {
-    crate::pi_rpc_ops::task_watch::duty::session_state(&session_id, &state)
-}
-
 #[tauri::command]
 pub(crate) fn pi_rpc_send_abort(
     session_id: String,

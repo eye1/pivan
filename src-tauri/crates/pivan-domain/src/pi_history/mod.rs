@@ -28,6 +28,11 @@ pub enum PiSessionDisplayType {
 }
 
 impl PiSessionDisplayType {
+    /// Epic assistants, including the one Pivan starts for Duty.
+    pub fn is_assistant(self) -> bool {
+        matches!(self, Self::Epic | Self::Duty)
+    }
+
     pub fn side_session_role(self) -> Option<crate::session_idle::Role> {
         use crate::session_idle::Role;
         match self {

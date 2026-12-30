@@ -21,15 +21,6 @@ pub(super) struct Candidate {
     planner_session_path: String,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Admission<'a> {
-    List,
-    Root,
-    Member,
-    Spawn(&'a str),
-}
-
-#[derive(Clone)]
 pub(super) struct Live {
     coordinators: BTreeSet<String>,
     busy_planners: BTreeSet<String>,
@@ -63,7 +54,7 @@ impl Live {
     }
 }
 
-fn untouched(metadata: &Value, mode: Admission<'_>) -> bool {
+fn untouched(metadata: &Value) -> bool {
     if metadata.get("schemaVersion").and_then(Value::as_u64) != Some(1)
         || metadata
             .get("implementationStartedAt")
@@ -76,20 +67,6 @@ fn untouched(metadata: &Value, mode: Admission<'_>) -> bool {
             .any(|key| metadata.pointer(key).and_then(Value::as_bool) == Some(true))
     {
         return false;
-    }
-    if let Admission::Spawn(rpc) = mode {
-        return metadata
-            .pointer("/scheduler/runState")
-            .and_then(Value::as_str)
-            == Some("preflight")
-            && metadata
-                .pointer("/scheduler/piSession")
-                .and_then(Value::as_str)
-                == Some(rpc)
-            && metadata
-                .pointer("/scheduler/attempt")
-                .and_then(Value::as_u64)
-                == Some(1);
     }
     [
         "/scheduler/runId",
@@ -108,13 +85,12 @@ fn untouched(metadata: &Value, mode: Admission<'_>) -> bool {
         )
 }
 
-pub(super) fn eligible(
+fn eligible(
     workspace: &Path,
     watches: &Watches,
     live: &Live,
     task: &str,
     since: i64,
-    mode: Admission<'_>,
 ) -> Option<Candidate> {
     let publication = watches.publication(task)?;
     if publication.opted_in_at? <= since
@@ -132,13 +108,10 @@ pub(super) fn eligible(
         return None;
     }
     let checklist = work::read_optional(&path.join("checklist.md")).ok()??;
-    if !autostart_packet(&checklist, matches!(mode, Admission::Member))
-        || !untouched(&facts::read_kanban(&path)?, mode)
-    {
+    if !autostart_packet(&checklist) || !untouched(&facts::read_kanban(&path)?) {
         return None;
     }
-    if matches!(mode, Admission::List)
-        && start_held(
+    if start_held(
             &work::read_optional(&path.join("trace.md"))
                 .ok()?
                 .unwrap_or_default(),
@@ -192,14 +165,7 @@ fn listed(live: &Live, path: &Path, workspace: &str, epic: &str, since: i64) -> 
             .autostarts()
             .filter(|(task, _)| work::epic_of(task) == Some(epic))
             .filter_map(|(task, _)| {
-                eligible(
-                    Path::new(workspace),
-                    watches,
-                    live,
-                    task,
-                    since,
-                    Admission::List,
-                )
+                eligible(Path::new(workspace), watches, live, task, since)
             })
             .collect()
     })

@@ -18,6 +18,11 @@ impl Care {
     pub fn held_by_duty(&self, watcher: &str) -> bool {
         self.assistant.as_deref() != Some(watcher)
     }
+
+    /// Held for a Duty conversation that does not exist yet.
+    pub fn unclaimed(&self, watcher: &str) -> bool {
+        watcher == Self::duty_watcher(&self.epic)
+    }
 }
 
 impl Watches {
