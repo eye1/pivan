@@ -124,7 +124,7 @@ fn drop_held(handles: &mut Handles, sid: &str, why: &str) -> Vec<String> {
             senders.push(sender.clone());
             false
         }
-        _ => true,
+        Queued::Message { .. } | Queued::Event(_) | Queued::Notice(_) => true,
     });
     senders.sort();
     senders.dedup();
