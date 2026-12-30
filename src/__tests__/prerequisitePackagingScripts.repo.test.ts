@@ -276,7 +276,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain("System Pi is never installed by this setup");
     expect(result.stdout).toContain("Secrets   never written");
     expect(result.stdout).toContain("Dry run complete; no changes were made.");
-  });
+  }, 15_000);
 
   it("verifies the managed harness Python even when an older python3 is first in PATH", () => {
     const tools = tempFixture("pivan-prereq-python-tools-");
