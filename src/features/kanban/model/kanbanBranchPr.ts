@@ -59,11 +59,6 @@ export function prCiToneClass(label: string): string {
   return "kanban-pr-ci";
 }
 
-function sentenceCase(value: string) {
-  const lower = value.trim().toLowerCase();
-  return lower ? `${lower[0].toUpperCase()}${lower.slice(1)}` : value;
-}
-
 function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
@@ -113,7 +108,7 @@ function repositoryRecord(
       href: pr.url,
       numberLabel: pr.number ? `#${pr.number}` : "—",
       correlationLabel: pr.number ? `#${pr.number}` : `PR ${index + 1}`,
-      stateLabel: pr.state ? sentenceCase(pr.state) : "Not recorded",
+      stateLabel: pr.state ?? "Not recorded",
       ciLabel: pr.ci ?? "Not recorded",
       openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
       changeSize: parseRecordedChangeSize(pr.changeSize) ?? null,

@@ -266,6 +266,11 @@ function TaskResults({
   );
 }
 
+function sentenceCase(value: string) {
+  const lower = value.trim().toLowerCase();
+  return lower ? `${lower[0].toUpperCase()}${lower.slice(1)}` : value;
+}
+
 function PullRequestLine({
   pr,
   repoName,
@@ -296,7 +301,7 @@ function PullRequestLine({
         ) : (
           number
         )}
-        <span className="kanban-branch-muted">{` · ${pr.stateLabel} · `}</span>
+        <span className="kanban-branch-muted">{` · ${sentenceCase(pr.stateLabel)} · `}</span>
         <span className={prCiToneClass(pr.ciLabel)}>{`CI ${pr.ciLabel}`}</span>
       </span>
       {showMeasurements && pr.ciTime && pr.ciTime.runs.length > 0 && (
