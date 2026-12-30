@@ -1,13 +1,12 @@
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 from harness_kit import build_task, build_workspace, cli, git, init_repository, isolated_env
 from task_scratch import task_scratch_path
-from task_worktree_owner import claim_new
+from task_worktree_owner import claim_new, registration
 
 import checklist_reminder as reminder
 
@@ -181,21 +180,28 @@ def source(quiet_task, tmp_path, monkeypatch):
 def test_source_probe_observes_only_recent_worktree_changes(source, change):
     workspace, task_dir, checkout = source
     assert reminder.quiet_lines(task_dir, workspace, 0, False) == []
-    since = time.time_ns() // 1_000_000
     if change == "modify":
-        (checkout / "tracked").write_text("new\n")
+        evidence = checkout / "tracked"
+        evidence.write_text("new\n")
     elif change == "delete":
         (checkout / "tracked").unlink()
+        evidence = checkout
     elif change == "untracked":
-        (checkout / "new file").write_text("new\n")
+        evidence = checkout / "new file"
+        evidence.write_text("new\n")
     elif change == "commit":
         git(checkout, "commit", "--allow-empty", "-m", "new head")
+        evidence = registration(checkout) / "logs/HEAD"
     else:
         git(checkout, "config", "core.excludesFile", str(checkout.parent / "ignore"))
         (checkout.parent / "ignore").write_text("ignored\n")
-        (checkout / "ignored").write_text("not a source change\n")
-    assert bool(reminder.quiet_lines(task_dir, workspace, since, False)) == (change != "ignored")
-    assert reminder.quiet_lines(task_dir, workspace, time.time_ns() // 1_000_000 + 1, False) == []
+        evidence = checkout / "ignored"
+        evidence.write_text("not a source change\n")
+    info = evidence.stat()
+    before = min(info.st_mtime_ns, info.st_ctime_ns) // 1_000_000 - 1
+    after = max(info.st_mtime_ns, info.st_ctime_ns) // 1_000_000 + 1
+    assert bool(reminder.quiet_lines(task_dir, workspace, before, False)) == (change != "ignored")
+    assert reminder.quiet_lines(task_dir, workspace, after, False) == []
 
 
 def test_quiet_shell_probe_does_not_follow_redirected_alias(quiet_task, tmp_path):
