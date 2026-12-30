@@ -28,9 +28,12 @@ function documentAllowsAutoFollow() {
 export function useActivityAutoScroll({
   activityVersion,
   enabled = true,
+  showLatest,
 }: {
   activityVersion: unknown;
   enabled?: boolean;
+  /** Rises when the feed should jump to its newest message, wherever it was left. */
+  showLatest?: number;
 }) {
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
@@ -46,6 +49,11 @@ export function useActivityAutoScroll({
   const touchScrollActiveRef = useRef(false);
   const autoScrollRef = useRef(autoScroll);
   const enabledRef = useRef(enabled);
+  const [shownLatest, setShownLatest] = useState(showLatest);
+  if (shownLatest !== showLatest) {
+    setShownLatest(showLatest);
+    setAutoScroll(true);
+  }
   const pendingAutoScrollFrameRef = useRef<number | null>(null);
   const pendingAutoScrollSettleFrameRef = useRef<number | null>(null);
   const clearProgrammaticScrollFrameRef = useRef<number | null>(null);
@@ -196,9 +204,15 @@ export function useActivityAutoScroll({
   }, [cancelPendingFollow, scheduleActivityFeedFollow]);
 
   useLayoutEffect(() => {
+    if (!showLatest) return;
+    autoScrollRef.current = true;
+    restoreReadingPositionRef.current = false;
+  }, [showLatest]);
+
+  useLayoutEffect(() => {
     if (!enabled) return;
     scheduleActivityFeedFollow();
-  }, [activityVersion, autoScroll, enabled, feedNode, scheduleActivityFeedFollow]);
+  }, [activityVersion, autoScroll, enabled, feedNode, scheduleActivityFeedFollow, showLatest]);
 
   useEffect(() => {
     if (!enabled || !feedNode || !contentNode || typeof ResizeObserver === "undefined") return;

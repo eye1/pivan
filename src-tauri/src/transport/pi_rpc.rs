@@ -497,6 +497,7 @@ fn send_input<R: Runtime>(
     if operator_input {
         let told = crate::pi_rpc_ops::task_watch::operator::sent(&mut sessions, &session_id);
         drop(sessions);
+        crate::pi_rpc_ops::task_watch::operator::announce(&app, &session_id, None);
         crate::pi_rpc_ops::task_watch::operator::wake(&state.0, app, told);
     }
     Ok(())
@@ -506,10 +507,12 @@ fn send_input<R: Runtime>(
 pub(crate) fn pi_rpc_composer_input(
     session_id: String,
     unsent: bool,
+    take_waiting: bool,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
-    crate::pi_rpc_ops::task_watch::operator::composer(&state.0, &app, &session_id, unsent)
+    use crate::pi_rpc_ops::task_watch::operator;
+    operator::composer(&state.0, &app, &session_id, unsent, take_waiting)
 }
 
 #[tauri::command]

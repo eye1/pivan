@@ -1,3 +1,4 @@
+import { readableAnswers } from "../domain/questionnaire";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { MessageTraceControl } from "./MessageTraceControl";
 import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
@@ -200,7 +201,7 @@ export function UserInputEntry({
     <div className="pi-entry pi-entry-user">
       <span className="pi-entry-icon">👤</span>
       <span className="pi-entry-body">
-        {entry.text}
+        {readableAnswers(entry.text)}
         {typeof entry.imageCount === "number" &&
           Number.isSafeInteger(entry.imageCount) &&
           entry.imageCount > 0 && (

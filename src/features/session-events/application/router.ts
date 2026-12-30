@@ -321,6 +321,16 @@ export function createPiRpcEventRouter(
         }
         return;
       }
+      if (payload.eventType === "task_session_waiting") {
+        facts.watcherWaitingChanged({
+          sessionId: payload.sessionId,
+          watcher:
+            payload.message === "duty" || payload.message === "coordinator"
+              ? payload.message
+              : undefined,
+        });
+        return;
+      }
       if (
         payload.eventType === "task_session_delivery" ||
         payload.eventType === "task_session_diagnostic"

@@ -68,7 +68,7 @@ import type {
   PiConnectionRecoveryPhase,
   PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
-import { compactSessionActivity } from "../domain/openQuestionnaire";
+import { compactSessionActivity, type PiWatcher } from "../domain/openQuestionnaire";
 import { finalizeAssistantMessage } from "../domain/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
@@ -121,6 +121,8 @@ export type PiRpcSessionState = ContextFacts &
     forkedFromSessionFile?: string;
     linkedBriefPath?: string;
     openQuestions?: number;
+    /** Whose message to this planner waits for the operator's unsent input. */
+    watcherWaiting?: PiWatcher;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -750,6 +752,14 @@ export const piRpcSlice = createSlice({
 
     sessionPathUpdated: receiveSessionPath,
 
+    watcherWaitingChanged(
+      state,
+      action: PayloadAction<{ sessionId: string; watcher?: PiWatcher }>,
+    ) {
+      const session = state.sessions[action.payload.sessionId];
+      if (session) session.watcherWaiting = action.payload.watcher;
+    },
+
     activityLoaded: loadActivityHistory,
 
     activityHydrateRefsRestored(
@@ -851,6 +861,7 @@ export const {
   userInputSent,
   initialPromptSent,
   sessionPathUpdated,
+  watcherWaitingChanged,
   activityLoaded,
   activityHistoryRequested,
   sessionActivityIdentityChanged,
