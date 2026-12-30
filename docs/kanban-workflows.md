@@ -93,7 +93,7 @@ Cost counts once per reply, on its local calendar day, and to the model the Sess
 4. Otherwise the session's saved role gives **Epic assistant**, **Duty**, **Friction**, **Review**, **Planning** or **Implementation**.
 5. Anything else is **Other**.
 
-The chart splits by **Session type** or by **Model**. The model view names the eight costliest models in the period shown, then **Other models**, then **Unknown model**. Unknown is mostly cost saved before models were recorded whose transcript is gone.
+The chart splits by **Session type** or **Model**. The model view names the eight costliest models in the period, then **Other models** and **Unknown model**. It hides models with no cost unless their cost is incomplete. Colours follow cost across saved history, not period rank. When models compete for a colour, the higher history cost wins. Unknown is mostly older saved cost whose transcript is gone.
 
 A deleted transcript keeps its saved cost, but only what was read: delete one only once its cost is saved at its current size. A file that cannot be read keeps its earlier figures, is counted in the dialog and is tried again. Until every file has been read once, the dialog names the date from which the days are complete.
 
