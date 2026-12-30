@@ -33,10 +33,8 @@ def test_silent_unless_in_progress(status, event):
 def test_progress_line_names_count_next_selector_and_age():
     content = checklist(items=("- [x] First", "- [ ] Second", "  - [ ] Child"))
     line, = lines(content, age=3725)
-    progress, pending, age = line.split("; ")
-    assert progress.startswith("CHECKLIST: 1/2 ")
-    assert pending == 'next 1/2 "Second"'
-    assert age.endswith("1h 2m ago.")
+    assert line == ('CHECKLIST: 1/2 ticked; next 1/2 "Second"; '
+                    'checklist.md last changed 1h 2m ago.')
 
 
 def test_status_suffix_and_all_ticked():
@@ -144,10 +142,15 @@ def quiet_task(tmp_path):
     return workspace, task_dir
 
 
-def test_quiet_checklist_gate_and_identical_wording(quiet_task):
+def test_quiet_checklist_gate_and_automatic_wording(quiet_task):
     workspace, task_dir = quiet_task
     assert reminder.quiet_lines(task_dir, workspace, 0, False) == []
-    assert reminder.quiet_lines(task_dir, workspace, 0, True) == reminder.collect(task_dir)
+    line, = reminder.quiet_lines(task_dir, workspace, 0, True)
+    progress, = reminder.collect(task_dir)
+    assert line.startswith(progress + " Note from Pivan, not tool output:")
+    assert "pivan-harness checklist check <checklist> <phase>/<item>" in line
+    assert "if nothing is, carry on" in line
+    assert "\n" not in line and "\r" not in line
     (task_dir / "checklist.md").write_text(checklist(items=("- [x] Finished",)))
     assert reminder.quiet_lines(task_dir, workspace, 0, True) == []
     assert reminder.collect(task_dir)[0].startswith("CHECKLIST: 1/1")
