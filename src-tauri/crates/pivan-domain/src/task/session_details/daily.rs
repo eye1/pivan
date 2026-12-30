@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 pub const COST_CACHE_VERSION: u32 = 2;
 
-/// Day, then model; the model is empty when it is unknown.
 type DayModelCosts = BTreeMap<String, BTreeMap<String, DayCost>>;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -133,7 +132,6 @@ pub struct SessionCost {
     pub fingerprint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
-    /// Converted from a file without models: its transcript is read whole again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub needs_models: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,7 +210,6 @@ pub struct CostCache {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_through: Option<String>,
-    /// Listed transcripts are still to be read again for their models.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub models_pending: bool,
     #[serde(skip)]
@@ -244,7 +241,6 @@ impl CostCache {
         .map_err(|error| format!("damaged cost cache: {error}"))
     }
 
-    /// Version 1 saved no models and can be the only record of deleted sessions.
     fn from_version_1(bytes: &[u8]) -> Result<Self, serde_json::Error> {
         let mut old: Value = serde_json::from_slice(bytes)?;
         let files = old.get_mut("files").and_then(Value::as_object_mut);

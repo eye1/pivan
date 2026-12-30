@@ -66,7 +66,6 @@ export function buildSessionCostChartOption(
         formatter: (value: number) => AXIS_AMOUNT.format(value),
       },
     },
-    // Ids by position keep the stack in legend order when ranks change.
     series: model.legend.map(({ key, label, color }, index) => ({
       id: String(index),
       name: label,

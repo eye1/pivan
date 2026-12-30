@@ -64,7 +64,6 @@ fn modified_day(listed: &Listed) -> Option<String> {
     calendar_day(&chrono::Local, listed.modified_ns / 1_000_000).map(|day| day.to_string())
 }
 
-/// Records what is still to be read; true when that changed.
 fn set_pending(cache: &mut CostCache, through: Option<String>, models: bool) -> bool {
     let changed = cache.pending_through != through || cache.models_pending != models;
     cache.pending_through = through;

@@ -69,7 +69,6 @@ function modelName(model: string) {
   return { provider: model.slice(0, Math.max(slash, 0)), id: model.slice(slash + 1) };
 }
 
-/** The costliest models over the days shown, then everything else. */
 function byModel(shown: SessionCostDay[]): Grouping {
   const totals = new Map<string, number>();
   for (const { model, knownCostUsd } of shown) {

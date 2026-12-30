@@ -11,7 +11,6 @@ export type SessionCostType =
 export type SessionCostDay = {
   date: string;
   type: SessionCostType;
-  /** `provider/id`, or null when unknown. */
   model: string | null;
   knownCostUsd: number | null;
   incomplete: boolean;
