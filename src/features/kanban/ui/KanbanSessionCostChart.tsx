@@ -11,10 +11,12 @@ import {
 } from "../model/kanbanSessionCost";
 import { buildSessionCostChartOption } from "../model/kanbanSessionCostChart";
 import type { KanbanVelocityMode, KanbanVelocityModel } from "../model/kanbanVelocity";
+import type { EpicSummary } from "../../../types";
 
 type Props = {
   workspaceRoot: string | null;
   velocity: KanbanVelocityModel;
+  epics: readonly EpicSummary[];
 };
 
 const BUCKET_NAMES: Record<KanbanVelocityMode, [string, string]> = {
@@ -29,6 +31,7 @@ const BREAKDOWNS: Record<
 > = {
   type: { button: "Session type", heading: "Cost by session type", legend: "Session types" },
   model: { button: "Model", heading: "Cost by model", legend: "Models" },
+  epic: { button: "Epic", heading: "Cost by epic", legend: "Epics" },
 };
 
 function statusLines(
@@ -56,15 +59,15 @@ function statusLines(
   return lines;
 }
 
-export function KanbanSessionCostChart({ workspaceRoot, velocity }: Props) {
+export function KanbanSessionCostChart({ workspaceRoot, velocity, epics }: Props) {
   const { mode, buckets, period } = velocity;
   const state = useSessionCost(workspaceRoot);
   const [breakdown, setBreakdown] = useState<SessionCostBreakdown>("type");
   const days = state.snapshot?.days;
   const completeFrom = state.snapshot?.completeFrom ?? null;
   const model = useMemo(
-    () => deriveSessionCost(days ?? [], buckets, mode, completeFrom, breakdown),
-    [days, buckets, mode, completeFrom, breakdown],
+    () => deriveSessionCost(days ?? [], buckets, mode, completeFrom, breakdown, epics),
+    [days, buckets, mode, completeFrom, breakdown, epics],
   );
   const names = BREAKDOWNS[breakdown];
   return (
@@ -112,7 +115,11 @@ export function KanbanSessionCostChart({ workspaceRoot, velocity }: Props) {
               </button>
             ))}
           </div>
-          <ul className="kanban-velocity-legend kanban-cost-legend" aria-label={names.legend}>
+          <ul
+            className="kanban-velocity-legend kanban-cost-legend"
+            aria-label={names.legend}
+            data-breakdown={breakdown}
+          >
             {model.legend.map((entry) => (
               <li className="kanban-velocity-legend-item" key={entry.key}>
                 <span className="kanban-velocity-swatch" style={{ background: entry.color }} />
@@ -180,7 +187,7 @@ function CostPlot({
         ref={containerRef}
         className="kanban-cost-echarts"
         role="img"
-        aria-label={`Cost by ${model.breakdown === "model" ? "model" : "session type"} chart`}
+        aria-label={`${BREAKDOWNS[model.breakdown].heading} chart`}
       />
     </div>
   );

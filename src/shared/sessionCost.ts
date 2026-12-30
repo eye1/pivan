@@ -12,6 +12,7 @@ export type SessionCostDay = {
   date: string;
   type: SessionCostType;
   model: string | null;
+  epicId: string | null;
   knownCostUsd: number | null;
   incomplete: boolean;
 };

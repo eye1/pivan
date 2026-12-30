@@ -152,7 +152,8 @@ line if its header and tail still match, and is otherwise read whole. An unusabl
 saved file is moved aside, never overwritten: it may be the only record of
 deleted sessions, so a format change must convert it. Version 1, which had no
 models, is converted on read; an untouched `.version-1` copy is kept and each
-remaining transcript is read whole once. The update runs at background priority. Behavior is in [Kanban workflows](kanban-workflows.md#daily-session-cost).
+remaining transcript is read whole once. Epics are joined to the rows when they
+are reported, from task records and session records, and are never saved. The update runs at background priority. Behavior is in [Kanban workflows](kanban-workflows.md#daily-session-cost).
 
 ## Workspace lifecycle and bounded files
 

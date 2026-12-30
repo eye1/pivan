@@ -8,7 +8,7 @@ import {
 } from "echarts/components";
 import { init, use as registerEchartsModules, type ECharts } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
-import type { WorkspaceSummary } from "../../../types";
+import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import {
   deriveKanbanVelocity,
   describeVelocityBucket,
@@ -46,6 +46,8 @@ registerEchartsModules([
   GridComponent,
   TooltipComponent,
 ]);
+
+const NO_EPICS: readonly EpicSummary[] = [];
 
 export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialogProps) {
   const [mode, setMode] = useState<KanbanVelocityMode>("daily");
@@ -346,7 +348,11 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               })}
             </div>
           </section>
-          <KanbanSessionCostChart workspaceRoot={workspace?.root ?? null} velocity={model} />
+          <KanbanSessionCostChart
+            workspaceRoot={workspace?.root ?? null}
+            velocity={model}
+            epics={workspace?.epics ?? NO_EPICS}
+          />
           <div className="kanban-completion-breakdown">
             <label className="kanban-completion-epic">
               Epic

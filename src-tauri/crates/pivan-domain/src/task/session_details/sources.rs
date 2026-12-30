@@ -35,15 +35,18 @@ pub fn session_file_name(path: &Path) -> Option<String> {
     path.file_name()?.to_str().map(str::to_owned)
 }
 
-pub fn planner_session(metadata: &KanbanMetadata, directory: &Path) -> Option<PlannerSession> {
-    let path = Path::new(metadata.planner_session_path.as_deref()?);
-    let name = session_file_name(path)?;
+pub(super) fn planner_file_name(path: &str) -> Option<String> {
+    let name = session_file_name(Path::new(path))?;
     let origin = name
         .strip_prefix("guided-create-origin-")?
         .strip_suffix(".jsonl")?;
-    if origin.is_empty() {
-        return None;
-    }
+    (!origin.is_empty()).then_some(name)
+}
+
+pub fn planner_session(metadata: &KanbanMetadata, directory: &Path) -> Option<PlannerSession> {
+    let saved = metadata.planner_session_path.as_deref()?;
+    let name = planner_file_name(saved)?;
+    let path = Path::new(saved);
     Some(PlannerSession {
         path: (path.parent() == Some(directory)).then(|| path.to_owned()),
         name,

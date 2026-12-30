@@ -42,7 +42,7 @@ fn read(entries: &[Value], reopened: Option<i64>) -> SessionCost {
 fn rows(name: &str, file: SessionCost) -> Vec<DailyCostRow> {
     let mut cache = CostCache::empty();
     cache.files.insert(name.to_owned(), file);
-    cache.daily_rows()
+    cache.daily_rows(&EpicRecords::default())
 }
 
 fn row(day: &str, kind: CostType, usd: Option<f64>, incomplete: bool) -> DailyCostRow {
@@ -50,6 +50,8 @@ fn row(day: &str, kind: CostType, usd: Option<f64>, incomplete: bool) -> DailyCo
         date: day.to_owned(),
         kind,
         model: Some("p/m".to_owned()),
+        epic_id: matches!(kind, CostType::Implementation | CostType::FollowUp)
+            .then(|| "E0001".to_owned()),
         known_cost_usd: usd,
         incomplete,
     }
@@ -317,9 +319,42 @@ fn a_version_1_file_converts_to_unknown_models_without_losing_cost() {
         unknown("2026-03-03", None, true),
         unknown("2026-03-04", Some(2.0), true),
     ];
-    assert_eq!(cache.daily_rows(), expected);
+    assert_eq!(cache.daily_rows(&EpicRecords::default()), expected);
     let again = CostCache::parse(&serde_json::to_vec(&cache).unwrap()).unwrap();
     assert!(!again.converted && again.models_pending);
-    assert_eq!(again.daily_rows(), expected);
+    assert_eq!(again.daily_rows(&EpicRecords::default()), expected);
     assert_eq!(again.complete_from().as_deref(), Some("2026-03-02"));
+}
+
+#[test]
+fn an_epic_comes_from_the_file_name_then_the_published_task_then_the_saved_record() {
+    let mut epics = EpicRecords::default();
+    epics.add_published("planner.jsonl".into(), "E0004");
+    epics.add_published("planner.jsonl".into(), "E0002");
+    epics.add_published("planner.jsonl".into(), "not-an-epic");
+    for name in [WORKER, "planner.jsonl", "plain.jsonl"] {
+        epics.add_saved(name.into(), "one".into(), Some("E0009".into()));
+    }
+    epics.add_saved("cleared.jsonl".into(), "one".into(), Some("E0009".into()));
+    epics.add_saved("cleared.jsonl".into(), "one".into(), None);
+    for (name, header_id, epic) in [
+        (WORKER, "one", Some("E0001")),
+        (
+            "kanban__review-1__attempt-1__E0007-removed__epic.md__T0001-a.jsonl",
+            "one",
+            Some("E0007"),
+        ),
+        (
+            "kanban__friction-1__attempt-1__E0008-x__epic.md__T0001-a.jsonl",
+            "one",
+            Some("E0008"),
+        ),
+        ("planner.jsonl", "one", Some("E0002")),
+        ("plain.jsonl", "one", Some("E0009")),
+        ("plain.jsonl", "another", None),
+        ("cleared.jsonl", "one", None),
+        ("unrecorded.jsonl", "one", None),
+    ] {
+        assert_eq!(epics.epic_of(name, header_id), epic, "{name} {header_id}");
+    }
 }

@@ -1,4 +1,4 @@
-use super::{check_root, epic_folder, DisplayType, Identity, LIMIT};
+use super::{check_root, epic_folder, DisplayType, Identity, SavedEpic, LIMIT};
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
 use serde::Deserialize;
 use std::{
@@ -39,6 +39,19 @@ pub(super) struct SavedEnvelope {
 }
 
 impl SavedEnvelope {
+    fn supported(&self) -> bool {
+        self.schema_version == 2 && self.generation != 0
+    }
+
+    pub(super) fn epic_record(&self) -> Option<SavedEpic> {
+        let file_name = self.identity.transcript.file_name()?.to_str()?;
+        self.supported().then(|| SavedEpic {
+            file_name: file_name.to_owned(),
+            header_id: self.identity.header_id.clone(),
+            epic_id: self.epic_id.clone(),
+        })
+    }
+
     pub(super) fn brief_path(&self, workspace: &Path) -> Option<PathBuf> {
         let name = self
             .brief_file
@@ -102,11 +115,7 @@ pub(super) fn read_saved(path: &Path) -> Result<Option<SavedEnvelope>, String> {
 pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
     check_root(root)?;
     match read_saved(&root.join(identity.filename()))? {
-        Some(saved)
-            if saved.schema_version != 2
-                || !saved.identity.is(identity)
-                || saved.generation == 0 =>
-        {
+        Some(saved) if !saved.supported() || !saved.identity.is(identity) => {
             Err("Unsupported or inconsistent grouping metadata".into())
         }
         other => Ok(other),

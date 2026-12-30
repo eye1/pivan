@@ -6,9 +6,8 @@ import {
   formatDelta,
   type ChangeSizeBreakdown,
   type ChangeSizeCounts,
+  type ChangeSizeMetric,
 } from "../changeSize";
-
-export type ChangeSizeMetric = "characters" | "lines";
 
 export type ChangeSizeChartTheme = {
   added: string;

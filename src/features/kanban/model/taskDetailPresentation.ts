@@ -4,6 +4,7 @@ import {
   formatDelta,
   sumChangeSizes,
   type ChangeSizeBreakdown,
+  type ChangeSizeMetric,
 } from "../../../shared/changeSize";
 import {
   deriveTaskBrief,
@@ -230,12 +231,18 @@ export function summarizeTaskPrMeasurements(
   };
 }
 
-export function recordedChangeSizeSummaryParts(size: ChangeSizeBreakdown, label = "Change size") {
+export function recordedChangeSizeSummaryParts(
+  size: ChangeSizeBreakdown,
+  metric: ChangeSizeMetric,
+) {
   const total = size.totals.headline;
-  return [
-    { text: `${label} · ` },
-    { figure: formatCount(total.files), text: ` ${total.files === 1 ? "file" : "files"} · ` },
-    { figure: formatDelta(total.linesAdded, total.linesRemoved), text: " lines · " },
-    { figure: formatCharacterDelta(total), text: " chars" },
-  ];
+  return {
+    files: formatCount(total.files),
+    fileUnit: total.files === 1 ? "file" : "files",
+    delta:
+      metric === "characters"
+        ? formatCharacterDelta(total)
+        : formatDelta(total.linesAdded, total.linesRemoved),
+    unit: metric === "characters" ? "chars" : "lines",
+  };
 }

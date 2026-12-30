@@ -145,6 +145,9 @@ returned range and resulting DOM tooltip separately. This exercises programmatic
 chart actions, not trusted pointer input. Missing charts, foreign instances and
 production builds refuse without chart actions.
 
+Previous period stays disabled until a fixture task is Done in its checklist and its
+`kanban.json` has a `toLane: Done` transition dated before the shown period.
+
 ## Fixed GUI prompt read
 
 For side-effect-free fixed GUI prompt authority smoke, the full development bridge accepts `raw '{"type":"get-bundled-prompt","id":"epic-assistant"}'`. It returns the bundled prompt template with compiled content and logical provenance. Native fixed-ID validation rejects unknown IDs; no workspace file, launch or state mutation is involved. This command is not available in the minimal production bridge.
