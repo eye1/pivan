@@ -299,7 +299,6 @@ function questionAnswerHeading({ label, id }: QuestionnaireQuestion): string {
   return `- ${label} (${id}):`;
 }
 
-/** Sent answers as the operator reads them: a question's label without its ID. */
 export function readableAnswers(text: string): string {
   return text.startsWith(QUESTIONNAIRE_ANSWERS_PREFIX)
     ? text.replace(/^(- .+?) \([\w.-]+\):/gm, "$1:")

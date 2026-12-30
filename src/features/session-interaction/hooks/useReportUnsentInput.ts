@@ -10,10 +10,6 @@ import { selectPiRpcActivityLogForSession } from "../state/piRpcSelectors";
 const CLEARED_SETTLE_MS = 1000;
 const NO_LOG: PiRpcActivityEntry[] = [];
 
-/**
- * Whether the operator has started a form that can still be sent. It reads the saved
- * transcript: a background tab shows none.
- */
 export function useOpenFormDraft(sessionId: string, drafts?: QuestionnaireDraftsByInstance) {
   const started = Object.keys(drafts ?? {}).length > 0;
   const log = useAppSelector((state) =>
@@ -56,7 +52,6 @@ export function useReportUnsentInput(
     return () => clearTimeout(timer);
   }, [sessionId, unsent]);
 
-  /** The operator chose a watcher's waiting message over what they have not sent. */
   return useCallback(() => {
     void Promise.resolve(piRpcComposerInput(sessionId, unsent, true)).catch((error: unknown) =>
       console.warn(formatError(error, "take the waiting message")),

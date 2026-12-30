@@ -169,7 +169,6 @@ pub(crate) fn closing(handles: &mut Handles, sid: &str) -> Vec<String> {
     )
 }
 
-/// Whose message to this planner waits for the operator's unsent input.
 pub(super) fn waiting(planner: &WatchSession) -> Option<&'static str> {
     let by = planner.queued.iter().find_map(|entry| match entry {
         Queued::Message {
@@ -180,7 +179,6 @@ pub(super) fn waiting(planner: &WatchSession) -> Option<&'static str> {
     by.filter(|_| planner.operator.unsent)
 }
 
-/// The operator chose the waiting messages, so they no longer give way to unsent input.
 pub(super) fn take_waiting(planner: &mut WatchSession) {
     for entry in &mut planner.queued {
         if let Queued::Message { yields, .. } = entry {

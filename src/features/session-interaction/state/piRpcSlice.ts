@@ -121,7 +121,6 @@ export type PiRpcSessionState = ContextFacts &
     forkedFromSessionFile?: string;
     linkedBriefPath?: string;
     openQuestions?: number;
-    /** Whose message to this planner waits for the operator's unsent input. */
     watcherWaiting?: PiWatcher;
     responseMeasurement?: PiResponseObservation;
     liveResponse?: {

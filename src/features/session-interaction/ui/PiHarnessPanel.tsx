@@ -81,7 +81,6 @@ interface PiHarnessPanelProps {
   sessionId: string;
   cockpitSessionId?: number | null;
   focusCounter?: number;
-  /** Rises when the transcript should jump to its newest message. */
   showLatest?: number;
   onRename?: (name: string) => void;
   onCommandRename?: (name: string) => Promise<void>;

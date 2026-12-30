@@ -32,7 +32,6 @@ export function useActivityAutoScroll({
 }: {
   activityVersion: unknown;
   enabled?: boolean;
-  /** Rises when the feed should jump to its newest message, wherever it was left. */
   showLatest?: number;
 }) {
   const [autoScroll, setAutoScroll] = useState(true);
