@@ -105,7 +105,7 @@ pub(crate) fn epics(workspace: &Path) -> Vec<EpicStanding> {
     folders
         .filter_map(|folder| {
             let id = folder.file_name()?.to_str()?.split_once('-')?.0.to_owned();
-            crate::pi_session_grouping::valid_epic_id(&id).then(|| EpicStanding {
+            pivan_domain::task::identity::valid_epic_id(&id).then(|| EpicStanding {
                 id,
                 finished: record(&folder, "epic.md").is_some_and(|text| epic_finished(&text)),
                 tasks: task_references(workspace, &folder).map_or(0, Iterator::count),

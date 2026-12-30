@@ -93,7 +93,9 @@ Cost counts once per reply, on its local calendar day, and to the model the Sess
 4. Otherwise the session's saved role gives **Epic assistant**, **Duty**, **Friction**, **Review**, **Planning** or **Implementation**.
 5. Anything else is **Other**.
 
-The chart splits by **Session type** or **Model**. The model view names the eight costliest models in the period, then **Other models** and **Unknown model**. It hides models with no cost unless their cost is incomplete. On its first day of cost a model takes the longest-unused of twelve colours and keeps it as cost is added. If two shown models share one, the earlier keeps it. Older history read later can move colours. Unknown is mostly older saved cost whose transcript is gone.
+The chart splits by **Session type**, **Model** or **Epic**. The last two name the period's eight costliest, the rest and **Unknown model** or **No epic**, and hide complete zero costs. A model takes the longest-unused of twelve colours on its first day of cost; of two shown sharing one, the earlier wins. History read later can move colours.
+
+An epic is from a task run's file name, else the task naming it in `plannerSessionPath`, else the saved session record. It has its Velocity colour; the earlier by cost wins a shared one.
 
 A deleted transcript keeps its saved cost, but only what was read: delete one only once its cost is saved at its current size. A file that cannot be read keeps its earlier figures, is counted in the dialog and is tried again. Until every file has been read once, the dialog names the date from which the days are complete.
 

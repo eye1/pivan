@@ -36,6 +36,7 @@ function snapshot(fields: Partial<SessionCostSnapshot> = {}): SessionCostSnapsho
         date: "2026-07-20",
         type: "review",
         model: "p/opus",
+        epicId: null,
         knownCostUsd: 12.34,
         incomplete: false,
       },
@@ -52,7 +53,7 @@ function snapshot(fields: Partial<SessionCostSnapshot> = {}): SessionCostSnapsho
 async function open(first: SessionCostSnapshot) {
   native.read.mockResolvedValue(first);
   const velocity = deriveKanbanVelocity(null, "daily", new Date(2026, 6, 21, 12, 0));
-  render(<KanbanSessionCostChart workspaceRoot="/work" velocity={velocity} />);
+  render(<KanbanSessionCostChart workspaceRoot="/work" velocity={velocity} epics={[]} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
@@ -101,6 +102,11 @@ describe("KanbanSessionCostChart", () => {
     expect(screen.getByRole("list", { name: "Models" })).toHaveTextContent("opus$12.34");
     expect(screen.getByText("Total $12.34")).toBeVisible();
     expect(status()).toBe("Still reading older sessions for their models.");
+    act(() => screen.getByRole("button", { name: "Epic" }).click());
+    expect(screen.getByRole("heading", { name: "Cost by epic" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Epics" })).toHaveTextContent("No epic$12.34");
+    expect(screen.getByRole("img", { name: "Cost by epic chart" })).toBeVisible();
+    expect(status()).toBe("");
     expect(native.read).toHaveBeenCalledTimes(1);
   });
 
@@ -117,6 +123,7 @@ describe("KanbanSessionCostChart", () => {
               date: "2026-07-20",
               type: "review",
               model: "p/opus",
+              epicId: null,
               knownCostUsd: 20,
               incomplete: false,
             },
@@ -146,7 +153,14 @@ describe("KanbanSessionCostChart", () => {
         snapshot({
           revision: 3,
           days: [
-            { date: "2026-07-21", type: "duty", model: null, knownCostUsd: 1, incomplete: false },
+            {
+              date: "2026-07-21",
+              type: "duty",
+              model: null,
+              epicId: null,
+              knownCostUsd: 1,
+              incomplete: false,
+            },
           ],
         }),
       ),
