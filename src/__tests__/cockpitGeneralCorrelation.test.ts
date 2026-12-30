@@ -55,7 +55,7 @@ const streaming = (
 function models(log: PiRpcActivityEntry[]) {
   return {
     durations: deriveLongestLastingToolCalls(log),
-    results: deriveLargestExactToolResults(log),
+    results: deriveLargestExactToolResults(log, []),
     reads: deriveLargestFileReads(log),
   };
 }
