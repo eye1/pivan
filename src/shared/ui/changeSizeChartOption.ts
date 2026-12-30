@@ -164,7 +164,7 @@ export function buildChangeSizeChartOption(
     1,
     ...rows.map((row) => (row.kind === "divider" ? 0 : Math.max(row.added, row.removed))),
   );
-  const limit = largest * 1.35;
+  const labelInset = 12 + formatAmount(largest, metric).length * 6;
   const value = (pick: (row: Amounts) => number) =>
     rows.map((row) => (row.kind === "divider" ? null : pick(row)));
   const barLabel = (sign: "+" | "−") => ({
@@ -180,8 +180,8 @@ export function buildChangeSizeChartOption(
   return {
     animation: false,
     grid: {
-      left: 4,
-      right: 4,
+      left: labelInset,
+      right: labelInset,
       top: CHANGE_SIZE_CHART_GRID_TOP,
       bottom: GRID_BOTTOM,
       outerBoundsMode: "none",
@@ -202,8 +202,8 @@ export function buildChangeSizeChartOption(
     },
     xAxis: {
       type: "value",
-      min: -limit,
-      max: limit,
+      min: -largest,
+      max: largest,
       splitNumber: 4,
       axisLine: { show: false },
       axisTick: { show: false },

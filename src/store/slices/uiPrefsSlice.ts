@@ -4,6 +4,7 @@ import { sessionRemoved, taskRemembered } from "./sessionsSlice";
 import type { WorkspaceSummary } from "../../types";
 import type { CockpitRailPanel, FilesSubtab, SidebarView } from "../../shared/recoveryTabs";
 import type { CleanupPreference } from "../../shared/taskCleanup";
+import type { ChangeSizeMetric } from "../../shared/changeSize";
 import type { ClaudeCodeSubscriptionSnapshot } from "../../shared/claudeCodeSubscription";
 import {
   DEFAULT_COCKPIT_AI_TOOL_GROUPS,
@@ -69,6 +70,7 @@ interface NewSessionEpicPreference {
 }
 
 const NEW_SESSION_EPIC_KEY = "new-session-epic";
+const CHANGE_SIZE_METRIC_KEY = "change-size-metric";
 
 function loadNewSessionEpic(): NewSessionEpicPreference | null {
   const value = loadPref<unknown>(NEW_SESSION_EPIC_KEY, null);
@@ -121,6 +123,7 @@ interface UiPrefsState {
   } | null;
   sidebarWidth: number;
   hideDone: boolean;
+  changeSizeMetric: ChangeSizeMetric;
   activeCockpitRailPanel: CockpitRailPanel;
   epicBriefPanelOwner?: string;
   cockpitPanelIntentGeneration: number;
@@ -212,7 +215,7 @@ function loadAiSessionDefaults(): AiSessionDefaults {
   };
 }
 
-const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
+const initialState: Omit<UiPrefsState, "aiSessionDefaults" | "changeSizeMetric"> = {
   claudeCode: { value: null, requestId: null, applying: false, operation: null, error: null },
   cleanup: { value: null, requestId: null, applying: false, operation: null, error: null },
   kanbanDetailTarget: null,
@@ -246,8 +249,10 @@ const initialState: Omit<UiPrefsState, "aiSessionDefaults"> = {
 
 export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
-  initialState: () => ({
+  initialState: (): UiPrefsState => ({
     ...initialState,
+    changeSizeMetric:
+      loadPref<unknown>(CHANGE_SIZE_METRIC_KEY, null) === "lines" ? "lines" : "characters",
     aiSessionDefaults: loadAiSessionDefaults(),
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
@@ -519,6 +524,10 @@ export const uiPrefsSlice = createSlice({
       if (state.workspaceError === action.payload) return;
       state.workspaceError = action.payload;
     },
+    changeSizeMetricChanged(state, action: PayloadAction<ChangeSizeMetric>) {
+      state.changeSizeMetric = action.payload;
+      persistPref(CHANGE_SIZE_METRIC_KEY, action.payload);
+    },
     showKanbanStartApprovalOptionsSet(state, action: PayloadAction<boolean>) {
       state.showKanbanStartApprovalOptions = action.payload;
       persistPref("kanban-show-start-approval-options", action.payload);
@@ -594,6 +603,7 @@ export const {
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,
+  changeSizeMetricChanged: userChangeSizeMetricChanged,
   showKanbanStartApprovalOptionsSet,
   kanbanStartPreferenceCommitted,
   kanbanDetailOpened,

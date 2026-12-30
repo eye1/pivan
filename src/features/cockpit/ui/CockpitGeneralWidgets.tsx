@@ -6,14 +6,14 @@ import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   formatBytes,
   type AiSessionContext,
-  type ReadBasis,
+  type ContextLoadSizeSummary,
 } from "../../../shared/aiSessionContext";
 import {
   deriveSessionRangeElapsed,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import {
-  deriveLargestExactFileReads,
+  deriveLargestFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
   sortContextLoadsByReadSize,
@@ -29,25 +29,51 @@ function shownCount(rowsLength: number, eligibleCount: number): string {
     : `${rowsLength} of ${eligibleCount} shown`;
 }
 
-const INFERRED_READ_TOOLTIP = "Estimated from a Bash command; size from the file and line range.";
+const ESTIMATED_READ_TOOLTIP = "Estimated from Bash commands and checked against their output.";
 
-function ReadFileName({ name, basis }: { name: string; basis: ReadBasis }) {
+function ReadSize({ size, total = false }: { size: ContextLoadSizeSummary; total?: boolean }) {
+  const prefix = total ? "Total " : "";
+  const estimated = size.estimatedReads > 0;
+  const label =
+    size.availableReads > 0
+      ? `${estimated ? "≈ " : ""}${formatBytes(size.bytes)}`
+      : "size unavailable";
+  const detail = total
+    ? `Exact: ${(size.bytes - size.estimatedBytes).toLocaleString("en-US")} bytes. Estimated: ${size.estimatedBytes.toLocaleString("en-US")} bytes. ${ESTIMATED_READ_TOOLTIP}`
+    : ESTIMATED_READ_TOOLTIP;
   return (
-    <span className="cockpit-read-file-title">
-      <span className="cockpit-read-file-name">{name}</span>
-      {basis === "inferred" ? (
-        <span className="cockpit-read-file-basis-tag" title={INFERRED_READ_TOOLTIP}>
-          Inferred
+    <span
+      className={total ? "cockpit-session-widget-count" : "task-cockpit-result-size-badge"}
+      title={estimated ? detail : undefined}
+    >
+      <span aria-hidden={estimated || undefined}>
+        {prefix}
+        {label}
+      </span>
+      {estimated && (
+        <span className="cockpit-read-size-screen-reader">
+          {prefix}
+          {size.availableReads > 0
+            ? `approximately ${formatBytes(size.bytes)}.`
+            : "size unavailable."}{" "}
+          {detail}
         </span>
-      ) : null}
+      )}
     </span>
   );
 }
 
-function inferredTotalLabel(sizeLabel: string | null, unavailable: number): string {
-  const unknown = unavailable > 0 ? `${unavailable} size unavailable` : "";
-  if (sizeLabel === null) return `Inferred: ${unknown || "size unavailable"}`;
-  return `${sizeLabel} inferred${unknown ? ` · ${unknown}` : ""}`;
+function ReadSizeTotal({ size }: { size: ContextLoadSizeSummary }) {
+  return (
+    <>
+      {size.availableReads > 0 && <ReadSize size={size} total />}
+      {size.unavailableReads > 0 && (
+        <span className="cockpit-session-widget-count">
+          {size.unavailableReads} read{size.unavailableReads === 1 ? "" : "s"} size unavailable
+        </span>
+      )}
+    </>
+  );
 }
 
 function longestToolCallsEmptyMessage(eligibleDurationCount: number, rowCount: number) {
@@ -89,21 +115,15 @@ export function CockpitGeneralWidgets({
     [activityAvailable, piRpcActivityLog],
   );
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, null);
-  const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
+  const largestFileReads = deriveLargestFileReads(piRpcActivityLog, null);
   const readPaths = new Set(largestFileReads.rows.map((row) => row.filePath));
   const readPathLabel = (path: string) =>
     unambiguousWorkspaceRelativePath(path, workspaceRoot, readPaths);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, null);
   const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
-  const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
-  const contextLoadInferredTotalSize = aiSessionContext.contextLoadInferredTotalSize;
-  const hasExactContextLoads = contextLoads.some((load) => load.basis === "exact");
-  const hasInferredContextLoads = contextLoads.some((load) => load.basis === "inferred");
-  const hasFileReads =
-    largestFileReads.completedReadCount > 0 || largestFileReads.inferredReadCount > 0;
-  const hasInferredFileReads = largestFileReads.inferredReadCount > 0;
-  const sizedFileCount = largestFileReads.exactReadCount + largestFileReads.inferredFileCount;
+  const hasFileReads = largestFileReads.completedReadCount > 0;
+  const { sizedFileCount } = largestFileReads;
   const longestToolCallsShownLabel = shownCount(
     longestToolCalls.rows.length,
     longestToolCalls.eligibleDurationCount,
@@ -308,25 +328,7 @@ export function CockpitGeneralWidgets({
                   aria-label="Largest files read totals"
                 >
                   <span className="cockpit-session-widget-count">{largestFileReadsShownLabel}</span>
-                  {largestFileReads.exactReadCount > 0 ? (
-                    <span className="cockpit-session-widget-count">
-                      Total {largestFileReads.totalExactSizeLabel}
-                    </span>
-                  ) : null}
-                  {largestFileReads.unavailableReadCount > 0 ? (
-                    <span className="cockpit-session-widget-count">
-                      {largestFileReads.unavailableReadCount} read
-                      {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
-                    </span>
-                  ) : null}
-                  {hasInferredFileReads ? (
-                    <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
-                      {inferredTotalLabel(
-                        largestFileReads.totalInferredSizeLabel,
-                        largestFileReads.unavailableInferredReadCount,
-                      )}
-                    </span>
-                  ) : null}
+                  <ReadSizeTotal size={largestFileReads.total} />
                 </div>
               ) : null}
             </div>
@@ -348,10 +350,10 @@ export function CockpitGeneralWidgets({
                       type="button"
                       className="cockpit-read-file-main cockpit-read-file-open-button"
                       onClick={() => onOpenReadFile(read.filePath)}
-                      aria-label={`Open ${read.fileName}${read.basis === "inferred" ? " (inferred)" : ""}`}
+                      aria-label={`Open ${read.fileName}`}
                       title={`Open ${readPathLabel(read.filePath)}`}
                     >
-                      <ReadFileName name={read.fileName} basis={read.basis} />
+                      <span className="cockpit-read-file-name">{read.fileName}</span>
                       <span className="cockpit-read-file-path">{readPathLabel(read.filePath)}</span>
                     </button>
                     <span className="cockpit-read-file-meta">
@@ -359,7 +361,7 @@ export function CockpitGeneralWidgets({
                         {read.readCount} read{read.readCount === 1 ? "" : "s"}
                       </span>{" "}
                       <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                      <span className="task-cockpit-result-size-badge">{read.sizeLabel}</span>
+                      <ReadSize size={read.size} />
                     </span>
                   </article>
                 ))}
@@ -381,21 +383,7 @@ export function CockpitGeneralWidgets({
                   <span className="cockpit-session-widget-count">
                     {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
                   </span>
-                  {hasExactContextLoads ? (
-                    <span className="cockpit-session-widget-count">
-                      Total {contextLoadTotalSize.label}
-                    </span>
-                  ) : null}
-                  {hasInferredContextLoads ? (
-                    <span className="cockpit-session-widget-count" title={INFERRED_READ_TOOLTIP}>
-                      {inferredTotalLabel(
-                        contextLoadInferredTotalSize.availableReads > 0
-                          ? `≈ ${formatBytes(contextLoadInferredTotalSize.bytes)}`
-                          : null,
-                        contextLoadInferredTotalSize.unavailableReads,
-                      )}
-                    </span>
-                  ) : null}
+                  <ReadSizeTotal size={aiSessionContext.contextLoadTotalSize} />
                 </div>
               ) : null}
             </div>
@@ -404,18 +392,15 @@ export function CockpitGeneralWidgets({
             ) : (
               <div className="task-cockpit-skill-list">
                 {contextLoads.map((load) => (
-                  <article
-                    key={`${load.basis}:${load.kind}:${load.path}`}
-                    className="task-cockpit-skill-row cockpit-read-file-row"
-                  >
+                  <article key={load.path} className="task-cockpit-skill-row cockpit-read-file-row">
                     <button
                       type="button"
                       className="cockpit-read-file-main cockpit-read-file-open-button"
                       onClick={() => onOpenReadFile(load.path)}
-                      aria-label={`Open ${load.name}${load.basis === "inferred" ? " (inferred)" : ""}`}
+                      aria-label={`Open ${load.name}`}
                       title={`Open ${workspaceRelativePath(load.path, workspaceRoot)}`}
                     >
-                      <ReadFileName name={load.name} basis={load.basis} />
+                      <span className="cockpit-read-file-name">{load.name}</span>
                       <span className="cockpit-read-file-path">
                         {workspaceRelativePath(load.path, workspaceRoot)}
                       </span>
@@ -427,7 +412,7 @@ export function CockpitGeneralWidgets({
                         {load.readCount} read{load.readCount === 1 ? "" : "s"}
                       </span>{" "}
                       <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                      <span className="task-cockpit-result-size-badge">{load.size.label}</span>
+                      <ReadSize size={load.size} />
                     </span>
                   </article>
                 ))}

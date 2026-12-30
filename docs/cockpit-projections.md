@@ -163,8 +163,8 @@ returned bytes; receipt replay is rejected at ingestion. When shortening an abso
 path would collide with an unbound relative row, the list keeps the absolute label.
 Open targets remain the underlying file paths.
 
-Both read widgets also show **inferred** rows: file text that a Bash call printed to
-the model, with or without an error at the end. Pivan's Bash delegate infers them when
+Both read widgets also count file text that a Bash call printed to the model,
+with or without an error at the end. Pivan's Bash delegate infers them when
 the command runs and attaches `details.pivanInferredReads`; model-visible output is
 unchanged and any failure yields none. Native live and saved projections validate
 it into the tool result's `inferredReads`, which survives compaction and reload.
@@ -195,17 +195,20 @@ no row, which also removes branches that did not run. A size that cannot be comp
 (a pattern range, a file over the read cap, Git unavailable) gives a row with unknown
 size only for an unconditional read in a successful call. Reads stay within 250 ms.
 
-Inferred rows carry `basis: "inferred"`, an **Inferred** tag and a `≈` size,
-and sort with exact rows under the same 5-KiB cutoff. Their identity includes the
-basis, so one file read both ways gives two rows, and one Bash call counts once
-across its live, compact and hydrated forms. Exact counts and totals exclude them;
-headers add a separate `≈ … inferred` total only when inferred rows exist.
+Each file gets one row and a combined read count and size, whether read directly,
+through Bash, or both. A Bash call counts once across live, compact and hydrated
+forms. `≈` marks a size that includes an estimate. Each widget shows one total;
+its tooltip and accessible text break down the exact and estimated parts when
+applicable. The header counts reads of unknown size separately.
 
 Indicators’ context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single presentation
 builder supplies the full and compact tool-result rows for size and duration.
 Longest lasting tool calls and Largest tool results show every qualifying row, with
-inclusive cutoffs of 20 s and 5 KB respectively.
+inclusive cutoffs of 20 s and 5 KB respectively. Largest tool results omits native
+reads and Bash calls whose recognized file reads account for more than half of the
+result bytes, including from its counts and total. Unknown read sizes contribute
+nothing to that comparison; other calls keep their full size.
 
 ## Wasted tool calls
 

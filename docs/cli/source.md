@@ -556,13 +556,15 @@ record. Details omits an unusable breakdown, not the surrounding PR and CI evide
 
 `pr_change_size.py` measures the base and merge commits with
 plain Git (`-M -w -U0`, an isolated Git directory, no user or repository diff
-config, and an empty attribute source), so the same commit pair always yields the
-same numbers. Whitespace-only edits count nothing, renames are listed once instead
+config, and an empty attribute source), so a commit pair measured with the same
+rules yields the same numbers. Whitespace-only edits count nothing, renames are listed once instead
 of as delete plus add, binaries and submodules count as files only, and non-whitespace
 characters sit beside lines. Rows are categories (production, tests, supporting,
 docs, release notes, shipped skills/prompts/scaffold, lockfiles/generated), each
 split by language; lockfiles/generated stay visible but are left out of the headline
-total. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
+total. Default rules `default-2` count Rust `test_support.rs` and `test_support/`
+as tests in new PR and release measurements. Existing PR records and comments are
+not reclassified. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
 
 The PR comment and app show character deltas like `+7.5k / −1.1k`. Counts below
 1,000 are integers; larger counts use thousands to one decimal. Saved counts stay

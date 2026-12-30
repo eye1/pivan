@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  deriveLargestExactFileReads,
+  deriveLargestFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
@@ -56,7 +56,7 @@ function models(log: PiRpcActivityEntry[]) {
   return {
     durations: deriveLongestLastingToolCalls(log),
     results: deriveLargestExactToolResults(log),
-    reads: deriveLargestExactFileReads(log),
+    reads: deriveLargestFileReads(log),
   };
 }
 

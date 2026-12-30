@@ -11,7 +11,7 @@ import {
   turnRunning,
 } from "../features/session-interaction/state/piRpcSlice";
 import {
-  deriveLargestExactFileReads,
+  deriveLargestFileReads,
   deriveLargestExactToolResults,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
@@ -61,17 +61,16 @@ describe("persisted read-size lifecycle", () => {
       }
       clock.mockRestore();
     }
-    const expected = deriveLargestExactFileReads(live.sessions[sessionId].activityLog);
+    const expected = deriveLargestFileReads(live.sessions[sessionId].activityLog);
     expect(expected).toMatchObject({
-      totalExactBytes: measuredBytes * 2 + 4,
-      unavailableReadCount: 0,
+      total: { bytes: measuredBytes * 2 + 4, unavailableReads: 0 },
       completedReadCount: 4,
     });
     expect(expected.rows).toHaveLength(1);
-    expect(expected.rows[0]).toMatchObject({ bytes: measuredBytes * 2, readCount: 3 });
+    expect(expected.rows[0]).toMatchObject({ size: { bytes: measuredBytes * 2 }, readCount: 3 });
     let loaded = piRpcSlice.reducer(initial, activityLoaded({ sessionId, entries: results }));
     const assertMetrics = () => {
-      const actual = deriveLargestExactFileReads(loaded.sessions[sessionId].activityLog);
+      const actual = deriveLargestFileReads(loaded.sessions[sessionId].activityLog);
       expect(actual).toEqual(expected);
       expect(deriveLargestExactToolResults(loaded.sessions[sessionId].activityLog).rows).toEqual(
         [],

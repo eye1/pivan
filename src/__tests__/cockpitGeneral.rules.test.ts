@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  deriveLargestExactFileReads,
+  deriveLargestFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
   sortContextLoadsByReadSize,
@@ -799,7 +799,7 @@ describe("deriveLargestExactToolResults", () => {
   });
 });
 
-describe("deriveLargestExactFileReads", () => {
+describe("deriveLargestFileReads", () => {
   it.each([0, 1, 10, 12, 40])(
     "returns all %i qualifying files in uncapped mode without mutating input",
     (count) => {
@@ -814,7 +814,7 @@ describe("deriveLargestExactFileReads", () => {
         ts: index,
       }));
       const original = structuredClone(log);
-      expect(deriveLargestExactFileReads(log, null).rows).toHaveLength(count);
+      expect(deriveLargestFileReads(log, null).rows).toHaveLength(count);
       expect(log).toEqual(original);
     },
   );
@@ -831,18 +831,22 @@ describe("deriveLargestExactFileReads", () => {
       exactResultBytes: bytes,
       ts: index,
     }));
-    const result = deriveLargestExactFileReads(log, null);
+    const result = deriveLargestFileReads(log, null);
     expect(
-      result.rows.map(({ fileName, bytes, readCount }) => ({ fileName, bytes, readCount })),
+      result.rows.map(({ fileName, size, readCount }) => ({
+        fileName,
+        bytes: size.bytes,
+        readCount,
+      })),
     ).toEqual([
       { fileName: "file-4.ts", bytes: 5121, readCount: 1 },
       { fileName: "repeated.ts", bytes: 5120, readCount: 2 },
       { fileName: "file-0.ts", bytes: 5120, readCount: 1 },
     ]);
     expect(result.completedReadCount).toBe(6);
-    expect(result.exactReadCount).toBe(5);
-    expect(result.belowThresholdExactReadCount).toBe(2);
-    expect(result.totalExactBytes).toBe(25480);
+    expect(result.sizedFileCount).toBe(5);
+    expect(result.belowThresholdFileCount).toBe(2);
+    expect(result.total.bytes).toBe(25480);
   });
   it("excludes context reads and ranks ordinary successful read-equivalent files largest first", () => {
     const log: PiRpcActivityEntry[] = [
@@ -938,14 +942,14 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    expect(result.exactReadCount).toBe(2);
-    expect(result.belowThresholdExactReadCount).toBe(0);
-    expect(result.unavailableReadCount).toBe(0);
-    expect(result.totalExactBytes).toBe(14336);
-    expect(result.totalExactSizeLabel).toBe("14 KB");
+    expect(result.sizedFileCount).toBe(2);
+    expect(result.belowThresholdFileCount).toBe(0);
+    expect(result.total.unavailableReads).toBe(0);
+    expect(result.total.bytes).toBe(14336);
+    expect(result.total.label).toBe("14 KB");
     expect(result.rows.map((row) => row.filePath)).toEqual(["/ws/src/App.tsx", "/ws/task/plan.md"]);
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
   });
@@ -1008,11 +1012,11 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    expect(result.exactReadCount).toBe(2);
-    expect(result.totalExactBytes).toBe(base * 2 + 3000);
+    expect(result.sizedFileCount).toBe(2);
+    expect(result.total.bytes).toBe(base * 2 + 3000);
     expect(result.rows.map((row) => row.filePath)).toEqual([
       "/ws/epics/E0007-repohub-gui/T0771-context/content/kanban.json",
       "/ws/src/skills/example/task-state.md",
@@ -1064,18 +1068,22 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(4);
-    expect(result.exactReadCount).toBe(2);
-    expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(first + 3500);
-    expect(result.totalExactSizeLabel).toBe(expectedSizeLabel(first + 3500));
+    expect(result.sizedFileCount).toBe(2);
+    expect(result.belowThresholdFileCount).toBe(1);
+    expect(result.total.bytes).toBe(first + 3500);
+    expect(result.total.label).toBe(expectedSizeLabel(first + 3500));
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: first + 2300, readCount: 3 }),
+      expect.objectContaining({
+        filePath: "/ws/src/App.tsx",
+        size: expect.objectContaining({ bytes: first + 2300 }),
+        readCount: 3,
+      }),
     );
-    expect(result.rows[0].sizeLabel).toBe(expectedSizeLabel(first + 2300));
+    expect(result.rows[0].size.label).toBe(expectedSizeLabel(first + 2300));
   });
 
   it("returns complete qualifying rows on request while preserving default and explicit bounds", () => {
@@ -1095,29 +1103,37 @@ describe("deriveLargestExactFileReads", () => {
       ts: index,
     }));
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.rows).toHaveLength(10);
-    expect(result.exactReadCount).toBe(12);
-    expect(result.belowThresholdExactReadCount).toBe(0);
+    expect(result.sizedFileCount).toBe(12);
+    expect(result.belowThresholdFileCount).toBe(0);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ fileName: "file-11.txt", bytes: MIN_LARGEST_FILE_READ_BYTES + 11 }),
+      expect.objectContaining({
+        fileName: "file-11.txt",
+        size: expect.objectContaining({ bytes: MIN_LARGEST_FILE_READ_BYTES + 11 }),
+      }),
     );
     expect(result.rows[result.rows.length - 1]).toEqual(
-      expect.objectContaining({ bytes: MIN_LARGEST_FILE_READ_BYTES + 2 }),
+      expect.objectContaining({
+        size: expect.objectContaining({ bytes: MIN_LARGEST_FILE_READ_BYTES + 2 }),
+      }),
     );
 
-    const complete = deriveLargestExactFileReads(log, null);
+    const complete = deriveLargestFileReads(log, null);
     expect(complete.rows).toHaveLength(12);
     expect(complete.rows[complete.rows.length - 1]).toEqual(
-      expect.objectContaining({ fileName: "file-0.txt", bytes: MIN_LARGEST_FILE_READ_BYTES }),
+      expect.objectContaining({
+        fileName: "file-0.txt",
+        size: expect.objectContaining({ bytes: MIN_LARGEST_FILE_READ_BYTES }),
+      }),
     );
-    expect(complete.totalExactBytes).toBe(result.totalExactBytes);
-    expect(deriveLargestExactFileReads(log, 5)).toEqual({
+    expect(complete.total.bytes).toBe(result.total.bytes);
+    expect(deriveLargestFileReads(log, 5)).toEqual({
       ...complete,
       rows: complete.rows.slice(0, 5),
     });
-    expect(deriveLargestExactFileReads(log, 0).rows).toEqual([]);
+    expect(deriveLargestFileReads(log, 0).rows).toEqual([]);
   });
 
   it("counts completed eligible reads without exact bytes as unavailable without estimating", () => {
@@ -1144,14 +1160,14 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    expect(result.exactReadCount).toBe(1);
-    expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.unavailableReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(100);
-    expect(result.totalExactSizeLabel).toBe("100 B");
+    expect(result.sizedFileCount).toBe(1);
+    expect(result.belowThresholdFileCount).toBe(1);
+    expect(result.total.unavailableReads).toBe(1);
+    expect(result.total.bytes).toBe(100);
+    expect(result.total.label).toBe("100 B · 1 size unavailable");
     expect(result.rows).toEqual([]);
   });
 
@@ -1188,10 +1204,10 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(0);
-    expect(result.exactReadCount).toBe(0);
+    expect(result.sizedFileCount).toBe(0);
     expect(result.rows).toEqual([]);
   });
 
@@ -1239,18 +1255,18 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(4);
-    expect(result.exactReadCount).toBe(3);
-    expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.unavailableReadCount).toBe(0);
+    expect(result.sizedFileCount).toBe(3);
+    expect(result.belowThresholdFileCount).toBe(1);
+    expect(result.total.unavailableReads).toBe(0);
     expect(result.rows.map((row) => row.fileName)).toEqual(["large.ts", "aggregated.ts"]);
-    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.bytes).toBe(5120);
+    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.size.bytes).toBe(5120);
     expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.readCount).toBe(2);
     expect(result.rows.some((r) => r.filePath === "/ws/tiny.ts")).toBe(false);
-    expect(result.totalExactBytes).toBe(13322);
-    expect(result.totalExactSizeLabel).toBe("13 KB");
+    expect(result.total.bytes).toBe(13322);
+    expect(result.total.label).toBe("13 KB");
   });
 
   it("uses compacted read metadata when exact bytes survived compaction", () => {
@@ -1325,15 +1341,15 @@ describe("deriveLargestExactFileReads", () => {
       },
     ];
 
-    const result = deriveLargestExactFileReads(log);
+    const result = deriveLargestFileReads(log);
 
     expect(result.completedReadCount).toBe(3);
-    expect(result.exactReadCount).toBe(2);
-    expect(result.unavailableReadCount).toBe(1);
+    expect(result.sizedFileCount).toBe(2);
+    expect(result.total.unavailableReads).toBe(1);
     expect(result.rows.map((row) => row.fileName)).toEqual(["large.json", "old.md"]);
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
-    expect(result.totalExactBytes).toBe(14336);
-    expect(result.totalExactSizeLabel).toBe("14 KB");
+    expect(result.total.bytes).toBe(14336);
+    expect(result.total.label).toBe("14 KB · 1 size unavailable");
   });
 });
 
@@ -1377,7 +1393,7 @@ describe("inferred Bash file reads", () => {
       ts: ts + 1,
     },
   ];
-  const exactBytes = MIN_LARGEST_FILE_READ_BYTES + 100;
+  const exactBytes = 2_120;
   const log: PiRpcActivityEntry[] = [
     ...exactRead(1, exactBytes),
     ...bash("bash-1", 10, [
@@ -1390,31 +1406,81 @@ describe("inferred Bash file reads", () => {
     ...bash("bash-failed", 30, [{ path: "/ws/src/failed.ts", bytes: 9_000 }], true),
   ];
 
-  it("adds tagged inferred rows beside unchanged exact rows and totals", () => {
-    const exactOnly = deriveLargestExactFileReads(exactRead(1, exactBytes), null);
-    const model = deriveLargestExactFileReads(log, null);
-    expect(model.rows.map((row) => [row.basis, row.filePath, row.bytes, row.readCount])).toEqual([
-      ["inferred", src, 14_000, 2],
-      ["inferred", "/ws/src/failed.ts", 9_000, 1],
-      ["exact", src, exactBytes, 1],
+  it("combines the two read sources and unknown sizes by file before ranking", () => {
+    const model = deriveLargestFileReads(log, null);
+    expect(
+      model.rows.map(({ filePath, size, readCount }) => [filePath, size.bytes, readCount]),
+    ).toEqual([
+      [src, 14_000 + exactBytes, 3],
+      ["/ws/src/failed.ts", 9_000, 1],
     ]);
-    expect(model.rows[0]).toMatchObject({ sizeLabel: "≈ 14 KB", fileName: "big.ts" });
-    for (const field of [
-      "completedReadCount",
-      "exactReadCount",
-      "unavailableReadCount",
-      "totalExactBytes",
-      "totalExactSizeLabel",
-      "belowThresholdExactReadCount",
-    ] as const)
-      expect(model[field], field).toEqual(exactOnly[field]);
+    expect(model.rows[0].size).toMatchObject({ label: "≈ 16 KB", estimatedBytes: 14_000 });
     expect(model).toMatchObject({
-      inferredReadCount: 5,
-      inferredFileCount: 3,
-      unavailableInferredReadCount: 1,
-      totalInferredBytes: 23_100,
-      totalInferredSizeLabel: "≈ 23 KB",
+      completedReadCount: 6,
+      sizedFileCount: 3,
+      belowThresholdFileCount: 1,
+      total: { bytes: 23_100 + exactBytes, estimatedBytes: 23_100, unavailableReads: 1 },
     });
+  });
+
+  it("retains the exact label when the Bash read adds no known size", () => {
+    const model = deriveLargestFileReads([
+      ...exactRead(1, 6_144),
+      ...bash("unknown", 3, [{ path: src, bytes: null }]),
+    ]);
+    expect(model.rows[0]).toMatchObject({
+      readCount: 2,
+      size: { label: "6.0 KB · 1 size unavailable" },
+    });
+    expect(model.total).toMatchObject({ bytes: 6_144, estimatedReads: 0, unavailableReads: 1 });
+  });
+
+  it.each([2_999, 3_000])("uses the combined cutoff with %i Bash bytes", (bytes) => {
+    const combined = deriveLargestFileReads([
+      ...exactRead(1, exactBytes),
+      ...bash("b", 3, [
+        { path: src, bytes },
+        { path: src, bytes: null },
+      ]),
+    ]);
+    expect(combined.rows).toHaveLength(bytes === 3_000 ? 1 : 0);
+    if (combined.rows.length) expect(combined.rows[0].readCount).toBe(3);
+    expect(combined.total).toMatchObject({ bytes: exactBytes + bytes, unavailableReads: 1 });
+  });
+
+  it.each([
+    { scenario: "mostly file text", sizes: [2_000, 3_001], compact: false, counted: false },
+    { scenario: "mostly other output", sizes: [4_999], compact: false, counted: true },
+    { scenario: "exactly half", sizes: [5_000], compact: false, counted: true },
+    { scenario: "unknown read size", sizes: [null, 4_999], compact: false, counted: true },
+    { scenario: "old result with no reads", sizes: [], compact: false, counted: true },
+    { scenario: "compacted mostly file text", sizes: [5_001, null], compact: true, counted: false },
+    { scenario: "compacted half file text", sizes: [5_000], compact: true, counted: true },
+  ])("measures Bash results: $scenario", ({ sizes, compact, counted }) => {
+    const result = bash(
+      "b",
+      1,
+      sizes.map((bytes) => ({ path: src, bytes })),
+    )[1];
+    if (result.type !== "tool-result") throw new Error("Expected Bash result fixture");
+    result.exactResultBytes = 10_000;
+    const entry: PiRpcActivityEntry = compact
+      ? {
+          type: "compact",
+          originalType: "tool-result",
+          id: "compact-b",
+          title: "Result: bash",
+          ts: result.ts,
+          exactResultBytes: result.exactResultBytes,
+          inferredReads: result.inferredReads,
+        }
+      : result;
+    const model = deriveLargestExactToolResults([entry], null);
+    expect(model.completedResultCount).toBe(Number(counted));
+    expect(model.exactResultCount).toBe(Number(counted));
+    expect(model.unavailableResultCount).toBe(0);
+    expect(model.totalExactBytes).toBe(counted ? 10_000 : 0);
+    expect(model.rows.map(({ bytes }) => bytes)).toEqual(counted ? [10_000] : []);
   });
 
   it("counts one Bash call once across compaction and keeps exact totals", () => {
@@ -1425,22 +1491,15 @@ describe("inferred Bash file reads", () => {
     }));
     const compacted = trimAndCompactActivity([...log, ...padding]);
     expect(compacted.some((entry) => entry.type === "compact" && entry.inferredReads)).toBe(true);
-    const before = deriveLargestExactFileReads(log, null);
-    const after = deriveLargestExactFileReads(compacted, null);
-    expect(after.totalInferredBytes).toBe(before.totalInferredBytes);
-    expect(after.inferredReadCount).toBe(before.inferredReadCount);
-    expect(after.totalExactBytes).toBe(before.totalExactBytes);
-    expect(after.rows.map((row) => [row.basis, row.bytes])).toEqual(
-      before.rows.map((row) => [row.basis, row.bytes]),
-    );
+    const before = deriveLargestFileReads(log, null);
+    const after = deriveLargestFileReads(compacted, null);
+    expect(after).toEqual(before);
   });
 
-  it("lists inferred skill reads in context loads with a separate inferred total", () => {
-    const exactOnly = deriveAiSessionContext(exactRead(1, 6_000));
+  it("totals context files read only through Bash", () => {
     const context = deriveAiSessionContext(log);
     expect(context.contextLoads).toEqual([
       expect.objectContaining({
-        basis: "inferred",
         kind: "skill",
         name: "demo",
         path: skill,
@@ -1448,17 +1507,17 @@ describe("inferred Bash file reads", () => {
         size: expect.objectContaining({ bytes: 900, label: "≈ 900 B" }),
       }),
     ]);
-    expect(context.contextLoadTotalSize).toEqual(exactOnly.contextLoadTotalSize);
-    expect(context.contextLoadInferredTotalSize).toMatchObject({
+    expect(context.contextLoadTotalSize).toMatchObject({
       availableReads: 1,
       bytes: 900,
+      estimatedBytes: 900,
       label: "≈ 900 B",
     });
     expect(context.wastedToolCalls.map((call) => call.id)).toEqual(["bash-failed"]);
     expect(sortContextLoadsByReadSize(context.contextLoads)).toHaveLength(1);
   });
 
-  it("keeps exact and inferred reads of one context file as two rows", () => {
+  it("keeps one row for a context file and sorts by its combined size", () => {
     const context = deriveAiSessionContext([
       { type: "tool-use", id: "r", name: "read", input: { path: skill }, ts: 1 },
       {
@@ -1471,14 +1530,29 @@ describe("inferred Bash file reads", () => {
         readSize: { lines: 1, chars: 50, bytes: 50, label: "1 line" },
         ts: 2,
       },
-      ...bash("b", 3, [{ path: skill, bytes: 900 }]),
+      ...bash("b", 3, [
+        { path: skill.replace("/demo/", "/demo/./"), bytes: 900 },
+        { path: skill, bytes: null },
+        { path: "/ws/AGENTS.md", bytes: 920 },
+        { path: "/ws/.pi/agent/commands/unknown.md", bytes: null },
+      ]),
     ]);
-    expect(context.contextLoads.map((row) => [row.basis, row.path, row.size.bytes])).toEqual([
-      ["inferred", skill, 900],
-      ["exact", skill, 50],
+    expect(
+      sortContextLoadsByReadSize(context.contextLoads).map(({ path, size, readCount }) => [
+        path,
+        size.bytes,
+        readCount,
+      ]),
+    ).toEqual([
+      [skill, 950, 3],
+      ["/ws/AGENTS.md", 920, 1],
+      ["/ws/.pi/agent/commands/unknown.md", 0, 1],
     ]);
-    expect(context.contextLoadTotalSize.bytes).toBe(50);
-    expect(context.contextLoadInferredTotalSize.bytes).toBe(900);
+    expect(context.contextLoadTotalSize).toMatchObject({
+      bytes: 1870,
+      estimatedBytes: 1820,
+      unavailableReads: 2,
+    });
   });
 
   it("adds inferred markdown reads with their own total", () => {

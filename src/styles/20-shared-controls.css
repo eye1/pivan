@@ -922,7 +922,6 @@
 
 .change-size {
   min-width: 0;
-  overflow-x: auto;
   font-size: 11px;
 }
 
@@ -973,8 +972,7 @@
 
 .change-size-chart-layout {
   display: grid;
-  grid-template-columns: clamp(150px, 42%, 210px) minmax(0, 1fr);
-  min-width: 320px;
+  grid-template-columns: min(49%, 242px) minmax(0, 1fr);
 }
 
 .change-size-chart-labels {

@@ -1827,7 +1827,10 @@ summary.kanban-completion-row:focus-visible {
   line-height: 1.2;
 }
 
-.pr-measurement-details .change-size,
+.pr-measurement-details .change-size {
+  margin: 8px 0 0 12px;
+}
+
 .pr-ci-time-runs {
   margin: 4px 0 0 12px;
 }

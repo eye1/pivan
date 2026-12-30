@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
-import type { ChangeSizeBreakdown, ChangeSizeMetric } from "../../../shared/changeSize";
+import type { ChangeSizeBreakdown } from "../../../shared/changeSize";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { userChangeSizeMetricChanged } from "../../../store/slices/uiPrefsSlice";
 import type { KanbanCiTime, KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
 import { ChangeSizeView } from "../../../shared/ui/ChangeSizeView";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
@@ -124,7 +126,8 @@ function RecordedChangeSize({
   caption: string;
   coverage?: string;
 }) {
-  const [metric, setMetric] = useState<ChangeSizeMetric>("characters");
+  const metric = useAppSelector((state) => state.uiPrefs.changeSizeMetric);
+  const dispatch = useAppDispatch();
   const { files, fileUnit, delta, unit } = recordedChangeSizeSummaryParts(size, metric);
   return (
     <PrMeasurement
@@ -142,7 +145,12 @@ function RecordedChangeSize({
         </>
       }
     >
-      <ChangeSizeView size={size} caption={caption} metric={metric} onMetricChange={setMetric} />
+      <ChangeSizeView
+        size={size}
+        caption={caption}
+        metric={metric}
+        onMetricChange={(value) => dispatch(userChangeSizeMetricChanged(value))}
+      />
     </PrMeasurement>
   );
 }

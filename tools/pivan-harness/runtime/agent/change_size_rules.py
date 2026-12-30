@@ -4,7 +4,7 @@ import json
 import re
 
 RESULT_VERSION = 1
-DEFAULT_RULES_VERSION = "default-1"
+DEFAULT_RULES_VERSION = "default-2"
 RULES_PATH = ".pivan/change-size.json"
 RULES_SCHEMA = 1
 SCRIPT_SCHEMA = 1
@@ -43,7 +43,7 @@ DEFAULT_RULES = (
                           "src-tauri/workspace-scaffold/**")),
     ("test", ("**/tests/**", "**/test/**", "**/__tests__/**", "**/test-fixtures/**", "**/test_*.py",
               "**/*_test.py", "**/conftest.py", "**/*.test.*", "**/*.spec.*", "**/tests.rs",
-              "**/*_tests.rs")),
+              "**/*_tests.rs", "**/test_support.rs", "**/test_support/**")),
     ("docs", ("docs/**", "**/*.md", "**/*.mdx", "LICENSE")),
     ("production", ("src/**", "src-tauri/src/**", "src-tauri/crates/**", "tools/pivan-harness/runtime/**",
                     "tools/pivan-harness/*.py", "index.html")),
