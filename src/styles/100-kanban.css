@@ -929,10 +929,6 @@
 
 .kanban-pr-ci-evidence-list {
   container-type: inline-size;
-  border: 1px solid rgba(138, 180, 255, 0.22);
-  border-radius: 10px;
-  background: rgba(84, 138, 247, 0.08);
-  padding: 8px 10px 8px 26px;
 }
 
 .kanban-detail-list.warning {
