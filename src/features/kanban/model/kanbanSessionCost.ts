@@ -15,7 +15,6 @@ const SESSION_COST_TYPES: { type: SessionCostType; label: string; color: string 
   { type: "followUp", label: "Follow-up", color: "#4ade80" },
   { type: "friction", label: "Friction", color: "#f87171" },
   { type: "epicAssistant", label: "Epic assistant", color: "#c4b5fd" },
-  { type: "duty", label: "Duty", color: "#2dd4bf" },
   { type: "other", label: "Other", color: "#a8adb7" },
 ];
 
@@ -73,7 +72,7 @@ function add(sum: Sum, day: SessionCostDay) {
 
 const BY_TYPE: Grouping = {
   groups: SESSION_COST_TYPES.map(({ type, label, color }) => ({ key: type, label, color })),
-  keyOf: (day) => day.type,
+  keyOf: (day) => (day.type === "duty" ? "epicAssistant" : day.type),
 };
 
 function modelName(model: string) {
@@ -159,9 +158,9 @@ function topNamed(
   const visible = byCost(shown, nameOf)
     .filter(([, sum]) => hasCost(sum))
     .map(([name]) => name);
-  const top = visible.slice(0, TOP_NAMED);
+  const top = visible.length === TOP_NAMED + 1 ? visible : visible.slice(0, TOP_NAMED);
   const named = new Set(top);
-  const rest = new Set(visible.slice(TOP_NAMED));
+  const rest = new Set(visible.slice(top.length));
   const colorOf = colors(named);
   const texts = labels(top);
   return {
