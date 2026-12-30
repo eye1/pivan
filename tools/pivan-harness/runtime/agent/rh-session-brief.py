@@ -17,7 +17,7 @@ def main(argv):
     )
     parser.add_argument("path", help="Existing .md file directly in this epic's briefs/ folder; relative to your directory")
     parser.add_argument("--open-questions", type=int, metavar="N",
-                        help="Questions on the page that wait for the operator; Duty reports it")
+                        help="Save how many questions wait for the operator (0 clears the count shown)")
     args = parser.parse_args(argv)
     if args.open_questions is not None and not 0 <= args.open_questions <= 999:
         parser.error("--open-questions must be between 0 and 999")

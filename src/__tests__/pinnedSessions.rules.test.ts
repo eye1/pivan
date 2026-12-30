@@ -113,6 +113,7 @@ describe("pinned AI sessions", () => {
   it("projects pin controls only for eligible Open rows in the selected workspace", () => {
     const tabs: PiSessionTabView[] = [
       openTab,
+      { ...openTab, sessionId: "duty", displayRole: "duty" },
       { ...openTab, sessionId: "plain", displayRole: "other" },
       { ...openTab, sessionId: "task", displayRole: "task" },
       { ...openTab, sessionId: "creator", displayRole: "creator" },
@@ -122,12 +123,14 @@ describe("pinned AI sessions", () => {
     const rows = projectOpenSessionPins(tabs, { plain: "/history/live.jsonl" }, root, ready);
     expect(rows.map(({ pin }) => pin?.path ?? null)).toEqual([
       pin.path,
+      pin.path,
       "/history/live.jsonl",
       null,
       null,
       null,
     ]);
-    expect(rows.map(({ isPinned }) => isPinned)).toEqual([true, false, true, true, false]);
+    expect(rows[1].pin?.kind).toBe("epic");
+    expect(rows.map(({ isPinned }) => isPinned)).toEqual([true, true, false, true, true, false]);
     expect(projectOpenSessionPins([openTab], {}, null, ready)[0].pin).toBeNull();
     expect(projectOpenSessionPins([openTab], {}, root, { state: "unsupported" })[0].pin).toBeNull();
   });

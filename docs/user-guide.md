@@ -161,7 +161,7 @@ Click the sun beside the memory indicator to [keep the Mac awake while AI sessio
 
 ### Keep sessions handy with pins
 
-In **AI Sessions → Open**, click the pin beside an epic assistant or plain session to save it for later. The **×** still closes the session; it does not remove the pin. In **Pinned**, choose a session to select its open tab or reopen its saved history without sending a message. Click the filled pin in either list to unpin it. Pins are saved on this Mac for the current workspace, including after a restart. Closed pins don't reopen just because you launch Pivan. If a history file is unavailable, you can still unpin it.
+In **AI Sessions → Open**, click the pin beside an epic assistant (including Duty) or plain session to save it for later. The **×** still closes the session; it does not remove the pin. In **Pinned**, choose a session to select its open tab or reopen its saved history without sending a message. Click the filled pin in either list to unpin it. Pins are saved on this Mac for the current workspace, including after a restart. Closed pins don't reopen just because you launch Pivan. If a history file is unavailable, you can still unpin it.
 
 ## Checking the result
 

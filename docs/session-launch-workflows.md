@@ -136,10 +136,10 @@ same conversation; Resume then restores epic and role like any other epic assist
 
 The same companion stores the [linked brief](session-event-workflows.md#link-a-brief)
 as a filename under the saved epic, so an epic folder rename does not invalidate the
-link. Duty conversations use it too. Resume restores it; confirmed forks and clones copy it. New and switched
-conversations use their own link, if any. An older app cannot read a companion with
-the brief field and will not restore its saved grouping or type. Link briefs only
-after updating the app and runtime together.
+link and keeps the optional reported question count with it. Resume restores both;
+confirmed forks and clones copy the link, but not the count. New and switched
+conversations use their own saved facts. An older app that doesn't recognize a field
+will not restore grouping or type from that companion. Update the app and runtime together.
 
 Native reads the saved [review](task-successors.md#reviewer-launch) or
 [friction](task-successors.md#friction-launch) role from the companion on Resume,
@@ -148,7 +148,7 @@ Neither role grants authority.
 
 Sidebar AI Sessions uses the resolved type for a monochrome icon at the lower right
 of Epic assistant, Create task, implementation, Reviewer, Friction and Duty rows; ordinary rows stay unmarked.
-A [Duty](session-event-workflows.md#duty) row also shows the word **Duty** and stands first in its epic.
+A [Duty](session-event-workflows.md#duty) row shows a **Duty** badge and is ordered with the other epic assistants.
 The status stays at the lower left, separate from the icon and the checklist-progress
 fill. Idle and running use a dot without visible text; other states retain their words.
 Status remains available to assistive technology, and the row's accessible description
@@ -260,7 +260,7 @@ publish session, prompt and warning facts without taking focus.
 | Close                             | Clear tab/drafts and session/cockpit/diff facts; choose remaining active session; cancel pending frontend lifetime; await native close. Native rejection still propagates.                                                                                                                                                             |
 | No workspace / cancelled intake   | No new session; context returns null / intake closes without launch.                                                                                                                                                                                                                                                                   |
 | Name/start failure                | Preserve existing error wording and no successful registration.                                                                                                                                                                                                                                                                        |
-| Preference failure                | A refused explicit model stops startup with the Pi reason and no prompt. Default-model and existing thinking behavior are unchanged. |
+| Preference failure                | A refused explicit model stops startup with the Pi reason and no prompt. Default-model and existing thinking behavior are unchanged.                                                                                                                                                                                                   |
 | Guided consent/provenance failure | Consent failure retains manual-Start warning; unavailable provenance does not block creation or acquire naming authority.                                                                                                                                                                                                              |
 | Guided prompt rejection           | Existing landing and prompt facts remain; thunk records workspace failure. Prompt **facts**, not transport acknowledgment, precede navigation.                                                                                                                                                                                         |
 

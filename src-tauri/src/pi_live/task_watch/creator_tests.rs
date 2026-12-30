@@ -129,9 +129,15 @@ impl Drop for World {
 #[test]
 fn a_manual_assignee_owns_all_tickets_and_gets_only_finalized_plans_even_after_close() {
     let _env = env_guard();
+    for role in [PiSessionDisplayType::Epic, PiSessionDisplayType::Duty] {
+        check_manual_assignee(role);
+    }
+}
+
+fn check_manual_assignee(role: PiSessionDisplayType) {
     let mut world = World::new();
     let planner = world.open("planner", PiSessionDisplayType::Creator, "E0001");
-    let assistant = world.open("assistant", PiSessionDisplayType::Epic, "E0001");
+    let assistant = world.open("assistant", role, "E0001");
     let store = store::path().unwrap();
     let root = world.workspace.to_str().unwrap();
     let warning = configure(

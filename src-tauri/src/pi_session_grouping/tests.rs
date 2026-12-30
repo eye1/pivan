@@ -195,6 +195,7 @@ fn malformed_unsupported_oversized_and_io_errors_preserve_bytes() {
             epic_id: Some("E0007".into()),
             display_type: None,
             brief_file: None,
+            open_questions: None,
         })
         .unwrap(),
     ] {

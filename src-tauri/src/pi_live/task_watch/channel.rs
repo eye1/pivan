@@ -396,6 +396,7 @@ fn process<R: Runtime>(
                 Path::new(&binding.transcript),
                 Path::new(&binding.workspace),
                 &path,
+                open_questions,
             )?
             else {
                 return Ok((
@@ -403,9 +404,6 @@ fn process<R: Runtime>(
                     None,
                 ));
             };
-            if let (Some(count), Ok(mut recovery)) = (open_questions, handle.recovery.lock()) {
-                recovery.report_open_questions(count);
-            }
             let refresh = json!({"type":"get_state", "id":uuid::Uuid::new_v4().to_string()});
             if let Err(error) = handle.send_raw(&refresh.to_string()) {
                 diagnostic(emitter, &emitter.sid, error);

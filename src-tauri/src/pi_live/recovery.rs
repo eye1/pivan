@@ -643,11 +643,12 @@ pub(crate) fn attach(
     {
         return Err("Live session ended or changed during attachment".into());
     }
-    let brief = grouping::brief_fact(root, path);
-    runtime
-        .as_object_mut()
-        .ok_or("Missing live history path")?
-        .insert("linkedBriefPath".into(), brief);
+    let path = path.to_owned();
+    grouping::project_brief(
+        runtime.as_object_mut().ok_or("Missing live history path")?,
+        Some(root),
+        &path,
+    );
     let tool_boundary_guard_enabled = handles
         .get(session_id)
         .and_then(|handle| handle.tool_boundary_guard.as_ref())

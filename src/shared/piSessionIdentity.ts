@@ -13,6 +13,10 @@ export function isPiSessionDisplayType(value: unknown): value is PiSessionDispla
   );
 }
 
+export function isEpicAssistantRole(role: PiSessionDisplayType | undefined): boolean {
+  return role === "epic" || role === "duty";
+}
+
 export interface PiSessionSavedGrouping {
   workspaceRoot: string;
   epicId: string | null;

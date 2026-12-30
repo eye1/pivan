@@ -3,7 +3,7 @@ import {
   piRpcSendRawAndWaitForResponsePayload,
 } from "../../../services/piRpc";
 import type { PiSessionHistory } from "../../../shared/piActivity";
-import { validatedResumeGrouping } from "../../../shared/piSessionIdentity";
+import { isEpicAssistantRole, validatedResumeGrouping } from "../../../shared/piSessionIdentity";
 import type { AiSessionDefaults } from "../../../store/slices/uiPrefsSlice";
 import { piAuthListProviders } from "./piAuth";
 import {
@@ -23,7 +23,7 @@ export function resumeDefaultsForHistory(
   const grouping = validatedResumeGrouping(history.savedEpicGrouping, workspace);
   if (history.sessionPath === targetPath) {
     if (grouping?.displayType === "task") return defaults.implementation;
-    if (grouping?.displayType === "epic" || grouping?.displayType === "duty") return defaults.epic;
+    if (isEpicAssistantRole(grouping?.displayType)) return defaults.epic;
   }
   return defaults.planner;
 }
