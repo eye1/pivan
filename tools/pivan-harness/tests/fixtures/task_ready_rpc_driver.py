@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
-from duty_session_rpc_driver import Session as DutySession
+from duty_session_rpc_driver import Session as DutySession, assistant_message
 from task_created_rpc_driver import prepare, REPO
 from task_ready_fixture import finalize
 
@@ -99,7 +99,41 @@ def create_tickets(workspace, root, message):
     return created
 
 
-def creator_prompt(workspace, root, session, message):
+def questionnaire(*questions):
+    block = {"type": "pivan-questionnaire", "title": "Clarify the fixture task", "questions": [
+        {"id": key, "label": label, "prompt": prompt, "options": [{"value": "a", "label": option}]}
+        for key, label, prompt, option in questions]}
+    return f"```json\n{json.dumps(block)}\n```"
+
+
+SCOPE = ("scope", "Scope", "Which scope should this cover?", "Minimal change")
+COLOUR = ("colour", "Colour", "Which colour should the label use?", "Keep the current one")
+
+
+def asked_first(root, session, message, emit):
+    state = root / f"asked-{session.stem}.json"
+
+    def ask(round_number, prompt, *questions):
+        state.write_text(json.dumps({"round": round_number, "prompt": prompt}))
+        reply = assistant_message(questionnaire(*questions))
+        emit({"type": "message_start", "message": reply})
+        emit({"type": "message_end", "message": reply})
+        append_history(session, {"type": "message", "id": uuid.uuid4().hex, "message": reply})
+
+    if state.exists():
+        asked = json.loads(state.read_text())
+        if asked["round"] == 1 and "Decision from duty session" in message:
+            ask(2, asked["prompt"], COLOUR)
+            return None
+        state.unlink()
+        return asked["prompt"]
+    if "ask-first" in rough_idea(message):
+        ask(1, message, SCOPE, COLOUR)
+        return None
+    return message
+
+
+def creator_prompt(workspace, root, session, message, emit):
     checkpoint = root / "reattach-checkpoints.jsonl"
     previous = [json.loads(line) for line in checkpoint.read_text().splitlines()] if checkpoint.exists() else []
     if any(row["session"] == str(session) for row in previous):
@@ -107,6 +141,9 @@ def creator_prompt(workspace, root, session, message):
         return
     if message == "settle-only":
         raise RuntimeError("no checkpoint for the resumed session")
+    message = asked_first(root, session, message, emit)
+    if message is None:
+        return
     tasks = create_tickets(workspace, root, message)
     if "hold-before-idle" in rough_idea(message):
         append(checkpoint, {"session": str(session), "pid": os.getpid(),
@@ -172,7 +209,7 @@ def run(prompt_handler=None):
     def deliver(message, initial_steer=None):
         nonlocal duty_session
         try:
-            if watch_smoke:
+            if watch_smoke or message.startswith("[Pivan session delivery]"):
                 record_user(message)
                 if initial_steer is not None:
                     record_user(initial_steer)
@@ -180,11 +217,11 @@ def run(prompt_handler=None):
                 duty_session = DutySession(workspace, session)
                 duty_session.root = root
             if duty_session is not None:
-                duty_session.report(duty_session.duty_round())
+                duty_session.report(duty_session.handle(message))
             elif prompt_handler is not None:
                 prompt_handler(workspace, root, message, emit, session, model, thinking, steer_during_hold)
             elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
-                creator_prompt(workspace, root, session, message)
+                creator_prompt(workspace, root, session, message, emit)
             else:
                 append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
         except Exception as error:
@@ -266,7 +303,8 @@ def run(prompt_handler=None):
                 steering.clear()
                 followups.clear()
                 queue_update()
-            if watch_smoke and (kind == "steer" or (kind == "prompt" and running.is_set() and route in {"steer", "followUp"})):
+            queues = watch_smoke or duty_session is not None
+            if queues and (kind == "steer" or (kind == "prompt" and running.is_set() and route in {"steer", "followUp"})):
                 pending, capture = (steering, "watch-steers.jsonl") if kind == "steer" or route == "steer" else (followups, "watch-followups.jsonl")
                 message = request.get("message", "")
                 pending.append(message)

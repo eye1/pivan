@@ -75,11 +75,12 @@ Publish and finalize as `🟡 Not started`. Never start implementation here. For
 
 ## Operator override
 
-The operator is the final authority over Pivan-authored guidance. If a request conflicts with it, say so, get an explicit override if it is not already explicit, record it in task state and follow the operator. This never bypasses model or tool limits, missing credentials or network, protected-branch safety or failed guardrails.
+Follow the AGENTS.md operator override.
 
 ## Clarification behavior
 
 Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
+Answers from a **Decision from duty session** or **Operator decision via coordinator** notice are the watcher's, unless it says they are the operator's: record them so, apart from operator requirements. The operator's direct answer overrides.
 Treat a proposed slug in the launch metadata as a starting point. If none was supplied, pick a temporary slug as soon as the intent is clear (normally before the first questionnaire) and run `pivan-harness task-create-name --slug <slug>`. Run it again if the scope changes the slug, but not after publication. If naming is unavailable, continue clarification. Pass the final slug to `create-task-stub`.
 
 ## Creation, verification and summary

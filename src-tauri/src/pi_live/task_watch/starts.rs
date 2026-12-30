@@ -160,7 +160,33 @@ pub(super) fn candidates(
     epic: &str,
     since: i64,
 ) -> Vec<Candidate> {
-    let live = Live::observe(handles, workspace);
+    listed(
+        &Live::observe(handles, workspace),
+        path,
+        workspace,
+        epic,
+        since,
+    )
+}
+
+pub(super) fn planned(
+    handles: &Handles,
+    path: &Path,
+    workspace: &str,
+    epic: &str,
+    since: i64,
+    creator: &str,
+) -> Vec<String> {
+    let mut live = Live::observe(handles, workspace);
+    live.busy_planners.remove(creator);
+    listed(&live, path, workspace, epic, since)
+        .into_iter()
+        .filter(|candidate| candidate.planner_session_path == creator)
+        .map(|candidate| candidate.task)
+        .collect()
+}
+
+fn listed(live: &Live, path: &Path, workspace: &str, epic: &str, since: i64) -> Vec<Candidate> {
     store::read(path, workspace, |watches| {
         watches
             .autostarts()
@@ -169,7 +195,7 @@ pub(super) fn candidates(
                 eligible(
                     Path::new(workspace),
                     watches,
-                    &live,
+                    live,
                     task,
                     since,
                     Admission::List,

@@ -11,13 +11,15 @@ use pivan_domain::pi_live::task_watch::{
 use pivan_domain::task_authority::CoordinatorGrant;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tauri::Runtime;
 
+#[path = "task_watch/care.rs"]
+mod care;
 #[path = "task_watch/channel.rs"]
 mod channel;
 #[path = "task_watch/close.rs"]
@@ -396,7 +398,7 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         ));
         handle.task_watch.input_hold = if coordinator_selection_pending {
             InputHold::CoordinatorSelection
-        } else if startup.session_prompt.is_some() {
+        } else if startup.session_prompt.is_some() || duty_lease.is_some() {
             InputHold::InitialPrompt
         } else {
             InputHold::None
@@ -557,44 +559,57 @@ pub(crate) fn bind_publications(
 struct IdleAudience {
     task: String,
     creator_request_id: Option<String>,
-    subscribers: Vec<String>,
+    subscribers: BTreeSet<String>,
 }
 
 fn idle_audience(
     handle: &PiRpcSessionHandle,
     binding: &Binding,
     role: Role,
+    listener: Option<&care::Listener>,
 ) -> Result<Option<IdleAudience>, String> {
-    if let Some(task) = handle.task_path.as_deref() {
-        let task = task_reference(Path::new(&binding.workspace), task, true)?;
-        let subscribers = store::read(&binding.store, &binding.workspace, |w| {
-            w.subscribers(&task)
-                .filter(|subscriber| {
-                    role != Role::Planning || !w.waiting_for_plan(&task, subscriber)
-                })
-                .cloned()
-                .collect::<Vec<_>>()
-        })?;
-        return Ok(Some(IdleAudience {
-            task,
-            creator_request_id: None,
-            subscribers,
-        }));
-    }
-    let Some(request) = handle
+    let task = handle
+        .task_path
+        .as_deref()
+        .map(|task| task_reference(Path::new(&binding.workspace), task, true))
+        .transpose()?;
+    let delegated = handle
         .task_watch
         .creator_request_id
         .as_ref()
-        .filter(|_| role == Role::Planning)
-    else {
-        return Ok(None);
-    };
+        .filter(|_| role == Role::Planning);
     store::read(&binding.store, &binding.workspace, |w| {
-        let (registered, caller) = w.creator_watch(&binding.transcript)?;
-        (registered == request).then(|| IdleAudience {
+        let task = task.or_else(|| {
+            listener?;
+            w.published_by(&binding.transcript)
+                .next()
+                .map(str::to_owned)
+        });
+        if let Some(task) = task {
+            let mut subscribers: BTreeSet<_> = w.subscribers(&task).cloned().collect();
+            if let Some(listener) = listener {
+                if let Some(assistant) = &listener.assistant {
+                    subscribers.remove(assistant);
+                }
+                subscribers.extend(listener.watcher.clone());
+            }
+            return Some(IdleAudience {
+                task,
+                creator_request_id: None,
+                subscribers,
+            });
+        }
+        let (request, watcher) = match listener {
+            Some(listener) => (listener.request.clone()?, listener.watcher.clone()?),
+            None => {
+                let (registered, caller) = w.creator_watch(&binding.transcript)?;
+                (registered == delegated?).then(|| (registered.to_owned(), caller.to_owned()))?
+            }
+        };
+        Some(IdleAudience {
             task: String::new(),
-            creator_request_id: Some(request.clone()),
-            subscribers: vec![caller.to_owned()],
+            creator_request_id: Some(request),
+            subscribers: BTreeSet::from([watcher]),
         })
     })
 }
@@ -602,103 +617,185 @@ fn idle_audience(
 impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
     pub(super) fn settle_task_watch(&mut self, ended: pivan_application::pi_live::Settlement) {
         let source = &self.emitter.sid;
-        let result = self.route_idle(ended);
-        if let Err(error) = result {
-            diagnostic(&self.emitter, source, error);
+        match route_idle(&self.state, source, self.child.id(), ended) {
+            Ok(wake) => {
+                for target in wake {
+                    delivery::schedule(&self.state, &self.emitter, &target);
+                }
+            }
+            Err(error) => diagnostic(&self.emitter, source, error),
         }
         delivery::schedule(&self.state, &self.emitter, source);
     }
+}
 
-    fn route_idle(&self, ended: pivan_application::pi_live::Settlement) -> Result<(), String> {
-        use pivan_application::pi_live::Settlement;
-        let sid = &self.emitter.sid;
-        let mut handles = self
-            .state
-            .lock()
-            .map_err(|error| format!("Task session registry unavailable: {error}"))?;
-        let Some(handle) = handles
-            .get_mut(sid)
-            .filter(|handle| handle.child_pid == self.child.id())
-        else {
-            return Ok(());
-        };
-        let Some((mut ended_with, response)) =
-            handle.task_watch.turn.settle(ended == Settlement::Stop)
-        else {
-            return Ok(());
-        };
-        if ended == Settlement::Error {
-            ended_with = "error";
-        }
-        let Some(binding) = handle.task_watch.binding().cloned() else {
-            return Ok(());
-        };
-        let role = handle.watch_role();
-        if role == Role::Planning {
-            creator_settled(&binding);
-        }
-        let Some(IdleAudience {
-            task,
-            creator_request_id,
-            subscribers,
-        }) = idle_audience(handle, &binding, role)?
-        else {
-            return Ok(());
-        };
-        if subscribers.is_empty() {
-            return Ok(());
-        }
-        let event = idle_event(
+fn route_idle(
+    state: &Sessions,
+    sid: &str,
+    child_pid: u32,
+    ended: pivan_application::pi_live::Settlement,
+) -> Result<Vec<String>, String> {
+    use pivan_application::pi_live::Settlement;
+    let mut handles = state
+        .lock()
+        .map_err(|error| format!("Task session registry unavailable: {error}"))?;
+    let Some(handle) = handles
+        .get_mut(sid)
+        .filter(|handle| handle.child_pid == child_pid)
+    else {
+        return Ok(Vec::new());
+    };
+    let Some((mut ended_with, response)) = handle.task_watch.turn.settle(ended == Settlement::Stop)
+    else {
+        return Ok(Vec::new());
+    };
+    if ended == Settlement::Error {
+        ended_with = "error";
+    }
+    let Some(binding) = handle.task_watch.binding().cloned() else {
+        return Ok(Vec::new());
+    };
+    let role = handle.watch_role();
+    if role == Role::Planning {
+        creator_settled(&binding);
+    }
+    let listener = if role.is_side_session() {
+        None
+    } else {
+        care::listener(&handles, &binding)?
+    };
+    let role = if listener.is_some() {
+        Role::Planning
+    } else {
+        role
+    };
+    let Some(handle) = handles.get(sid) else {
+        return Ok(Vec::new());
+    };
+    let Some(IdleAudience {
+        task,
+        creator_request_id,
+        mut subscribers,
+    }) = idle_audience(handle, &binding, role, listener.as_ref())?
+    else {
+        return Ok(Vec::new());
+    };
+    subscribers.remove(&binding.transcript);
+    let mut wake = match &listener {
+        Some(listener) => heard_by_watcher(
+            &mut handles,
             &binding,
-            task,
-            creator_request_id,
-            sid,
-            role,
-            ended_with,
-            response,
-        );
-        let mut offline = Vec::new();
-        let mut wake = Vec::new();
-        for subscriber in subscribers
-            .into_iter()
-            .filter(|target| target != &binding.transcript)
+            listener,
+            (ended_with == "normal").then_some(&response),
+            &mut subscribers,
+        )?,
+        None => Vec::new(),
+    };
+    let event = idle_event(
+        &binding,
+        task,
+        creator_request_id,
+        sid,
+        role,
+        ended_with,
+        response,
+    );
+    let retained = deliver_idle(&mut handles, sid, &binding, subscribers, &event, &mut wake);
+    drop(handles);
+    if let Some(epic) = listener.and_then(|listener| listener.waiting_epic) {
+        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
+            workspace: binding.workspace,
+            epic,
+        });
+    }
+    retained.map(|()| wake)
+}
+
+fn heard_by_watcher(
+    handles: &mut HashMap<String, PiRpcSessionHandle>,
+    binding: &Binding,
+    listener: &care::Listener,
+    final_reply: Option<&turn::Response>,
+    subscribers: &mut BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let Some(watcher) = listener.watcher.as_deref() else {
+        return Ok(Vec::new());
+    };
+    let target = Binding {
+        transcript: watcher.to_owned(),
+        ..binding.clone()
+    };
+    duty::heard_planner(handles, &target, &binding.transcript);
+    let Some(reply) = final_reply else {
+        return Ok(Vec::new());
+    };
+    if !creator_ready::settle(binding, watcher, reply)? {
+        return Ok(Vec::new());
+    }
+    subscribers.remove(watcher);
+    let wake = restore(handles, binding, watcher);
+    duty::plan_announced(handles, &binding.store, &target, &binding.transcript);
+    Ok(wake.into_iter().collect())
+}
+
+fn deliver_idle(
+    handles: &mut HashMap<String, PiRpcSessionHandle>,
+    sid: &str,
+    binding: &Binding,
+    subscribers: BTreeSet<String>,
+    event: &IdleEvent,
+    wake: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut offline = Vec::new();
+    for subscriber in subscribers {
+        let target = Binding {
+            transcript: subscriber.clone(),
+            ..binding.clone()
+        };
+        if let Some((target_sid, handle)) = handles
+            .iter_mut()
+            .find(|(target_sid, handle)| *target_sid != sid && owns_conversation(handle, &target))
         {
-            let target = Binding {
-                transcript: subscriber.clone(),
-                ..binding.clone()
-            };
-            if let Some((target_sid, handle)) = handles.iter_mut().find(|(target_sid, handle)| {
-                *target_sid != sid && owns_conversation(handle, &target)
-            }) {
-                if handle
-                    .task_watch
-                    .enqueue(Queued::Event(Box::new(event.clone())))
-                {
-                    wake.push(target_sid.clone());
-                } else {
-                    offline.push(subscriber);
-                    handle.task_watch.restore_pending = true;
-                }
+            if handle
+                .task_watch
+                .enqueue(Queued::Event(Box::new(event.clone())))
+            {
+                wake.push(target_sid.clone());
             } else {
                 offline.push(subscriber);
+                handle.task_watch.restore_pending = true;
             }
-        }
-        let retained = if offline.is_empty() {
-            Ok(())
         } else {
-            store::update(&binding.store, &binding.workspace, |w| {
-                for subscriber in offline {
-                    w.retain(&subscriber, event.clone());
-                }
-                Ok(())
-            })
-        };
-        drop(handles);
-        for target in wake {
-            delivery::schedule(&self.state, &self.emitter, &target);
+            offline.push(subscriber);
         }
-        retained
     }
+    if offline.is_empty() {
+        return Ok(());
+    }
+    store::update(&binding.store, &binding.workspace, |w| {
+        for subscriber in offline {
+            w.retain(&subscriber, event.clone());
+        }
+        Ok(())
+    })
+}
+
+fn restore(
+    handles: &mut HashMap<String, PiRpcSessionHandle>,
+    binding: &Binding,
+    transcript: &str,
+) -> Option<String> {
+    let target = Binding {
+        transcript: transcript.to_owned(),
+        ..binding.clone()
+    };
+    handles
+        .iter_mut()
+        .find(|(_, handle)| owns_conversation(handle, &target))
+        .map(|(sid, handle)| {
+            handle.task_watch.restore_pending = true;
+            sid.clone()
+        })
 }
 
 fn idle_event(

@@ -878,12 +878,13 @@ fn a_reviewer_is_addressed_by_its_own_role_and_never_blocks_the_worker() {
         source,
         source.task_watch.binding().unwrap(),
         source.watch_role(),
+        None,
     )
     .unwrap()
     .unwrap();
     assert_eq!(
         audience.subscribers,
-        std::slice::from_ref(&binding.transcript)
+        std::collections::BTreeSet::from([binding.transcript.clone()])
     );
     drop(handles);
 
@@ -981,11 +982,11 @@ fn a_duty_session_reaches_a_creator_only_while_it_started_it_and_duty_is_on() {
     let close = || request_creator_close(&state, &binding, &request);
     assert_eq!(
         send().unwrap_err(),
-        "A duty session only messages sessions it started. No message was sent."
+        "A duty session only messages sessions it started and planners it looks after. No message was sent."
     );
     assert_eq!(
         close().0["reason"],
-        "A duty session closes only its reviewers, friction sessions and creators"
+        "A duty session closes only its reviewers, friction sessions, creators and planners it looks after"
     );
     super::super::duty::record_started(&mut state.0.lock().unwrap(), "caller", &creator);
     assert_eq!(send().unwrap().0["delivery"], "queued");
