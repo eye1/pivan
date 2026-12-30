@@ -398,7 +398,7 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         ));
         handle.task_watch.input_hold = if coordinator_selection_pending {
             InputHold::CoordinatorSelection
-        } else if startup.session_prompt.is_some() {
+        } else if startup.session_prompt.is_some() || duty_lease.is_some() {
             InputHold::InitialPrompt
         } else {
             InputHold::None

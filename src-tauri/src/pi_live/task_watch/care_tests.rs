@@ -496,6 +496,35 @@ fn closing_an_idle_duty_tab_does_not_reopen_it_until_the_planner_speaks() {
 }
 
 #[test]
+fn turns_taken_at_launch_wait_for_the_duty_sessions_initial_prompt() {
+    let _env = env_guard();
+    let mut world = World::new(true);
+    world.planner(None, false);
+    world.settle("A question before Duty is ready");
+    world.duty("duty");
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = super::super::EventLoopEmitter::new(app.handle().clone(), "duty".into(), 1);
+    let flush = || {
+        super::super::schedule(&world.handles, &emitter, "duty");
+        std::thread::sleep(std::time::Duration::from_millis(400));
+    };
+    world.on("duty", |handle| {
+        handle.task_watch.input_hold = super::super::InputHold::InitialPrompt;
+    });
+    flush();
+    assert!(world.on("duty", |handle| handle.task_watch.delivery.is_none()));
+
+    world.on("duty", |handle| {
+        handle
+            .send_raw(r#"{"type":"prompt","message":"You are the duty session"}"#)
+            .unwrap();
+        handle.notification.busy = false;
+    });
+    flush();
+    assert!(world.on("duty", |handle| handle.task_watch.delivery.is_some()));
+}
+
+#[test]
 fn a_restarted_planner_is_still_looked_after() {
     let _env = env_guard();
     let mut world = World::new(true);
