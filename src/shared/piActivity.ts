@@ -166,6 +166,8 @@ export type PiRpcActivityEntry =
       operatorKey?: string;
       questionnaireAnswerKey?: string;
       containsQuestionnaire?: true;
+      /** Forms this reply settled with the answered mark, which compaction would otherwise drop. */
+      answeredKeys?: string[];
       initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;

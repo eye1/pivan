@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import { hasAssistantLineBreak } from "../../../shared/piRpcActivityLog";
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
@@ -30,7 +31,7 @@ function deliveryBoundary(entry: PiRpcActivityEntry) {
 
 function isAssistantText(entry: PiRpcActivityEntry) {
   return (
-    (entry.type === "text" && entry.delta.trim().length > 0) ||
+    (entry.type === "text" && hideAnsweredMarks(entry.delta).trim().length > 0) ||
     (entry.type === "compact" && entry.originalType === "text")
   );
 }
@@ -77,7 +78,7 @@ export function planEventTurns(
         if (
           (entry.type === "text" &&
             (!running || isFinalizedAssistantEntry(entry)) &&
-            hasAssistantLineBreak(entry.delta)) ||
+            hasAssistantLineBreak(hideAnsweredMarks(entry.delta))) ||
           (entry.type === "compact" && entry.hasLineBreak)
         ) {
           visibleIndexes.add(i);
@@ -101,7 +102,7 @@ export function planEventTurns(
         }
       }
       const entry = log[lastText];
-      const text = entry.type === "text" ? entry.delta.trim() : "";
+      const text = entry.type === "text" ? hideAnsweredMarks(entry.delta).trim() : "";
       if (
         replyIndexes.length === 1 &&
         entry.type === "text" &&

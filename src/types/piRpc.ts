@@ -105,6 +105,7 @@ export interface PiRpcProgressPayload {
   delivery?: import("../shared/piSessionDelivery").PiSessionDelivery;
   eventType?: string;
   message?: string;
+  content?: string;
   reason?: string;
   transientConnection?: boolean;
   steeringCount?: number;

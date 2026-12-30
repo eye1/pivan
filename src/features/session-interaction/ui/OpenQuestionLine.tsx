@@ -1,5 +1,8 @@
 import { useLayoutEffect, useState } from "react";
 
+const HIGHLIGHT_MS = 1500;
+const highlights = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
 function visibleDisclosure(target: HTMLElement): HTMLElement {
   let visible: HTMLElement = target;
   for (let parent = target.parentElement; parent; parent = parent.parentElement) {
@@ -16,6 +19,18 @@ function expandDisclosures(target: HTMLElement, viewport: HTMLElement) {
   ) {
     if (element instanceof HTMLDetailsElement) element.open = true;
   }
+}
+
+/** Outlines the jump target briefly; a second click starts it again. */
+function highlight(target: HTMLElement) {
+  clearTimeout(highlights.get(target));
+  delete target.dataset.jumpedTo;
+  void target.offsetWidth;
+  target.dataset.jumpedTo = "";
+  highlights.set(
+    target,
+    setTimeout(() => delete target.dataset.jumpedTo, HIGHLIGHT_MS),
+  );
 }
 
 export function OpenQuestionLine({
@@ -61,6 +76,7 @@ export function OpenQuestionLine({
   function jump() {
     expandDisclosures(target, viewport);
     onJump(target);
+    highlight(target);
     target
       .querySelector<HTMLElement>(":scope > summary, :scope > button")
       ?.focus({ preventScroll: true });

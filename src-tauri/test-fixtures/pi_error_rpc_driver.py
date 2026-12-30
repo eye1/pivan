@@ -210,6 +210,23 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
+        if message in {"questionnaire-backlog", "yes to all"}:
+            text = "Done as you said.\n\n<!-- pivan-answered: scope, colours -->"
+            if message == "questionnaire-backlog":
+                options = [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]
+                block = {"type": "pivan-questionnaire", "title": "Epic colours and file-read lists", "questions": [
+                    {"id": "scope", "label": "Scope", "prompt": "Share the epic colours?", "options": options},
+                    {"id": "colours", "label": "Colours", "prompt": "Combine the file-read lists?", "options": options},
+                ]}
+                text = f"Two choices are open.\n\n```json\n{json.dumps(block)}\n```"
+            attempt = assistant(text=text)
+            if message == "questionnaire-backlog":
+                paragraphs = [f"**Fixture update {index}.** The draft remains unchanged." for index in range(1, 41)]
+                attempt = assistant(text="\n\n".join(paragraphs))
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message.startswith("Automatic connection recovery:"):
             if lookup_provider in CONNECTION_FAILURES:
                 deadline = time.monotonic() + 90

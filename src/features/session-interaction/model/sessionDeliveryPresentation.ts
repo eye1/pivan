@@ -1,3 +1,4 @@
+import { hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import type { PiSessionDeliveryEvent } from "../../../shared/piSessionDelivery";
 
 const roleLabels: Record<PiSessionDeliveryEvent["role"], string> = {
@@ -38,13 +39,14 @@ export function presentSessionDeliveryEvent(
 ) {
   const time = new Date(event.time);
   const badge = eventBadge(event);
+  const reply = hideAnsweredMarks(event.reply);
   return {
     taskLabel: eventTaskLabel(event),
     role: roleLabels[event.role],
     lane: event.lane || null,
     ending: event.endedWith || "Unknown ending",
     badge,
-    reply: event.reply.trim() ? event.reply : null,
+    reply: reply.trim() ? reply : null,
     emptyReply:
       badge === "Error"
         ? "No reply: the turn ended with an error"

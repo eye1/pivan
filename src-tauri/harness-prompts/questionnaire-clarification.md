@@ -56,4 +56,10 @@ Questions are single-choice by default. When a question genuinely allows several
 }
 ```
 
+When the operator, or a scoped coordinator decision, answers a questionnaire in their own words and you accept it as answering every question, put this on its own line in that reply, outside code fences, listing all of that form's question ids:
+
+`<!-- pivan-answered: scope, improvements -->`
+
+It is hidden and only closes the old form; it approves nothing. Leave it out for an unrelated message or a partial answer.
+
 For a questionnaire, wait for `Questionnaire answers:`; for quick replies, wait for a plain reply. Each may come from the operator or as a scoped coordinator decision (`task/SKILL.md` → Operator authority for session actions). Do not repeat the questions or options above. Use another input path only if the operator asks for one.

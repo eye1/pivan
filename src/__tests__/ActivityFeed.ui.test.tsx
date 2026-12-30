@@ -639,6 +639,7 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
   fireEvent.click(reminder()!);
   expect(viewport.scrollTop).toBe(20);
   expect(form.querySelector("summary")).toHaveFocus();
+  expect(form).toHaveAttribute("data-jumped-to");
   fireEvent.scroll(viewport);
   expect(reminder()).toBeNull();
   scrollHeight = 1250;
@@ -681,6 +682,7 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
     await screen.findByRole("button", { name: "Open question: Shorten it / Remove the section" }),
   );
   expect(screen.getByRole("button", { name: "Shorten it" })).toHaveFocus();
+  expect(row).toHaveAttribute("data-jumped-to");
   rerender(<Transcript log={[...withReplies, user("I'll do it myself.")]} />);
   expect(quickReminder()).toBeNull();
   expect(screen.getByRole("button", { name: "Shorten it" })).toBeDisabled();
@@ -1086,3 +1088,30 @@ it("releases a loaded compact original when the mounted transcript hides", () =>
   expect(details).not.toBeVisible();
   expect(onReleaseCompactEntry).toHaveBeenCalledExactlyOnceWith("thinking:retained");
 });
+
+it.each(["", "Two choices are open.\n\n"])(
+  "closes a form answered in words: collapsed, nothing to send and no mark on screen (%j)",
+  (prose) => {
+    const form = { ...text(`${prose}${protocol()}`), traceId: "asked" };
+    const view = show([form]);
+    const details = () =>
+      view.container.querySelector<HTMLDetailsElement>(".pi-tool-questionnaire")!;
+    expect(details().open).toBe(true);
+    view.rerender(
+      feed([
+        form,
+        user("yes to all"),
+        { ...text("Done.\n<!-- pivan-answered: scope -->"), traceId: "accepted" },
+      ]),
+    );
+    expect(details().open).toBe(false);
+    expect(details().querySelector("summary")).toHaveTextContent("Answered in chat");
+    if (prose) expect(screen.getByText("Two choices are open.")).toBeVisible();
+    open(details());
+    toggle(details(), true);
+    expect(within(details()).queryByRole("button", { name: /send|submit/i })).toBeNull();
+    expect(within(details()).queryByRole("radio")).toBeNull();
+    expect(view.container).toHaveTextContent("Done.");
+    expect(view.container).not.toHaveTextContent("pivan-answered");
+  },
+);

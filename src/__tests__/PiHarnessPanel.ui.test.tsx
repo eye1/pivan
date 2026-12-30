@@ -560,9 +560,18 @@ it("says a watcher's answer is waiting and takes it on request, clearing the for
   );
   expect(screen.queryByText("Duty's answer is waiting.")).toBeNull();
   act(() => {
-    store.dispatch(watcherWaitingChanged({ sessionId: "s1", watcher: "duty" }));
+    store.dispatch(
+      watcherWaitingChanged({
+        sessionId: "s1",
+        watcher: "duty",
+        text: "Questionnaire answers:\n- Scope (scope): user selected: A\n- Q2 (order): user wrote: Later",
+      }),
+    );
   });
   expect(screen.getByText("Duty's answer is waiting.")).toBeVisible();
+  const waiting = screen.getByRole("region", { name: "Duty's waiting answer" });
+  expect(waiting).toHaveTextContent("Scope: user selected: A");
+  expect(waiting).toHaveTextContent("Q2: user wrote: Later");
   fireEvent.click(screen.getByRole("button", { name: "Use Duty's answer" }));
   expect(mockComposerInput).toHaveBeenLastCalledWith("s1", true, true);
   expect(clear).toHaveBeenCalledWith(key);
