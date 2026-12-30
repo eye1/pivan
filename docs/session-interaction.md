@@ -87,7 +87,24 @@ with the full title in the tooltip. Dismiss hides only that reminder in the open
 session. The reminder hides while that interaction's reply is queued. A newer
 quick-reply block does not change the questionnaire's answer matching or draft
 protection. Reopening derives the reminder from the loaded transcript (up to 400
-entries); dismissal and queue state are not saved.
+entries); dismissal and queue state are not saved. The jump outlines its target
+for 1.5 seconds, without the fade under reduced motion.
+
+### Forms answered in words
+
+When the answering session accepts a reply in the operator's own words as
+answering a whole form, it writes this on its own line, outside code fences, with
+all of that form's question IDs:
+
+`<!-- pivan-answered: scope, colours -->`
+
+The newest earlier open form asking exactly those IDs is settled if an operator
+message, or an attributed coordinator or duty decision, was recorded after it.
+It reads **Answered in chat**, collapses, offers nothing to send and no longer
+counts as open or as unsent input. Any other mark does nothing. The mark covers
+confirmation forms but records no approval, and the feed never shows it. Code
+reads only the mark and transcript order, never what the operator wrote; a
+session that leaves it out leaves the reminder in place.
 
 ## Like assistant messages
 

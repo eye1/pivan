@@ -4,6 +4,7 @@ import type {
   ReadResultSizeMetadata,
 } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
+import { hideAnsweredMarks } from "./piAnsweredMark";
 
 export function isHydratableActivityType(type: string): boolean {
   return ["text", "thinking", "tool-use", "tool-result", "user-input", "initial-prompt"].includes(
@@ -151,28 +152,39 @@ function compactHydrationFields(entry: PiRpcActivityEntry) {
   return { ...(hydrateRef ? { hydrateRef } : {}), ...(origin ? { origin } : {}) };
 }
 
+function compactTextEntry(
+  entry: Extract<PiRpcActivityEntry, { type: "text" }>,
+  containsQuestionnaire: boolean,
+  answeredKeys?: string[],
+): PiRpcActivityEntry {
+  const shown = hideAnsweredMarks(entry.delta);
+  return {
+    type: "compact",
+    id: `text:${entry.traceId ?? entry.ts}`,
+    traceId: entry.traceId,
+    title: "Assistant",
+    ...(containsQuestionnaire ? { containsQuestionnaire: true } : {}),
+    ...(answeredKeys ? { answeredKeys } : {}),
+    assistantMessage: entry.assistantMessage,
+    ...(hasAssistantLineBreak(shown) ? { hasLineBreak: true } : {}),
+    detail: textSummary(shown),
+    meta: lineCharMeta(shown),
+    originalType: entry.type,
+    ts: entry.ts,
+    ...compactHydrationFields(entry),
+  };
+}
+
 function compactActivityEntry(
   entry: PiRpcActivityEntry,
   containsQuestionnaire = false,
   questionnaireAnswerKey?: string,
+  answeredKeys?: string[],
 ): PiRpcActivityEntry {
   if (entry.type === "compact") return entry;
   switch (entry.type) {
     case "text":
-      return {
-        type: "compact",
-        id: `text:${entry.traceId ?? entry.ts}`,
-        traceId: entry.traceId,
-        title: "Assistant",
-        ...(containsQuestionnaire ? { containsQuestionnaire: true } : {}),
-        assistantMessage: entry.assistantMessage,
-        ...(hasAssistantLineBreak(entry.delta) ? { hasLineBreak: true } : {}),
-        detail: textSummary(entry.delta),
-        meta: lineCharMeta(entry.delta),
-        originalType: entry.type,
-        ts: entry.ts,
-        ...compactHydrationFields(entry),
-      };
+      return compactTextEntry(entry, containsQuestionnaire, answeredKeys);
     case "thinking":
       return {
         type: "compact",
@@ -410,11 +422,17 @@ interface ActivityCompactionOptions {
   keepFull?: ReadonlySet<number>;
   questionnaireIndexes?: { has(index: number): boolean };
   questionnaireAnswerKeys?: ReadonlyMap<number, string>;
+  answeredKeys?: ReadonlyMap<number, string[]>;
 }
 
 function compactHistoricalActivity(
   log: PiRpcActivityEntry[],
-  { keepFull, questionnaireIndexes, questionnaireAnswerKeys }: ActivityCompactionOptions = {},
+  {
+    keepFull,
+    questionnaireIndexes,
+    questionnaireAnswerKeys,
+    answeredKeys,
+  }: ActivityCompactionOptions = {},
 ): PiRpcActivityEntry[] {
   let recentEntriesSeenFromNewest = 0;
   let diffEntriesSeenFromNewest = 0;
@@ -458,6 +476,7 @@ function compactHistoricalActivity(
           entry,
           questionnaireIndexes?.has(index),
           questionnaireAnswerKeys?.get(index),
+          answeredKeys?.get(index),
         ),
   );
 }

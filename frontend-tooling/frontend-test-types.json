@@ -277,8 +277,8 @@
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
     "src/__tests__/CockpitEpicTrace.test.tsx": 6060,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
-      "bytes": 14083,
-      "reason": "Keep file list, identity and inferred-row fixtures qualifying independently of the read cutoff."
+      "bytes": 14453,
+      "reason": "Verify keyboard dismissal and the visible and accessible text of mixed read-size estimates."
     },
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": {
       "bytes": 7336,

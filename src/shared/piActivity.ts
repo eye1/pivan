@@ -166,6 +166,7 @@ export type PiRpcActivityEntry =
       operatorKey?: string;
       questionnaireAnswerKey?: string;
       containsQuestionnaire?: true;
+      answeredKeys?: string[];
       initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;

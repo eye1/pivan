@@ -60,7 +60,7 @@ Before finalizing, compare the whole plan, spec and checklist with the accepted 
 ### Checklist phase authoring
 
 - Give each phase one coherent outcome and one intended dominant [Kanban stage](kanban-stages.md). Several phases may share a stage, and stages can be skipped or revisited. Do not mirror board columns mechanically.
-- Checkboxes are meaningful work and observable acceptance outcomes, not every command or metadata write. Keep enough granularity to resume.
+- Prefer meaningful checkboxes a worker can finish and tick one at a time. Use observable outcomes with enough detail to resume, not a box for each command or metadata write.
 - Persist milestones, new evidence, failures and control changes; not repeated same-state writes. Current operational state belongs only in `kanban.json`.
 - End with verifiable delivery, evidence and resource disposition, checked before finalization. Lifecycle finalization itself is not a checkbox.
 - Docs-only and no-PR tasks use their actual destination; non-Kanban tasks gain no scheduler.

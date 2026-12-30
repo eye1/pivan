@@ -1,11 +1,12 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isReadEquivalentTool } from "../../../shared/pi";
+import { hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import { planEventTurns } from "./eventTurnPlan";
 import { isFinalizedAssistantEntry } from "./piRpcAssistantMessage";
 import {
   interactionProtocolKey,
   planOpenInteractions,
-  watcherAnswerLabel,
+  settledAnswerLabel,
 } from "./openQuestionnaire";
 import type { InteractionMessagePart } from "./questionnaire";
 import { filePathFromToolInput, isSuccessfulReadFile } from "./readFilePresentation";
@@ -132,6 +133,15 @@ function shouldRenderStatusActivity(status: string): boolean {
   if (ROUTINE_STATUS_PATTERNS.some((pattern) => pattern.test(trimmed))) return false;
 
   return true;
+}
+
+function isAnsweredMarkOnly(entry: PiRpcActivityEntry, isStreaming: boolean): boolean {
+  if (entry.type === "compact") return Boolean(entry.answeredKeys) && !entry.detail;
+  return (
+    entry.type === "text" &&
+    entry.delta.trim().length > 0 &&
+    !hideAnsweredMarks(entry.delta, isStreaming).trim()
+  );
 }
 
 function shouldRenderActivityEntry(entry: PiRpcActivityEntry): boolean {
@@ -285,7 +295,8 @@ export function buildActivityFeedPresentationPlan(
       renderPlan.hiddenStatusIndexes.has(index) ||
       renderPlan.pairedResultIndexes.has(index) ||
       renderPlan.hiddenStreamingToolIndexes.has(index) ||
-      (entry.type === "thinking" && hideThinking)
+      (entry.type === "thinking" && hideThinking) ||
+      isAnsweredMarkOnly(entry, streamingIndexes.has(index))
     ) {
       continue;
     }
@@ -293,11 +304,10 @@ export function buildActivityFeedPresentationPlan(
     const recent = recentVisibleNonUserIndexes.has(index);
     if (entry.type === "tool-use") {
       const instanceKey = entry.name === "questionnaire" ? `tool:${entry.id}` : undefined;
-      const coordinatorAnswered =
+      const settledElsewhere =
         instanceKey !== undefined &&
-        watcherAnswerLabel(answersByKey.get(instanceKey)) !== undefined;
-      const collapseQuestionnaire =
-        openQuestion?.index !== index && (!recent || coordinatorAnswered);
+        settledAnswerLabel(answersByKey.get(instanceKey)) !== undefined;
+      const collapseQuestionnaire = openQuestion?.index !== index && (!recent || settledElsewhere);
       if (instanceKey && collapseQuestionnaire) collapsedQuestionnaireKeys.push(instanceKey);
       const resultIndex = renderPlan.pairedResultIndexByToolUseIndex.get(index);
       const result = resultIndex === undefined ? undefined : activityLog[resultIndex];
@@ -340,10 +350,17 @@ export function buildActivityFeedPresentationPlan(
           ...keys.filter(
             (key) =>
               openQuestion?.key !== key &&
-              (!recent || watcherAnswerLabel(answersByKey.get(key)) !== undefined),
+              (!recent || settledAnswerLabel(answersByKey.get(key)) !== undefined),
           ),
         );
         const repliesActive = activeReplyRows.has(index);
+        const answeredByWatcher =
+          keys.length > 0 &&
+          keys.every(
+            (key) =>
+              answersByKey.get(key) !== "chat" &&
+              settledAnswerLabel(answersByKey.get(key)) !== undefined,
+          );
         rows.push({
           kind: "interaction-protocol",
           index,
@@ -352,11 +369,7 @@ export function buildActivityFeedPresentationPlan(
           repliesActive,
           isStreaming: streamingIndexes.has(index),
           collapsed:
-            !repliesActive &&
-            openQuestion?.index !== index &&
-            (!recent ||
-              (keys.length > 0 &&
-                keys.every((key) => watcherAnswerLabel(answersByKey.get(key)) !== undefined))),
+            !repliesActive && openQuestion?.index !== index && (!recent || answeredByWatcher),
           recent,
         });
         continue;

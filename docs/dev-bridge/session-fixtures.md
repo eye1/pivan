@@ -62,6 +62,13 @@ no attachments; the draft stays and the prior buttons are disabled. `Use differe
 wording` is a supported typed answer and also retires the buttons. This fixture
 exercises the native RPC path without a provider.
 
+**Answered-in-words smoke.** In the same fixture, `questionnaire-backlog` asks a
+two-question form and adds output below it, so **Open question** appears once you
+scroll to the bottom. Its jump outlines the form. `Use different wording` is an
+unrelated message and leaves the line; `yes to all` gets a reply carrying the
+[answered mark](../session-interaction.md#forms-answered-in-words), so the line
+goes and the form reads **Answered in chat**, also after Resume.
+
 ## Plain session launch focus
 
 With the `pi-measurement` fixture above, create `hold-session-name` beside the

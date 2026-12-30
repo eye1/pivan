@@ -2,6 +2,7 @@ use super::{
     channel::Route, delivery, progress, store, EventLoopEmitter, IdleEvent, PiRpcSessionHandle,
     Queued, Role, Sessions, WatchSession,
 };
+use pivan_domain::pi_live::task_watch::delivery::held_answer;
 use serde_json::Value;
 use std::collections::HashMap;
 use tauri::Runtime;
@@ -169,14 +170,8 @@ pub(crate) fn closing(handles: &mut Handles, sid: &str) -> Vec<String> {
     )
 }
 
-pub(super) fn waiting(planner: &WatchSession) -> Option<&'static str> {
-    let by = planner.queued.iter().find_map(|entry| match entry {
-        Queued::Message {
-            duty, yields: true, ..
-        } => Some(if *duty { "duty" } else { "coordinator" }),
-        Queued::Message { .. } | Queued::Event(_) | Queued::Notice(_) => None,
-    });
-    by.filter(|_| planner.operator.unsent)
+pub(super) fn waiting(planner: &WatchSession) -> Option<(&'static str, String)> {
+    held_answer(&planner.queued).filter(|_| planner.operator.unsent)
 }
 
 pub(super) fn take_waiting(planner: &mut WatchSession) {
@@ -187,19 +182,24 @@ pub(super) fn take_waiting(planner: &mut WatchSession) {
     }
 }
 
-pub(crate) fn announce<R: Runtime>(app: &tauri::AppHandle<R>, sid: &str, by: Option<&str>) {
+pub(crate) fn announce<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    sid: &str,
+    waiting: Option<(&'static str, String)>,
+) {
     let emitter = EventLoopEmitter::new(app.clone(), sid.to_owned(), 0);
-    let by = by.unwrap_or_default().to_owned();
-    progress(&emitter, sid, "task_session_waiting", by, None);
+    let (by, text) =
+        waiting.map_or_else(Default::default, |(by, text)| (by.to_owned(), Some(text)));
+    progress(&emitter, sid, "task_session_waiting", by, text, None);
 }
 
 pub(super) fn announce_waiting<R: Runtime>(state: &Sessions, app: &tauri::AppHandle<R>, sid: &str) {
-    let by = state
+    let held = state
         .lock()
         .ok()
         .and_then(|handles| waiting(&handles.get(sid)?.task_watch));
-    if by.is_some() {
-        announce(app, sid, by);
+    if held.is_some() {
+        announce(app, sid, held);
     }
 }
 
@@ -210,7 +210,7 @@ pub(crate) fn composer<R: Runtime>(
     unsent: bool,
     take: bool,
 ) -> Result<(), String> {
-    let by = {
+    let held = {
         let mut handles = state
             .lock()
             .map_err(|error| format!("Task session registry unavailable: {error}"))?;
@@ -223,7 +223,7 @@ pub(crate) fn composer<R: Runtime>(
         }
         waiting(&handle.task_watch)
     };
-    announce(app, sid, by);
+    announce(app, sid, held);
     if !unsent || take {
         wake(state, app, vec![sid.to_owned()]);
     }

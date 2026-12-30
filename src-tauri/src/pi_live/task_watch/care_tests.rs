@@ -658,7 +658,9 @@ fn the_operators_input_beats_a_watchers_answer() {
     assert_eq!(answer(&world, &request).unwrap()["delivery"], "held");
     assert_eq!(waiting_answers(&world), (1, false));
     let waiting = |world: &World| world.on("planner", |h| operator::waiting(&h.task_watch));
-    assert_eq!(waiting(&world), Some("duty"));
+    let (by, text) = waiting(&world).unwrap();
+    assert_eq!(by, "duty");
+    assert!(text.starts_with("Questionnaire answers:"), "{text}");
     world.on("planner", |h| operator::take_waiting(&mut h.task_watch));
     assert_eq!(waiting_answers(&world), (1, true));
     assert_eq!(waiting(&world), None);

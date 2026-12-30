@@ -4,6 +4,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from harness_kit import build_task, build_workspace, cli, git, init_repository, isolated_env
+from task_scratch import task_scratch_path
+from task_worktree_owner import claim_new, registration
 
 import checklist_reminder as reminder
 
@@ -130,3 +133,82 @@ def test_shell_entry_point_never_fails(tmp_path, args, expected_lines):
                             capture_output=True, check=False, env={**os.environ, "PYTHONPATH": str(SCRIPT.parent)})
     assert result.returncode == 0
     assert len(result.stdout.splitlines()) == expected_lines
+
+
+@pytest.fixture
+def quiet_task(tmp_path):
+    workspace = tmp_path.resolve() / "workspace"
+    epic = build_workspace(workspace, "E0001-tools")
+    task_dir = build_task(epic / "T0001-quiet", status="🟡 In progress")
+    (task_dir / "checklist.md").write_text(checklist())
+    return workspace, task_dir
+
+
+def test_quiet_checklist_gate_and_identical_wording(quiet_task):
+    workspace, task_dir = quiet_task
+    assert reminder.quiet_lines(task_dir, workspace, 0, False) == []
+    assert reminder.quiet_lines(task_dir, workspace, 0, True) == reminder.collect(task_dir)
+    (task_dir / "checklist.md").write_text(checklist(items=("- [x] Finished",)))
+    assert reminder.quiet_lines(task_dir, workspace, 0, True) == []
+    assert reminder.collect(task_dir)[0].startswith("CHECKLIST: 1/1")
+    (task_dir / "checklist.md").write_text(checklist(status="✅ Done"))
+    assert reminder.quiet_lines(task_dir, workspace, 0, True) == []
+    (task_dir / "checklist.md").write_text(checklist())
+    (task_dir / "kanban.json").unlink()
+    assert reminder.quiet_lines(task_dir, workspace, 0, True) == []
+
+
+@pytest.fixture
+def source(quiet_task, tmp_path, monkeypatch):
+    workspace, task_dir = quiet_task
+    root = tmp_path.resolve() / "worktrees"
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(root))
+    repo = init_repository(tmp_path / "primary", name="Fixture", email="fixture@example.invalid")
+    (repo / "tracked").write_text("base\n")
+    git(repo, "add", "tracked")
+    git(repo, "commit", "-m", "seed")
+    checkout = root / "demo" / "quiet-branch"
+    git(repo, "worktree", "add", "-b", "quiet-branch", str(checkout))
+    claim_new(checkout, task_dir, created=True)
+    aliases = task_scratch_path(task_dir, workspace) / "source-worktrees"
+    aliases.mkdir(parents=True)
+    (aliases / "demo").symlink_to(checkout, target_is_directory=True)
+    return workspace, task_dir, checkout
+
+
+@pytest.mark.parametrize("change", ["modify", "delete", "untracked", "commit", "ignored"])
+def test_source_probe_observes_only_recent_worktree_changes(source, change):
+    workspace, task_dir, checkout = source
+    assert reminder.quiet_lines(task_dir, workspace, 0, False) == []
+    if change == "modify":
+        evidence = checkout / "tracked"
+        evidence.write_text("new\n")
+    elif change == "delete":
+        (checkout / "tracked").unlink()
+        evidence = checkout
+    elif change == "untracked":
+        evidence = checkout / "new file"
+        evidence.write_text("new\n")
+    elif change == "commit":
+        git(checkout, "commit", "--allow-empty", "-m", "new head")
+        evidence = registration(checkout) / "logs/HEAD"
+    else:
+        git(checkout, "config", "core.excludesFile", str(checkout.parent / "ignore"))
+        (checkout.parent / "ignore").write_text("ignored\n")
+        evidence = checkout / "ignored"
+        evidence.write_text("not a source change\n")
+    info = evidence.stat()
+    before = min(info.st_mtime_ns, info.st_ctime_ns) // 1_000_000 - 1
+    after = max(info.st_mtime_ns, info.st_ctime_ns) // 1_000_000 + 1
+    assert bool(reminder.quiet_lines(task_dir, workspace, before, False)) == (change != "ignored")
+    assert reminder.quiet_lines(task_dir, workspace, after, False) == []
+
+
+def test_quiet_shell_probe_does_not_follow_redirected_alias(quiet_task, tmp_path):
+    workspace, task_dir = quiet_task
+    scratch = task_scratch_path(task_dir, workspace, create=True)
+    (scratch / "source-worktree").symlink_to(tmp_path)
+    env = isolated_env({"PIVAN_WORKTREE_ROOT": str(tmp_path / "worktrees")})
+    result = cli(SCRIPT, task_dir, "--quiet", workspace, "0", "worktree", env=env)
+    assert result.returncode == 0 and result.stdout == ""
+    assert "outside the worktree root" in result.stderr

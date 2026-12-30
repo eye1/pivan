@@ -100,5 +100,9 @@ export interface SessionFacts {
   clearActivity(payload: string): void;
   sessionIdentityChanged(payload: string): void;
   sessionPathUpdated(payload: PiSessionPathFact & { sessionId: string }): void;
-  watcherWaitingChanged(payload: { sessionId: string; watcher?: "coordinator" | "duty" }): void;
+  watcherWaitingChanged(payload: {
+    sessionId: string;
+    watcher?: "coordinator" | "duty";
+    text?: string;
+  }): void;
 }

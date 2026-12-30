@@ -320,11 +320,18 @@ describe("CockpitGeneralWidgets complete file list", () => {
     ]);
     expect(within(list).getByText("2 reads")).toBeVisible();
     expect(within(list).getByText("≈ 5.0 KB")).toHaveAttribute("aria-hidden", "true");
-    expect(within(list).getByText(/approximately 5.0 KB/)).not.toHaveAttribute("aria-hidden");
+    const mixed = /5\.0 KB\. Includes an estimate/;
+    expect(within(list).getByText(mixed)).not.toHaveAttribute("aria-hidden");
+    const rowSize = within(list).getByText("≈ 5.0 KB").parentElement!;
+    fireEvent.focus(rowSize);
+    expect(document.querySelector(".cockpit-read-size-tooltip")).toHaveTextContent(mixed);
+    fireEvent.keyDown(rowSize, { key: "Escape" });
+    expect(document.querySelector(".cockpit-read-size-tooltip")).toBeNull();
     const totals = within(screen.getByLabelText("Largest files read totals"));
     expect(totals.getByText("1 read size unavailable")).toBeVisible();
-    expect(totals.getByText("Total ≈ 5.0 KB").parentElement?.title).toContain(
-      "Exact: 2,500 bytes. Estimated: 2,620 bytes.",
+    fireEvent.mouseEnter(totals.getByText("Total ≈ 5.0 KB").parentElement!);
+    expect(document.querySelector(".cockpit-read-size-tooltip")).toHaveTextContent(
+      "Exact: 2.4 KB. Estimated: 2.6 KB.",
     );
     const skills = within(
       screen.getByRole("heading", { name: "Context files read" }).closest("section")!,
@@ -333,8 +340,8 @@ describe("CockpitGeneralWidgets complete file list", () => {
     expect(skills.getByText("≈ 2.5 KB")).toBeVisible();
     const contextTotals = within(screen.getByLabelText("Context files read totals"));
     expect(contextTotals.getByText("1 item")).toBeVisible();
-    expect(contextTotals.getByText(/Total approximately 2.5 KB/)).toHaveTextContent(
-      "Exact: 512 bytes. Estimated: 2,048 bytes.",
+    expect(contextTotals.getByText(/Total 2\.5 KB\. Includes an estimate/)).toHaveTextContent(
+      "Exact: 512 B. Estimated: 2.0 KB.",
     );
   });
 

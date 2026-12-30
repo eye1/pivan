@@ -347,6 +347,7 @@ fn progress<R: Runtime>(
     sid: &str,
     kind: &str,
     message: String,
+    content: Option<String>,
     delivery: Option<SessionDelivery>,
 ) {
     super::events::emit_event(
@@ -356,6 +357,7 @@ fn progress<R: Runtime>(
             session_id: sid.to_owned(),
             event_type: Some(kind.to_owned()),
             message: Some(message),
+            content,
             delivery,
             ..Default::default()
         },
@@ -363,7 +365,7 @@ fn progress<R: Runtime>(
 }
 
 pub(super) fn diagnostic<R: Runtime>(emitter: &EventLoopEmitter<R>, sid: &str, error: String) {
-    progress(emitter, sid, "task_session_diagnostic", error, None);
+    progress(emitter, sid, "task_session_diagnostic", error, None, None);
 }
 
 pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: &str) {

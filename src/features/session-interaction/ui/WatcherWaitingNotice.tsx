@@ -1,5 +1,6 @@
 import { useAppSelector } from "../../../store/hooks";
-import type { QuestionnaireDraftsByInstance } from "../domain/questionnaire";
+import { readableAnswers, type QuestionnaireDraftsByInstance } from "../domain/questionnaire";
+import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 
 export function WatcherWaitingNotice({
   active,
@@ -8,6 +9,7 @@ export function WatcherWaitingNotice({
   drafts,
   onClearDraft,
   onTake,
+  onOpenMarkdownLink,
 }: {
   active: boolean;
   sessionId: string;
@@ -15,8 +17,10 @@ export function WatcherWaitingNotice({
   drafts?: QuestionnaireDraftsByInstance;
   onClearDraft?: (instanceKey: string) => void;
   onTake: () => void;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }) {
   const watcher = useAppSelector((state) => state.piRpc.sessions[sessionId]?.watcherWaiting);
+  const answer = useAppSelector((state) => state.piRpc.sessions[sessionId]?.watcherWaitingText);
   if (!active || !watcher) return null;
   const use = () => {
     onTake();
@@ -35,6 +39,21 @@ export function WatcherWaitingNotice({
       <button type="button" className="secondary-button compact-button" onClick={use}>
         {`Use ${their} answer`}
       </button>
+      {answer && (
+        <div
+          className="pi-watcher-waiting-answer"
+          role="region"
+          aria-label={`${their[0].toUpperCase()}${their.slice(1)} waiting answer`}
+          tabIndex={0}
+        >
+          <PiTextBody
+            text={readableAnswers(answer)}
+            renderMarkdown
+            nestedLists
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
+        </div>
+      )}
     </div>
   );
 }

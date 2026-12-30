@@ -1,4 +1,5 @@
 import { readableAnswers } from "../domain/questionnaire";
+import { hideAnsweredMarks } from "../../../shared/piAnsweredMark";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { MessageTraceControl } from "./MessageTraceControl";
 import { piImageAttachmentActivityLabel } from "../domain/piImageActivity";
@@ -37,7 +38,7 @@ export function AssistantReplySummary({
 }
 
 export function AssistantMessageEntry({
-  entry,
+  entry: saved,
   isStreaming,
   collapsed,
   onInspectMessage,
@@ -61,6 +62,7 @@ export function AssistantMessageEntry({
   | "copyAssistantReply"
   | "assistantLikeId"
 >) {
+  const entry = { ...saved, delta: hideAnsweredMarks(saved.delta, isStreaming) };
   const canCopy =
     !isStreaming &&
     copyAssistantReply &&

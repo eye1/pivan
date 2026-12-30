@@ -837,6 +837,7 @@ export function PiHarnessPanel({
         drafts={questionnaireDrafts}
         onClearDraft={onClearQuestionnaireDraft}
         onTake={takeWaitingMessage}
+        onOpenMarkdownLink={handleActivityMarkdownLinkClick}
       />
       {controls}
     </div>

@@ -5,6 +5,9 @@ use std::time::Duration;
 pub(super) const TOOL_PROMPT_WORDING_FILE: &str = "pivanToolPromptWording.ts";
 const TOOL_PROMPT_WORDING_SOURCE: &str =
     include_str!("../../../src/piExtensions/pivanToolPromptWording.ts");
+const CHECKLIST_REMINDER_FILE: &str = "pivanChecklistReminder.ts";
+const CHECKLIST_REMINDER_SOURCE: &str =
+    include_str!("../../../src/piExtensions/pivanChecklistReminder.ts");
 pub(super) const QUESTIONNAIRE_CLARIFICATION: &str =
     include_str!("../../harness-prompts/questionnaire-clarification.md");
 pub(super) const OPERATOR_STOP_MESSAGES: &str =
@@ -70,6 +73,34 @@ pub(super) fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Ve
         "--append-system-prompt".to_string(),
         QUESTIONNAIRE_CLARIFICATION.to_string(),
     ]
+}
+
+pub(super) fn attach_checklist_reminder(
+    pi: &mut Command,
+    task: Option<&Path>,
+    session_file: &str,
+    guard_path: &Path,
+    runtime: &Path,
+) {
+    const TASK: &str = "PIVAN_CHECKLIST_WORKER_TASK";
+    const SESSION: &str = "PIVAN_CHECKLIST_WORKER_SESSION";
+    const HELPER: &str = "PIVAN_CHECKLIST_WORKER_HELPER";
+    pi.env_remove(TASK).env_remove(SESSION).env_remove(HELPER);
+    let Some(task) = task else { return };
+    let extension = guard_path.with_file_name(CHECKLIST_REMINDER_FILE);
+    if std::fs::read_to_string(&extension).ok().as_deref() != Some(CHECKLIST_REMINDER_SOURCE) {
+        if let Err(error) =
+            crate::atomic_file::replace(&extension, CHECKLIST_REMINDER_SOURCE.as_bytes())
+        {
+            eprintln!("Pivan startup: checklist reminder extension unavailable: {error}");
+            return;
+        }
+    }
+    pi.arg("--extension")
+        .arg(extension)
+        .env(TASK, task)
+        .env(SESSION, session_file)
+        .env(HELPER, runtime.join("agent/checklist_reminder.py"));
 }
 
 pub(super) fn attach_task_guidance(

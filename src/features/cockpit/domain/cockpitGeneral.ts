@@ -474,8 +474,10 @@ export function deriveLongestLastingToolCalls(
 
 export function deriveLargestExactToolResults(
   activityLog: PiRpcActivityEntry[],
+  displayedReadPaths: readonly string[],
   limit: number | null = 10,
 ): LargestToolResultsModel {
+  const displayedReads = new Set(displayedReadPaths.map(fileReadIdentity));
   const rows: LargestToolResultRow[] = [];
   let completedResultCount = 0;
   let unavailableResultCount = 0;
@@ -492,7 +494,8 @@ export function deriveLargestExactToolResults(
     const bytes = compact ? exactBytesFromCompactResult(entry) : exactBytesFromToolResult(entry);
     if (bytes !== null && selectionName.trim().toLowerCase() === "bash") {
       const fileBytes = inferredReadsOf(entry).reduce(
-        (total, read) => total + (read.bytes ?? 0),
+        (total, read) =>
+          total + (displayedReads.has(fileReadIdentity(read.path)) ? (read.bytes ?? 0) : 0),
         0,
       );
       if (fileBytes > bytes / 2) continue;

@@ -1,3 +1,6 @@
+use pivan_domain::pi_live::task_watch::Role;
+use std::path::Path;
+
 #[derive(Default)]
 pub(crate) struct LaunchOriginInput<'a> {
     pub(crate) successor_request_id: Option<&'a str>,
@@ -16,7 +19,17 @@ pub(super) enum LaunchOrigin<'a> {
 }
 
 impl LaunchOrigin<'_> {
-    pub(super) fn starts_task_worker(self, role: Option<&str>) -> bool {
+    pub(super) fn worker_task<'task>(
+        self,
+        role: Role,
+        guidance: Option<&str>,
+        task: Option<&'task str>,
+    ) -> Option<&'task Path> {
+        task.filter(|_| !role.is_side_session() && self.starts_task_worker(guidance))
+            .map(Path::new)
+    }
+
+    fn starts_task_worker(self, role: Option<&str>) -> bool {
         match self {
             Self::Ordinary => role == Some("task-worker"),
             Self::Creator(_) => false,
