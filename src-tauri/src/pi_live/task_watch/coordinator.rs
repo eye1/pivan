@@ -155,6 +155,12 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
             .map(LiveSession::owner)
     }
 
+    fn check_named(&self, task: &str) -> Result<(), String> {
+        self.duty
+            .as_ref()
+            .map_or(Ok(()), |duty| duty.check_named(task))
+    }
+
     fn check_scope(&self, task: &str) -> Result<(), String> {
         if let Some(duty) = &self.duty {
             duty.check_autostart(task, super::starts::Admission::Member)

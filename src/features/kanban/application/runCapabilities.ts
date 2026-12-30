@@ -19,7 +19,6 @@ export type KanbanStartRequest = {
   successorRequestId?: string;
   repairStartKey?: string;
   taskStartClaim?: TaskStartClaim;
-  origin?: "start-dialog";
 };
 export type SideSessionInput = { task: KanbanTask; claim: TaskStartClaim } & (
   { action: "review"; request: string } | { action: "friction" }

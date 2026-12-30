@@ -1,9 +1,9 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { formatError } from "../../../lib/format";
 import { pendingTaskSuccessors, taskSuccessorOperation } from "../../../services/taskSuccessor";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
+import { errorReason, startFailureMessage } from "../domain/startFailure";
 import type { RootState } from "../../../store/store";
 
 export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot: string }>(
@@ -19,6 +19,7 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
       let result = await taskSuccessorOperation(request.id, "claim");
       if (result.status === "already-consumed" || result.status === "busy") continue;
       if (result.status === "claimed") {
+        let dispatched = false;
         try {
           const workspace = await scanCurrentWorkspace([request.taskPath]);
           if (
@@ -30,6 +31,7 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
             .flatMap((epic) => epic.tasks)
             .find((task) => task.path === request.taskPath);
           if (!task) throw new Error("Successor no longer exists.");
+          dispatched = true;
           await dispatch(
             startKanbanSchedulerDispatcher({
               task,
@@ -39,10 +41,11 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
           ).unwrap();
           result = await taskSuccessorOperation(request.id, "finish", "started");
         } catch (error) {
-          result = await taskSuccessorOperation(request.id, "finish", "uncertain").catch(() => ({
+          const outcome = dispatched ? "uncertain" : "skipped";
+          result = await taskSuccessorOperation(request.id, "finish", outcome).catch(() => ({
             status: "uncertain",
           }));
-          result = { ...result, message: formatError(error, "start successor") };
+          result = { ...result, message: errorReason(error) };
         }
       }
       if (result.status !== "started") {
@@ -51,7 +54,11 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
           notificationPush({
             id: `task-successor-${request.id}`,
             type: "warning",
-            message: `${request.taskPath}: successor ${result.status}. ${result.message ?? "Inspect retained Kanban/session evidence; use Resume, never blindly retry."}`,
+            message: startFailureMessage({
+              taskPath: request.taskPath,
+              status: result.status,
+              reason: result.message,
+            }),
           }),
         );
       }

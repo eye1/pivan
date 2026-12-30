@@ -286,6 +286,10 @@ folder. Confirm one idle **Duty** row remains under **Open**, then mark the seco
 task Done the same way. The same Duty session should handle it from one new-work
 notice and stay open. No provider is contacted.
 
+To start a named task, send the Duty tab `Start epics/E0001-<slug>/<task>`; it
+cites that message with `--operator-message`. Add `with model fixture/refused` for
+a start that fails after its session opens.
+
 To inspect the Review tab, place `hold-review-verdict` and `hold-review-reply`
 next to the fixture workspace before closing the task. Select the launched reviewer
 and check that Review is absent. Remove `hold-review-verdict` to let the reviewer

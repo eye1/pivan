@@ -8,7 +8,7 @@ export type TaskStartResult = {
   taskPath?: string;
   sessionId?: string;
   role?: "planning" | "implementation" | "review" | "friction";
-  action?: "resume" | "review" | "friction";
+  action?: "resume" | "review" | "friction" | "approve-chain" | "revoke";
   reviewRequest?: string;
   message?: string;
   selection?: { model?: { provider: string; id: string }; thinkingLevel?: string };
