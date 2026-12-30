@@ -45,7 +45,7 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
   const entry = log[log.length - 1];
   const prefix = entry.type === "compact" ? "compact-" : "";
   const key = entry.type === "compact" ? entry.id : "call:/1";
-  expect(deriveLargestExactToolResults(log)).toEqual({
+  expect(deriveLargestExactToolResults(log, [])).toEqual({
     rows: [
       {
         ...size,
@@ -188,7 +188,7 @@ describe("General result presentation compatibility", () => {
     const text = "界🙂".repeat(1000);
     const entry = result({ content: text });
     const log = [{ ...use, input: text }, hydrated ? compact({ hydratedEntry: entry }) : entry];
-    const size = deriveLargestExactToolResults(log).rows[0];
+    const size = deriveLargestExactToolResults(log, []).rows[0];
     const duration = deriveLongestLastingToolCalls(log).rows[0];
     for (const row of [size, duration]) {
       expect(row.inputSummary).toBe(`${text.slice(0, 120)}…`);

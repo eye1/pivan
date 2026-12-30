@@ -5,6 +5,7 @@ import { init, use as registerEchartsModules, type ECharts } from "echarts/core"
 import { SVGRenderer } from "echarts/renderers";
 import { changeSizeNote, type ChangeSizeBreakdown, type ChangeSizeMetric } from "../changeSize";
 import {
+  CHANGE_SIZE_CHART_COMPACT_ROW_HEIGHT,
   CHANGE_SIZE_CHART_GRID_TOP,
   CHANGE_SIZE_CHART_ROW_HEIGHT,
   DEFAULT_CHANGE_SIZE_CHART_THEME,
@@ -62,11 +63,14 @@ function ChangeSizeChart({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
   const themeRef = useRef(DEFAULT_CHANGE_SIZE_CHART_THEME);
+  const [plotWidth, setPlotWidth] = useState(Infinity);
   const rows = useMemo(
     () => changeSizeChartRows(size, metric, expandedCategories),
     [size, metric, expandedCategories],
   );
-  const height = changeSizeChartHeight(rows.length);
+  const compact = plotWidth < 170;
+  const rowHeight = compact ? CHANGE_SIZE_CHART_COMPACT_ROW_HEIGHT : CHANGE_SIZE_CHART_ROW_HEIGHT;
+  const height = changeSizeChartHeight(rows.length, rowHeight);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -74,11 +78,13 @@ function ChangeSizeChart({
     themeRef.current = resolveTheme(container);
     const chart = init(container, undefined, { renderer: "svg" });
     chartRef.current = chart;
+    setPlotWidth(container.clientWidth);
     const observer =
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => {
             chart.resize();
+            setPlotWidth(container.clientWidth);
             chart.getZr().refreshImmediately();
           });
     observer?.observe(container);
@@ -93,16 +99,16 @@ function ChangeSizeChart({
     const chart = chartRef.current;
     if (!chart) return;
     chart.resize();
-    chart.setOption(buildChangeSizeChartOption(rows, metric, themeRef.current), true);
-  }, [rows, metric]);
+    chart.setOption(buildChangeSizeChartOption(rows, metric, themeRef.current, plotWidth), true);
+  }, [rows, metric, plotWidth]);
 
   return (
-    <div className="change-size-chart-layout">
+    <div className={`change-size-chart-layout${compact ? " compact" : ""}`}>
       <div
         className="change-size-chart-labels"
         style={{
           paddingTop: CHANGE_SIZE_CHART_GRID_TOP,
-          gridAutoRows: CHANGE_SIZE_CHART_ROW_HEIGHT,
+          gridAutoRows: rowHeight,
         }}
       >
         {rows.map((row) => {

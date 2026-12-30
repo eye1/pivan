@@ -1,10 +1,10 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "./piActivity";
 import { isReadEquivalentTool } from "./pi";
 import { inferredReadsOf, type InferredRead } from "./inferredReads";
-
-export type ReadBasis = "exact" | "inferred";
 import { rawToolUseId, toolKeyFromCompact } from "./piToolIdentity";
 import { classifyToolFailure, type WasteKind } from "./toolFailureClassification";
+
+export type ReadBasis = "exact" | "inferred";
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
@@ -52,15 +52,6 @@ interface ContextLoadSummary {
   size: ContextLoadSizeSummary;
 }
 
-interface MarkdownReadSummary {
-  basis: ReadBasis;
-  name: string;
-  path: string;
-  readCount: number;
-  lastReadTs: number;
-  size: ContextLoadSizeSummary;
-}
-
 export interface AiSessionContext {
   messages: AiSessionMessage[];
   latestAssistantMessage: AiSessionMessage | null;
@@ -70,9 +61,6 @@ export interface AiSessionContext {
   expectedExitCount: number;
   contextLoads: ContextLoadSummary[];
   contextLoadTotalSize: ContextLoadSizeSummary;
-  markdownReads: MarkdownReadSummary[];
-  markdownReadTotalSize: ContextLoadSizeSummary;
-  markdownReadInferredTotalSize: ContextLoadSizeSummary;
 }
 
 interface ToolUseSnapshot {
@@ -224,18 +212,6 @@ export function isContextLoadPath(path: string | null | undefined): boolean {
   return contextLoadFromPath(path) !== null;
 }
 
-function fileNameFromPath(path: string): string {
-  const parts = path.split(/[\\/]+/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
-
-function markdownReadFromPath(
-  path: string | null | undefined,
-): Pick<MarkdownReadSummary, "name" | "path"> | null {
-  if (!path || !/\.md$/i.test(path) || contextLoadFromPath(path)) return null;
-  return { name: fileNameFromPath(path), path };
-}
-
 function readDedupKey(toolUseId: string | null | undefined, path: string): string {
   return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
 }
@@ -375,36 +351,6 @@ function addContextLoad(
   });
 }
 
-function addMarkdownRead(
-  reads: Map<string, MarkdownReadSummary>,
-  countedReads: Set<string>,
-  path: string | null | undefined,
-  ts: number,
-  toolUseId?: string | null,
-  readSize?: ReadResultSizeMetadata | null,
-  basis: ReadBasis = "exact",
-  dedupKeyOverride?: string,
-): void {
-  const read = markdownReadFromPath(path);
-  if (!read) return;
-  const dedupKey = dedupKeyOverride ?? readDedupKey(toolUseId, read.path);
-  if (countedReads.has(dedupKey)) return;
-  countedReads.add(dedupKey);
-
-  const key = basis === "exact" ? read.path : `${basis}:${read.path}`;
-  const previous = reads.get(key);
-  const size = { ...(previous?.size ?? emptySizeSummary()) };
-  addReadSize(size, readSize, basis);
-
-  reads.set(key, {
-    ...read,
-    basis,
-    readCount: (previous?.readCount ?? 0) + 1,
-    lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
-    size,
-  });
-}
-
 function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiSessionMessage | null {
   if (entry.type === "text") {
     return {
@@ -447,13 +393,6 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiSessionMe
   return null;
 }
 
-function totalOf(
-  rows: Array<{ basis: ReadBasis; size: ContextLoadSizeSummary }>,
-  basis: ReadBasis,
-): ContextLoadSizeSummary {
-  return combineSizeSummaries(rows.filter((row) => row.basis === basis).map((row) => row.size));
-}
-
 export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
   const messages: AiSessionMessage[] = [];
   const wastedToolCalls: WastedToolCallSummary[] = [];
@@ -485,8 +424,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const readResultsSeen = new Set<string>();
   const contextLoads = new Map<string, ContextLoadSummary>();
   const countedContextReads = new Set<string>();
-  const markdownReads = new Map<string, MarkdownReadSummary>();
-  const countedMarkdownReads = new Set<string>();
 
   function recordInferredReads(
     entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>,
@@ -501,16 +438,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       addContextLoad(
         contextLoads,
         countedContextReads,
-        read.path,
-        entry.ts,
-        rawId,
-        size,
-        "inferred",
-        dedupKey,
-      );
-      addMarkdownRead(
-        markdownReads,
-        countedMarkdownReads,
         read.path,
         entry.ts,
         rawId,
@@ -537,14 +464,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         path,
         entry.ts,
         rawId ?? entry.id,
-        readSize,
-      );
-      addMarkdownRead(
-        markdownReads,
-        countedMarkdownReads,
-        entry.filePath,
-        entry.ts,
-        entry.toolUseId ?? entry.id,
         readSize,
       );
     }
@@ -641,14 +560,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
             entry.toolUseId,
             readSize,
           );
-          addMarkdownRead(
-            markdownReads,
-            countedMarkdownReads,
-            path,
-            entry.ts,
-            entry.toolUseId,
-            readSize,
-          );
         }
       }
       recordInferredReads(entry, toolUse ?? streamingToolInput ?? null);
@@ -686,9 +597,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const sortedContextLoads = Array.from(contextLoads.values()).sort(
     (left, right) => right.lastReadTs - left.lastReadTs,
   );
-  const sortedMarkdownReads = Array.from(markdownReads.values()).sort(
-    (left, right) => right.lastReadTs - left.lastReadTs,
-  );
 
   return {
     messages: sortedMessages,
@@ -699,8 +607,5 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     expectedExitCount,
     contextLoads: sortedContextLoads,
     contextLoadTotalSize: combineSizeSummaries(sortedContextLoads.map((load) => load.size)),
-    markdownReads: sortedMarkdownReads,
-    markdownReadTotalSize: totalOf(sortedMarkdownReads, "exact"),
-    markdownReadInferredTotalSize: totalOf(sortedMarkdownReads, "inferred"),
   };
 }

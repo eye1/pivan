@@ -62,7 +62,7 @@ type Series = { name: string; data: Array<number | null>; markLine?: unknown };
 type Option = {
   series: Series[];
   yAxis: { data: string[]; inverse: boolean };
-  xAxis: { min: number; max: number };
+  xAxis: { min: number; max: number; axisLabel: { show: boolean } };
   tooltip: { formatter: (params: Array<{ dataIndex: number }>) => string };
 };
 
@@ -74,6 +74,20 @@ function option(metric: "characters" | "lines", value: ChangeSize = size) {
 }
 
 describe("change-size chart option", () => {
+  it.each([
+    [146, false],
+    [360, true],
+  ])("sets axis numbers at %i px to %s", (width, visible) => {
+    const rows = changeSizeChartRows(size, "characters");
+    const chart = buildChangeSizeChartOption(
+      rows,
+      "characters",
+      undefined,
+      width,
+    ) as unknown as Option;
+    expect(chart.xAxis.axisLabel.show).toBe(visible);
+  });
+
   it.each([
     ["characters", [2000, 500, null, 7000], [-1000, -0, null, -0]],
     ["lines", [50, 10, null, 400], [-20, -0, null, -0]],

@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { deriveNohupCalls } from "../domain/nohupCalls";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
@@ -29,36 +30,74 @@ function shownCount(rowsLength: number, eligibleCount: number): string {
     : `${rowsLength} of ${eligibleCount} shown`;
 }
 
-const ESTIMATED_READ_TOOLTIP = "Estimated from Bash commands and checked against their output.";
-
 function ReadSize({ size, total = false }: { size: ContextLoadSizeSummary; total?: boolean }) {
+  const [tooltip, setTooltip] = useState<{ right: number; top?: number; bottom?: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!tooltip) return;
+    const dismiss = () => setTooltip(null);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [tooltip]);
+
   const prefix = total ? "Total " : "";
   const estimated = size.estimatedReads > 0;
-  const label =
-    size.availableReads > 0
-      ? `${estimated ? "≈ " : ""}${formatBytes(size.bytes)}`
-      : "size unavailable";
-  const detail = total
-    ? `Exact: ${(size.bytes - size.estimatedBytes).toLocaleString("en-US")} bytes. Estimated: ${size.estimatedBytes.toLocaleString("en-US")} bytes. ${ESTIMATED_READ_TOOLTIP}`
-    : ESTIMATED_READ_TOOLTIP;
+  const mixed = estimated && size.estimatedReads < size.availableReads;
+  const amount = size.availableReads > 0 ? formatBytes(size.bytes) : "size unavailable";
+  const explanation = mixed
+    ? "Includes an estimate from Bash commands, checked against their output."
+    : "Estimated from Bash commands and checked against their output.";
+  const breakdown =
+    total && mixed
+      ? ` Exact: ${formatBytes(size.bytes - size.estimatedBytes)}. Estimated: ${formatBytes(size.estimatedBytes)}.`
+      : "";
+  const detail = `${prefix}${mixed ? "" : "approximately "}${amount}. ${explanation}${breakdown}`;
+  const reveal = (event: { currentTarget: Element }) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const right = Math.max(8, window.innerWidth - Math.max(rect.right, 288));
+    setTooltip({
+      right,
+      ...(window.innerHeight - rect.bottom >= 96
+        ? { top: rect.bottom }
+        : { bottom: window.innerHeight - rect.top }),
+    });
+  };
+
   return (
     <span
       className={total ? "cockpit-session-widget-count" : "task-cockpit-result-size-badge"}
-      title={estimated ? detail : undefined}
+      tabIndex={estimated ? 0 : undefined}
+      onFocus={estimated ? reveal : undefined}
+      onMouseEnter={estimated ? reveal : undefined}
+      onBlur={() => setTooltip(null)}
+      onMouseLeave={(event) => {
+        if (document.activeElement !== event.currentTarget) setTooltip(null);
+      }}
     >
       <span aria-hidden={estimated || undefined}>
         {prefix}
-        {label}
+        {estimated ? "≈ " : ""}
+        {amount}
       </span>
-      {estimated && (
-        <span className="cockpit-read-size-screen-reader">
-          {prefix}
-          {size.availableReads > 0
-            ? `approximately ${formatBytes(size.bytes)}.`
-            : "size unavailable."}{" "}
-          {detail}
-        </span>
-      )}
+      {estimated && <span className="cockpit-read-size-screen-reader">{detail}</span>}
+      {estimated &&
+        tooltip &&
+        createPortal(
+          <span className="cockpit-read-size-tooltip" aria-hidden="true" style={tooltip}>
+            {detail}
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }
@@ -119,9 +158,13 @@ export function CockpitGeneralWidgets({
   const readPaths = new Set(largestFileReads.rows.map((row) => row.filePath));
   const readPathLabel = (path: string) =>
     unambiguousWorkspaceRelativePath(path, workspaceRoot, readPaths);
-  const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, null);
-  const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
+  const largestToolResults = deriveLargestExactToolResults(
+    piRpcActivityLog,
+    [...readPaths, ...contextLoads.map((load) => load.path)],
+    null,
+  );
+  const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const hasFileReads = largestFileReads.completedReadCount > 0;
   const { sizedFileCount } = largestFileReads;
   const longestToolCallsShownLabel = shownCount(
@@ -230,7 +273,7 @@ export function CockpitGeneralWidgets({
             <div className="cockpit-session-widget-header">
               <div>
                 <h3>Largest tool results</h3>
-                <p>Tool results 5 KB or larger, excluding file reads.</p>
+                <p>Tool results 5 KB or larger, excluding reads shown separately.</p>
               </div>
               {largestToolResults.completedResultCount > 0 ? (
                 <div
