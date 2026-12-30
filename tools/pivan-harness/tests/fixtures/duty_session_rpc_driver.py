@@ -106,6 +106,8 @@ class Session:
                          text="Questionnaire answers:\n- Scope: Minimal change\nColour is the operator's question.\n")
             self.harness("notify", "--stdin", text="Duty has one question about the new task.")
             return "Answered the planner's scope question and left the colour for you in my brief."
+        if reply.startswith("Plan ready. Autostart: on"):
+            return self.duty_round()
         if reply.startswith("Plan ready") and source["task"]:
             self.hold("hold-duty-close")
             self.page("Nothing needs an answer.", decided, f"{source['taskId']}: planned, waiting for Start.")

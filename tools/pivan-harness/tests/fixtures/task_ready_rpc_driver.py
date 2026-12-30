@@ -209,7 +209,7 @@ def run(prompt_handler=None):
     def deliver(message, initial_steer=None):
         nonlocal duty_session
         try:
-            if watch_smoke:
+            if watch_smoke or message.startswith("[Pivan session delivery]"):
                 record_user(message)
                 if initial_steer is not None:
                     record_user(initial_steer)
