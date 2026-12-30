@@ -42,6 +42,7 @@ function setup(entries: RememberedSession[] = [], backendId = "previous") {
     openHistory: vi.fn<Ports["openHistory"]>(() => "opened"),
     openTask: vi.fn<Ports["openTask"]>(async () => ({ action: "resumed" })),
     trace: vi.fn(),
+    settled: vi.fn(),
     warn: vi.fn(),
   };
   return {
@@ -339,5 +340,19 @@ describe("restoring remembered sessions on app launch", () => {
     expect(ports.load.mock.calls).toEqual([[root], ["/other"]]);
     expect(ports.openHistory).toHaveBeenCalledTimes(1);
     expect(ports.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["cold", "previous", true],
+    ["after a reload", "current", true],
+    ["off", "previous", false],
+  ])("reports the workspace settled once it is done: %s", async (_case, backendId, on) => {
+    const { ports, run } = setup([entry("idle")], backendId);
+    ports.selection.mockReturnValue({ workspaceRoot: root, enabled: on });
+    await run({ workspaceRoot: root, enabled: on });
+    expect(ports.settled).toHaveBeenCalledExactlyOnceWith(root);
+    for (const order of ports.openHistory.mock.invocationCallOrder) {
+      expect(order).toBeLessThan(ports.settled.mock.invocationCallOrder[0]);
+    }
   });
 });

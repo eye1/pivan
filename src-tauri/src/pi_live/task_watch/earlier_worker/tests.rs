@@ -247,7 +247,6 @@ impl World {
             TASK,
             Some(Role::Implementation),
             None,
-            |_| true,
         )
         .map(str::to_owned)
     }

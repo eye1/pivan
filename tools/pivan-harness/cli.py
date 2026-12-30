@@ -81,7 +81,7 @@ HELP_GROUPS = (
         ("task-message", "Send a scoped coordinator decision to one live task session."),
         ("notify", "Ask for the operator’s attention with a macOS notification."),
         ("session-epic", "Attach this epic assistant session to its epic."),
-        ("session-brief", "Link the brief for an epic assistant or duty session."),
+        ("session-brief", "Link the brief for an epic assistant."),
         ("task-session-close", "Close a coordinator's helper tab or a replaced worker."),
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),
         ("duty", "List a duty session’s open work or decide on a failed run."),

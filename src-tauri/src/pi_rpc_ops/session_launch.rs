@@ -101,15 +101,16 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         if !role.is_side_session() {
             check_task_is_free(&state, task, role)?;
         }
-        if let LaunchOrigin::TaskStart(claim) = origin {
-            let sessions = state.lock().map_err(|e| e.to_string())?;
-            task_watch::permission::check_spawn(&sessions, claim, task, role, session_id)
-                .map_err(|message| pre_spawn_rejection(session_id, message))?;
-        }
     }
-    let duty = duty_epic_id
-        .map(|epic| admit_duty(origin, session_file_path, &workspace_root, epic))
-        .transpose()?;
+    let duty = match duty_epic_id {
+        Some(epic) => Some(admit_duty(
+            origin,
+            session_file_path,
+            &workspace_root,
+            epic,
+        )?),
+        None => resume_duty(origin, session_file_path, &workspace_root),
+    };
     let display_type = duty
         .as_ref()
         .map(|_| PiSessionDisplayType::Duty)
@@ -167,6 +168,22 @@ fn admit_duty(
     crate::duty::slots().admit(workspace, epic)
 }
 
+fn resume_duty(
+    origin: LaunchOrigin<'_>,
+    session_file: Option<&str>,
+    workspace_root: &Path,
+) -> Option<crate::duty::Lease> {
+    let path = session_file.filter(|_| matches!(origin, LaunchOrigin::Ordinary))?;
+    let saved = crate::pi_session_grouping::saved_grouping(Path::new(path), workspace_root)
+        .inspect_err(|error| eprintln!("[duty] {error}"))
+        .ok()??;
+    let epic = saved
+        .epic_id
+        .filter(|_| saved.display_type == Some(PiSessionDisplayType::Duty))?;
+    crate::pi_session_grouping::epic_folder(workspace_root, &epic)?;
+    crate::duty::slots().resume(workspace_root.to_str()?, &epic)
+}
+
 fn admit_friction(
     origin: LaunchOrigin<'_>,
     session_file: Option<&str>,
@@ -189,7 +206,7 @@ fn launch_display_type(
     session_file: Option<&str>,
     workspace_root: &Path,
 ) -> Option<PiSessionDisplayType> {
-    use PiSessionDisplayType::{Epic, Other, Reviewer};
+    use PiSessionDisplayType::{Duty, Epic, Other, Reviewer};
     let saved = session_file.and_then(|path| {
         crate::pi_session_grouping::saved_display_type(Path::new(path), workspace_root)
     });
@@ -199,10 +216,12 @@ fn launch_display_type(
     if matches!(claimed, Some(Reviewer | PiSessionDisplayType::Friction)) {
         return claimed;
     }
-    let unproven = claimed.filter(|claimed| *claimed != Epic);
+    let unproven = claimed.filter(|claimed| !claimed.is_assistant());
     match (origin, session_file) {
         (LaunchOrigin::Ordinary, None) => claimed,
-        (LaunchOrigin::Ordinary, Some(_)) if matches!(claimed, None | Some(Epic | Other)) => {
+        (LaunchOrigin::Ordinary, Some(_))
+            if matches!(claimed, None | Some(Epic | Duty | Other)) =>
+        {
             saved.or(unproven)
         }
         _ => unproven,

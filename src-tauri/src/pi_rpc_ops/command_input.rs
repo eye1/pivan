@@ -32,9 +32,6 @@ impl PiRpcSessionHandle {
         }
         self.notification.command(&val);
         let identity = commands::identity_wire_kind(cmd_type);
-        if cmd_type == "abort" {
-            self.task_watch.stop_duty();
-        }
         pi_live::send(
             commands::intent(cmd_type),
             &mut NativeCommand {

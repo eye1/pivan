@@ -20,7 +20,6 @@ fn caller_watch(workspace: &Path, assistant: Option<Grant>) -> StartWatch {
             store: workspace.join("watch.json"),
         },
         assistant,
-        duty: None,
         origin_task: None,
         sessions: Vec::new(),
     }

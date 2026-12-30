@@ -18,13 +18,24 @@ pub(crate) struct Lease {
     slots: Arc<Slots>,
     pub(crate) workspace: String,
     pub(crate) epic: String,
+    requested: bool,
+}
+
+impl Lease {
+    pub(crate) fn keep(&mut self) {
+        self.requested = false;
+    }
 }
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        self.slots
-            .lock()
-            .remove(&(self.workspace.clone(), self.epic.clone()));
+        let key = (self.workspace.clone(), self.epic.clone());
+        let mut slots = self.slots.lock();
+        if self.requested {
+            slots.insert(key, Slot::Requested);
+        } else {
+            slots.remove(&key);
+        }
     }
 }
 
@@ -63,17 +74,34 @@ impl Slots {
         self.lock().retain(|_, slot| *slot == Slot::Held);
     }
 
+    fn lease(self: &Arc<Self>, workspace: &str, epic: &str, requested: bool) -> Lease {
+        Lease {
+            slots: self.clone(),
+            workspace: workspace.into(),
+            epic: epic.into(),
+            requested,
+        }
+    }
+
+    pub(crate) fn resume(self: &Arc<Self>, workspace: &str, epic: &str) -> Option<Lease> {
+        let previous = {
+            let mut slots = self.lock();
+            let key = (workspace.to_owned(), epic.to_owned());
+            if slots.get(&key) == Some(&Slot::Held) {
+                return None;
+            }
+            slots.insert(key, Slot::Held)
+        };
+        Some(self.lease(workspace, epic, previous.is_some()))
+    }
+
     pub(crate) fn admit(self: &Arc<Self>, workspace: &str, epic: &str) -> Result<Lease, String> {
         let mut slots = self.lock();
         let key = (workspace.to_owned(), epic.to_owned());
         match slots.get(&key) {
             Some(Slot::Requested) => {
                 slots.insert(key, Slot::Held);
-                Ok(Lease {
-                    slots: self.clone(),
-                    workspace: workspace.into(),
-                    epic: epic.into(),
-                })
+                Ok(self.lease(workspace, epic, false))
             }
             Some(Slot::Held) => Err(format!("{epic} already has a duty session")),
             None => Err(format!("No duty session was requested for {epic}")),

@@ -19,7 +19,10 @@ pub(super) fn attach<R: Runtime>(
     publish_pending_grouping(state, &emitter.sid)?;
     let saved =
         read_saved(binding)?.ok_or_else(|| format!("This session is not saved yet. {RETRY}"))?;
-    if saved.display_type != Some(PiSessionDisplayType::Epic) {
+    if !saved
+        .display_type
+        .is_some_and(PiSessionDisplayType::is_assistant)
+    {
         return Err("Only an epic assistant session can attach to an epic".into());
     }
     if let Some(current) = saved.epic_id.filter(|current| current != epic_id) {

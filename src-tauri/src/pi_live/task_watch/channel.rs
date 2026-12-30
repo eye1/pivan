@@ -385,8 +385,6 @@ fn process<R: Runtime>(
             let handle = handles
                 .get_mut(&emitter.sid)
                 .ok_or("The calling conversation is no longer live")?;
-            let on_duty = handle.task_watch.duty.is_some();
-            check_open_questions(on_duty, open_questions)?;
             handle
                 .recovery
                 .lock()
@@ -398,7 +396,6 @@ fn process<R: Runtime>(
                 Path::new(&binding.transcript),
                 Path::new(&binding.workspace),
                 &path,
-                on_duty,
             )?
             else {
                 return Ok((
@@ -427,14 +424,6 @@ fn process<R: Runtime>(
             Ok((attempt.run(state, emitter, &message, &selection), None))
         }
         follow_up => Ok((receipt, follow_up)),
-    }
-}
-
-fn check_open_questions(on_duty: bool, count: Option<u32>) -> Result<(), &'static str> {
-    match (on_duty, count) {
-        (true, None) => Err("A duty session states how many questions on its page wait for the operator: add --open-questions <n>, 0 when none."),
-        (false, Some(_)) => Err("Only a duty session reports --open-questions."),
-        _ => Ok(()),
     }
 }
 
@@ -516,7 +505,7 @@ fn apply(
         Request::Delegation => {
             let grant = handles
                 .get(sid)
-                .and_then(|handle| handle.task_watch.authority());
+                .and_then(|handle| handle.task_watch.assistant());
             json!({"status":"ok", "enabled":grant.is_some(), "grantId":grant.map(|grant| grant.grant_id)})
         }
         Request::Close {
@@ -643,9 +632,6 @@ impl Message {
             self.creator_request_id.as_deref(),
             self.role,
         )?;
-        if self.selection.is_some() {
-            caller.may_select(target)?;
-        }
         for handle in [sid, target].into_iter().filter_map(|id| handles.get(id)) {
             close::worker_controls(handle)?;
         }
@@ -653,7 +639,7 @@ impl Message {
             target: target.to_owned(),
             key,
             reference,
-            duty: caller.duty.is_some(),
+            duty: caller.grant.duty,
         })
     }
 }
@@ -676,13 +662,12 @@ pub(super) fn on_task<'a>(
     task: &str,
     role: Option<Role>,
     recorded_worker_history: Option<&str>,
-    admitted: impl Fn(&str) -> bool,
 ) -> Result<&'a str, String> {
     let workspace = Path::new(&binding.workspace);
     select_target(
         handles.iter().filter_map(|(id, handle)| {
             let target = handle.task_watch.binding()?;
-            if target.workspace != binding.workspace || !admitted(id) {
+            if target.workspace != binding.workspace {
                 return None;
             }
             match handle.task_path.as_deref() {

@@ -151,7 +151,7 @@ pub(crate) fn configure(
         })
     })?;
     if let Some(epic) = waiting_epic {
-        crate::duty::trigger(crate::duty::Trigger::PlannerWaiting {
+        crate::duty::trigger(crate::duty::Trigger::EpicWork {
             workspace: workspace_key.to_owned(),
             epic,
         });

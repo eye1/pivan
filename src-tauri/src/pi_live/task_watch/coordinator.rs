@@ -14,7 +14,6 @@ struct LiveSession {
 pub(crate) struct StartWatch {
     pub(super) binding: Binding,
     pub(super) assistant: Option<Grant>,
-    pub(super) duty: Option<super::permission::Snapshot>,
     pub(super) origin_task: Option<String>,
     sessions: Vec<LiveSession>,
 }
@@ -64,8 +63,7 @@ impl StartWatch {
             .collect();
         Some(Self {
             binding,
-            assistant: handle.task_watch.assistant().cloned(),
-            duty: super::permission::snapshot(&handles, sid),
+            assistant: handle.task_watch.assistant(),
             origin_task: handle.task_path.clone(),
             sessions,
         })
@@ -155,18 +153,8 @@ impl crate::task_start::CoordinatorAuthority for StartWatch {
             .map(LiveSession::owner)
     }
 
-    fn check_named(&self, task: &str) -> Result<(), String> {
-        self.duty
-            .as_ref()
-            .map_or(Ok(()), |duty| duty.check_named(task))
-    }
-
     fn check_scope(&self, task: &str) -> Result<(), String> {
-        if let Some(duty) = &self.duty {
-            duty.check_autostart(task, super::starts::Admission::Member)
-        } else {
-            check_member_scope(&self.binding, task)
-        }
+        check_member_scope(&self.binding, task)
     }
 }
 

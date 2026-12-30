@@ -18,6 +18,10 @@ impl Care {
     pub fn held_by_duty(&self, watcher: &str) -> bool {
         self.assistant.as_deref() != Some(watcher)
     }
+
+    pub fn unclaimed(&self, watcher: &str) -> bool {
+        watcher == Self::duty_watcher(&self.epic)
+    }
 }
 
 impl Watches {

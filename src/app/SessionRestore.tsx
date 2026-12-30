@@ -1,16 +1,19 @@
-import { useCallback } from "react";
-import { useAppDispatch, useAppStore } from "../store/hooks";
+import { useCallback, useState } from "react";
+import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import {
   useOpenSessionRestore,
   type OpenSessionRestoreOptions,
 } from "../features/session-launch/hooks/useOpenSessionRestore";
+import { useDutyLaunches } from "../features/session-launch/hooks/useDutyLaunches";
 import { resumeKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 import { formatError } from "../lib/format";
 import { isDoneTask } from "../parsers/status-helpers";
 
-export function SessionRestore() {
+export function SessionRestore({ dutyLaunches }: { dutyLaunches: boolean }) {
   const dispatch = useAppDispatch();
   const store = useAppStore();
+  const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root ?? null);
+  const [settledRoot, setSettledRoot] = useState<string | null>(null);
   const restoreTask = useCallback<OpenSessionRestoreOptions["restoreTask"]>(
     async (entry, sendContinue) => {
       const task = store
@@ -35,6 +38,7 @@ export function SessionRestore() {
     },
     [dispatch, store],
   );
-  useOpenSessionRestore({ restoreTask });
+  useOpenSessionRestore({ restoreTask, onSettled: setSettledRoot });
+  useDutyLaunches(dutyLaunches && workspaceRoot !== null && settledRoot === workspaceRoot);
   return null;
 }

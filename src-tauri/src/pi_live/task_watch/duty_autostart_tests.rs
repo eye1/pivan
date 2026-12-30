@@ -1,5 +1,5 @@
 use super::*;
-use crate::pi_rpc_ops::task_watch::{coordinator::StartWatch, starts::Admission};
+use crate::pi_rpc_ops::task_watch::coordinator::StartWatch;
 use crate::task_start::CoordinatorAuthority;
 use pivan_domain::task_authority::StartRequest;
 
@@ -54,7 +54,7 @@ fn list_starts(world: &World) -> Value {
 }
 
 #[test]
-fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_preflight() {
+fn duty_lists_only_current_unowned_finalized_autostart_and_watches_it() {
     let _env = env_guard();
     let mut world = World::new();
     world.duty();
@@ -89,7 +89,6 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_pref
         handle.notification.question = true;
     });
     assert_eq!(list_starts(&world), json!([]));
-    assert!(world.check("start").is_err());
     world.on("planner", |handle| handle.notification.question = false);
     assert!(matches!(
         world.evaluate(),
@@ -106,7 +105,6 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_pref
         list_starts(&world),
         json!([{"task":TASK,"path":folder,"plannerSessionPath":PLANNER}])
     );
-    world.check("start").unwrap();
 
     fs::write(
         folder.join("trace.md"),
@@ -114,45 +112,24 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_admits_its_exact_pref
     )
     .unwrap();
     assert_eq!(list_starts(&world), json!([]));
-    world.check("start").unwrap();
     fs::write(folder.join("trace.md"), "").unwrap();
     world.coordinator();
     world.enable_coordinator();
     world.watch("coordinator");
     assert_eq!(list_starts(&world), json!([]));
-    assert!(world.check("start").is_err());
     world.handles().remove("coordinator");
-    world.check("start").unwrap();
+    assert_eq!(list_starts(&world).as_array().unwrap().len(), 1);
 
-    fs::write(folder.join("kanban.json"), br#"{"schemaVersion":1,"scheduler":{"runState":"preflight","runId":"pending","attempt":1,"piSession":"fresh-worker"}}"#).unwrap();
-    assert!(world.check("start").is_err());
-    assert!(check_spawn(
-        &world.handles(),
-        &claim("duty"),
-        folder.to_str().unwrap(),
-        super::super::super::Role::Implementation,
-        "different-worker"
-    )
-    .is_err());
-    check_spawn(
-        &world.handles(),
-        &claim("duty"),
-        folder.to_str().unwrap(),
-        super::super::super::Role::Implementation,
-        "fresh-worker",
-    )
-    .unwrap();
     fs::write(
         folder.join("kanban.json"),
         br#"{"schemaVersion":1,"historicalExecutionEvidence":[{}],"scheduler":null}"#,
     )
     .unwrap();
-    assert!(world.check("start").is_err());
     assert_eq!(list_starts(&world), json!([]));
 }
 
 #[test]
-fn duty_chain_checks_root_and_every_member_and_keeps_publication_choice_across_reads() {
+fn a_task_to_start_brings_its_chain_so_duty_can_approve_it() {
     let _env = env_guard();
     let mut world = World::new();
     world.duty();
@@ -164,23 +141,23 @@ fn duty_chain_checks_root_and_every_member_and_keeps_publication_choice_across_r
         NEXT,
         "Blocked by: E0001/T0001 — predecessor\n**Task creation state:** finalized",
     );
-    let wrong = packet(
+    fs::write(
+        root.join("kanban.json"),
+        format!(r#"{{"schemaVersion":1,"scheduler":null,"successor":"{NEXT}"}}"#),
+    )
+    .unwrap();
+    let other = packet(
         &world,
         "epics/E0001-demo/T0003-other",
         "**Task creation state:** creating",
     );
     launch_choice(&world, PLANNER, Some(current + 1));
-    for folder in [&root, &member, &wrong] {
-        publish(&world, folder, PLANNER);
-    }
-    let other_creator = packet(
-        &world,
-        "epics/E0001-demo/T0004-fork",
-        "**Task creation state:** finalized",
-    );
-    publish(&world, &other_creator, "/fork.jsonl");
+    publish(&world, &root, PLANNER);
+    assert_eq!(list_starts(&world).as_array().unwrap().len(), 1);
+    assert!(world.watches("duty", NEXT));
+
     let channel = world.on("duty", |handle| handle.start_channel.clone().unwrap());
-    let watch = || StartWatch::for_channel(&world.state, "duty", &channel).unwrap();
+    let watch = StartWatch::for_channel(&world.state, "duty", &channel).unwrap();
     let node = |path: &Path| {
         json!({
             "taskPath": path, "identity": crate::task_successor::directory_identity(path).unwrap()
@@ -192,20 +169,7 @@ fn duty_chain_checks_root_and_every_member_and_keeps_publication_choice_across_r
         "action": "approve-chain", "snapshot": [node(&root), node(&member)]
     }))
     .unwrap();
-    watch().authorize(&request).unwrap();
-    assert_eq!(list_starts(&world).as_array().unwrap().len(), 1);
-    let admission = snapshot(&world.handles(), "duty").unwrap();
-    assert!(admission
-        .check_autostart(member.to_str().unwrap(), Admission::Root)
-        .is_err());
-    assert!(admission
-        .check_autostart(wrong.to_str().unwrap(), Admission::Member)
-        .is_err());
-    assert!(admission
-        .check_autostart(other_creator.to_str().unwrap(), Admission::Member)
-        .is_err());
-    request.snapshot[1].task_path = other_creator.to_str().unwrap().into();
-    assert!(watch().authorize(&request).is_err());
-    request.action = "revoke".into();
-    assert!(watch().authorize(&request).is_err());
+    watch.authorize(&request).unwrap();
+    request.snapshot[1].task_path = other.to_str().unwrap().into();
+    assert!(watch.authorize(&request).is_err());
 }

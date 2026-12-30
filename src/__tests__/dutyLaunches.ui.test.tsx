@@ -29,12 +29,15 @@ it("coalesces repeated requests until the duty launch settles and reports real r
   });
   vi.mocked(duty.takeDutyLaunches).mockResolvedValue([]);
   vi.mocked(duty.reportDutyLaunchFailed).mockResolvedValue(undefined);
-  vi.mocked(readBundledPromptTemplate).mockResolvedValue({
-    id: "duty-session",
-    relativePath: "harness-prompts/duty-session.md",
-    path: "/app/duty-session.md",
-    content: "{{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}}",
-  });
+  vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => ({
+    id,
+    relativePath: `harness-prompts/${id}.md`,
+    path: `/app/${id}.md`,
+    content:
+      id === "duty-session"
+        ? "{{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}} {{assistantRules}}"
+        : "Rules",
+  }));
   const epic = makeEpicSummary({ id: "E0007", slug: "seven", path: "/ws/epics/E0007-seven" });
   const store = createTestStore();
   store.dispatch(
@@ -59,7 +62,7 @@ it("coalesces repeated requests until the duty launch settles and reports real r
   const options = openPiSession.mock.calls[0]![0]!;
   expect(options).toMatchObject({
     label: "Duty · E0007 · seven",
-    initialPrompt: "E0007 seven /ws/epics/E0007-seven /ws",
+    initialPrompt: "E0007 seven /ws/epics/E0007-seven /ws Rules",
     launchIdentity: { role: "duty", epicId: "E0007" },
     backgroundStartLabel: "Starting duty session for E0007",
   });

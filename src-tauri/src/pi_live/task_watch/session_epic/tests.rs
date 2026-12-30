@@ -211,7 +211,7 @@ fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_cha
     let alias = directory.join("escape.md");
     std::os::unix::fs::symlink(&foreign, &alias).unwrap();
     let link = |binding: &Binding, file: &Path| {
-        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file, false)
+        pi_session_grouping::link_brief(Path::new(&binding.transcript), &workspace, file)
     };
     let projected = |binding: &Binding| {
         pi_session_grouping::linked_brief_path(Path::new(&binding.transcript), &workspace)
@@ -246,26 +246,13 @@ fn brief_links_belong_to_a_duty_session_or_saved_epic_assistant_and_refusals_cha
     let duty = fixture.open("duty", Some(PiSessionDisplayType::Duty), false);
     fixture.assign("duty", "E0001");
     let page = make(directory.join("duty.md"));
-    let on_duty = |file: &Path| {
-        pi_session_grouping::link_brief(Path::new(&duty.transcript), &workspace, file, true)
-    };
-    assert!(link(&duty, &page).unwrap_err().contains("duty session"));
-    assert_eq!(projected(&duty), None);
     assert!(
-        on_duty(&workspace.join("epics/E0002-other/briefs/other.md"))
+        link(&duty, &workspace.join("epics/E0002-other/briefs/other.md"))
             .unwrap_err()
             .contains("directly inside")
     );
-    assert_eq!(on_duty(&page).unwrap(), Some(page.clone()));
+    assert_eq!(link(&duty, &page).unwrap(), Some(page.clone()));
     assert_eq!(projected(&duty), Some(page));
-    assert!(pi_session_grouping::link_brief(
-        Path::new(&plain.transcript),
-        &workspace,
-        &first,
-        true
-    )
-    .unwrap_err()
-    .contains("duty session"));
     let renamed = workspace.join("epics/E0001-renamed");
     fs::rename(epic, &renamed).unwrap();
     assert_eq!(projected(&b), Some(renamed.join("briefs/first.md")));

@@ -10,13 +10,10 @@ use pivan_application::workspace::task_path_for_hint;
 use pivan_domain::duty::runs::{RunItem, RunKey};
 use pivan_domain::duty::OpenItem;
 use pivan_domain::pi_live::task_watch::delivery::Queued;
-use pivan_domain::task_authority::CoordinatorGrant;
-use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
@@ -24,43 +21,21 @@ type Handles = HashMap<String, PiRpcSessionHandle>;
 
 pub(crate) struct DutySession {
     lease: Lease,
-    pub(super) grant: CoordinatorGrant,
-    stopped: AtomicBool,
-    started: BTreeSet<String>,
-    pub(super) seen: BTreeSet<String>,
-    seen_starts: BTreeSet<String>,
     told: BTreeSet<(String, i64)>,
+    seen_starts: BTreeSet<String>,
     seen_runs: BTreeSet<RunKey>,
     seen_planners: BTreeSet<String>,
-    pub(super) repairs: BTreeSet<String>,
 }
 
 impl DutySession {
-    pub(super) fn new(
-        lease: Lease,
-        session_id: &str,
-        items: &[OpenItem],
-        runs: &[RunItem],
-    ) -> Self {
-        let mut duty = Self {
+    fn new(lease: Lease) -> Self {
+        Self {
             lease,
-            grant: CoordinatorGrant {
-                session_id: session_id.into(),
-                grant_id: uuid::Uuid::new_v4().simple().to_string(),
-                duty: true,
-            },
-            stopped: AtomicBool::new(false),
-            started: BTreeSet::new(),
-            seen: BTreeSet::new(),
-            seen_starts: BTreeSet::new(),
             told: BTreeSet::new(),
+            seen_starts: BTreeSet::new(),
             seen_runs: BTreeSet::new(),
             seen_planners: BTreeSet::new(),
-            repairs: BTreeSet::new(),
-        };
-        duty.observe(items);
-        duty.observe_runs(runs);
-        duty
+        }
     }
 
     pub(crate) fn epic(&self) -> &str {
@@ -75,33 +50,10 @@ impl DutySession {
         duty::on_since(self.workspace())
     }
 
-    pub(super) fn stopped(&self) -> bool {
-        self.stopped.load(Ordering::Acquire)
-    }
-
-    pub(super) fn stop(&self) {
-        self.stopped.store(true, Ordering::Release);
-    }
-
-    pub(super) fn grant(&self) -> Option<CoordinatorGrant> {
-        (!self.stopped() && self.since().is_some()).then(|| self.grant.clone())
-    }
-
-    pub(super) fn started(&self, session_id: &str) -> bool {
-        self.started.contains(session_id)
-    }
-
-    pub(super) fn record_started(&mut self, session_id: &str) {
-        self.started.insert(session_id.into());
-    }
-
     fn observe(&mut self, items: &[OpenItem]) -> Vec<OpenItem> {
         items
             .iter()
-            .filter(|item| {
-                self.seen.insert(item.task.clone());
-                self.told.insert((item.task.clone(), item.closed_at_ms))
-            })
+            .filter(|item| self.told.insert((item.task.clone(), item.closed_at_ms)))
             .cloned()
             .collect()
     }
@@ -109,30 +61,76 @@ impl DutySession {
     fn observe_runs(&mut self, items: &[RunItem]) -> Vec<RunItem> {
         items
             .iter()
-            .filter(|item| {
-                if let Some(task) = item.task.as_deref() {
-                    self.record_repair(task);
-                }
-                self.seen_runs.insert(item.run.key())
-            })
+            .filter(|item| self.seen_runs.insert(item.run.key()))
             .cloned()
             .collect()
     }
+}
 
-    fn record_repair(&mut self, task: &str) {
-        match task_reference(Path::new(self.workspace()), task, true) {
-            Ok(reference) => {
-                self.repairs.insert(reference);
-            }
-            Err(error) => eprintln!("[duty] Cannot record a repair task: {error}"),
-        }
+fn watch(binding: Option<&Binding>, tasks: Vec<String>) {
+    let Some(binding) = binding.filter(|binding| duty::on_since(&binding.workspace).is_some())
+    else {
+        return;
+    };
+    if let Err(error) = watch_missing(binding, &tasks) {
+        eprintln!("[duty] Cannot watch duty work: {error}");
     }
+}
+
+fn watch_missing(binding: &Binding, tasks: &[String]) -> Result<(), String> {
+    let workspace = Path::new(&binding.workspace);
+    let tasks: BTreeSet<String> = tasks
+        .iter()
+        .filter_map(|task| task_reference(workspace, task, true).ok())
+        .collect();
+    let missing: Vec<String> = store::read(&binding.store, &binding.workspace, |w| {
+        tasks
+            .into_iter()
+            .filter(|task| !w.contains(task, &binding.transcript))
+            .collect()
+    })?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    store::update(&binding.store, &binding.workspace, |w| {
+        w.subscribe_all(&missing, &binding.transcript)
+    })
+}
+
+fn handed<'a>(
+    workspace: &str,
+    items: &[OpenItem],
+    to_start: impl Iterator<Item = &'a str>,
+    runs: &[RunItem],
+) -> Vec<String> {
+    let root = Path::new(workspace);
+    let chains = to_start.flat_map(|task| {
+        let path = root.join(task);
+        path.to_str()
+            .ok_or_else(|| "Invalid task path".to_owned())
+            .and_then(|path| crate::task_successor::chain_snapshot(root, path))
+            .map_or_else(
+                |error| {
+                    eprintln!("[duty] Cannot read the chain of {task}: {error}");
+                    vec![task.to_owned()]
+                },
+                |nodes| nodes.into_iter().map(|node| node.task_path).collect(),
+            )
+    });
+    items
+        .iter()
+        .map(|item| item.task.clone())
+        .chain(chains)
+        .chain(runs.iter().filter_map(|item| item.task.clone()))
+        .collect()
 }
 
 pub(super) fn coordinators(handles: &Handles, workspace: &str) -> BTreeSet<String> {
     handles
         .values()
-        .filter(|handle| handle.task_watch.assistant().is_some())
+        .filter(|handle| {
+            handle.task_watch.duty.is_none() && handle.task_watch.assistant().is_some()
+        })
         .filter_map(|handle| handle.task_watch.binding())
         .filter(|binding| binding.workspace == workspace)
         .map(|binding| binding.transcript.clone())
@@ -242,11 +240,8 @@ fn notify_live(
         planners,
     } = pending;
     let mut notified = false;
-    let transcript = handle
-        .task_watch
-        .binding()
-        .map(|binding| binding.transcript.clone());
-    if let Some(duty) = handle.task_watch.duty.as_mut().filter(|d| !d.stopped()) {
+    let binding = handle.task_watch.binding().cloned();
+    if let Some(duty) = handle.task_watch.duty.as_mut() {
         let arrived: Vec<_> = planners
             .iter()
             .filter(|planner| duty.seen_planners.insert(planner.creator.clone()))
@@ -257,15 +252,23 @@ fn notify_live(
         let ready: Vec<_> = to_start
             .iter()
             .filter(|item| duty.seen_starts.insert(item.task.clone()))
-            .filter_map(|item| item.task.rsplit('/').next())
+            .map(|item| item.task.as_str())
             .collect();
-        let opening = (!ready.is_empty()).then(|| {
+        let names: Vec<_> = ready
+            .iter()
+            .filter_map(|task| task.rsplit('/').next())
+            .collect();
+        let opening = (!names.is_empty()).then(|| {
             format!(
                 "New tasks to start in {epic}: {}. Run `pivan-harness duty list`.",
-                ready.join(", ")
+                names.join(", ")
             )
         });
         let failed = duty.observe_runs(&runs);
+        watch(
+            binding.as_ref(),
+            handed(workspace, &new, ready.into_iter(), &runs),
+        );
         let notices = tasks
             .into_iter()
             .chain(arrived)
@@ -274,8 +277,8 @@ fn notify_live(
         for text in notices {
             notified |= handle.task_watch.enqueue(Queued::Notice(text));
         }
-        if let Some(transcript) = transcript {
-            match care::take(store, workspace, epic, &transcript) {
+        if let Some(binding) = binding {
+            match care::take(store, workspace, epic, &binding.transcript) {
                 Ok(taken) if taken.moved => {
                     handle.task_watch.restore_pending = true;
                     notified = true;
@@ -356,7 +359,7 @@ pub(super) fn list(
         .ok_or("Only a duty session can list duty work")?;
     let (workspace, epic) = (duty.workspace().to_owned(), duty.epic().to_owned());
     let since = duty.since();
-    let on = since.is_some() && !duty.stopped();
+    let on = since.is_some();
     let found = since.map_or_else(Vec::new, |since| {
         work::open_items(Path::new(&workspace), &epic, since)
     });
@@ -365,18 +368,22 @@ pub(super) fn list(
         .iter()
         .map(|item| task_item(handles, &workspace, item))
         .collect();
-    let to_start = since.filter(|_| on).map_or_else(Vec::new, |since| {
+    let to_start = since.map_or_else(Vec::new, |since| {
         starts::candidates(handles, store, &workspace, &epic, since)
     });
     let runs = if on { runs } else { Vec::new() };
-    if let Some(duty) = handles
-        .get_mut(sid)
-        .and_then(|handle| handle.task_watch.duty.as_mut())
-    {
-        duty.observe(&found);
-        duty.seen_starts
-            .extend(to_start.iter().map(|item| item.task.clone()));
-        duty.observe_runs(&runs);
+    if let Some(handle) = handles.get_mut(sid) {
+        let starting = to_start.iter().map(|item| item.task.as_str());
+        watch(
+            handle.task_watch.binding(),
+            handed(&workspace, &found, starting, &runs),
+        );
+        if let Some(duty) = handle.task_watch.duty.as_mut() {
+            duty.observe(&found);
+            duty.seen_starts
+                .extend(to_start.iter().map(|item| item.task.clone()));
+            duty.observe_runs(&runs);
+        }
     }
     let mut receipt = json!({"status":"ok", "epic":epic, "on":on, "items":items, "toStart":to_start, "failedRuns":runs});
     if let Some((error, fields)) = runs_error.zip(receipt.as_object_mut()) {
@@ -395,8 +402,8 @@ fn active(handles: &Handles, sid: &str) -> Result<(String, String), String> {
         .get(sid)
         .and_then(|handle| handle.task_watch.duty.as_deref())
         .ok_or("Only a duty session can decide about a failed run")?;
-    if duty.grant().is_none() {
-        return Err("Duty is off or this session was stopped".into());
+    if duty.since().is_none() {
+        return Err("Duty is off".into());
     }
     Ok((duty.workspace().into(), duty.epic().into()))
 }
@@ -454,13 +461,12 @@ pub(super) fn decide_run<R: Runtime>(
                         .unwrap_or("The repair task was not created")
                         .to_owned()
                 })?;
-            if let Some(duty) = state
+            if let Some(handle) = state
                 .lock()
                 .map_err(|error| format!("Task session registry unavailable: {error}"))?
-                .get_mut(sid)
-                .and_then(|handle| handle.task_watch.duty.as_mut())
+                .get(sid)
             {
-                duty.record_repair(task);
+                watch(handle.task_watch.binding(), vec![task.to_owned()]);
             }
             json!({"status":"ok", "runId":run_id, "task":task,
                 "existing":result.get("replayed").and_then(Value::as_bool) == Some(true),
@@ -508,50 +514,6 @@ impl WatchSession {
     pub(crate) fn duty_epic(&self) -> Option<String> {
         self.duty.as_ref().map(|duty| duty.epic().to_owned())
     }
-
-    pub(crate) fn stop_duty(&self) {
-        if let Some(duty) = &self.duty {
-            duty.stop();
-            self.duty_changed();
-        }
-    }
-}
-
-pub(super) fn changed_notifier<R: Runtime>(
-    app: AppHandle<R>,
-    session_id: String,
-) -> Box<dyn Fn() + Send + Sync> {
-    Box::new(move || {
-        if let Err(error) = app.emit("pi-rpc:duty-session-changed", &session_id) {
-            eprintln!("[duty] Could not notify the UI: {error}");
-        }
-    })
-}
-
-#[derive(Serialize)]
-pub(crate) struct SessionState {
-    on: bool,
-    stopped: bool,
-}
-
-pub(crate) fn session_state(
-    session_id: &str,
-    state: &RpcGlobalState,
-) -> Result<Option<SessionState>, String> {
-    let sessions = state.0.lock().map_err(|e| e.to_string())?;
-    let Some(duty) = sessions
-        .get(session_id)
-        .and_then(|handle| handle.task_watch.duty.as_deref())
-    else {
-        return Ok(None);
-    };
-    if crate::workspace_ops::current_workspace_root()?.as_os_str() != duty.workspace() {
-        return Err("The conversation's workspace is no longer active".into());
-    }
-    Ok(Some(SessionState {
-        on: duty.since().is_some(),
-        stopped: duty.stopped(),
-    }))
 }
 
 pub(super) fn heard_planner(handles: &mut Handles, watcher: &Binding, creator: &str) {
@@ -586,6 +548,8 @@ pub(super) fn plan_announced(
         return;
     };
     let tasks = starts::planned(handles, store, &workspace, &epic, since, creator);
+    let planned = tasks.iter().map(String::as_str);
+    watch(Some(watcher), handed(&workspace, &[], planned, &[]));
     if let Some(duty) = handles
         .get_mut(&sid)
         .and_then(|handle| handle.task_watch.duty.as_mut())
@@ -594,48 +558,38 @@ pub(super) fn plan_announced(
     }
 }
 
-pub(super) fn record_started(handles: &mut Handles, caller: &str, child: &str) {
-    if let Some(duty) = handles
-        .get_mut(caller)
-        .and_then(|handle| handle.task_watch.duty.as_mut())
-    {
-        duty.record_started(child);
-    }
-}
-
-pub(super) fn attach(
-    handles: &mut Handles,
-    sid: &str,
-    lease: Lease,
-    items: Vec<OpenItem>,
-    runs: Vec<RunItem>,
-) {
+pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Option<Work>) {
     let binding = handles
         .get(sid)
         .and_then(|handle| handle.task_watch.binding())
         .cloned();
-    let (items, planners) = binding.map_or_else(Default::default, |binding: Binding| {
-        let planners = care::take(
-            &binding.store,
-            &lease.workspace,
-            &lease.epic,
-            &binding.transcript,
-        )
-        .map_or_else(
-            |error| {
-                eprintln!("[duty] {error}");
-                Vec::new()
-            },
-            |taken| taken.creators,
-        );
-        (
-            unwatched(handles, &binding.store, &lease.workspace, items),
-            planners,
-        )
-    });
+    let mut duty = DutySession::new(lease);
+    if let Some(binding) = &binding {
+        let workspace = duty.workspace().to_owned();
+        let planners = care::take(&binding.store, &workspace, duty.epic(), &binding.transcript)
+            .map_or_else(
+                |error| {
+                    eprintln!("[duty] {error}");
+                    Vec::new()
+                },
+                |taken| taken.creators,
+            );
+        if let Some(mut work) = fresh {
+            duty.seen_planners.extend(planners);
+            work.items = unwatched(handles, &binding.store, &workspace, work.items);
+            let to_start = duty.since().map_or_else(Vec::new, |since| {
+                starts::candidates(handles, &binding.store, &workspace, duty.epic(), since)
+            });
+            let starting = to_start.iter().map(|item| item.task.as_str());
+            watch(
+                Some(binding),
+                handed(&workspace, &work.items, starting, &work.runs),
+            );
+            duty.observe(&work.items);
+            duty.observe_runs(&work.runs);
+        }
+    }
     if let Some(handle) = handles.get_mut(sid) {
-        let mut duty = DutySession::new(lease, sid, &items, &runs);
-        duty.seen_planners.extend(planners);
         handle.task_watch.duty = Some(Box::new(duty));
     }
 }
@@ -731,7 +685,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
     };
     match trigger {
         Trigger::DecisionsChanged => decisions_changed(app),
-        Trigger::PlannerWaiting { workspace, epic } => {
+        Trigger::EpicWork { workspace, epic } => {
             run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
         }
         Trigger::AllEpics => {

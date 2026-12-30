@@ -1,4 +1,3 @@
-use super::super::permission::{check_spawn, snapshot};
 use super::*;
 use crate::pi_rpc_ops::{live_process::register_session_handle, RpcGlobalState};
 use crate::test_support::{env_guard, task_world::TaskWorld, IsolatedWorkspaceRootGuard};
@@ -14,17 +13,9 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 
 #[path = "duty_autostart_tests.rs"]
 mod autostart;
-#[path = "duty_named_tests.rs"]
-mod named;
 
 const EPIC: &str = "E0001";
 
-fn claim(sid: &str) -> crate::task_start::StartClaim {
-    crate::task_start::StartClaim {
-        session_id: sid.into(),
-        request_id: "a".repeat(64),
-    }
-}
 const TASK: &str = "epics/E0001-demo/T0001-one";
 
 struct World {
@@ -154,9 +145,27 @@ impl World {
         assert!(matches!(self.evaluate(), Reconsidered::Requested));
         let lease = self.slots.admit(&self.name, EPIC).unwrap();
         self.session("duty", false);
+        self.put_on_duty("duty", lease);
+    }
+
+    fn put_on_duty(&self, sid: &str, lease: duty::Lease) {
+        self.on(sid, |handle| {
+            super::super::tests::assist(handle, sid);
+            handle.task_watch.display_type = Some(PiSessionDisplayType::Duty);
+        });
         let since = duty::on_since(&self.name).unwrap();
-        let items = work::open_items(&self.workspace, EPIC, since);
-        attach(&mut self.handles(), "duty", lease, items, Vec::new());
+        let fresh = Work {
+            items: work::open_items(&self.workspace, EPIC, since),
+            runs: Vec::new(),
+        };
+        attach(&mut self.handles(), sid, lease, Some(fresh));
+    }
+
+    fn watches(&self, sid: &str, task: &str) -> bool {
+        store::read(&self.store(), &self.name, |watches| {
+            watches.contains(task, &format!("/{sid}.jsonl"))
+        })
+        .unwrap()
     }
 
     fn switch(&self, on: bool) {
@@ -178,30 +187,6 @@ impl World {
             watches.subscribe(TASK, &format!("/{sid}.jsonl"))
         })
         .unwrap();
-    }
-
-    fn check(&self, action: &str) -> Result<(), String> {
-        snapshot(&self.handles(), "duty")
-            .unwrap()
-            .check_start(action, self.workspace.join(TASK).to_str().unwrap())
-    }
-
-    fn close(&self, role: &str) -> Result<(), String> {
-        let binding = self.on("duty", |handle| {
-            handle.task_watch.binding().unwrap().clone()
-        });
-        let target = serde_json::from_value(json!(role)).unwrap();
-        super::super::close::prepare(
-            &mut self.handles(),
-            "duty",
-            &binding,
-            super::super::close::Target::Helper {
-                task: Some(TASK.into()),
-                creator_request_id: None,
-                role: Some(target),
-            },
-        )
-        .map(drop)
     }
 }
 
@@ -301,105 +286,69 @@ fn duty_stays_open_between_rounds_and_hears_each_finish_once() {
 }
 
 #[test]
-fn only_a_live_epic_assistant_takes_a_task_away() {
+fn only_an_assistant_that_is_not_on_duty_takes_a_task_away() {
     let _env = env_guard();
-    let mut world = World::new();
-    world.coordinator();
-    world.watch("coordinator");
-    assert!(matches!(world.evaluate(), Reconsidered::Requested));
-    world.enable_coordinator();
-    assert!(matches!(world.evaluate(), Reconsidered::Nothing));
-    world.on("coordinator", |handle| {
-        handle.task_watch.display_type = None;
-    });
-    world.duty();
-    world.check("review").unwrap();
-    world.enable_coordinator();
-    assert!(world.check("review").unwrap_err().contains("coordinator"));
+    for kind in [PiSessionDisplayType::Epic, PiSessionDisplayType::Duty] {
+        let mut world = World::new();
+        world.coordinator();
+        world.watch("coordinator");
+        assert!(matches!(world.evaluate(), Reconsidered::Requested));
+        world.enable_coordinator();
+        world.on("coordinator", |handle| {
+            handle.task_watch.display_type = Some(kind);
+        });
+        assert!(matches!(world.evaluate(), Reconsidered::Nothing));
+    }
 }
 
 #[test]
-fn duty_replaces_the_worker_of_a_task_it_reopened_and_cannot_close_one() {
+fn duty_watches_what_it_is_handed_and_still_lists_it() {
     let _env = env_guard();
     let mut world = World::new();
     world.duty();
-    world.session("worker", true);
-    world.originate("duty");
-    let task = world.workspace.join(TASK);
-    let replaced = |world: &World| {
-        crate::task_start::CoordinatorAuthority::earlier_worker(
-            &world.watch_of("duty"),
-            task.to_str().unwrap(),
-        )
-        .map(|earlier| earlier.session_id)
+    assert!(world.watches("duty", TASK));
+    let listed = |world: &World| {
+        let store = world.store();
+        list(&mut world.handles(), "duty", &store, Default::default()).unwrap()
     };
-    assert_eq!(replaced(&world), None);
-    world.status("🟡 In progress");
-    fs::write(
-        task.join("kanban.json"),
-        br#"{"substate":"Reopened","scheduler":{"runState":"idle"}}"#,
-    )
-    .unwrap();
-    world.check("start").unwrap();
-    assert_eq!(replaced(&world).as_deref(), Some("worker"));
-    assert_eq!(
-        world.close("implementation").unwrap_err(),
-        "A duty session closes only its reviewers, friction sessions, creators and planners it looks after"
-    );
+    assert_eq!(listed(&world)["items"][0]["task"], TASK);
+
+    let unsubscribe = |world: &World| {
+        store::update(&world.store(), &world.name, |watches| {
+            Ok(watches.unsubscribe(TASK, "/duty.jsonl"))
+        })
+        .unwrap()
+    };
+    assert!(unsubscribe(&world));
+    listed(&world);
+    assert!(world.watches("duty", TASK));
+
+    assert!(unsubscribe(&world));
+    world.switch(false);
+    assert_eq!(listed(&world)["items"], json!([]));
+    assert!(!world.watches("duty", TASK));
 }
 
 #[test]
-fn switch_off_and_stop_end_the_permission_and_switching_on_restores_only_an_unstopped_session() {
+fn a_resumed_duty_hears_of_open_work_in_a_notice() {
     let _env = env_guard();
     let mut world = World::new();
-    world.duty();
-    let authority = |world: &World| world.on("duty", |handle| handle.task_watch.authority());
-    assert_eq!(authority(&world).unwrap().session_id, "duty");
-    world.check("review").unwrap();
-    assert!(world.check("start").is_err());
-    assert!(world.check("resume").is_err());
-    world.switch(false);
-    assert!(authority(&world).is_none());
-    assert!(world.check("review").is_err());
-    world.switch(true);
-    assert!(authority(&world).is_some());
-    world.status("🟡 In progress");
-    world.check("start").unwrap();
-    assert!(world.check("review").is_err());
+    let lease = world.slots.resume(&world.name, EPIC).unwrap();
+    world.session("duty", false);
     world.on("duty", |handle| {
-        handle.task_watch.stop_duty();
+        super::super::tests::assist(handle, "duty");
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Duty);
     });
-    assert!(authority(&world).is_none());
-    assert!(world.check("start").is_err());
-    world.switch(false);
-    world.switch(true);
-    assert!(authority(&world).is_none());
-}
+    attach(&mut world.handles(), "duty", lease, None);
+    assert_eq!(notices(&world), 0);
+    assert!(!world.watches("duty", TASK));
 
-#[test]
-fn closes_only_the_idle_helpers_it_started() {
-    let _env = env_guard();
-    let mut world = World::new();
-    world.duty();
-    world.session("worker", true);
-    world.session("reviewer", true);
-    world.on("reviewer", |handle| {
-        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
-    });
-    assert!(world.close("review").unwrap_err().contains("closes only"));
-    record_started(&mut world.handles(), "duty", "reviewer");
-    record_started(&mut world.handles(), "duty", "worker");
-    assert!(world
-        .close("implementation")
-        .unwrap_err()
-        .contains("closes only"));
-    world.on("reviewer", |handle| handle.notification.question = true);
-    assert!(world
-        .close("review")
-        .unwrap_err()
-        .contains("pending question"));
-    world.on("reviewer", |handle| handle.notification.question = false);
-    world.close("review").unwrap();
+    assert!(matches!(
+        world.evaluate(),
+        Reconsidered::Live { notified: true, .. }
+    ));
+    assert_eq!(notices(&world), 1);
+    assert!(world.watches("duty", TASK));
 }
 
 #[test]
@@ -436,46 +385,6 @@ fn lists_open_items_with_their_sessions() {
         json!([{"sessionId":"worker","role":"implementation"}])
     );
     assert!(list(&mut world.handles(), "worker", &store, Default::default()).is_err());
-}
-
-#[test]
-fn messages_only_sessions_it_started_and_rechecks_a_start_at_spawn() {
-    let _env = env_guard();
-    let mut world = World::new();
-    world.duty();
-    world.session("reviewer", true);
-    world.on("reviewer", |handle| {
-        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
-    });
-    let route = |world: &World| {
-        let message: super::super::channel::Message =
-            serde_json::from_value(json!({"task":TASK,"role":"review","text":"Look again"}))
-                .unwrap();
-        let binding = world.on("duty", |handle| {
-            handle.task_watch.binding().unwrap().clone()
-        });
-        message
-            .route(&world.handles(), "duty", &binding)
-            .map(|route| route.target)
-    };
-    assert!(route(&world).is_err());
-    record_started(&mut world.handles(), "duty", "reviewer");
-    assert_eq!(route(&world).unwrap(), "reviewer");
-    let task = world.workspace.join(TASK);
-    let spawn = |caller: &str| {
-        check_spawn(
-            &world.handles(),
-            &claim(caller),
-            task.to_str().unwrap(),
-            super::super::Role::Review,
-            "new-reviewer",
-        )
-    };
-    spawn("duty").unwrap();
-    world.switch(false);
-    assert!(spawn("duty").is_err());
-    assert!(route(&world).unwrap_err().contains("Duty is off"));
-    spawn("reviewer").unwrap();
 }
 
 fn failed_run(run_id: u64) -> FailedRun {
@@ -515,16 +424,14 @@ fn a_later_failed_run_notifies_once_and_its_repair_task_may_start() {
     let lease = world.slots.admit(&world.name, EPIC).unwrap();
     world.session("duty", false);
     let first = vec![run_item(100, None)];
-    attach(
-        &mut world.handles(),
-        "duty",
-        lease,
-        Vec::new(),
-        first.clone(),
-    );
+    let fresh = Work {
+        items: Vec::new(),
+        runs: first.clone(),
+    };
+    attach(&mut world.handles(), "duty", lease, Some(fresh));
     world.evaluate_runs(first.clone());
     assert_eq!(notices(&world), 0);
-    assert!(world.check("start").is_err());
+    assert!(!world.watches("duty", TASK));
 
     let task = world.workspace.join(TASK).to_str().unwrap().to_owned();
     let second = vec![run_item(100, Some(task)), run_item(101, None)];
@@ -532,17 +439,7 @@ fn a_later_failed_run_notifies_once_and_its_repair_task_may_start() {
         world.evaluate_runs(second.clone());
     }
     assert_eq!(notices(&world), 1);
-    world.check("start").unwrap();
-    assert!(world.check("review").is_err());
-    world.coordinator();
-    world.enable_coordinator();
-    world.watch("coordinator");
-    assert!(world.check("start").unwrap_err().contains("coordinator"));
-    world.on("coordinator", |handle| {
-        handle.task_watch.display_type = None;
-    });
-    world.status("🟡 In progress");
-    assert!(world.check("start").is_err());
+    assert!(world.watches("duty", TASK));
 }
 
 fn install_run_facts_fixture(world: &World) {
@@ -647,15 +544,17 @@ const NOT_LIVE: &str =
     "No live session for that task and role; task-message never starts or reopens a session";
 const NOT_ASSISTANT: &str =
     "Only an epic assistant can message other sessions. No message was sent.";
-const DUTY_OFF: &str =
-    "Duty is off for this epic or this session was stopped. No message was sent.";
 const OUTSIDE: &str = "Task is outside this coordinator's created or subscribed tasks";
 const STALE_CHOICES: &str = "This session's conversation changed; nothing was sent";
-const DUTY_CLOSES: &str =
-    "A duty session closes only its reviewers, friction sessions, creators and planners it looks after";
+const ASSISTANTS: [(PiSessionDisplayType, bool); 3] = [
+    (PiSessionDisplayType::Epic, false),
+    (PiSessionDisplayType::Duty, false),
+    (PiSessionDisplayType::Duty, true),
+];
 
 fn case_world() -> World {
     let mut world = World::new();
+    world.status("🟡 In progress");
     for task in [WATCHED, CREATED, UNRELATED, UNCONFIRMED] {
         TaskWorld::new(&world.workspace).task(
             "E0001-demo",
@@ -663,7 +562,6 @@ fn case_world() -> World {
             "🟡 In progress",
         );
     }
-    world.duty();
     world.coordinator();
     for (sid, task) in WORKERS.into_iter().zip(TASKS) {
         world.worker(sid, task);
@@ -677,9 +575,7 @@ fn case_world() -> World {
         watches.bind_creator("/coordinator.jsonl", CREATED, &identity)
     })
     .unwrap();
-    for sid in ["coordinator", "duty"] {
-        world.originate(sid);
-    }
+    world.originate("coordinator");
     world
 }
 
@@ -715,13 +611,25 @@ impl World {
         });
     }
 
+    fn become_assistant(&self, sid: &str, kind: PiSessionDisplayType, on_duty: bool) {
+        self.on(sid, |handle| {
+            super::super::tests::assist(handle, sid);
+            handle.task_watch.display_type = Some(kind);
+        });
+        if on_duty {
+            assert!(self.slots.request(&self.name, EPIC));
+            let lease = self.slots.admit(&self.name, EPIC).unwrap();
+            self.put_on_duty(sid, lease);
+            self.on(sid, |handle| handle.task_watch.display_type = Some(kind));
+        }
+    }
+
     fn grant_id(&self, sid: &str) -> String {
         self.on(sid, |handle| {
-            match (&handle.task_watch.duty, handle.task_watch.authority()) {
-                (Some(duty), _) => duty.grant.grant_id.clone(),
-                (None, Some(grant)) => grant.grant_id,
-                (None, None) => "no-grant".into(),
-            }
+            handle
+                .task_watch
+                .assistant()
+                .map_or_else(|| "no-grant".into(), |grant| grant.grant_id)
         })
     }
 
@@ -850,188 +758,108 @@ impl World {
             }
         }
     }
-}
 
-#[test]
-fn case_table_coordinator() {
-    let _env = env_guard();
-    let world = case_world();
-    let sid = "coordinator";
-    world.assert_every_action_refuses(
-        sid,
-        NOT_ASSISTANT,
-        "Only an epic assistant can close other sessions.",
-        [
-            "Only an epic assistant can do this without `--operator-message` naming the task.",
-            "Only an epic assistant can use `--resume`; otherwise use the task's Resume control.",
-        ],
-    );
-    assert_eq!(
-        world
-            .message(sid, json!({"task":TASK,"text":" "}))
-            .unwrap_err(),
-        NOT_ASSISTANT
-    );
-    world.enable_coordinator();
-    let grant = world.grant_id(sid);
-    for (worker, task) in WORKERS.into_iter().zip(TASKS) {
-        let in_scope = [WATCHED, CREATED].contains(&task);
-        let expected = if in_scope {
-            Ok(())
-        } else {
-            Err(OUTSIDE.to_owned())
-        };
-        assert_eq!(
-            world.plain(sid, task, None),
-            expected.clone().map(|()| worker.to_owned()),
-            "{worker}"
-        );
-        assert_eq!(world.switch_to(sid, task, &grant), expected, "{worker}");
-        assert_eq!(
-            world.switch_to(sid, task, "stale").unwrap_err(),
-            STALE_CHOICES
-        );
-        assert_eq!(world.close_on(sid, task, None), expected, "{worker}");
-        let started = if in_scope {
-            Ok(())
-        } else {
-            Err(format!(
-                "Task {task} is outside this coordinator's created or subscribed tasks"
-            ))
-        };
-        for action in ACTIONS {
+    fn assert_assistant_reaches_what_it_watches_or_created(&self, sid: &str) {
+        let grant = self.grant_id(sid);
+        for (worker, task) in WORKERS.into_iter().zip(TASKS) {
+            let in_scope = [WATCHED, CREATED].contains(&task);
+            let expected = if in_scope {
+                Ok(())
+            } else {
+                Err(OUTSIDE.to_owned())
+            };
             assert_eq!(
-                world.authorize(sid, action, task),
-                started,
-                "{action} {worker}"
+                self.plain(sid, task, None),
+                expected.clone().map(|()| worker.to_owned()),
+                "{worker}"
             );
+            assert_eq!(self.switch_to(sid, task, &grant), expected, "{worker}");
+            assert_eq!(
+                self.switch_to(sid, task, "stale").unwrap_err(),
+                STALE_CHOICES
+            );
+            assert_eq!(self.close_on(sid, task, None), expected, "{worker}");
+            let started = if in_scope {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Task {task} is outside this coordinator's created or subscribed tasks"
+                ))
+            };
+            for action in ACTIONS {
+                assert_eq!(
+                    self.authorize(sid, action, task),
+                    started,
+                    "{action} {worker}"
+                );
+            }
         }
+        assert_eq!(self.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
+        assert_eq!(
+            self.close_on(sid, UNCONFIRMED, None).unwrap_err(),
+            "No live session for that task and role"
+        );
+        let watch = self.watch_of(sid);
+        let path = self.workspace.join(UNCONFIRMED);
+        let owner =
+            crate::task_start::CoordinatorAuthority::live_owner(&watch, path.to_str().unwrap());
+        assert_eq!(
+            owner.map(|owner| owner.session_id).as_deref(),
+            Some("unconfirmed")
+        );
     }
-    assert_eq!(world.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
-    assert_eq!(
-        world.close_on(sid, UNCONFIRMED, None).unwrap_err(),
-        "No live session for that task and role"
-    );
-    let watch = world.watch_of(sid);
-    let path = world.workspace.join(UNCONFIRMED);
-    let owner = crate::task_start::CoordinatorAuthority::live_owner(&watch, path.to_str().unwrap());
-    assert_eq!(
-        owner.map(|owner| owner.session_id).as_deref(),
-        Some("unconfirmed")
-    );
 }
 
 #[test]
-fn case_table_duty() {
+fn case_table_assistants() {
     let _env = env_guard();
-    let world = case_world();
-    let sid = "duty";
-    record_started(&mut world.handles(), sid, "watched");
-    let grant = world.grant_id(sid);
-    for (worker, task) in WORKERS.into_iter().zip(TASKS) {
-        let started = if worker == "watched" {
-            Ok(worker.to_owned())
-        } else {
-            Err(NOT_LIVE.to_owned())
-        };
-        assert_eq!(world.plain(sid, task, None), started, "{worker}");
-        assert_eq!(
-            world.switch_to(sid, task, &grant),
-            started.map(drop),
-            "{worker}"
-        );
-        assert_eq!(
-            world.close_on(sid, task, None).unwrap_err(),
-            DUTY_CLOSES,
-            "{worker}"
-        );
-        let refused = "A duty session may only inspect an open item or start a task it reopened";
-        assert_eq!(world.authorize(sid, "resume", task).unwrap_err(), refused);
-        assert!(world
-            .authorize(sid, "approve-chain", task)
-            .unwrap_err()
-            .contains("not eligible for Duty Autostart"));
-        let review = if task == TASK {
-            Ok(())
-        } else {
-            Err("Only a current duty item can be reviewed or inspected for friction".to_owned())
-        };
-        for action in ["review", "friction"] {
-            assert_eq!(world.authorize(sid, action, task), review, "{worker}");
-        }
-        assert_eq!(
-            world.authorize(sid, "start", task).unwrap_err(),
-            "Only a task this duty session reopened can be started"
-        );
-    }
-    assert!(world.grant_for(sid, "review", TASK).unwrap().duty);
-    assert_eq!(
-        world.switch_to(sid, WATCHED, "stale").unwrap_err(),
-        STALE_CHOICES
-    );
-    assert_eq!(world.plain(sid, UNCONFIRMED, None).unwrap_err(), NOT_LIVE);
-}
-
-#[test]
-fn case_table_duty_off_and_stopped() {
-    let _env = env_guard();
-    let world = case_world();
-    let sid = "duty";
-    record_started(&mut world.handles(), sid, "watched");
-    let refuses = || {
+    for (kind, on_duty) in ASSISTANTS {
+        let world = case_world();
+        let sid = "coordinator";
         world.assert_every_action_refuses(
             sid,
-            DUTY_OFF,
-            "Duty is off for this epic or this session was stopped. Nothing was closed.",
-            ["Duty is off or this session was stopped"; 2],
+            NOT_ASSISTANT,
+            "Only an epic assistant can close other sessions.",
+            [
+                "Only an epic assistant can do this without `--operator-message` naming the task.",
+                "Only an epic assistant can use `--resume`; otherwise use the task's Resume control.",
+            ],
         );
-    };
-    world.switch(false);
-    refuses();
-    world.switch(true);
-    world.on(sid, |handle| {
-        handle.task_watch.stop_duty();
-    });
-    refuses();
+        world.become_assistant(sid, kind, on_duty);
+        assert_eq!(
+            world.grant_for(sid, "start", WATCHED).unwrap().duty,
+            kind == PiSessionDisplayType::Duty
+        );
+        world.assert_assistant_reaches_what_it_watches_or_created(sid);
+    }
 }
 
 #[test]
 fn case_table_two_live_sessions_on_one_task() {
     let _env = env_guard();
-    let mut world = case_world();
-    world.worker("second", WATCHED);
-    world.enable_coordinator();
-    let (coordinator, duty) = ("coordinator", "duty");
-    let unnamed =
-        "More than one live session; specify --role planning, implementation, review or friction";
-    let named = "More than one live session has that role; close the duplicate before messaging";
-    let role = Some("implementation");
-    assert_eq!(
-        world.plain(coordinator, WATCHED, None).unwrap_err(),
-        unnamed
-    );
-    assert_eq!(world.plain(coordinator, WATCHED, role).unwrap_err(), named);
-    assert_eq!(
-        world.close_on(coordinator, WATCHED, None).unwrap_err(),
-        unnamed
-    );
-    assert_eq!(
-        world.close_on(coordinator, WATCHED, role).unwrap_err(),
-        "More than one live session has that role"
-    );
-    assert_eq!(world.close_on(duty, WATCHED, None).unwrap_err(), unnamed);
-    assert_eq!(world.close_on(duty, WATCHED, role).unwrap_err(), named);
-    assert_eq!(
-        world.close_on(duty, UNCONFIRMED, None).unwrap_err(),
-        NOT_LIVE
-    );
-    record_started(&mut world.handles(), duty, "second");
-    assert_eq!(world.plain(duty, WATCHED, None).unwrap(), "second");
+    for (kind, on_duty) in ASSISTANTS {
+        let mut world = case_world();
+        world.worker("second", WATCHED);
+        let sid = "coordinator";
+        world.become_assistant(sid, kind, on_duty);
+        let unnamed =
+            "More than one live session; specify --role planning, implementation, review or friction";
+        let named =
+            "More than one live session has that role; close the duplicate before messaging";
+        let role = Some("implementation");
+        assert_eq!(world.plain(sid, WATCHED, None).unwrap_err(), unnamed);
+        assert_eq!(world.plain(sid, WATCHED, role).unwrap_err(), named);
+        assert_eq!(world.close_on(sid, WATCHED, None).unwrap_err(), unnamed);
+        assert_eq!(
+            world.close_on(sid, WATCHED, role).unwrap_err(),
+            "More than one live session has that role"
+        );
+    }
 }
 
 #[test]
 fn every_other_session_type_is_refused() {
-    use PiSessionDisplayType::{Creator, Duty, Friction, Other, Reviewer, Task};
+    use PiSessionDisplayType::{Creator, Friction, Other, Reviewer, Task};
     let _env = env_guard();
     let world = case_world();
     let sid = "coordinator";
@@ -1042,7 +870,6 @@ fn every_other_session_type_is_refused() {
         Some(Creator),
         Some(Reviewer),
         Some(Friction),
-        Some(Duty),
     ] {
         world.enable_coordinator();
         world.on(sid, |handle| handle.task_watch.display_type = kind);
@@ -1059,66 +886,47 @@ fn every_other_session_type_is_refused() {
 }
 
 #[test]
-fn stop_keeps_the_permission_and_a_forked_conversation_gets_its_own() {
+fn stop_and_the_switch_keep_the_permission_and_a_forked_conversation_gets_its_own() {
     let _env = env_guard();
-    let world = case_world();
-    let sid = "coordinator";
-    world.enable_coordinator();
-    let before = world.grant_id(sid);
-    world.on(sid, |handle| handle.send_abort().unwrap());
-    assert_eq!(world.grant_id(sid), before);
-    assert_eq!(world.plain(sid, WATCHED, None).unwrap(), "watched");
-    assert!(!world.grant_for(sid, "resume", WATCHED).unwrap().duty);
+    for (kind, on_duty) in ASSISTANTS {
+        let world = case_world();
+        let sid = "coordinator";
+        world.become_assistant(sid, kind, on_duty);
+        let before = world.grant_id(sid);
+        world.on(sid, |handle| handle.send_abort().unwrap());
+        world.switch(false);
+        assert_eq!(world.grant_id(sid), before);
+        assert_eq!(world.plain(sid, WATCHED, None).unwrap(), "watched");
+        world.authorize(sid, "resume", WATCHED).unwrap();
 
-    let fork = world.workspace.join("fork.jsonl");
-    world.on(sid, |handle| {
-        handle
-            .send_raw(r#"{"type":"fork","entryId":"e1"}"#)
-            .unwrap();
-        assert!(handle.task_watch.authority().is_none(), "not yet confirmed");
-        handle.probe_watch_identity().unwrap();
-    });
-    world.confirm(sid, &fork);
-    let after = world.grant_id(sid);
-    assert_ne!(after, before);
-    assert_eq!(
-        world.switch_to(sid, WATCHED, &before).unwrap_err(),
-        STALE_CHOICES
-    );
-    assert_eq!(world.plain(sid, WATCHED, None).unwrap_err(), OUTSIDE);
-    store::update(&world.store(), &world.name, |watches| {
-        watches.subscribe(WATCHED, fork.to_str().unwrap())
-    })
-    .unwrap();
-    for action in ACTIONS {
-        world.authorize(sid, action, WATCHED).unwrap();
+        let fork = world.workspace.join("fork.jsonl");
+        world.on(sid, |handle| {
+            handle
+                .send_raw(r#"{"type":"fork","entryId":"e1"}"#)
+                .unwrap();
+            assert!(handle.task_watch.assistant().is_none(), "not yet confirmed");
+            assert!(handle.task_watch.duty.is_none());
+            handle.probe_watch_identity().unwrap();
+        });
+        world.confirm(sid, &fork);
+        if kind == PiSessionDisplayType::Duty {
+            world.on(sid, |handle| handle.task_watch.display_type = Some(kind));
+        }
+        let after = world.grant_id(sid);
+        assert_ne!(after, before);
+        assert_eq!(
+            world.switch_to(sid, WATCHED, &before).unwrap_err(),
+            STALE_CHOICES
+        );
+        assert_eq!(world.plain(sid, WATCHED, None).unwrap_err(), OUTSIDE);
+        store::update(&world.store(), &world.name, |watches| {
+            watches.subscribe(WATCHED, fork.to_str().unwrap())
+        })
+        .unwrap();
+        for action in ACTIONS {
+            world.authorize(sid, action, WATCHED).unwrap();
+        }
+        assert_eq!(world.switch_to(sid, WATCHED, &after), Ok(()));
+        assert_eq!(world.close_on(sid, WATCHED, None), Ok(()));
     }
-    assert_eq!(world.switch_to(sid, WATCHED, &after), Ok(()));
-    assert_eq!(world.close_on(sid, WATCHED, None), Ok(()));
-}
-
-#[test]
-fn only_a_duty_session_has_a_header_state_and_it_is_told_when_it_changes() {
-    let _env = env_guard();
-    let world = case_world();
-    let state_of =
-        |sid: &str| serde_json::to_value(session_state(sid, &world.state).unwrap()).unwrap();
-    let changes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let seen = changes.clone();
-    world.on("duty", |handle| {
-        handle.task_watch.duty_changed = Some(Box::new(move || {
-            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }));
-    });
-    world.enable_coordinator();
-    assert_eq!(state_of("coordinator"), json!(null));
-    assert_eq!(state_of("duty"), json!({"on":true, "stopped":false}));
-    world.switch(false);
-    assert_eq!(state_of("duty"), json!({"on":false, "stopped":false}));
-    world.on("duty", |handle| handle.send_abort().unwrap());
-    assert_eq!(state_of("duty"), json!({"on":false, "stopped":true}));
-    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 1);
-    world.on("duty", |handle| handle.task_watch.leaving(false));
-    assert_eq!(state_of("duty"), json!(null));
-    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 2);
 }

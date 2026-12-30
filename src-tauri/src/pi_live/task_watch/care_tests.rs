@@ -215,13 +215,11 @@ impl World {
         assert!(self.slots.request(&self.name, EPIC));
         let lease = self.slots.admit(&self.name, EPIC).unwrap();
         let transcript = self.open(sid, PiSessionDisplayType::Duty);
-        attach(
-            &mut self.handles.lock().unwrap(),
-            sid,
-            lease,
-            Vec::new(),
-            Vec::new(),
-        );
+        let fresh = Work {
+            items: Vec::new(),
+            runs: Vec::new(),
+        };
+        attach(&mut self.handles.lock().unwrap(), sid, lease, Some(fresh));
         transcript
     }
 
@@ -451,7 +449,7 @@ fn a_task_that_could_not_start_when_its_plan_arrived_is_announced_later() {
 }
 
 #[test]
-fn duty_takes_over_a_closed_assistant_or_duty_tab_and_stops_delivering_when_off() {
+fn duty_takes_over_a_closed_assistant_or_duty_tab_and_keeps_what_it_watches() {
     let _env = env_guard();
     let mut world = World::new(true);
     let assistant = world.open("assistant", PiSessionDisplayType::Epic);
@@ -474,16 +472,13 @@ fn duty_takes_over_a_closed_assistant_or_duty_tab_and_stops_delivering_when_off(
     world.slots.withdraw(&world.name, EPIC);
     let first = world.duty("duty");
     assert_eq!(world.watcher(&planner), Some(first));
-    world.on("duty", |handle| handle.task_watch.stop_duty());
+    world.on("duty", |handle| {
+        handle.task_watch.queued.clear();
+        handle.send_abort().unwrap();
+    });
     world.settle("Question after Stop");
-    assert!(world.queued("duty").is_empty());
-    assert!(matches!(
-        world.evaluate(),
-        Reconsidered::Live {
-            notified: false,
-            ..
-        }
-    ));
+    assert_eq!(world.queued("duty").len(), 1);
+    world.message("duty", Some(FIRST), None).unwrap();
 
     world.close_tab("duty");
     world.settle("Question after the Duty tab closed");
@@ -495,14 +490,31 @@ fn duty_takes_over_a_closed_assistant_or_duty_tab_and_stops_delivering_when_off(
         "Question after the Duty tab closed"
     );
 
+    world.on("second", |handle| handle.task_watch.queued.clear());
     duty::set_enabled(Some(&world.name), false).unwrap();
     world.settle("Question with Duty off");
-    assert!(world.queued("second").is_empty());
-    std::thread::sleep(std::time::Duration::from_millis(2));
-    duty::set_enabled(Some(&world.name), true).unwrap();
-    world.settle("Question with Duty on again");
-    assert!(world.queued("second").is_empty());
-    assert!(world.message("second", Some(FIRST), None).is_err());
+    assert_eq!(world.queued("second").len(), 1);
+    world.message("second", Some(FIRST), None).unwrap();
+}
+
+#[test]
+fn a_resumed_duty_takes_planners_over_and_hears_of_them_in_a_notice() {
+    let _env = env_guard();
+    let mut world = World::new(true);
+    let planner = world.planner(None, false);
+    world.settle("A question while Duty was closed");
+    assert!(world.slots.request(&world.name, EPIC));
+    let lease = world.slots.resume(&world.name, EPIC).unwrap();
+    let duty = world.open("duty", PiSessionDisplayType::Duty);
+
+    attach(&mut world.handles.lock().unwrap(), "duty", lease, None);
+    assert_eq!(world.watcher(&planner), Some(duty));
+    assert!(world.notices("duty").is_empty());
+    world.evaluate();
+
+    let notices = world.notices("duty");
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains(&world.request(&planner)), "{notices:?}");
 }
 
 #[test]
@@ -579,14 +591,6 @@ fn watchers_message_and_close_only_the_planners_they_look_after() {
     world.close("duty", None, Some(&request)).unwrap();
     assert!(world.message("assistant", None, Some(&request)).is_err());
     assert!(world.close("assistant", None, Some(&request)).is_err());
-    let caller_may_select = || {
-        let handles = world.handles.lock().unwrap();
-        Caller::sending(handles.get("duty"))
-            .unwrap()
-            .may_select("planner")
-    };
-    assert!(caller_may_select().is_err());
-
     world.publish(&planner, FIRST, "finalized");
     world.message("duty", Some(FIRST), None).unwrap();
     world.close("duty", Some(FIRST), None).unwrap();

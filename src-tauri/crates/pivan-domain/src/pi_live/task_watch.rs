@@ -74,6 +74,10 @@ impl Watches {
                 self.inbox.remove(subscriber);
             }
         }
+        self.remove_watch(task, subscriber)
+    }
+
+    fn remove_watch(&mut self, task: &str, subscriber: &str) -> bool {
         let Some(subscribers) = self.subscribers.get_mut(task) else {
             return false;
         };
@@ -214,10 +218,10 @@ impl Watches {
             assistant: owner.clone(),
             planner_session_id: care.planner_session_id.clone(),
         });
-        let held_by_duty = care.is_some_and(|care| care.held_by_duty(&owner));
+        let unclaimed = care.is_some_and(|care| care.unclaimed(&owner));
         if self.delegated_creators.contains_key(creator) {
             self.finish_creator_request(creator, &owner);
-            if !held_by_duty && !self.creators_without_watch.contains(creator) {
+            if !unclaimed && !self.creators_without_watch.contains(creator) {
                 self.insert_watch(task, &owner);
             }
         }
@@ -244,11 +248,11 @@ impl Watches {
 
     fn unreserved_creator_watch(&self, creator: &str, task: &str) -> Option<&str> {
         let subscriber = self.delegated_creators.get(creator)?;
-        let held_by_duty = self
+        let unclaimed = self
             .looked_after
             .get(creator)
-            .is_some_and(|care| care.held_by_duty(subscriber));
-        (!held_by_duty
+            .is_some_and(|care| care.unclaimed(subscriber));
+        (!unclaimed
             && !self.creators_without_watch.contains(creator)
             && self.creator_watch(creator).is_none()
             && !self.contains(task, subscriber))

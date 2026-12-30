@@ -10,14 +10,14 @@ from task_watch import request
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-session-close",
-        description="Close one eligible tab as an epic assistant or Duty, without deleting its transcript.",
+        description="Close one eligible tab as an epic assistant, without deleting its transcript.",
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("task", nargs="?", type=resolve_arg, help="Canonical task directory in this workspace")
     target.add_argument("--creator", metavar="REQUEST_ID", help="Watched creator request before publication")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--role", choices=("planning", "implementation", "review", "friction"), help="Select task role")
-    mode.add_argument("--replaced", action="store_true", help="Close an earlier worker, never the live follow-up; Duty must have started the follow-up")
+    mode.add_argument("--replaced", action="store_true", help="Close an earlier worker, never the live follow-up")
     parser.add_argument("--transcript", metavar="PATH", help="With --replaced, select the exact earlier transcript you reviewed")
     args = parser.parse_args(argv)
     if args.creator is not None and (args.role is not None or args.replaced):

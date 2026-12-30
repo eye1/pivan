@@ -42,7 +42,7 @@ const reconcile = (
 ) => reconcileRememberedSessions({ facts, stored, observed: new Set(observed) });
 
 describe("remembered session derivation", () => {
-  it("derives kind and running or idle status per tab kind", () => {
+  it("derives kind and status", () => {
     const { entries } = reconcile([
       fact({ status: "running" }),
       fact({ sessionId: "e", path: "/h/e.jsonl", role: "epic" }),
@@ -62,6 +62,7 @@ describe("remembered session derivation", () => {
       ["epic", "idle"],
       ["creator", "idle"],
       ["task", "running"],
+      ["epic", "idle"],
     ]);
     expect(entries[3]).toMatchObject({ taskPath: "/w/T1", runId: "run-1" });
   });

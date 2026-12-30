@@ -65,21 +65,6 @@ pub(crate) fn item(workspace: &Path, task: &str, since_ms: i64) -> Option<OpenIt
     )
 }
 
-pub(crate) fn is_done(workspace: &Path, task: &str) -> bool {
-    record(&workspace.join(task), "checklist.md").is_none_or(|checklist| {
-        pivan_domain::task::metadata::is_successful_done_status(
-            pivan_domain::task::metadata::parse_task_status(&checklist)
-                .0
-                .as_deref(),
-        )
-    })
-}
-
-pub(crate) fn is_not_started(workspace: &Path, task: &str) -> bool {
-    record(&workspace.join(task), "checklist.md")
-        .is_some_and(|checklist| pivan_domain::duty::is_not_started(&checklist))
-}
-
 fn directories(path: &Path) -> std::io::Result<impl Iterator<Item = std::path::PathBuf>> {
     Ok(fs::read_dir(path)?
         .flatten()

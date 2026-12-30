@@ -47,6 +47,4 @@ fn lists_this_epics_finished_tasks_that_still_lack_a_mark() {
     assert!(open_items(root, "E0006", since).is_empty());
     assert!(open_items(root, "E0005", since + 24 * 3_600_000).is_empty());
     assert_eq!(epic_of(&open), Some("E0005"));
-    assert!(is_done(root, &open));
-    assert!(!is_done(root, "epics/E0005-pivan/T0003-working"));
 }

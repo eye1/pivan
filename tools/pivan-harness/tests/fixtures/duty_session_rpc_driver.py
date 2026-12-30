@@ -27,10 +27,24 @@ class Session:
         self.path = path
         self.lock = threading.Lock()
         self.duty = False
-        if not path.exists():
+        if path.exists():
+            self.resume_duty()
+        else:
             path.parent.mkdir(parents=True, exist_ok=True)
             self.persist({"type": "session", "version": 3, "id": str(uuid.uuid4()),
                           "timestamp": "2026-12-24T10:00:00Z", "cwd": str(workspace)})
+
+    def resume_duty(self):
+        for line in self.path.read_text().splitlines():
+            content = json.loads(line).get("message", {}).get("content") or [{}]
+            text = content[0].get("text", "")
+            if text.startswith("You are the duty session for"):
+                self.enter_duty(text)
+                return
+
+    def enter_duty(self, prompt):
+        self.duty = True
+        self.epic = Path(next(line for line in prompt.splitlines() if line.startswith("Epic: ")).removeprefix("Epic: "))
 
     def persist(self, entry):
         with self.path.open("a") as file:
@@ -123,6 +137,32 @@ class Session:
             return f"Read the finished plan. Planning tab: {closed['status']}."
         return "Read the planner's reply; the open question stays in my brief."
 
+    def tell(self, task, text):
+        args = ("task-message", str(self.workspace / task), "--role", "implementation", "--stdin")
+        sent = self.harness(*args, text=text)
+        if "outside this coordinator" in sent:
+            self.harness("task-subscribe", str(self.workspace / task))
+            return f"Refused while unwatched, then watched: {self.harness(*args, text=text)}"
+        return sent
+
+    def copy_image(self, task, prompt):
+        manifest = prompt.split("Pivan local image sources", 1)[1].split("\n", 2)[1]
+        copied = self.harness("task-scratch", "import-input-images", str(self.workspace / task),
+                              "--image", json.loads(manifest)[0]["sourcePath"], "--json")
+        path = re.search(r'"(/[^"]*/input-images/[^"]+)"', copied)
+        if not path:
+            return f"Image not copied: {copied}"
+        return self.tell(task, f"Change the label as in the screenshot at {path[1]}\n")
+
+    def receive(self, prompt):
+        heading = next((line for line in prompt.splitlines() if "decision via" in line), "No decision header")
+        image = re.search(r"/[^\"]*/input-images/[^\"\\]+", prompt)
+        read = ""
+        if image:
+            data = Path(image[0]).read_bytes()
+            read = f" I read the copied screenshot: {len(data)} bytes, starting {data[:4]!r}."
+        return f"Received under: {heading}{read}"
+
     def planner_turns(self, prompt):
         lines = prompt.splitlines()
         return [json.loads(lines[index + 1]) for index, line in enumerate(lines)
@@ -159,10 +199,11 @@ class Session:
 
     def handle(self, prompt):
         if prompt.startswith("You are the duty session for"):
-            self.duty = True
-            self.epic = Path(next(line for line in prompt.splitlines() if line.startswith("Epic: ")).removeprefix("Epic: "))
+            self.enter_duty(prompt)
             self.brief()
             return self.duty_round()
+        if self.duty:
+            self.hold("hold-duty-turn")
         if self.duty and prompt.startswith("[Pivan session delivery]"):
             turns = self.planner_turns(prompt)
             if not turns and "was not delivered" in prompt:
@@ -173,6 +214,14 @@ class Session:
             model = ["--model", named[2]] if named[2] else []
             return self.harness("task-start", str(self.workspace / named[1]),
                                 "--operator-message", "latest", *model, timeout=120)
+        told = re.fullmatch(r"Tell (\S+): (.+)", prompt.strip())
+        if self.duty and told:
+            return self.tell(told[1], told[2] + "\n")
+        image = re.match(r"Copy image to (\S+)", prompt)
+        if self.duty and image:
+            return self.copy_image(image[1], prompt)
+        if prompt.startswith("[Pivan session delivery]"):
+            return self.receive(prompt)
         lines = [line for line in prompt.splitlines() if line.startswith("Task path: ")]
         if lines:
             self.hold("hold-review-verdict")

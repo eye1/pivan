@@ -11,13 +11,13 @@ from task_watch import request
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="pivan-harness session-brief",
-        description="Link or replace the brief shown for this live epic assistant or duty session.",
+        description="Link or replace the brief shown for this live epic assistant.",
         epilog="Prints one JSON result: status and path, or status and message. "
                "Exit 0 only when the app confirmed the saved link. Running it again is safe.",
     )
     parser.add_argument("path", help="Existing .md file directly in this epic's briefs/ folder; relative to your directory")
     parser.add_argument("--open-questions", type=int, metavar="N",
-                        help="Duty only, required there: questions on the page that wait for the operator")
+                        help="Questions on the page that wait for the operator; Duty reports it")
     args = parser.parse_args(argv)
     if args.open_questions is not None and not 0 <= args.open_questions <= 999:
         parser.error("--open-questions must be between 0 and 999")
