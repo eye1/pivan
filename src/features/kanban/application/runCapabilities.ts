@@ -1,6 +1,6 @@
 import type { KanbanMetadata, KanbanHitlGates } from "../../../shared/kanban";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { KanbanTask, TaskStartClaim } from "../domain/runContract";
+import type { KanbanTask, TaskStartClaim, TaskStarter } from "../domain/runContract";
 import type {
   BuildKanbanSchedulerFilesInput,
   BuiltKanbanSchedulerFiles,
@@ -67,7 +67,9 @@ export type KanbanRunCapabilities = {
       claim: TaskStartClaim,
       operation: "verify" | "finish",
       outcome?: string,
-    ): Promise<AdmissionResult & { selection?: KanbanStartSessionOverrides }>;
+    ): Promise<
+      AdmissionResult & { selection?: KanbanStartSessionOverrides; coordinator?: TaskStarter }
+    >;
   };
   sessions: KanbanSessionOperations & {
     buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;
@@ -137,6 +139,7 @@ export type KanbanRunCapabilities = {
       metadata: KanbanMetadata | null;
       runId: string;
       hitlGates: KanbanStartHitlGates;
+      startedBy?: TaskStarter;
     }): Promise<string>;
     sideSessionPrompt(input: SideSessionInput): Promise<string>;
     shellContext(task: KanbanTask): ShellContext;

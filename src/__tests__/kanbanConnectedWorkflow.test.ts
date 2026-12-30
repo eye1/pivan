@@ -94,16 +94,11 @@ vi.mock("../services/workspace", () => ({
   }),
 }));
 vi.mock("../services/promptTemplates", () => ({
-  readBundledPromptTemplate: vi.fn(async (id: string) => ({
-    id,
-    relativePath: id,
-    path: `/ws/${id}`,
-    content:
-      {
-        "kanban-dispatcher":
-          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
-      }[id] ?? "{{taskId}}",
-  })),
+  readBundledPromptTemplate: vi.fn(async (id: string) =>
+    id === "kanban-dispatcher"
+      ? (await import("./fixtures/bundledPrompts")).bundledPrompt(id)
+      : { id, relativePath: id, path: `/ws/${id}`, content: "{{taskId}}" },
+  ),
 }));
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => {

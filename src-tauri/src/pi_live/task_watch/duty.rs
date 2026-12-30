@@ -47,6 +47,7 @@ impl DutySession {
             grant: CoordinatorGrant {
                 session_id: session_id.into(),
                 grant_id: uuid::Uuid::new_v4().simple().to_string(),
+                duty: true,
             },
             stopped: AtomicBool::new(false),
             started: BTreeSet::new(),
