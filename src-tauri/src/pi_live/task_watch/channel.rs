@@ -382,10 +382,12 @@ fn process<R: Runtime>(
                     format!("Session state unavailable ({error}); retry session-brief")
                 })?
                 .publish_grouping();
+            let on_duty = handle.task_watch.duty.is_some();
             let Some(path) = crate::pi_session_grouping::link_brief(
                 Path::new(&binding.transcript),
                 Path::new(&binding.workspace),
                 &path,
+                on_duty,
             )?
             else {
                 return Ok((

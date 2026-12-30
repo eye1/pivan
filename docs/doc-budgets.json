@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "procedurePrompts": [
     {
+      "path": "src-tauri/harness-prompts/duty-session.md",
+      "reason": "Guides a long-lived duty session through many rounds and its operator brief."
+    },
+    {
       "path": "src-tauri/harness-prompts/guided-create-task.md",
       "reason": "Guides task intake, clarification and publication across multiple turns."
     },
