@@ -455,7 +455,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
         });
         let inferred_reads = details
             .as_ref()
-            .filter(|_| !is_error)
             .and_then(pivan_domain::pi_history::inferred_reads::validated_inferred_reads);
         let mut diff_payload_for_tool_result = None;
         if let Some(pending) = pending_file_edits.remove(&tool_use_id) {

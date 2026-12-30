@@ -1,6 +1,7 @@
 import type { PiRpcActivityEntry } from "./piActivity";
 
-type InferredReadCommand = "cat" | "nl" | "head" | "tail" | "sed" | "awk";
+const COMMAND_NAMES = ["cat", "nl", "head", "tail", "sed", "awk", "cut", "git show"] as const;
+type InferredReadCommand = (typeof COMMAND_NAMES)[number];
 export interface InferredRead {
   path: string;
   command: InferredReadCommand;
@@ -11,14 +12,13 @@ export interface InferredRead {
 }
 
 export function inferredReadsOf(entry: PiRpcActivityEntry): InferredRead[] {
-  if (entry.type === "tool-result") return entry.isError ? [] : (entry.inferredReads ?? []);
+  if (entry.type === "tool-result") return entry.inferredReads ?? [];
   if (entry.type !== "compact" || entry.originalType !== "tool-result") return [];
   const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-  if (hydrated?.isError ?? entry.isError) return [];
   return entry.inferredReads ?? hydrated?.inferredReads ?? [];
 }
 
-const COMMANDS = new Set<string>(["cat", "nl", "head", "tail", "sed", "awk"]);
+const COMMANDS = new Set<string>(COMMAND_NAMES);
 const MAX_READS = 256;
 
 function count(value: unknown, positive = false): number | null | undefined {

@@ -9,7 +9,7 @@ import {
   readdirSync,
   realpathSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 if (!process.argv[2])
@@ -150,7 +150,37 @@ const readResult = await tool.execute(
 assert.deepEqual(readResult.content, readExpected.content, "Model-visible output is unchanged");
 const physicalRead = realpathSync(readDir);
 assert.equal(readResult.isError, true, "`cat missing.ts` fails the chain");
-assert.equal(readResult.details.pivanInferredReads, undefined, "Failed commands infer nothing");
+const chainReads = [
+  {
+    path: join(physicalRead, ".agents/skills/demo/SKILL.md"),
+    command: "cat",
+    startLine: null,
+    endLine: null,
+    bytes: 14,
+    lines: 2,
+  },
+  {
+    path: join(physicalRead, "a.ts"),
+    command: "sed",
+    startLine: 2,
+    endLine: 3,
+    bytes: 10,
+    lines: 2,
+  },
+  {
+    path: join(physicalRead, "b.ts"),
+    command: "cat",
+    startLine: null,
+    endLine: null,
+    bytes: 4,
+    lines: 1,
+  },
+];
+assert.deepEqual(
+  readResult.details.pivanInferredReads,
+  { schemaVersion: 1, reads: chainReads },
+  "A failed call keeps the reads its output shows",
+);
 const successCommand = readCommand.replace(" missing.ts", "");
 const inferred = await tool.execute(
   "read-call-ok",
@@ -160,44 +190,55 @@ const inferred = await tool.execute(
   ctx,
 );
 assert.equal(inferred.details.pivanOrigin.toolCallId, "read-call-ok");
-assert.deepEqual(inferred.details.pivanInferredReads, {
-  schemaVersion: 1,
-  reads: [
-    {
-      path: join(physicalRead, ".agents/skills/demo/SKILL.md"),
-      command: "cat",
-      startLine: null,
-      endLine: null,
-      bytes: 14,
-      lines: 2,
-    },
-    {
-      path: join(physicalRead, "a.ts"),
-      command: "sed",
-      startLine: 2,
-      endLine: 3,
-      bytes: 10,
-      lines: 2,
-    },
-    {
-      path: join(physicalRead, "b.ts"),
-      command: "cat",
-      startLine: null,
-      endLine: null,
-      bytes: 4,
-      lines: 1,
-    },
-  ],
-});
-const piped = await tool.execute(
-  "read-pipe",
-  { command: "nl -ba 'read dir/a.ts' | sed -n 1,2p" },
+assert.deepEqual(inferred.details.pivanInferredReads, { schemaVersion: 1, reads: chainReads });
+const git = (...args) =>
+  assert.equal(
+    spawnSync("git", ["-C", readDir, ...args], {
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Fixture",
+        GIT_COMMITTER_NAME: "Fixture",
+        GIT_AUTHOR_EMAIL: "fixture@example.test",
+        GIT_COMMITTER_EMAIL: "fixture@example.test",
+      },
+    }).status,
+    0,
+  );
+git("init", "--quiet");
+git("add", "a.ts");
+git("commit", "--quiet", "-m", "fixture");
+const mixedCommand =
+  "cd 'read dir' && nl -ba a.ts | sed -n 1,2p; for f in ?.ts; do head -n 1 \"$f\"; done 2>/dev/null; git show HEAD:a.ts | tail -n 1; grep -q absent b.ts";
+const mixedExpected = await baseline.execute(
+  "mixed-baseline",
+  { command: mixedCommand },
   new AbortController().signal,
   undefined,
   ctx,
 );
-assert.ok(piped.details.pivanOrigin);
-assert.equal(piped.details.pivanInferredReads, undefined, "Pipelines stay unrecognised");
+const mixed = await tool.execute(
+  "read-mixed",
+  { command: mixedCommand },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+assert.deepEqual(mixed.content, mixedExpected.content, "Mixed output and status are unchanged");
+assert.equal(mixed.isError, mixedExpected.isError);
+assert.equal(mixed.isError, true, "The last `grep` finds nothing");
+assert.deepEqual(
+  mixed.details.pivanInferredReads?.reads.map((read) => [
+    basename(read.path),
+    read.command,
+    read.bytes,
+  ]),
+  [
+    ["a.ts", "nl", 22],
+    ["a.ts", "head", 4],
+    ["b.ts", "head", 4],
+    ["a.ts", "git show", 5],
+  ],
+);
 const savedParserRoot = process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT;
 process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = join(fixture, "missing-parser");
 const noParser = await tool.execute(
