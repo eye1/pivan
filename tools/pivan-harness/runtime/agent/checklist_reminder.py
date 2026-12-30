@@ -32,14 +32,14 @@ def _item_text(line: str) -> str:
 
 
 def reminder_lines(content: str, *, event: str | None, checklist: str,
-                   seconds_since_change: float) -> list[str]:
+                   seconds_since_change: float, only_pending: bool = False) -> list[str]:
     if event not in EVENTS:
         raise ValueError(f"unknown checklist reminder event: {event!r}")
     status = re.split(r"\s+[—–-]\s+", task_status(content) or "", maxsplit=1)[0]
     if status != "🟡 In progress":
         return []
     checked, total = summarize_phase_leaves(content)
-    if not total:
+    if not total or (only_pending and checked == total):
         return []
     try:
         pending = next((item for item in index_items(content).values() if item.state == " "), None)
@@ -64,7 +64,8 @@ def reminder_lines(content: str, *, event: str | None, checklist: str,
     return lines
 
 
-def collect(task_dir: Path, event: str | None = None, *, now: float | None = None) -> list[str]:
+def collect(task_dir: Path, event: str | None = None, *, now: float | None = None,
+            only_pending: bool = False) -> list[str]:
     try:
         task_dir = Path(task_dir)
         checklist = task_dir / "checklist.md"
@@ -75,10 +76,22 @@ def collect(task_dir: Path, event: str | None = None, *, now: float | None = Non
         except UnicodeDecodeError:
             return []
         age = (time.time() if now is None else now) - checklist.stat().st_mtime
-        return reminder_lines(content, event=event, checklist=str(checklist), seconds_since_change=age)
+        return reminder_lines(content, event=event, checklist=str(checklist), seconds_since_change=age,
+                              only_pending=only_pending)
     except Exception as error:
         print(f"  note: checklist reminder unavailable: {error}", file=sys.stderr)
         return []
+
+
+def quiet_lines(task_dir: Path, workspace: Path, since_ms: int, file_changed: bool) -> list[str]:
+    from checklist_worktree_changes import changed_since
+    from task_scratch import task_workspace
+
+    task_workspace(task_dir, workspace)
+    if (task_dir / "kanban.json").is_symlink():
+        return []
+    lines = collect(task_dir, only_pending=True)
+    return lines if lines and (file_changed or changed_since(task_dir, workspace, since_ms)) else []
 
 
 def emit(task_dir: Path, event: str | None = None) -> None:
@@ -88,6 +101,13 @@ def emit(task_dir: Path, event: str | None = None) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) == 5 and args[1] == "--quiet" and args[4] in ("file", "worktree"):
+        try:
+            for line in quiet_lines(Path(args[0]), Path(args[2]), int(args[3]), args[4] == "file"):
+                print(line)
+        except Exception as error:
+            print(f"  note: quiet checklist reminder unavailable: {error}", file=sys.stderr)
+        return 0
     event = None
     if len(args) == 3 and args[1] == "--event" and args[2] in (DELIVERY, CLOSE):
         event = args[2]

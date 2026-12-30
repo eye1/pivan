@@ -34,6 +34,7 @@
     {"path": "tools/pivan-harness/tests/fixtures/remote-ci-coverage-v1.json", "domains": ["rust"], "reader": "src-tauri/src/coverage_metadata_tests.rs"},
     {"path": "src/piExtensions/pivanSessionCatalog.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_rpc_ops/tests.rs"},
     {"path": "src/piExtensions/pivanToolPromptWording.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_rpc_ops/tests.rs"},
+    {"path": "src/piExtensions/pivanChecklistReminder.ts", "domains": ["rust"], "reader": "src-tauri/src/pi_rpc_ops/prompt_context/tests.rs"},
     {"path": "tools/pivan-harness/runtime/agent/system_temp_cleanup.py", "domains": ["rust"], "reader": "src-tauri/src/storage_usage/scan/system_temp/tests.rs"},
     {"path": "tools/pivan-harness/runtime/task-created-protocol.json", "domains": ["rust"], "reader": "src-tauri/src/task_created/tests.rs"},
     {"path": "tools/pivan-harness/tests/fixtures/task-created-v1.json", "domains": ["rust"], "reader": "src-tauri/src/task_created/tests.rs"},

@@ -9,6 +9,138 @@ fn reference(command: &Command) -> Option<&str> {
 }
 
 #[test]
+fn checklist_reminder_uses_native_worker_classification() {
+    use super::super::launch_origin::LaunchOrigin;
+    use pivan_domain::pi_live::task_watch::Role;
+
+    let claim = crate::task_start::StartClaim {
+        session_id: "coordinator".into(),
+        request_id: "request".into(),
+    };
+    let task_path = "/workspace/epics/E0001-tools/T0001-test";
+    for (origin, role, guidance, task, expected) in [
+        (
+            LaunchOrigin::Ordinary,
+            Role::Planning,
+            Some("guided-create"),
+            None,
+            false,
+        ),
+        (
+            LaunchOrigin::Creator(&claim),
+            Role::Planning,
+            Some("guided-create"),
+            Some(task_path),
+            false,
+        ),
+        (
+            LaunchOrigin::Ordinary,
+            Role::Implementation,
+            None,
+            Some(task_path),
+            false,
+        ),
+        (
+            LaunchOrigin::Ordinary,
+            Role::Implementation,
+            None,
+            None,
+            false,
+        ),
+        (
+            LaunchOrigin::Ordinary,
+            Role::Implementation,
+            Some("task-worker"),
+            Some(task_path),
+            true,
+        ),
+        (
+            LaunchOrigin::TaskStart(&claim),
+            Role::Implementation,
+            None,
+            Some(task_path),
+            true,
+        ),
+        (
+            LaunchOrigin::Successor("successor"),
+            Role::Implementation,
+            None,
+            Some(task_path),
+            true,
+        ),
+        (
+            LaunchOrigin::Repair("repair"),
+            Role::Implementation,
+            None,
+            Some(task_path),
+            true,
+        ),
+        (
+            LaunchOrigin::Ordinary,
+            Role::Review,
+            Some("task-worker"),
+            Some(task_path),
+            false,
+        ),
+        (
+            LaunchOrigin::Ordinary,
+            Role::Friction,
+            Some("task-worker"),
+            Some(task_path),
+            false,
+        ),
+    ] {
+        assert_eq!(
+            origin.worker_task(role, guidance, task),
+            expected.then(|| Path::new(task_path))
+        );
+    }
+}
+
+#[test]
+fn checklist_reminder_binds_the_extension_to_the_worker_task_and_transcript() {
+    let root = tempfile::tempdir().unwrap();
+    let guard = root.path().join("guard.ts");
+    let runtime = root.path().join("runtime");
+    let task_path = "/workspace/epics/E0001-tools/T0001-test";
+    let extension = guard.with_file_name(CHECKLIST_REMINDER_FILE);
+    for task in [None, Some(Path::new(task_path))] {
+        let expected = task.is_some();
+        let mut pi = Command::new("pi");
+        pi.env("PIVAN_CHECKLIST_WORKER_TASK", "/inherited-task");
+        attach_checklist_reminder(&mut pi, task, "/saved.jsonl", &guard, &runtime);
+        let args: Vec<_> = pi.get_args().collect();
+        assert_eq!(
+            args.iter().any(|arg| *arg == extension.as_os_str()),
+            expected
+        );
+        let env = |key| {
+            pi.get_envs()
+                .find_map(|(name, value)| (name == key).then_some(value).flatten())
+        };
+        assert_eq!(
+            env("PIVAN_CHECKLIST_WORKER_TASK"),
+            expected.then(|| Path::new(task_path).as_os_str())
+        );
+        assert_eq!(
+            env("PIVAN_CHECKLIST_WORKER_SESSION"),
+            expected.then(|| std::ffi::OsStr::new("/saved.jsonl"))
+        );
+        assert_eq!(
+            env("PIVAN_CHECKLIST_WORKER_HELPER"),
+            expected
+                .then(|| runtime.join("agent/checklist_reminder.py"))
+                .as_deref()
+                .map(Path::as_os_str)
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(extension).unwrap(),
+        include_str!("../../../../src/piExtensions/pivanChecklistReminder.ts")
+    );
+}
+
+#[test]
 fn shared_guidance_uses_only_explicit_fresh_roles_and_is_independent_of_cli_help() {
     for (fresh, role, available, expected) in [
         (true, Some("guided-create"), true, Some("guides")),

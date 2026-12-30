@@ -544,6 +544,17 @@ impl<R: Runtime> NativeStartup<'_, R> {
                     .map(|channel| channel.directory.as_path()),
             },
         )?;
+        prompt_context::attach_checklist_reminder(
+            &mut command,
+            self.origin.worker_task(
+                self.role,
+                self.task_guidance_role,
+                task_path(self.shell_context.as_ref()),
+            ),
+            session_file,
+            &runtime.guard_path,
+            &runtime.harness_runtime_root,
+        );
         command.env_remove("PIVAN_TEMPLATE_REPAIR_BYTES");
         if let Some(expected) = self
             .shell_context
@@ -617,17 +628,20 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     fn admit(&mut self) -> Result<Self::Lease, String> {
         (|| {
             let task = task_path(self.shell_context.as_ref()).map(Path::new);
-            if !self.role.is_side_session()
-                && self.origin.starts_task_worker(self.task_guidance_role)
+            if let Some(message) = self
+                .origin
+                .worker_task(
+                    self.role,
+                    self.task_guidance_role,
+                    task_path(self.shell_context.as_ref()),
+                )
+                .and_then(|task| {
+                    pivan_repositories_root().and_then(|root| {
+                        primary_checkout::refusal(&self.workspace_root, task, &root)
+                    })
+                })
             {
-                if let Some(message) =
-                    task.zip(pivan_repositories_root())
-                        .and_then(|(task, root)| {
-                            primary_checkout::refusal(&self.workspace_root, task, &root)
-                        })
-                {
-                    return Err(message);
-                }
+                return Err(message);
             }
             let lease = crate::task_resource_fence::admit(&self.workspace_root)?;
             lease.invalidate(&self.workspace_root, task)?;
