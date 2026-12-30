@@ -303,7 +303,8 @@ def run(prompt_handler=None):
                 steering.clear()
                 followups.clear()
                 queue_update()
-            if watch_smoke and (kind == "steer" or (kind == "prompt" and running.is_set() and route in {"steer", "followUp"})):
+            queues = watch_smoke or duty_session is not None
+            if queues and (kind == "steer" or (kind == "prompt" and running.is_set() and route in {"steer", "followUp"})):
                 pending, capture = (steering, "watch-steers.jsonl") if kind == "steer" or route == "steer" else (followups, "watch-followups.jsonl")
                 message = request.get("message", "")
                 pending.append(message)
