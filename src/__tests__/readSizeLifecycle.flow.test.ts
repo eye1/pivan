@@ -72,9 +72,9 @@ describe("persisted read-size lifecycle", () => {
     const assertMetrics = () => {
       const actual = deriveLargestFileReads(loaded.sessions[sessionId].activityLog);
       expect(actual).toEqual(expected);
-      expect(deriveLargestExactToolResults(loaded.sessions[sessionId].activityLog).rows).toEqual(
-        [],
-      );
+      expect(
+        deriveLargestExactToolResults(loaded.sessions[sessionId].activityLog, []).rows,
+      ).toEqual([]);
     };
     assertMetrics();
     const padding: PiRpcActivityEntry[] = Array.from({ length: 205 }, (_, index) => ({

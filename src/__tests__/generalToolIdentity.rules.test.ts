@@ -108,7 +108,7 @@ describe("General tool targets match AI Trace", () => {
     expect(browserIds).toEqual(ids.map((id) => `tool:${id}`).sort());
     for (const rows of [
       deriveLongestLastingToolCalls(log).rows,
-      deriveLargestExactToolResults(log).rows,
+      deriveLargestExactToolResults(log, []).rows,
       deriveAiSessionContext(log).wastedToolCalls,
     ]) {
       expect(rows.map((row) => row.toolId).sort()).toEqual([...ids].sort());
@@ -122,6 +122,6 @@ describe("General tool targets match AI Trace", () => {
     ];
     expect(deriveAiSessionContext(log).wastedToolCalls[0].toolId).toBe("read:failure");
     expect(deriveAiActivityBrowser(log).toolCalls[0].id).toBe("tool:read:failure");
-    expect(deriveLargestExactToolResults(log).rows).toEqual([]);
+    expect(deriveLargestExactToolResults(log, []).rows).toEqual([]);
   });
 });

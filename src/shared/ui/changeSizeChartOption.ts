@@ -44,6 +44,7 @@ type ChartRow =
   | { kind: "divider"; key: string; label: string };
 
 export const CHANGE_SIZE_CHART_ROW_HEIGHT = 26;
+export const CHANGE_SIZE_CHART_COMPACT_ROW_HEIGHT = 39;
 export const CHANGE_SIZE_CHART_GRID_TOP = 4;
 const GRID_BOTTOM = 26;
 const FONT_SIZE = 11;
@@ -116,8 +117,11 @@ export function changeSizeChartRows(
     : headline;
 }
 
-export function changeSizeChartHeight(rowCount: number): number {
-  return rowCount * CHANGE_SIZE_CHART_ROW_HEIGHT + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
+export function changeSizeChartHeight(
+  rowCount: number,
+  rowHeight = CHANGE_SIZE_CHART_ROW_HEIGHT,
+): number {
+  return rowCount * rowHeight + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
 }
 
 function changeSizeTotalText(size: ChangeSizeBreakdown, metric: ChangeSizeMetric): string {
@@ -159,12 +163,16 @@ export function buildChangeSizeChartOption(
   rows: readonly ChartRow[],
   metric: ChangeSizeMetric,
   theme: ChangeSizeChartTheme = DEFAULT_CHANGE_SIZE_CHART_THEME,
+  plotWidth = Infinity,
 ): EChartsOption {
   const largest = Math.max(
     1,
     ...rows.map((row) => (row.kind === "divider" ? 0 : Math.max(row.added, row.removed))),
   );
-  const labelInset = 12 + formatAmount(largest, metric).length * 6;
+  const labelWidth = formatAmount(largest, metric).length * 6;
+  const labelInset = 12 + labelWidth;
+  const splitNumber = 4;
+  const showAxisNumbers = plotWidth - 2 * labelInset >= splitNumber * (labelWidth + 8);
   const value = (pick: (row: Amounts) => number) =>
     rows.map((row) => (row.kind === "divider" ? null : pick(row)));
   const barLabel = (sign: "+" | "−") => ({
@@ -204,11 +212,12 @@ export function buildChangeSizeChartOption(
       type: "value",
       min: -largest,
       max: largest,
-      splitNumber: 4,
+      splitNumber,
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { lineStyle: { color: theme.grid, opacity: 0.6 } },
       axisLabel: {
+        show: showAxisNumbers,
         color: theme.muted,
         fontSize: FONT_SIZE - 1,
         hideOverlap: true,
