@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EChartsOption } from "echarts";
-import { deriveKanbanVelocity } from "../features/kanban/model/kanbanVelocity";
+import type { EChartsOption, LineSeriesOption } from "echarts";
+import { deriveKanbanVelocity, KANBAN_EPIC_COLORS } from "../features/kanban/model/kanbanVelocity";
 import { buildKanbanVelocityChartOption } from "../features/kanban/model/kanbanVelocityChart";
 import {
   makeEpicSummary,
@@ -207,6 +207,59 @@ function firstDataZoomRange(option: EChartsOption) {
   return { startValue: firstZoom?.startValue, endValue: firstZoom?.endValue };
 }
 
+function relativeLuminance(color: string) {
+  const [r, g, b] = [1, 3, 5].map((offset) => {
+    const channel = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string) {
+  const left = relativeLuminance(a) + 0.05;
+  const right = relativeLuminance(b) + 0.05;
+  return Math.max(left, right) / Math.min(left, right);
+}
+
+it.each(["daily", "weekly", "monthly"] as const)(
+  "keeps the %s median path and points legible over every epic and the plot",
+  (mode) => {
+    const model = deriveKanbanVelocity(atThresholdWorkspace(), mode, new Date(2026, 6, 21, 12));
+    const option = buildKanbanVelocityChartOption(model);
+    const [outline, line] = (option.series as LineSeriesOption[]).filter(
+      (series) => series.type === "line",
+    );
+    const foreground = String(line.lineStyle?.color);
+    const edge = String(outline.lineStyle?.color);
+    for (const surface of [...KANBAN_EPIC_COLORS, "#393b40"]) {
+      expect(
+        Math.max(contrast(foreground, surface), contrast(edge, surface)),
+        surface,
+      ).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(foreground, edge)).toBeGreaterThanOrEqual(3);
+    expect(outline.z).toBeLessThan(line.z!);
+    expect(outline.lineStyle?.width).toBeGreaterThan(line.lineStyle!.width!);
+    expect(outline.yAxisIndex).toBe(line.yAxisIndex);
+    expect(outline.connectNulls).toBe(line.connectNulls);
+    expect(line.itemStyle).toMatchObject({ color: foreground, borderColor: edge });
+    expect(line.itemStyle!.borderWidth).toBeGreaterThan(0);
+    expect(outline.data).toEqual(
+      line.data!.map((point) => (point as { value: number | null }).value),
+    );
+    expect(outline.data).toContain(24);
+    expect(outline.data).toContain(null);
+
+    const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const index = outline.data!.indexOf(24);
+    const params = [
+      { seriesName: outline.name, data: outline.data![index] },
+      { seriesName: line.name, data: line.data![index] },
+    ];
+    expect(formatter(params)).toBe(formatter(params.slice(1)));
+  },
+);
+
 describe("kanban velocity chart options", () => {
   it("keeps daily buckets chronological while defaulting the viewport to all 30 days without a visible slider", () => {
     const model = deriveKanbanVelocity(chartWorkspace(), "daily", new Date(2026, 6, 21, 12, 0));
@@ -242,7 +295,7 @@ describe("kanban velocity chart options", () => {
     const option = buildKanbanVelocityChartOption(model);
     const series = Array.isArray(option.series) ? option.series : [option.series];
 
-    expect(series).toHaveLength(3);
+    expect(series.filter((entry) => entry?.type === "bar")).toHaveLength(2);
     expect(yAxes(option)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Completed", minInterval: 1, type: "value" }),
