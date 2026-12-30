@@ -13,6 +13,10 @@ def emit_bash_reads(workspace, persist, emit):
         ".agents/skills/demo/SKILL.md": "# Demo skill\n" + "Guidance line.\n" * 160,
         "src/alpha.ts": "export const alpha = 1;\n" * 400,
         "src/beta.ts": "export const beta = 2;\n" * 300,
+        "src/gamma.ts": "export const gamma = 3;\n" * 500,
+        "src/delta.ts": "export const delta = 4;\n" * 350,
+        ".agents/skills/piped/SKILL.md": "# Piped skill\n" + "Guidance line.\n" * 100,
+        ".agents/skills/failed/SKILL.md": "# Failed skill\n" + "Guidance line.\n" * 60,
     }
     for relative, text in files.items():
         (workspace / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -31,20 +35,30 @@ def emit_bash_reads(workspace, persist, emit):
     persist({"type": "message", "message": {"role": "toolResult", "toolCallId": read_id, "toolName": "read", "content": returned, "isError": False}})
     emit({"type": "tool_execution_end", "toolCallId": read_id, "toolName": "read", "result": {"content": returned}, "isError": False})
 
-    bash_id = str(uuid.uuid4())
-    command = (f"cd '{workspace}'; cat .agents/skills/demo/SKILL.md; "
-               "sed -n 1,300p src/alpha.ts && cat src/beta.ts")
-    reads = [
-        {"path": str(workspace / ".agents/skills/demo/SKILL.md"), "command": "cat", "startLine": None, "endLine": None, **size(".agents/skills/demo/SKILL.md")},
-        {"path": str(workspace / "src/alpha.ts"), "command": "sed", "startLine": 1, "endLine": 300, **size("src/alpha.ts", 1, 300)},
-        {"path": str(workspace / "src/beta.ts"), "command": "cat", "startLine": None, "endLine": None, **size("src/beta.ts")},
-    ]
-    details = {"pivanInferredReads": {"schemaVersion": 1, "reads": reads}}
-    output = [{"type": "text", "text": "(fixture output omitted)"}]
-    persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": bash_id, "name": "bash", "arguments": {"command": command}}]}})
-    emit({"type": "tool_execution_start", "toolCallId": bash_id, "toolName": "bash", "args": {"command": command}})
-    persist({"type": "message", "message": {"role": "toolResult", "toolCallId": bash_id, "toolName": "bash", "content": output, "details": details, "isError": False}})
-    emit({"type": "tool_execution_end", "toolCallId": bash_id, "toolName": "bash", "result": {"content": output, "details": details}, "isError": False})
+    def bash(command, reads, output, failed=False):
+        call_id = str(uuid.uuid4())
+        arguments = {"command": f"cd '{workspace}'; {command}"}
+        details = {"pivanInferredReads": {"schemaVersion": 1, "reads": reads}}
+        returned = [{"type": "text", "text": output}]
+        persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": call_id, "name": "bash", "arguments": arguments}]}})
+        emit({"type": "tool_execution_start", "toolCallId": call_id, "toolName": "bash", "args": arguments})
+        persist({"type": "message", "message": {"role": "toolResult", "toolCallId": call_id, "toolName": "bash", "content": returned, "details": details, "isError": failed}})
+        emit({"type": "tool_execution_end", "toolCallId": call_id, "toolName": "bash", "result": {"content": returned, "details": details}, "isError": failed})
+
+    def read(relative, name, first=None, last=None):
+        return {"path": str(workspace / relative), "command": name, "startLine": first, "endLine": last,
+                **size(relative, first, last)}
+
+    bash("cat .agents/skills/demo/SKILL.md; sed -n 1,300p src/alpha.ts && cat src/beta.ts",
+         [read(".agents/skills/demo/SKILL.md", "cat"), read("src/alpha.ts", "sed", 1, 300),
+          read("src/beta.ts", "cat")],
+         "(fixture output omitted)")
+    bash("cat src/gamma.ts .agents/skills/piped/SKILL.md | head -n 600",
+         [read("src/gamma.ts", "cat", 1, 500), read(".agents/skills/piped/SKILL.md", "cat", 1, 100)],
+         "(fixture output omitted)")
+    bash("cat src/delta.ts .agents/skills/failed/SKILL.md; grep -c absent src/delta.ts",
+         [read("src/delta.ts", "cat"), read(".agents/skills/failed/SKILL.md", "cat")],
+         "(fixture output omitted)\n0\n\nCommand exited with code 1", failed=True)
 
 
 def main():

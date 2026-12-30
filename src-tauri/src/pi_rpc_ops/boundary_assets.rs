@@ -47,6 +47,22 @@ pub(super) const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         include_str!("../../../src/piExtensions/bashReadInference.ts"),
     ),
     (
+        "bashReadWords.ts",
+        include_str!("../../../src/piExtensions/bashReadWords.ts"),
+    ),
+    (
+        "bashReadCommands.ts",
+        include_str!("../../../src/piExtensions/bashReadCommands.ts"),
+    ),
+    (
+        "bashReadSteps.ts",
+        include_str!("../../../src/piExtensions/bashReadSteps.ts"),
+    ),
+    (
+        "bashReadSources.ts",
+        include_str!("../../../src/piExtensions/bashReadSources.ts"),
+    ),
+    (
         "bashReadEstimate.ts",
         include_str!("../../../src/piExtensions/bashReadEstimate.ts"),
     ),

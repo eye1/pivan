@@ -135,15 +135,14 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const section = screen.getByRole("region", { name: "PR/CI section" });
     const prs = within(section).getByRole("list", { name: "Repository PR and CI evidence" });
     expect(within(prs).getAllByRole("listitem")).toHaveLength(3);
-    expect(prs).toHaveTextContent("app · #30:");
-    expect(prs).toHaveTextContent("review MERGED · CI pending");
-    expect(prs).toHaveTextContent("review OPEN · CI passed");
-    expect(prs).toHaveTextContent("other · #30: #30 · review Not recorded · CI none");
+    expect(prs).toHaveTextContent("app #30 · Merged · CI pending");
+    expect(prs).toHaveTextContent("app #32 · Open · CI passed");
+    expect(prs).toHaveTextContent("other #30 · Not recorded · CI none");
     expect(section).not.toHaveTextContent(taskPath);
     expect(section).not.toHaveTextContent("https://example.com/task-backlink");
     expect(within(prs).getAllByRole("link")).toHaveLength(2);
     for (const link of within(prs).getAllByRole("link")) {
-      expect(link).toHaveAttribute("href", link.textContent);
+      expect(link).toHaveAttribute("href", link.getAttribute("title"));
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }

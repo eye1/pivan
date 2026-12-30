@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 const MAX_READS: usize = 256;
 const MAX_PATH_CHARS: usize = 4096;
 const MAX_DETAILS_BYTES: usize = 64 * 1024;
-const COMMANDS: [&str; 6] = ["cat", "nl", "head", "tail", "sed", "awk"];
+const COMMANDS: [&str; 8] = ["cat", "nl", "head", "tail", "sed", "awk", "cut", "git show"];
 
 fn bounded_count(value: &Value) -> Option<Value> {
     match value {

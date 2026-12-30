@@ -388,7 +388,7 @@ fn failed_tool_results_use_the_shared_redaction_rules() {
 }
 
 #[test]
-fn inferred_reads_require_success_and_valid_details() {
+fn inferred_reads_require_valid_details_whatever_the_outcome() {
     let read = serde_json::json!({"path":"/w/.agents/skills/demo/SKILL.md","command":"cat","startLine":null,"endLine":null,"bytes":14,"lines":2});
     for (name, error, reads, expected) in [
         (
@@ -397,7 +397,12 @@ fn inferred_reads_require_success_and_valid_details() {
             serde_json::json!([read]),
             Some(serde_json::json!([read])),
         ),
-        ("failed", true, serde_json::json!([read]), None),
+        (
+            "failed",
+            true,
+            serde_json::json!([read]),
+            Some(serde_json::json!([read])),
+        ),
         (
             "malformed",
             false,

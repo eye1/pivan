@@ -207,10 +207,11 @@ For file-row identity smoke, `file-reads` emits and persists three distinct raw 
 calls: relative and absolute paths to the fixture's docs/read rows.md (3000 bytes each),
 plus its other/read rows.md (6000 bytes). Assert one 2-read/6000-byte aggregate and
 one distinct 1-read/6000-byte row, then reopen to verify saved/live consistency.
-For inferred Bash reads, `bash-reads` writes a demo skill and two source files,
-then replays one exact `read` of its alpha.ts file in the src directory and one Bash
-chain whose live and saved results carry estimated `pivanInferredReads` sized from those files. Assert
-Inferred rows for the skill and both sources beside the unchanged exact row and
+For inferred Bash reads, `bash-reads` writes three demo skills and four source files,
+then replays one exact `read` of its alpha.ts file in the src directory and three
+Bash calls (a chain, a pipe into `head` and a failed call) whose live and saved
+results carry estimated `pivanInferredReads` sized from those files. Assert
+Inferred rows for the three skills and all four sources beside the unchanged exact row and
 total, live and after reopen. The real Bash delegate is covered separately by
 `npm run smoke:tool-log-origin`.
 

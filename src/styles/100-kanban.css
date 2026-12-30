@@ -774,14 +774,18 @@
   margin-inline-end: 4px;
 }
 
+.kanban-frame,
+.kanban-task-sessions {
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
 .kanban-task-sessions {
   display: grid;
   gap: 5px;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
   color: var(--text-main);
   font-size: 12px;
   line-height: 1.4;
@@ -928,11 +932,37 @@
 }
 
 .kanban-pr-ci-evidence-list {
-  container-type: inline-size;
-  border: 1px solid rgba(138, 180, 255, 0.22);
-  border-radius: 10px;
-  background: rgba(84, 138, 247, 0.08);
-  padding: 8px 10px 8px 26px;
+  padding-left: 24px;
+}
+
+.kanban-pr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.kanban-pr-row > .pr-measurement-details {
+  min-width: 0;
+}
+
+.kanban-pr-row > .pr-measurement-details[open] {
+  flex-basis: 100%;
+}
+
+.kanban-pr-repo {
+  color: var(--text-soft);
+}
+
+.kanban-pr-ci--danger {
+  color: var(--danger-fg);
+  font-weight: 650;
+}
+
+.kanban-pr-ci--warning {
+  color: var(--warning-fg);
+  font-weight: 650;
 }
 
 .kanban-detail-list.warning {
@@ -1223,9 +1253,19 @@
 
 .kanban-cost-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 16px;
+}
+
+.kanban-cost-header > :is(h3, .kanban-cost-total) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-velocity-controls.kanban-cost-breakdown {
+  flex: none;
+  margin-left: auto;
+  align-self: center;
 }
 
 .kanban-cost-total {
@@ -1249,7 +1289,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 }
 
 .kanban-cost-legend .kanban-velocity-swatch {
@@ -1699,19 +1739,6 @@ summary.kanban-completion-row:focus-visible {
 
 .task-resource-failure {
   color: var(--text-soft);
-}
-
-.pr-measurements {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px 16px;
-  margin-top: 4px;
-}
-
-@container (min-width: 610px) {
-  .pr-measurements:has(> :nth-child(2)) {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  }
 }
 
 .pr-measurement-details {

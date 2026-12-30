@@ -337,7 +337,7 @@ function formatTooltipExecutionTime(stats: KanbanExecutionTimeStats | null): str
   return `Median execution time: ${escapeHtml(median)} (${stats.includedCount} ${sampleLabel}, ${stats.excludedCount} ${excludedLabel})`;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

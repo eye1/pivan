@@ -102,7 +102,8 @@ impl Reader<'_> {
         let mut consumed = header_line.len() as u64;
         let continued = match previous {
             Some(previous)
-                if previous.header_id == header.id
+                if !previous.needs_models
+                    && previous.header_id == header.id
                     && listed.size >= previous.size
                     && previous.consumed >= consumed
                     && previous.consumed <= listed.size
@@ -152,7 +153,9 @@ impl Reader<'_> {
         record.consumed = consumed;
         record.size = listed.size;
         record.modified_ns = listed.modified_ns;
-        if cost_source(&listed.name) == CostSource::SavedRole {
+        let converted_role =
+            previous.is_some_and(|previous| previous.needs_models && previous.role.is_some());
+        if cost_source(&listed.name) == CostSource::SavedRole && !converted_role {
             record.role = (self.role)(&listed.path).or(record.role);
         }
         Ok(Outcome::Updated(Box::new(record)))

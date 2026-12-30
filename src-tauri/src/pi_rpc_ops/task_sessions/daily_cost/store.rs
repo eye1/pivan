@@ -42,7 +42,12 @@ impl Store {
     pub(super) fn open(&self) -> Result<CostCache, String> {
         let problem = match fs::read(&self.path) {
             Ok(bytes) => match CostCache::parse(&bytes) {
-                Ok(cache) => return Ok(cache),
+                Ok(cache) => {
+                    if cache.converted {
+                        self.keep_unconverted(&bytes)?;
+                    }
+                    return Ok(cache);
+                }
                 Err(problem) => problem,
             },
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(CostCache::empty()),
@@ -59,6 +64,17 @@ impl Store {
             aside.display()
         );
         Ok(CostCache::empty())
+    }
+
+    fn keep_unconverted(&self, bytes: &[u8]) -> Result<(), String> {
+        let kept = self.path.with_extension("version-1");
+        let keep = || -> io::Result<()> {
+            if !kept.try_exists()? {
+                crate::atomic_file::replace(&kept, bytes)?;
+            }
+            Ok(())
+        };
+        keep().map_err(|error| format!("Cannot keep a copy of the old cost cache: {error}"))
     }
 
     pub(super) fn save(&self, cache: &CostCache) -> Result<(), String> {

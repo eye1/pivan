@@ -1889,7 +1889,7 @@ fn test_live_diff_retains_first_snapshot_and_emission_order() {
 }
 
 #[test]
-fn test_live_tool_result_projects_validated_inferred_reads_only_on_success() {
+fn test_live_tool_result_projects_validated_inferred_reads_of_any_outcome() {
     use tauri::test::{mock_builder, mock_context, noop_assets};
     use tauri::Listener;
 
@@ -1917,7 +1917,7 @@ fn test_live_tool_result_projects_validated_inferred_reads_only_on_success() {
             Some(details.clone()),
             Some(serde_json::json!([read])),
         ),
-        (true, Some(details), None),
+        (true, Some(details), Some(serde_json::json!([read]))),
         (
             false,
             Some(
