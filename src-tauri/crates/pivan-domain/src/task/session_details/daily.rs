@@ -1,4 +1,4 @@
-use super::{priced_usd, worker_kind, SessionKind, SpendState};
+use super::{priced_usd, worker_kind, EpicRecords, SessionKind, SpendState};
 use crate::pi_history::PiSessionDisplayType as Role;
 use crate::task::metadata::KanbanTransition;
 use chrono::{DateTime, NaiveDate, TimeZone};
@@ -46,7 +46,7 @@ pub fn cost_source(file_name: &str) -> CostSource<'_> {
     }
 }
 
-fn worker_task(file_name: &str) -> Option<(&str, &str)> {
+pub(super) fn worker_task(file_name: &str) -> Option<(&str, &str)> {
     let (head, task) = file_name
         .strip_suffix(".jsonl")?
         .split_once("__epic.md__")?;
@@ -274,8 +274,8 @@ impl CostCache {
         Some(pending.succ_opt()?.to_string())
     }
 
-    pub fn daily_rows(&self) -> Vec<DailyCostRow> {
-        let mut totals = BTreeMap::<(&str, CostType, &str), DayCost>::new();
+    pub fn daily_rows(&self, epics: &EpicRecords) -> Vec<DailyCostRow> {
+        let mut totals = BTreeMap::<(&str, CostType, &str, Option<&str>), DayCost>::new();
         for (name, file) in &self.files {
             if !file.state.has_model_reply() {
                 continue;
@@ -290,20 +290,23 @@ impl CostCache {
                     (kind, kind)
                 }
             };
+            let epic = epics.epic_of(name, &file.header_id);
             for (kind, days) in [(kind, &file.days), (follow_up, &file.follow_up)] {
                 for (day, models) in days {
                     for (model, cost) in models {
-                        totals.entry((day, kind, model)).or_default().merge(*cost);
+                        let key = (day.as_str(), kind, model.as_str(), epic);
+                        totals.entry(key).or_default().merge(*cost);
                     }
                 }
             }
         }
         totals
             .into_iter()
-            .map(|((date, kind, model), cost)| DailyCostRow {
+            .map(|((date, kind, model, epic), cost)| DailyCostRow {
                 date: date.to_owned(),
                 kind,
                 model: (!model.is_empty()).then(|| model.to_owned()),
+                epic_id: epic.map(str::to_owned),
                 known_cost_usd: cost.usd,
                 incomplete: cost.unknown,
             })
@@ -318,6 +321,7 @@ pub struct DailyCostRow {
     #[serde(rename = "type")]
     pub kind: CostType,
     pub model: Option<String>,
+    pub epic_id: Option<String>,
     pub known_cost_usd: Option<f64>,
     pub incomplete: bool,
 }

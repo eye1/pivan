@@ -2,6 +2,7 @@ mod sidecar;
 #[cfg(test)]
 mod tests;
 use pivan_domain::pi_history::redaction::sanitize_diagnostic;
+use pivan_domain::task::identity::valid_epic_id;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -171,13 +172,6 @@ pub(crate) fn valid_epic(workspace: &Path, epic: &str) -> bool {
     epic_folder(workspace, epic).is_some()
 }
 
-pub(crate) fn valid_epic_id(epic: &str) -> bool {
-    epic.len() == 5
-        && epic
-            .strip_prefix('E')
-            .is_some_and(|digits| digits.bytes().all(|c| c.is_ascii_digit()))
-}
-
 pub(crate) fn epic_folder(workspace: &Path, epic: &str) -> Option<PathBuf> {
     if !valid_epic_id(epic) {
         return None;
@@ -195,7 +189,7 @@ pub(crate) fn epic_folder(workspace: &Path, epic: &str) -> Option<PathBuf> {
         })
         .map(|entry| entry.path())
 }
-fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     crate::pi_history::pi_agent_dir().join("pivan-session-groups")
 }
 fn check_root(root: &Path) -> Result<(), String> {
@@ -571,6 +565,52 @@ pub(crate) fn picker_epics(
         eprintln!("Pivan Resume grouping: {unusable} unusable optional records/identities ignored");
     }
     Ok(epics)
+}
+
+pub(crate) struct SavedEpic {
+    pub(crate) file_name: String,
+    pub(crate) header_id: String,
+    pub(crate) epic_id: Option<String>,
+}
+
+pub(crate) fn saved_epics(root: &Path, workspace: &Path) -> Vec<SavedEpic> {
+    let mut found = Vec::new();
+    let mut unusable = 0;
+    let inventory = (|| -> Result<(), String> {
+        check_root(root)?;
+        let entries = match fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.to_string()),
+        };
+        for entry in entries.take(MAX_SIDECARS) {
+            let path = entry.map_err(|error| error.to_string())?.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            match read_saved(&path) {
+                Ok(Some(saved)) if saved.identity.workspace != workspace => {}
+                Ok(Some(saved)) => match saved.epic_record() {
+                    Some(record) => found.push((saved.generation, record)),
+                    None => unusable += 1,
+                },
+                Ok(None) => {}
+                Err(_) => unusable += 1,
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = inventory {
+        eprintln!(
+            "[session grouping] records unavailable: {}",
+            sanitize_diagnostic(&error)
+        );
+    }
+    if unusable > 0 {
+        eprintln!("[session grouping] {unusable} unusable records skipped");
+    }
+    found.sort_by_key(|(generation, _)| *generation);
+    found.into_iter().map(|(_, record)| record).collect()
 }
 
 pub(crate) fn read(path: &Path, workspace: &Path) -> Result<Option<Value>, String> {

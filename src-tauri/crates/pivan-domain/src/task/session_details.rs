@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod daily;
+mod epics;
 mod saved;
 mod sources;
 mod spend;
@@ -13,6 +14,7 @@ pub use daily::{
     calendar_day, cost_header, cost_source, recorded_reopening, CostCache, CostHeader, CostSource,
     CostType, DailyCostRow, DayCost, SessionCost, COST_CACHE_VERSION,
 };
+pub use epics::{recorded_planner, EpicRecords};
 pub use saved::{closed_for_saving, copy_state, saved_sessions, CopyState, SavedSession};
 pub use sources::{
     planner_session, session_file_name, task_sessions, PlannerSession, SessionPlace, TaskSession,

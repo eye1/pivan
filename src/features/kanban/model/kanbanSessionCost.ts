@@ -1,5 +1,11 @@
 import type { SessionCostDay, SessionCostType } from "../../../shared/sessionCost";
-import { kanbanCompletionBucketKey, type KanbanVelocityMode } from "./kanbanVelocity";
+import type { EpicSummary } from "../../../types";
+import {
+  KANBAN_EPIC_COLORS,
+  kanbanCompletionBucketKey,
+  kanbanEpicStyles,
+  type KanbanVelocityMode,
+} from "./kanbanVelocity";
 import { formatMeasurement, formatSessionCost } from "./taskDetailPresentation";
 
 const SESSION_COST_TYPES: { type: SessionCostType; label: string; color: string }[] = [
@@ -13,9 +19,9 @@ const SESSION_COST_TYPES: { type: SessionCostType; label: string; color: string 
   { type: "other", label: "Other", color: "#a8adb7" },
 ];
 
-export type SessionCostBreakdown = "type" | "model";
+export type SessionCostBreakdown = "type" | "model" | "epic";
 
-const TOP_MODELS = 8;
+const TOP_NAMED = 8;
 const MODEL_COLORS = [
   "#60a5fa",
   "#fb923c",
@@ -28,6 +34,8 @@ const MODEL_COLORS = [
 ];
 const OTHER_MODELS = { key: "other", label: "Other models", color: "#cbd5e1" };
 const UNKNOWN_MODEL = { key: "unknown", label: "Unknown model", color: "#64748b" };
+const OTHER_EPICS = { ...OTHER_MODELS, label: "Other epics" };
+const NO_EPIC = { ...UNKNOWN_MODEL, key: "none", label: "No epic" };
 
 type Sum = { known: number | null; incomplete: boolean };
 
@@ -69,13 +77,17 @@ function modelName(model: string) {
   return { provider: model.slice(0, Math.max(slash, 0)), id: model.slice(slash + 1) };
 }
 
-function modelsByCost(days: SessionCostDay[]): [string, Sum][] {
+function byCost(
+  days: SessionCostDay[],
+  nameOf: (day: SessionCostDay) => string | null,
+): [string, Sum][] {
   const totals = new Map<string, Sum>();
   for (const day of days) {
-    if (day.model === null) continue;
-    const sum = totals.get(day.model) ?? { known: null, incomplete: false };
+    const name = nameOf(day);
+    if (name === null) continue;
+    const sum = totals.get(name) ?? { known: null, incomplete: false };
     add(sum, day);
-    totals.set(day.model, sum);
+    totals.set(name, sum);
   }
   return [...totals].sort(
     ([a, costA], [b, costB]) => (costB.known ?? 0) - (costA.known ?? 0) || a.localeCompare(b),
@@ -97,35 +109,104 @@ function assignModelColors(historyOrder: string[], shown: Set<string>): Map<stri
   return colors;
 }
 
-function byModel(days: SessionCostDay[], shown: SessionCostDay[]): Grouping {
-  const visible = modelsByCost(shown)
+type Named = {
+  nameOf: (day: SessionCostDay) => string | null;
+  other: Group;
+  none: Group;
+  labels: (top: string[]) => string[];
+  colors: (shown: Set<string>) => Map<string, string>;
+};
+
+function topNamed(
+  { nameOf, other, none, labels, colors }: Named,
+  shown: SessionCostDay[],
+): Grouping {
+  const visible = byCost(shown, nameOf)
     .filter(([, { known, incomplete }]) => (known ?? 0) !== 0 || incomplete)
-    .map(([model]) => model);
-  const top = visible.slice(0, TOP_MODELS);
+    .map(([name]) => name);
+  const top = visible.slice(0, TOP_NAMED);
   const named = new Set(top);
-  const other = new Set(visible.slice(TOP_MODELS));
-  const colors = assignModelColors(
-    modelsByCost(days).map(([model]) => model),
-    named,
-  );
-  const ids = top.map((model) => modelName(model).id);
-  const groups = top.map((model) => {
-    const { provider, id } = modelName(model);
-    const shared = ids.indexOf(id) !== ids.lastIndexOf(id);
-    return {
-      key: `model:${model}`,
-      label: shared ? `${id} (${provider})` : id,
-      color: colors.get(model)!,
-    };
-  });
+  const rest = new Set(visible.slice(TOP_NAMED));
+  const colorOf = colors(named);
+  const texts = labels(top);
   return {
-    groups: [...groups, OTHER_MODELS, UNKNOWN_MODEL],
-    keyOf: ({ model }) => {
-      if (model === null) return UNKNOWN_MODEL.key;
-      if (named.has(model)) return `model:${model}`;
-      return other.has(model) ? OTHER_MODELS.key : null;
+    groups: [
+      ...top.map((name, index) => ({
+        key: `named:${name}`,
+        label: texts[index]!,
+        color: colorOf.get(name)!,
+      })),
+      other,
+      none,
+    ],
+    keyOf: (day) => {
+      const name = nameOf(day);
+      if (name === null) return none.key;
+      if (named.has(name)) return `named:${name}`;
+      return rest.has(name) ? other.key : null;
     },
   };
+}
+
+function modelLabels(models: string[]): string[] {
+  const names = models.map(modelName);
+  return names.map(({ provider, id }) => {
+    const shared = names.filter((other) => other.id === id).length > 1;
+    return shared ? `${id} (${provider})` : id;
+  });
+}
+
+function byModel(days: SessionCostDay[]): Named {
+  const nameOf = (day: SessionCostDay) => day.model;
+  return {
+    nameOf,
+    other: OTHER_MODELS,
+    none: UNKNOWN_MODEL,
+    labels: modelLabels,
+    colors: (shown) =>
+      assignModelColors(
+        byCost(days, nameOf).map(([model]) => model),
+        shown,
+      ),
+  };
+}
+
+function assignEpicColors(
+  styles: ReturnType<typeof kanbanEpicStyles>,
+  shown: Set<string>,
+): Map<string, string> {
+  const colors = new Map<string, string>();
+  const available = new Set(KANBAN_EPIC_COLORS);
+  const without: string[] = [];
+  for (const epic of [...shown].sort()) {
+    const preferred = styles.get(epic)?.color;
+    if (preferred && available.delete(preferred)) colors.set(epic, preferred);
+    else without.push(epic);
+  }
+  const spare = [...available];
+  without.forEach((epic, index) => colors.set(epic, spare[index]!));
+  return colors;
+}
+
+function byEpic(epics: readonly EpicSummary[]): Named {
+  const styles = kanbanEpicStyles(epics);
+  return {
+    nameOf: (day) => day.epicId,
+    other: OTHER_EPICS,
+    none: NO_EPIC,
+    labels: (top) => top.map((epic) => styles.get(epic)?.label ?? epic),
+    colors: (shown) => assignEpicColors(styles, shown),
+  };
+}
+
+function groupingFor(
+  breakdown: SessionCostBreakdown,
+  days: SessionCostDay[],
+  shown: SessionCostDay[],
+  epics: readonly EpicSummary[],
+): Grouping {
+  if (breakdown === "type") return BY_TYPE;
+  return topNamed(breakdown === "model" ? byModel(days) : byEpic(epics), shown);
 }
 
 function sumByGroup(days: SessionCostDay[], { groups, keyOf }: Grouping): SessionCostEntry[] {
@@ -155,6 +236,7 @@ export function deriveSessionCost(
   mode: KanbanVelocityMode,
   completeFrom: string | null,
   breakdown: SessionCostBreakdown = "type",
+  epics: readonly EpicSummary[] = [],
 ): SessionCostModel {
   const byBucket = new Map<string, SessionCostDay[]>(
     periodBuckets.map((bucket) => [bucket.key, []]),
@@ -163,7 +245,7 @@ export function deriveSessionCost(
     byBucket.get(kanbanCompletionBucketKey(localDate(day.date), mode))?.push(day);
   }
   const shown = [...byBucket.values()].flat();
-  const grouping = breakdown === "model" ? byModel(days, shown) : BY_TYPE;
+  const grouping = groupingFor(breakdown, days, shown, epics);
   const buckets = periodBuckets.map(({ key, label, detailLabel }) => {
     const own = byBucket.get(key) ?? [];
     return {

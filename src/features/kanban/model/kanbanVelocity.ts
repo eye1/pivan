@@ -88,6 +88,22 @@ const VELOCITY_COLORS = [
   "#65a30d",
 ];
 
+export function kanbanEpicStyles(
+  epics: readonly EpicSummary[],
+): Map<string, { label: string; color: string }> {
+  return new Map(
+    epics.map((epic, index) => [
+      epic.id,
+      {
+        label: formatEpicDetailLabel(formatEpicLabel(epic), formatEpicSlug(epic)),
+        color: VELOCITY_COLORS[index % VELOCITY_COLORS.length]!,
+      },
+    ]),
+  );
+}
+
+export const KANBAN_EPIC_COLORS: readonly string[] = VELOCITY_COLORS;
+
 export function deriveKanbanVelocity(
   workspace: WorkspaceSummary | null,
   mode: KanbanVelocityMode,
@@ -119,17 +135,17 @@ export function deriveKanbanVelocity(
   const epicSlugs = new Map<string, string | null>();
   const epicDetailLabels = new Map<string, string>();
   const epicColors = new Map<string, string>();
+  const styles = kanbanEpicStyles(workspace?.epics ?? []);
   const rangeExecutionTimeDurationsMs: number[] = [];
   let rangeExecutionTimeExcludedCount = 0;
   let unbucketedDoneCount = 0;
 
-  (workspace?.epics ?? []).forEach((epic, epicIndex) => {
-    const epicLabel = formatEpicLabel(epic);
-    const epicSlug = formatEpicSlug(epic);
-    epicLabels.set(epic.id, epicLabel);
-    epicSlugs.set(epic.id, epicSlug);
-    epicDetailLabels.set(epic.id, formatEpicDetailLabel(epicLabel, epicSlug));
-    epicColors.set(epic.id, VELOCITY_COLORS[epicIndex % VELOCITY_COLORS.length]);
+  (workspace?.epics ?? []).forEach((epic) => {
+    const { label, color } = styles.get(epic.id)!;
+    epicLabels.set(epic.id, formatEpicLabel(epic));
+    epicSlugs.set(epic.id, formatEpicSlug(epic));
+    epicDetailLabels.set(epic.id, label);
+    epicColors.set(epic.id, color);
 
     for (const task of epic.tasks) {
       const completedAt = readKanbanCompletion(task, safeNow);

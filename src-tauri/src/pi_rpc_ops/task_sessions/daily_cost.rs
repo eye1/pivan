@@ -1,3 +1,4 @@
+mod epics;
 mod pass;
 mod reader;
 mod store;
@@ -32,6 +33,7 @@ pub(crate) struct Target {
     sessions_root: PathBuf,
     directory: PathBuf,
     store_directory: PathBuf,
+    records_root: PathBuf,
 }
 
 impl Target {
@@ -48,6 +50,7 @@ impl Target {
                 .to_owned(),
             directory,
             store_directory,
+            records_root: crate::pi_session_grouping::root(),
         })
     }
 }
@@ -126,11 +129,22 @@ impl DailyCost {
         publish: Publish,
         selected: Selected,
     ) -> Result<Snapshot, String> {
-        let mut inner = self.lock();
         let workspace = target.workspace.clone();
-        let saved = || Progress::of(&Store::new(&target.store_directory, &target.workspace).peek());
+        let saved = || {
+            let cache = Store::new(&target.store_directory, &target.workspace).peek();
+            Progress::of(
+                &cache,
+                &epics::read(&target.workspace, &target.records_root),
+            )
+        };
+        let needed = {
+            let inner = self.lock();
+            inner.quitting || inner.known(&workspace).is_none()
+        };
+        let mut prepared = needed.then(&saved);
+        let mut inner = self.lock();
         if inner.quitting {
-            let progress = saved();
+            let progress = prepared.take().unwrap_or_else(&saved);
             return Ok(inner.snapshot(&workspace, progress, false));
         }
         if let Some(job) = inner
@@ -155,7 +169,7 @@ impl DailyCost {
                 known
             }
             None => {
-                let progress = saved();
+                let progress = prepared.take().unwrap_or_else(&saved);
                 inner.snapshot(&workspace, progress, true)
             }
         };

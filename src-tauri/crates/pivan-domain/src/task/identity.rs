@@ -15,6 +15,10 @@ fn numbered_id(bytes: &[u8], prefix: u8) -> bool {
     bytes.len() == 5 && first == prefix && rest.iter().all(u8::is_ascii_digit)
 }
 
+pub fn valid_epic_id(value: &str) -> bool {
+    numbered_id(value.as_bytes(), b'E')
+}
+
 pub fn valid_task_id(value: &str) -> bool {
     numbered_id(value.as_bytes(), b'T') && value != "T0000"
 }
