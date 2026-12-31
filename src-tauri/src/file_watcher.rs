@@ -341,7 +341,10 @@ fn is_task_folder_file(workspace_root: &Path, file: &Path) -> bool {
                     .parent()
                     .and_then(|folder| folder.strip_prefix(workspace_root).ok())
                     .is_some_and(valid_task_folder_path))
-                || (depth == 2 && relative.file_name().is_some_and(|name| name == "trace.md"))
+                || (depth == 2
+                    && relative
+                        .file_name()
+                        .is_some_and(|name| name == "decisions.md"))
         })
         && WatchScope::new(workspace_root.to_path_buf(), None, None)
             .accepts_native_workspace_path(file)

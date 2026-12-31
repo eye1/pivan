@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { useCockpitCommands } from "../hooks/useCockpitCommands";
 import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydration";
 import { useCockpitDetailsDispatcher } from "../hooks/useCockpitDetailsDispatcher";
-import { useCockpitEpicTrace } from "../hooks/useCockpitEpicTrace";
+import { useCockpitDecisionLog } from "../hooks/useCockpitDecisionLog";
 import { useCockpitEpicBrief } from "../hooks/useCockpitEpicBrief";
 import { EpicBriefTab } from "./EpicBriefTab";
 import { selectCockpitActivity } from "../state/cockpitActivitySelectors";
@@ -55,6 +55,7 @@ import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonit
 import {
   MarkdownArtifactPreview,
   TaskCockpitChecklistTab,
+  TaskCockpitDecisionsTab,
   TaskCockpitFrictionTab,
   TaskCockpitPlanTab,
   TaskCockpitTechSpecTab,
@@ -197,7 +198,7 @@ export function TaskCockpitPane() {
   const epicBrief = useCockpitEpicBrief(workspaceRoot, cockpitTaskPath);
   const activeCockpitRailPanel =
     requestedRailPanel === "brief" && !epicBrief.active ? "session" : requestedRailPanel;
-  const epicTracePath = useCockpitEpicTrace({
+  const decisionLogPath = useCockpitDecisionLog({
     taskPath: cockpitTaskPath,
     tabs: piSessionTabs,
     epics: workspace?.epics,
@@ -209,7 +210,7 @@ export function TaskCockpitPane() {
     hasReadableTechSpec,
     hasReview: reviewTab !== null,
     hasTaskFeatureBranch,
-    hasEpicTrace: epicTracePath !== null,
+    hasDecisionLog: decisionLogPath !== null,
     hasEpicBrief: epicBrief.path !== null,
     friction: frictionContentState,
     smoke: smokeContentState(smokeMetadata.known, smokeMetadata.files.length),
@@ -230,11 +231,7 @@ export function TaskCockpitPane() {
     inspectionActivityGeneration,
     activityAvailable,
     piRpcActivityLog,
-    activityRange,
     piSessionStatusSnapshot,
-    timing,
-    timingIdentity,
-    timingBoundary,
     responseMeasurement,
     isLivePiRpcRunning,
   } = useAppSelector(selectCockpitActivity, shallowEqual);
@@ -380,12 +377,9 @@ export function TaskCockpitPane() {
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         activityAvailable={activityAvailable}
-        activityRange={activityRange}
+        sessionId={livePiRpcSessionId}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
-        timing={timing}
-        timingIdentity={timingIdentity}
-        timingBoundary={timingBoundary}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}
@@ -470,7 +464,14 @@ export function TaskCockpitPane() {
         return (
           <TaskCockpitTraceTab
             task={task}
-            epicTrace={!cockpitTaskPath && epicTracePath !== null}
+            tab={traceTab}
+            content={traceContent}
+            onOpenMarkdownLink={handleMarkdownLinkClick}
+          />
+        );
+      case "decisions":
+        return (
+          <TaskCockpitDecisionsTab
             tab={traceTab}
             content={traceContent}
             onOpenMarkdownLink={handleMarkdownLinkClick}

@@ -4,6 +4,8 @@ Act as an advisory and operational companion for this epic: give opinions, compa
 
 {{assistantRules}}
 
+{{workspaceDefaults}}
+
 ## Epic context
 
 {{epicContext}}

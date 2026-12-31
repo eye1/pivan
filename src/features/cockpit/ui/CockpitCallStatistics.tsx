@@ -1,5 +1,4 @@
-import { useTimingPresentation } from "../hooks/useTimingPresentation";
-import type { TimingPresentationInput } from "../domain/timingPresentation";
+import type { ReactNode } from "react";
 import type { NohupCalls } from "../domain/nohupCalls";
 import { CockpitTimingBreakdown } from "./CockpitTimingBreakdown";
 import { CockpitContextComposition } from "./CockpitContextComposition";
@@ -9,10 +8,8 @@ import {
   normalizeSessionCompactionCount,
   normalizeSessionUserMessageCount,
   formatSessionElapsedMs,
-  type PiSessionElapsed,
   type PiSessionUsage,
 } from "../../../shared/piSessionStatus";
-import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 
 function formatAverageFirstMs(ms: number): string {
   if (ms >= 3_600_000) return formatSessionElapsedMs(ms);
@@ -38,9 +35,7 @@ export function CockpitCallStatistics({
   usage,
   compactionCount,
   userMessageCount,
-  elapsed,
-  timing,
-  timingPresentation,
+  timingView,
   contextComposition,
   currentModel,
   currentThinkingLevel,
@@ -54,18 +49,11 @@ export function CockpitCallStatistics({
   usage?: PiSessionUsage | null;
   compactionCount?: number | null;
   userMessageCount?: number | null;
-  elapsed?: PiSessionElapsed | null;
-  timing?: PiSessionTiming | null;
-  timingPresentation?: Omit<TimingPresentationInput, "timing" | "elapsed">;
+  timingView?: ReactNode;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
   currentModel?: string | null;
   currentThinkingLevel?: string | null;
 }) {
-  const { element, sample, onInteractionChange } = useTimingPresentation({
-    ...timingPresentation,
-    timing,
-    elapsed,
-  });
   const model = splitModel(currentModel);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
@@ -114,7 +102,6 @@ export function CockpitCallStatistics({
   }
   return (
     <section
-      ref={element}
       className="cockpit-session-widget cockpit-call-statistics"
       aria-label="Session call statistics"
     >
@@ -166,14 +153,7 @@ export function CockpitCallStatistics({
             </dl>
           )}
         </div>
-        <CockpitTimingBreakdown
-          totals={sample.totals}
-          legendPercentages={false}
-          elapsed={sample.elapsed}
-          comparison={sample.comparison}
-          identity={timingPresentation?.identity}
-          onInteractionChange={onInteractionChange}
-        />
+        {timingView ?? <CockpitTimingBreakdown totals={null} legendPercentages={false} />}
         <CockpitContextComposition sample={contextComposition} />
         <dl className="cockpit-call-statistics-model">
           <div>

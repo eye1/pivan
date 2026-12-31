@@ -152,12 +152,12 @@ def test_resolver_unit_rules(tmp_path):
     assert resolve_relative("linked/../only-ws/f.md", caller, workspace) == caller / "linked/../only-ws/f.md"
 
 
-def test_first_epic_trace_append_uses_existing_caller_parent(world):
+def test_first_decision_log_append_uses_existing_caller_parent(world):
     ws, task = world
-    result = harness(ws, "trace", "append", "trace.md", "--bullet", "first entry", cwd=task.parent)
+    result = harness(ws, "trace", "append", "decisions.md", "--bullet", "first entry", cwd=task.parent)
     assert result.returncode == 0, result.stderr
-    assert "- first entry" in (task.parent / "trace.md").read_text()
-    assert not (ws / "trace.md").exists()
+    assert "- first entry" in (task.parent / "decisions.md").read_text()
+    assert not (ws / "decisions.md").exists()
 
 
 @pytest.mark.parametrize("args,expected", [

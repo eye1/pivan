@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Append dated entries to task reviews and task or epic traces."""
+"""Append dated entries to task traces and reviews and to epic decision logs."""
 
 from __future__ import annotations
 
@@ -18,21 +18,21 @@ def parser() -> argparse.ArgumentParser:
     subcommands = root.add_subparsers(dest="operation", required=True)
     append = subcommands.add_parser(
         "append", help="append one canonical timestamped entry",
-        description="Task traces must already exist. An epic trace or task review.md is created on first append.",
+        description="Task traces must already exist. An epic's decisions.md or a task's review.md is created on first append.",
         epilog="For text with backticks, $VARS or quotes, use --stdin with a quoted heredoc:\n"
-               "  pivan-harness trace append <trace.md> --stdin <<'EOF'\n"
+               "  pivan-harness trace append <target> --stdin <<'EOF'\n"
                "  - First bullet with `code`, $VARS and quotes kept literally.\n"
                "  EOF",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     append.add_argument("trace_path", type=lambda value: resolve_arg(value, for_creation=True),
-                        help="workspace trace.md or a task's review.md beside checklist.md")
+                        help="a task's trace.md or review.md, or an epic's decisions.md beside epic.md")
     append.add_argument("--note", help="optional nonempty single-line heading note")
     body = append.add_mutually_exclusive_group(required=True)
     body.add_argument("--bullet", action="append", help="single-line bullet text; repeat as needed")
     body.add_argument(
         "--body-file",
         type=resolve_arg,
-        help="UTF-8 file: '- ' bullets for trace.md, Markdown without '#' headings for review.md",
+        help="UTF-8 file: '- ' bullets, or Markdown without '#' headings for review.md",
     )
     body.add_argument(
         "--stdin",

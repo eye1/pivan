@@ -199,8 +199,9 @@ plain session send `connection-watch <task path relative to the workspace>`: it
 attaches to the epic and watches the task through the real helper. Create
 `workspace.parent/connection-delivery` and send the worker `connection-healthy`.
 The session event wakes the assistant, the first delivery after the marker drops
-the connection, and exactly one automatic prompt follows. To wake the worker
-instead, create the marker again and send the assistant `connection-tell <task>`.
+the connection, and exactly one automatic prompt follows. The continued reply appears
+only inside the folded session-event row; expand it before checking the reply. To wake
+the worker instead, create the marker again and send the assistant `connection-tell <task>`.
 
 Task authority, uncertain transport and races also use the connected native tests.
 Keep simulated lookup/path/provider facts distinct from actual DNS, OS wake and

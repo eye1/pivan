@@ -54,6 +54,7 @@ pub enum CockpitPanel {
     Session,
     General,
     Brief,
+    Decisions,
     Checklist,
     Review,
     Trace,

@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   projectSessionTiming,
   transitionSessionTiming,
   captureSessionTiming,
   validTimingBaseline,
+  type PiSessionTiming,
 } from "../shared/piSessionTiming";
 import {
   piRpcSlice,
@@ -33,12 +34,14 @@ import {
   activityLoaded,
   responseMeasurementReceived,
 } from "../features/session-interaction/state/piRpcSlice";
-import { selectPiSessionTimingForSession } from "../features/session-interaction/state/piRpcSelectors";
+import { selectTimingPresentationInput } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 import { TIMING_DISPLAY_MIN_MS } from "../features/cockpit/domain/timingDisplay";
 import { formatSessionElapsedMs } from "../shared/piSessionStatus";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { CockpitSessionTiming } from "../features/cockpit/ui/CockpitSessionTiming";
+import { renderWithProviders } from "./test-utils";
 
 afterEach(() => {
   cleanup();
@@ -52,14 +55,33 @@ function session() {
   const store = createTestStore();
   store.dispatch(sessionConnecting("a"));
   store.dispatch(sessionConnected("a"));
+  const timing = () => selectTimingPresentationInput(store.getState(), "a").timing;
   return {
     store,
     at: (time: number) => {
       now = time;
     },
-    timing: () => selectPiSessionTimingForSession(store.getState(), "a"),
-    totals: () => projectSessionTiming(selectPiSessionTimingForSession(store.getState(), "a"), now),
+    timing,
+    totals: () => projectSessionTiming(timing(), now),
   };
+}
+
+function renderTiming(timing: PiSessionTiming, showZero = false) {
+  const initial = piRpcSlice.reducer(undefined, sessionConnecting("a"));
+  const a = { ...initial.sessions.a, sessionTiming: timing };
+  if (showZero)
+    a.activityRange = {
+      sessionId: null,
+      stopMessageId: null,
+      complete: true,
+      activityCount: 1,
+      startMs: timing.boundaryAt,
+      endMs: timing.boundaryAt,
+    };
+  return renderWithProviders(
+    <CockpitCallStatistics cost={0} timingView={<CockpitSessionTiming sessionId="a" />} />,
+    { preloadedState: { piRpc: { sessions: { a } } } },
+  );
 }
 
 describe("exclusive current-connection timing", () => {
@@ -448,7 +470,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(sessionConnected("b"));
     at(7000);
     store.dispatch(turnRunning("b"));
-    expect(selectPiSessionTimingForSession(store.getState(), "b")?.totals.idle).toBe(0);
+    expect(selectTimingPresentationInput(store.getState(), "b").timing?.totals.idle).toBe(0);
     store.dispatch(turnRunning("a"));
     expect(totals()?.idle).toBe(5000);
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/one" }));
@@ -477,7 +499,7 @@ describe("exclusive current-connection timing", () => {
       type: "start",
       questionId: null,
     })!;
-    const view = render(<CockpitCallStatistics timing={finalWait} />);
+    const view = renderTiming(finalWait);
     expect(finalWait.totals).toMatchObject({ idle: idleMs, model: 1000 });
     expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
       formatSessionElapsedMs(idleMs),
@@ -492,7 +514,7 @@ describe("exclusive current-connection timing", () => {
     );
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
-    render(<CockpitCallStatistics timing={finalWait} />);
+    renderTiming(finalWait);
     expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
       formatSessionElapsedMs(idleMs),
     );
@@ -525,8 +547,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnRunning("b"));
     store.dispatch(responsePhaseChanged({ sessionId: "b", phase: "started" }));
     expect(timing()?.phase).toBe("model");
-    expect(selectPiSessionTimingForSession(store.getState(), "b")?.phase).toBe("model");
-    expect(selectPiSessionTimingForSession(store.getState(), null)).toBeNull();
+    expect(selectTimingPresentationInput(store.getState(), "b").timing?.phase).toBe("model");
     expect(
       piRpcSlice.reducer(undefined, sessionConnecting("history")).sessions.history.sessionTiming,
     ).toBeUndefined();
@@ -537,9 +558,7 @@ describe("exclusive current-connection timing", () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(1000);
     const timing = transitionSessionTiming(undefined, "model", 1000)!;
-    const view = render(
-      <CockpitCallStatistics timing={timing} cost={0} elapsed={{ label: "0s", ms: 0 }} />,
-    );
+    const view = renderTiming(timing, true);
     const row = screen.getByLabelText("Session call statistics");
     expect(row.textContent).toContain("$0.00");
     expect(
@@ -555,7 +574,7 @@ describe("exclusive current-connection timing", () => {
     expect(screen.getByText("Model work").nextElementSibling?.textContent).toBe("10s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
-    render(<CockpitCallStatistics timing={timing} />);
+    renderTiming(timing);
     expect(screen.getByText("Model work").nextElementSibling?.textContent).toBe("1m 40s");
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
   });

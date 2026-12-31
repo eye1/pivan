@@ -97,7 +97,11 @@ export const sessionsSlice = createSlice({
 
     epicArtifactSelected(
       state,
-      action: PayloadAction<{ sessionId: number; kind: "brief" | "trace"; path: string | null }>,
+      action: PayloadAction<{
+        sessionId: number;
+        kind: "brief" | "decisions";
+        path: string | null;
+      }>,
     ) {
       const { sessionId, kind, path } = action.payload;
       const session = ensureSession(state, sessionId);

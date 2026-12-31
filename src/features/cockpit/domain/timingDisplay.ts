@@ -1,4 +1,8 @@
-import { timingBreakdown, validTimingMs, type TimingComponents } from "./timingBreakdown";
+import {
+  timingBreakdown,
+  validTimingMs,
+  type TimingComponents,
+} from "../../../shared/piTimingBreakdown";
 
 export const TIMING_DISPLAY_MIN_MS = 2000;
 

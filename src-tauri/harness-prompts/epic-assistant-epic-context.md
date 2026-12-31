@@ -4,4 +4,4 @@
 - Epic status: {{epicStatus}}
 - When needed, read {{epicPath}}/epic.md and {{reposPath}} (if present).
 - {{epicPath}}/notes.md holds free-form ideas only: read it only when relevant and edit it only when asked.
-- {{epicPath}}/trace.md is this epic's operational log.
+- {{epicPath}}/decisions.md is this epic's decision log (`epic/assistant.md` → Decision log).

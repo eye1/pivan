@@ -1,10 +1,14 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { CockpitCallStatistics as CallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
+import { createTimingPresentationClock } from "../features/session-interaction/state/timingPresentationClock";
 import {
   sampleTimingPresentation,
   timingPresentationKey,
-} from "../features/cockpit/domain/timingPresentation";
+  type TimingPresentationInput,
+} from "../features/session-interaction/domain/timingPresentation";
 import type { PiSessionTiming } from "../shared/piSessionTiming";
 import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
 
@@ -32,6 +36,50 @@ const stats = (completed: number) => {
   };
 };
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+function CockpitCallStatistics({
+  timing,
+  timingPresentation,
+  cost,
+}: {
+  timing: PiSessionTiming;
+  timingPresentation?: Omit<TimingPresentationInput, "timing">;
+  cost?: number;
+}) {
+  const [clock] = useState(() => createTimingPresentationClock({ timing, ...timingPresentation }));
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  useLayoutEffect(
+    () => clock.update({ timing, ...timingPresentation }),
+    [clock, timing, timingPresentation],
+  );
+  const subscribe = useCallback(
+    (notify: () => void) => (node ? clock.observe(node, notify) : () => {}),
+    [clock, node],
+  );
+  const sample = useSyncExternalStore(subscribe, clock.getSnapshot);
+  const hold = useCallback(
+    (held: boolean) => {
+      if (node) clock.setHeld(node, held);
+    },
+    [clock, node],
+  );
+  return (
+    <CallStatistics
+      cost={cost}
+      timingView={
+        <CockpitTimingBreakdown
+          elementRef={setNode}
+          totals={sample?.totals ?? null}
+          comparison={sample?.comparison}
+          elapsed={sample?.elapsed}
+          identity={sample?.input.identity}
+          onInteractionChange={hold}
+          legendPercentages={false}
+        />
+      }
+    />
+  );
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -247,7 +295,6 @@ describe("Total and the discrepancy cutoff", () => {
     render(
       <CockpitCallStatistics
         timing={t}
-        elapsed={{ ms: 14000, label: "14s" }}
         timingPresentation={{ activityRange: { ...range(99000), startMs: 85000 } }}
       />,
     );
@@ -263,12 +310,12 @@ describe("Total and the discrepancy cutoff", () => {
   it("returns to the recorded span on settlement and leaves Total and parts frozen", () => {
     const elapsed = { ms: 10000, label: "10s" };
     const activityRange = range();
-    const running = sampleTimingPresentation({ timing: timing(), activityRange, elapsed }, 130000);
+    const running = sampleTimingPresentation({ timing: timing(), activityRange }, 130000);
     expect(running.elapsed?.ms).toBe(40000);
     const settled = { ...timing(null), totals: { model: 7000, tool: 3000, idle: 0 } };
     for (const now of [130000, 180000]) {
-      const sample = sampleTimingPresentation({ timing: settled, activityRange, elapsed }, now);
-      expect(sample.elapsed).toBe(elapsed);
+      const sample = sampleTimingPresentation({ timing: settled, activityRange }, now);
+      expect(sample.elapsed).toEqual(elapsed);
       expect(sample.totals).toEqual(settled.totals);
       expect(sample.comparison).toEqual({ available: true, mismatch: null });
     }
@@ -288,10 +335,7 @@ describe("Total and the discrepancy cutoff", () => {
     [null, "600.0"],
   ] as const)("retains genuine comparable overruns in phase %s", (phase, pct) => {
     const t = { ...timing(phase), totals: { model: 70000, tool: 0, idle: 0 } };
-    const sample = sampleTimingPresentation(
-      { timing: t, activityRange: range(), elapsed: { ms: 10000, label: "10s" } },
-      180000,
-    );
+    const sample = sampleTimingPresentation({ timing: t, activityRange: range() }, 180000);
     expect(sample.comparison.mismatch).toContain(`1m 00s (${pct}%)`);
   });
 
@@ -300,9 +344,8 @@ describe("Total and the discrepancy cutoff", () => {
     const input = {
       timing: t,
       activityRange: { ...range(99000), stopMessageId: "cutoff" },
-      elapsed: { ms: 9000, label: "9s" },
     };
-    expect(sampleTimingPresentation(input, 180000).elapsed).toBe(input.elapsed);
+    expect(sampleTimingPresentation(input, 180000).elapsed).toEqual({ ms: 9000, label: "9s" });
     expect(sampleTimingPresentation(input, 180000).comparison).toEqual({
       available: false,
       mismatch: null,
@@ -310,7 +353,6 @@ describe("Total and the discrepancy cutoff", () => {
     const sample = sampleTimingPresentation(
       {
         ...input,
-        elapsed: { ms: 10000, label: "10s" },
         activityRange: { ...range(), stopMessageId: "cutoff" },
       },
       180000,
@@ -319,7 +361,6 @@ describe("Total and the discrepancy cutoff", () => {
     render(
       <CockpitCallStatistics
         timing={t}
-        elapsed={input.elapsed}
         timingPresentation={{ activityRange: input.activityRange }}
       />,
     );
@@ -337,8 +378,8 @@ describe("Total and the discrepancy cutoff", () => {
       ["model", 99000],
     ] as const) {
       const t = timing(phase);
-      const sample = sampleTimingPresentation({ timing: t, activityRange, elapsed }, now);
-      expect(sample.elapsed).toBe(elapsed);
+      const sample = sampleTimingPresentation({ timing: t, activityRange }, now);
+      expect(sample.elapsed).toEqual(elapsed);
       expect(sample.totals).toEqual(t.totals);
     }
   });
@@ -351,9 +392,6 @@ describe("Total and the discrepancy cutoff", () => {
     );
     expect(sample.totals).toEqual(t.totals);
     expect(sample.comparison.available).toBe(false);
-    expect(
-      sampleTimingPresentation({ timing: timing(), elapsed: { ms: 10000, label: "10s" } }, 200000)
-        .comparison.available,
-    ).toBe(false);
+    expect(sampleTimingPresentation({ timing: timing() }, 200000).comparison.available).toBe(false);
   });
 });

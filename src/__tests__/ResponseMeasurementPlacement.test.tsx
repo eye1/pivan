@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
 import type { PiToolExecution } from "../shared/piActivity";
 import type { PiResponseObservation } from "../shared/piResponseMeasurement";
 import { measurementFixture } from "./factories/piResponseMeasurement";
@@ -46,7 +47,9 @@ function surface(
     <CockpitCallStatistics
       statistics={measurement?.measurement.callStatistics}
       cost={metrics.sessionCost}
-      elapsed={elapsed}
+      timingView={
+        <CockpitTimingBreakdown totals={null} elapsed={elapsed} legendPercentages={false} />
+      }
     />
   );
 }

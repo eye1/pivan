@@ -144,10 +144,10 @@ def epic_smoke(workspace, root, message, emit, session):
     if not message.startswith("epic "):
         return False
     command, _, value = message.removeprefix("epic ").partition(" ")
-    if command == "trace":
-        harness(workspace, "trace", "append", str(attached_epic(root) / "trace.md"),
-                "--bullet", "Fixture: the epic was created from a shaped idea.")
-        assistant(emit, session, "Epic trace appended.")
+    if command == "decision":
+        harness(workspace, "trace", "append", str(attached_epic(root) / "decisions.md"),
+                "--bullet", value or "Decision: create the epic; done; it was shaped here (operator).")
+        assistant(emit, session, "Decision logged.")
         return True
     if command == "brief":
         result = harness(workspace, "session-brief", value)

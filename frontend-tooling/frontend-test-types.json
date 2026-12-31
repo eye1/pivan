@@ -16,7 +16,6 @@
     "src/__tests__/CockpitCallbackCapture.test.tsx": "dom",
     "src/__tests__/CockpitContextComposition.test.tsx": "dom",
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": "dom",
-    "src/__tests__/CockpitEpicTrace.test.tsx": "dom",
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": "dom",
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": "dom",
     "src/__tests__/CockpitSessionUsage.component.test.tsx": "dom",
@@ -260,7 +259,10 @@
     },
     "src/__tests__/CleanupSettingsSection.test.tsx": 15435,
     "src/__tests__/CockpitActivityHydration.test.tsx": 12861,
-    "src/__tests__/CockpitActivityTiming.test.tsx": 2722,
+    "src/__tests__/CockpitActivityTiming.test.tsx": {
+      "bytes": 3160,
+      "reason": "Check blur and focus on the store-backed timing view rather than a private statistics clock."
+    },
     "src/__tests__/CockpitAiTraceArrowNavigation.test.tsx": 5487,
     "src/__tests__/CockpitAiTracePane.test.tsx": {
       "bytes": 38073,
@@ -272,10 +274,9 @@
       "reason": "Covers the compact chart capacity label, accessible meaning, retention, placeholders and overflow."
     },
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
-    "src/__tests__/CockpitEpicTrace.test.tsx": 6060,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
-      "bytes": 14453,
-      "reason": "Verify keyboard dismissal and the visible and accessible text of mixed read-size estimates."
+      "bytes": 14927,
+      "reason": "Drive the settled Indicators timing projection with accepted activity history in a real session store."
     },
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": {
       "bytes": 7336,
@@ -389,7 +390,10 @@
       "reason": "Exercise the Kanban header and finished Cockpit placement through the real Resume control as well as the existing launch and refusal paths."
     },
     "src/__tests__/RemoteCiIndicator.component.test.tsx": 10765,
-    "src/__tests__/ResponseMeasurementPlacement.test.tsx": 11409,
+    "src/__tests__/ResponseMeasurementPlacement.test.tsx": {
+      "bytes": 11592,
+      "reason": "Use the chart slot to preserve the populated Total in the prepared Indicators placement fixture."
+    },
     "src/__tests__/SchedulerDialog.maintenance.test.tsx": 3333,
     "src/__tests__/SchedulerDialog.test.tsx": 21235,
     "src/__tests__/SessionIndicatorSet.test.tsx": {
@@ -457,7 +461,7 @@
       "reason": "Keep repository-routing fixtures eligible independently of the file-read cutoff."
     },
     "src/__tests__/cockpitTimingBreakdown.test.tsx": {
-      "bytes": 24617,
+      "bytes": 23692,
       "reason": "Keep geometry and missing-value fixtures independent of the timing display minimum."
     },
     "src/__tests__/components.test.tsx": 6417,
@@ -473,8 +477,8 @@
       "reason": "Mock the new lazy Monaco seam without changing the existing document story."
     },
     "src/__tests__/frontendRecoveryProvider.test.tsx": {
-      "bytes": 25029,
-      "reason": "Extend the connected recovery scenario to cover watcher updates, retained editor focus on relink and tab removal on session switch."
+      "bytes": 25055,
+      "reason": "Keep the recovery fixture on the real shared timing view when it reconstructs the donut."
     },
     "src/__tests__/guidedTaskImages.test.tsx": {
       "bytes": 10419,
@@ -492,12 +496,15 @@
       "reason": "The Claude Code snapshot fixture carries the web search switch."
     },
     "src/__tests__/monitoringStory.test.tsx": 7792,
-    "src/__tests__/piResponseMeasurement.test.tsx": 15414,
+    "src/__tests__/piResponseMeasurement.test.tsx": {
+      "bytes": 15618,
+      "reason": "Keep existing scalar formatting and timing layout assertions by supplying a rendered chart in the statistics fixture."
+    },
     "src/__tests__/piSessionCompactions.test.tsx": 4504,
     "src/__tests__/piSessionOperatorMessages.test.tsx": 4402,
     "src/__tests__/piSessionTiming.test.tsx": {
-      "bytes": 23680,
-      "reason": "Keep the frozen idle display scenario visible as the display minimum changes."
+      "bytes": 24264,
+      "reason": "Seed the real session timing view to preserve the frozen Idle and remount assertions."
     },
     "src/__tests__/piSessionUsage.test.tsx": 4308,
     "src/__tests__/presentationActivity.test.ts": {
@@ -542,8 +549,8 @@
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
     "src/__tests__/taskHandoff.test.tsx": 8766,
     "src/__tests__/timingPresentation.test.tsx": {
-      "bytes": 12506,
-      "reason": "Regressions for one-clock live Total, including the rendered tool/model refresh and frozen fallback cases."
+      "bytes": 13773,
+      "reason": "Exercise the shared presentation clock through a minimal chart fixture, keeping the focus, cooldown and visibility regressions."
     },
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,

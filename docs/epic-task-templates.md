@@ -68,6 +68,10 @@ In **New AI Session → Epic assistant**, choose an existing epic to see its **T
 
 For an existing epic, both built-ins combine unanswered run questions with any missing [workspace defaults](../src-tauri/harness-skills/.agents/skills/epic/assistant.md#workspace-defaults) in one questionnaire. [**No epic yet**](features.md#epic-assistant) hides the picker and starts Coordinator without the opening questionnaire.
 
+A fresh epic assistant or Duty prompt includes the workspace's `coordinator-defaults.md`
+whole, up to 12,000 characters. A longer file is named for the session to read, and one
+that cannot be read is reported in the prompt without blocking the launch.
+
 Local templates live in `epics/<E000N-slug>/assistant-templates/*.md`. Built-ins list first and cannot be shadowed by a local file. The launch prompt keeps its existing epic role and adds the selection as literal **Template guidance**, labelled with the template name, ID, and source. Template selection grants nothing: every epic assistant already has the same [authority](session-event-workflows.md#epic-assistant-authority). Resume restores the session history without reapplying a template.
 
 ## Author a preset

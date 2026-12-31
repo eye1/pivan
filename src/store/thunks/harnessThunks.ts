@@ -507,7 +507,7 @@ export const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
 
 export const syncEpicAssistantArtifact = createAsyncThunk<
   void,
-  { sessionId: number; kind: "brief" | "trace"; path: string | null }
+  { sessionId: number; kind: "brief" | "decisions"; path: string | null }
 >("harness/syncEpicAssistantArtifact", async (input, { dispatch, getState }) => {
   const { sessionId, kind, path } = input;
   const session = (getState() as RootState).sessions.byId[sessionId];

@@ -69,7 +69,7 @@ vi.mock("../services/promptTemplates", () => ({
     path: `pivan-bundled://harness-prompts/${id}.md`,
     content:
       id === "duty-session"
-        ? "Duty for {{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}} {{assistantRules}}"
+        ? "Duty for {{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}} {{assistantRules}} {{workspaceDefaults}}"
         : "Rules",
   })),
 }));

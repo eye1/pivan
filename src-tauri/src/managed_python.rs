@@ -14,7 +14,7 @@ fn quote(value: &str) -> String {
 pub(crate) fn owned_script(interpreter: &str, managed: bool) -> String {
     if managed {
         format!(
-            "PIVAN_HARNESS_PYTHON={}\n{}\npivan_python \"$@\"\n",
+            "PIVAN_HARNESS_PYTHON={}\n{}\npivan_select_python || exit $?\nexec \"$PYTHON\" \"$@\"\n",
             quote(interpreter),
             SELECTOR
         )

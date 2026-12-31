@@ -9,6 +9,7 @@ import {
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
+import type { TimingPresentationInput } from "../domain/timingPresentation";
 import { isActivityHistoryCurrent } from "./piSessionActivityRangeState";
 
 export function selectSessionActivityHistoryRequestIsCurrent(
@@ -23,8 +24,31 @@ export function selectPiResponseMeasurementForSession(state: RootState, sessionI
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
 }
 
-export function selectPiSessionTimingForSession(state: RootState, sessionId: string | null) {
-  return sessionId ? (state.piRpc.sessions[sessionId]?.sessionTiming ?? null) : null;
+export function selectTimingPresentationInput(
+  state: RootState,
+  id: string,
+): TimingPresentationInput {
+  const session = state.piRpc.sessions[id];
+  return {
+    activityRange: session?.activityRange,
+    timing: session?.sessionTiming ?? null,
+    measurement: session?.responseMeasurement?.measurement,
+    identity: JSON.stringify([
+      id,
+      session?.activeSessionPath,
+      session?.connectionGeneration,
+      session?.activityIdentityGeneration,
+    ]),
+    boundary: JSON.stringify([
+      session?.isConnected,
+      session?.isRunning,
+      session?.error,
+      Object.entries(session?.liveResponse?.tools ?? {})
+        .filter(([, status]) => status === "completed")
+        .map(([id]) => id)
+        .sort(),
+    ]),
+  };
 }
 
 export const selectPiToolExecutionForSession = createSelector(

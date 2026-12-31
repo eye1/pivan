@@ -33,7 +33,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
    checklist current work, trace history, `tech-spec.md` the applicable technical contract,
    and friction qualified process findings. With a spec, checklist + spec are the
    execution packet; without one use checklist, plan and trace. On resume read the
-   latest trace and every `Decision:` bullet (`rg -n '^- Decision:' <task>/trace.md`);
+   latest trace and every `Decision:` and `Correction:` bullet (`rg -n '^- (Decision|Correction):' <task>/trace.md`);
    each binds until a later one supersedes it. Open plan/wider docs for referenced
    rationale or a decision.
 4. Read the epic's `repos.json` in full when present. Retained task inputs and
@@ -53,7 +53,7 @@ Before publishing or recovering, read the [workspace-publish contract](https://g
 
 Use the selected workspace's `AGENTS.md` ticket boundary. Ignored build output, rerunning validation and mirroring unchanged material with approval do not in themselves need a task. For a repair discovered during diagnosis, stop at that boundary and use or ask for its owning task, or, in eligible sessions, offer a [prepared handoff](task-create.md#prepared-change-bookkeeping-delivery) for operator confirmation. Route harness improvements through [intake](task-create.md#where-improvements-belong), not inline. A task does not authorize bypassing a gate.
 
-A task-free request authorizes only the bounded action: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs [separate approval](#explicit-workspace-maintenance). See [Epic trace](../epic/assistant.md#epic-trace) for what epic assistants record.
+A task-free request authorizes only the bounded action: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs [separate approval](#explicit-workspace-maintenance). See [Decision log](../epic/assistant.md#decision-log) for what epic assistants log.
 
 ## Material scope changes require operator approval
 

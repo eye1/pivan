@@ -141,7 +141,7 @@ export function TaskCockpitTabs({
             checklistProgress,
             briefQuestions,
           });
-          const tooltip = waiting ?? cockpitTabTooltip(tab.id, hasAssignedTask);
+          const tooltip = waiting ?? cockpitTabTooltip(tab.id);
           return (
             <button
               key={tab.id}

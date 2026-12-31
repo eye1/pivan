@@ -61,7 +61,7 @@ Artifact capabilities expose only session snapshots, task-path resolution, file 
 and fact publication. Load reads Checklist, Trace, Friction, Plan, Tech Spec and Review concurrently.
 A missing checklist becomes empty text; other missing artifacts become null while
 retaining their paths. Refresh reads touched paths only, preserving old content on
-failure except Tech Spec, Review, epic Trace and Brief, whose failed reads clear the preview.
+failure except Tech Spec, Review, Decisions and Brief, whose failed reads clear the preview.
 Empty content is readable, distinct from missing content. No read operation has a
 file-write or navigation capability.
 
@@ -260,12 +260,13 @@ The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Review, Fr
 Smoke, Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
 edge when space permits; two-row packing and horizontal overflow keep it reachable.
 
-Unassigned sessions show only Session, Indicators and Debug, plus Trace for a live
-epic assistant session whose epic exists (`epicTracePathForSession`: effective role
-`epic` or `duty`, no assigned task, including resumed sessions through the same identity
-resolution). That Trace tab renders `epics/<epic>/trace.md` with the task trace view
-through the session's ordinary trace read and file-watcher refresh, so an append updates it in
-place, and shows "No epic trace entries yet" when the file is missing or deleted.
+Unassigned sessions show only Session, Indicators and Debug, plus Brief and Decisions
+when they apply. **Decisions**, after Brief, shows for a live epic assistant session
+whose epic exists (`decisionLogPathForSession`: effective role `epic` or `duty`, no
+assigned task, including resumed sessions through the same identity resolution). It
+renders `epics/<epic>/decisions.md` with the trace view through the session's ordinary
+trace read and file-watcher refresh, so an append updates it in place, and shows "No
+decisions yet" when the file is missing or deleted. Trace is task-only.
 
 **Brief**, immediately after Indicators, shows the one brief a live, unassigned epic
 assistant has [linked to its session](session-event-workflows.md#link-a-brief).

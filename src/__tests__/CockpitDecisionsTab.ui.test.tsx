@@ -32,9 +32,9 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
 const task = makeTaskSummary({ path: "/ws/epics/E0007-pivan/T0001-a" });
-const epicTracePath = "/ws/epics/E0007-repohub-gui/trace.md";
+const logPath = "/ws/epics/E0007-repohub-gui/decisions.md";
 const entry = (text: string) => `### 2026-12-11 09:30 — Checkpoint\n\n- ${text}\n`;
-const header = "← [epic](epic.md)\n\n# Trace — E0007 epic\n\n";
+const header = "← [epic](epic.md)\n\n# Decisions — E0007\n\n";
 
 let stop: (() => void) | undefined;
 let files: Map<string, string>;
@@ -88,40 +88,42 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("shows an empty epic Trace tab, then refreshes it when the epic trace is appended", async () => {
+it("shows an empty Decisions tab, then refreshes it when the decision log is appended", async () => {
   const store = setup();
-  store.dispatch(cockpitRailPanelSet("trace"));
+  store.dispatch(cockpitRailPanelSet("decisions"));
   renderWithProviders(<TaskCockpitPane />, { store });
   stop = await startFileWatcherListener(store.dispatch, store.getState);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(50);
   });
 
-  expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug", "Trace"]);
+  expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Decisions", "Debug"]);
   expect(document.querySelector(".task-cockpit-entry-preview")).toBeNull();
+  expect(screen.getByText("No decisions yet")).toBeTruthy();
 
   await act(async () => {
-    files.set(epicTracePath, header + entry("Handed the package to Sam."));
-    handlers.get("file-changed")!({ payload: { path: epicTracePath, kind: "modified" } });
+    files.set(logPath, header + entry("Handed the package to Sam."));
+    handlers.get("file-changed")!({ payload: { path: logPath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(600);
   });
   expect(screen.getByText(/Handed the package to Sam/)).toBeTruthy();
+  expect(screen.queryByText("Overview")).toBeNull();
   expect(store.getState().harness.liveCockpitSessionId).toBe(1);
-  expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("trace");
+  expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("decisions");
 
   await act(async () => {
-    files.delete(epicTracePath);
-    handlers.get("file-changed")!({ payload: { path: epicTracePath, kind: "deleted" } });
+    files.delete(logPath);
+    handlers.get("file-changed")!({ payload: { path: logPath, kind: "deleted" } });
     await vi.advanceTimersByTimeAsync(600);
   });
   expect(document.querySelector(".task-cockpit-entry-preview")).toBeNull();
 });
 
-it("reads an existing epic trace when the epic assistant becomes live", async () => {
-  files.set(epicTracePath, header + entry("Moved the repository."));
+it("reads an existing decision log when the epic assistant becomes live", async () => {
+  files.set(logPath, header + entry("Moved the repository."));
   const store = setup();
   store.dispatch(userLiveSessionChanged(2));
-  store.dispatch(cockpitRailPanelSet("trace"));
+  store.dispatch(cockpitRailPanelSet("decisions"));
   renderWithProviders(<TaskCockpitPane />, { store });
   expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug"]);
 
@@ -129,7 +131,7 @@ it("reads an existing epic trace when the epic assistant becomes live", async ()
     store.dispatch(userLiveSessionChanged(1));
     await vi.advanceTimersByTimeAsync(50);
   });
-  expect(cockpitTabLabels()).toContain("Trace");
+  expect(cockpitTabLabels()).toContain("Decisions");
   expect(screen.getByText(/Moved the repository/)).toBeTruthy();
 });
 
@@ -150,5 +152,5 @@ it("keeps plain and task sessions on their existing tabs", async () => {
   expect(cockpitTabLabels()).toEqual(
     expect.arrayContaining(["Session", "Indicators", "Plan", "Checklist", "Details", "Trace"]),
   );
-  expect(store.getState().sessions.byId[3]?.cockpitTracePath).not.toBe(epicTracePath);
+  expect(store.getState().sessions.byId[3]?.cockpitTracePath).not.toBe(logPath);
 });

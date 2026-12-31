@@ -22,6 +22,7 @@ import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 import type { EpicSummary } from "../types";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { CockpitSessionTiming } from "../features/cockpit/ui/CockpitSessionTiming";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { captureSessionTiming } from "../shared/piSessionTiming";
 import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
@@ -37,7 +38,7 @@ function RecoverySurface({ navigation = false }: { navigation?: boolean }) {
           statistics={session?.responseMeasurement?.measurement.callStatistics}
           cost={session?.sessionCost}
           usage={session?.sessionUsage}
-          timing={session?.sessionTiming}
+          timingView={<CockpitSessionTiming sessionId="survivor" />}
         />
       )}
     </>

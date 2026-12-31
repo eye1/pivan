@@ -2,6 +2,7 @@ const COCKPIT_TABS = [
   { id: "session", label: "Session", icon: "🤖" },
   { id: "general", label: "Indicators", icon: "📊" },
   { id: "brief", label: "Brief", icon: "📄" },
+  { id: "decisions", label: "Decisions", icon: "⚖️" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
@@ -20,6 +21,7 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   session: "AI conversation feed.",
   general: "Session cost, timing, tool calls, and files read.",
   brief: "The brief linked to this session.",
+  decisions: "Decisions made in this epic outside tasks, and your corrections.",
   plan: "Task’s implementation plan.",
   "tech-spec": "Task’s technical specification.",
   checklist: "Task’s progress.",
@@ -30,10 +32,8 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   trace: "Task’s work history. In most cases not intended for operator.",
 };
 
-export function cockpitTabTooltip(tab: CockpitTabId, hasAssignedTask: boolean) {
-  return tab === "trace" && !hasAssignedTask
-    ? "Epic’s operational log: decisions and work that no task or brief records."
-    : COCKPIT_TAB_TOOLTIPS[tab];
+export function cockpitTabTooltip(tab: CockpitTabId) {
+  return COCKPIT_TAB_TOOLTIPS[tab];
 }
 
 function compactGitCount(value: number | string | null): string | null {
@@ -90,7 +90,7 @@ export interface CockpitTabAvailability {
   friction: boolean;
   smoke: boolean;
   git: boolean;
-  epicTrace?: boolean;
+  decisions?: boolean;
   epicBrief?: boolean;
 }
 
@@ -101,7 +101,7 @@ export function deriveCockpitTabAvailability(input: {
   friction: CockpitContentState;
   smoke: CockpitContentState;
   hasTaskFeatureBranch: boolean;
-  hasEpicTrace?: boolean;
+  hasDecisionLog?: boolean;
   hasEpicBrief?: boolean;
 }): CockpitTabAvailability {
   const available = (state: CockpitContentState, tabId: CockpitTabId) =>
@@ -112,7 +112,7 @@ export function deriveCockpitTabAvailability(input: {
     friction: available(input.friction, "friction"),
     smoke: available(input.smoke, "smoke-screenshots"),
     git: input.hasTaskFeatureBranch,
-    epicTrace: input.hasEpicTrace ?? false,
+    decisions: input.hasDecisionLog ?? false,
     ...(input.hasEpicBrief ? { epicBrief: true } : {}),
   };
 }
@@ -125,10 +125,10 @@ export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssi
         tab.id === "general" ||
         tab.id === "ai" ||
         (tab.id === "brief" && availability.epicBrief === true) ||
-        (tab.id === "trace" && availability.epicTrace === true)
+        (tab.id === "decisions" && availability.decisions === true)
       );
     }
-    if (tab.id === "brief") return false;
+    if (tab.id === "brief" || tab.id === "decisions") return false;
     if (tab.id === "tech-spec") return availability.techSpec;
     if (tab.id === "review") return availability.review === true;
     if (tab.id === "friction") return availability.friction;

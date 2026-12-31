@@ -70,7 +70,9 @@ function sanitizeTraceIntro(intro: string) {
     .split("\n")
     .filter((line) => {
       const trimmed = line.trim();
-      return trimmed.length > 0 && !trimmed.startsWith("←") && !trimmed.startsWith("# Trace —");
+      return (
+        trimmed.length > 0 && !trimmed.startsWith("←") && !/^# (Trace|Decisions) —/.test(trimmed)
+      );
     })
     .join("\n")
     .trim();

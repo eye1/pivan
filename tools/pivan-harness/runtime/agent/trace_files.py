@@ -24,24 +24,39 @@ def workspace_root() -> Path:
 
 
 
-def _epic_trace_header(epic_directory: Path) -> str:
+def _decision_log_target(requested: Path, workspace: Path) -> tuple[Path, str | None]:
+    lexical = Path(os.path.normpath(requested))
+    epic_directory = _epic_root(lexical.parent, workspace)
+    if epic_directory is None:
+        raise TraceError(f"decisions.md belongs only at an epic root beside epic.md: {requested}")
+    target = epic_directory / "decisions.md"
+    exists = target.exists()
+    if target.is_symlink() or (exists and not target.is_file()):
+        raise TraceError(f"decision log is not a regular file: {requested}")
     epic_id = epic_directory.name.split("-", 1)[0]
-    return f"\u2190 [epic](epic.md)\n\n# Trace \u2014 {epic_id} epic\n\n"
+    header = None if exists else f"\u2190 [epic](epic.md)\n\n# Decisions \u2014 {epic_id}\n\n"
+    return target, header
 
 
-
-def _creatable_epic_directory(requested: Path, workspace: Path) -> Path | None:
-    epic_directory = requested.parent
-    if not EPIC_DIRECTORY.fullmatch(epic_directory.name) or epic_directory.is_symlink():
+def _epic_root(directory: Path, workspace: Path) -> Path | None:
+    if not EPIC_DIRECTORY.fullmatch(directory.name) or directory.is_symlink():
         return None
     try:
-        resolved = epic_directory.resolve(strict=True)
+        resolved = directory.resolve(strict=True)
     except OSError:
         return None
     if resolved.parent != workspace / "epics" or not (resolved / "epic.md").is_file():
         return None
     return resolved
 
+
+def _refuse_epic_root_trace(requested: Path, workspace: Path) -> None:
+    for path in (Path(os.path.normpath(requested)), requested.resolve()):
+        if (path.name == "trace.md" and EPIC_DIRECTORY.fullmatch(path.parent.name)
+                and path.parent.parent.resolve() == workspace / "epics"):
+            raise TraceError(
+                f"epic trace.md is retired; record epic decisions in {path.with_name('decisions.md')}"
+            )
 
 
 def _review_target(requested: Path, workspace: Path) -> tuple[Path, str | None]:
@@ -62,22 +77,18 @@ def _review_target(requested: Path, workspace: Path) -> tuple[Path, str | None]:
 
 def trace_path(raw_path: Path, workspace: Path) -> tuple[Path, str | None]:
     requested = raw_path.expanduser()
-    if requested.name not in {"trace.md", "review.md"}:
-        raise TraceError("target must be a file named trace.md or review.md")
+    if requested.name not in {"trace.md", "review.md", "decisions.md"}:
+        raise TraceError("target must be a file named trace.md, review.md or decisions.md")
     if not requested.is_absolute():
         requested = Path.cwd() / requested
     root = workspace.resolve(strict=True)
     if requested.name == "review.md":
         return _review_target(requested, root)
+    if requested.name == "decisions.md":
+        return _decision_log_target(requested, root)
+    _refuse_epic_root_trace(requested, root)
     if not requested.exists() and not requested.is_symlink():
-        lexical = Path(os.path.normpath(requested))
-        epic_directory = _creatable_epic_directory(lexical, root)
-        if epic_directory is not None:
-            return epic_directory / "trace.md", _epic_trace_header(epic_directory)
-        raise TraceError(
-            f"trace target does not exist: {raw_path} "
-            "(only an epic-root trace.md beside epic.md is created on first append)"
-        )
+        raise TraceError(f"trace target does not exist: {raw_path}")
     try:
         resolved = requested.resolve(strict=True)
     except OSError as exc:

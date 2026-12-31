@@ -48,7 +48,7 @@ def interrupted(stub, ws, mode):
             (ws / f"epics/{EPIC}/T0099-foreign").mkdir()
             (ws / f"epics/{EPIC}/T0099-foreign/trace.md").write_text("foreign operational state\n")
         if mode == "sync":
-            for name in ("T0099-foreign/trace.md", "T0099-foreign/plan.md", "trace.md", "notes.md"):
+            for name in ("T0099-foreign/trace.md", "T0099-foreign/plan.md", "decisions.md", "notes.md"):
                 path = ws / f"epics/{EPIC}" / name
                 path.parent.mkdir(exist_ok=True)
                 path.write_text("carried by the same sync commit\n")

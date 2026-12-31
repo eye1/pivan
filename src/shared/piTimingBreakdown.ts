@@ -1,4 +1,4 @@
-import { formatSessionElapsedMs } from "../../../shared/piSessionStatus";
+import { formatSessionElapsedMs } from "./piSessionStatus";
 
 export type TimingComponents = { model: number; tool: number; idle: number };
 

@@ -18,6 +18,7 @@ import {
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
 import { deriveSessionRangeElapsed } from "../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
 import { selectPiResponseMeasurementForSession } from "../features/session-interaction/state/piRpcSelectors";
@@ -50,14 +51,13 @@ describe("session statistics scalar projection", () => {
         statistics={fixture}
         cost={0.1}
         usage={{ input: 100, cacheRead: 300, cacheWrite: 100 }}
-        elapsed={{ ms: 125000, label: "2m 05s" }}
-        timing={{
-          totals: { idle: 78000, model: 3697600, tool: 999 },
-          phase: null,
-          boundaryAt: 1000,
-          modelPhase: null,
-          pendingIdle: null,
-        }}
+        timingView={
+          <CockpitTimingBreakdown
+            totals={{ idle: 78000, model: 3697600, tool: 999 }}
+            elapsed={{ ms: 125000, label: "2m 05s" }}
+            legendPercentages={false}
+          />
+        }
       />,
     );
     expect(metric("Avg first")).toBe("1s");
@@ -112,8 +112,13 @@ describe("session statistics scalar projection", () => {
     render(
       <CockpitCallStatistics
         statistics={statistics()}
-        timing={timing}
-        elapsed={elapsed}
+        timingView={
+          <CockpitTimingBreakdown
+            totals={timing.totals}
+            elapsed={elapsed}
+            legendPercentages={false}
+          />
+        }
         cost={0.21}
       />,
     );

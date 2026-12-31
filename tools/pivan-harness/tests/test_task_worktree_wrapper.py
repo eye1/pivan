@@ -265,35 +265,35 @@ def test_mixed_operational_fixture_smoke(fixture):
 
 
 @pytest.mark.parametrize("change", ["staged-add", "staged-edit", "unstaged-edit", "uncommitted-epic"])
-def test_epic_trace_setup_preserves_primary(fixture, change):
+def test_decision_log_setup_preserves_primary(fixture, change):
     repo, root, git, run, _ = fixture
     operational_workspace(repo, git)
     epic = "epics/E0011-new" if change == "uncommitted-epic" else "epics/E0010-fixture"
-    trace = f"{epic}/trace.md"
-    original = "# Epic trace\n"
+    log = f"{epic}/decisions.md"
+    original = "# Decisions\n"
     if change.endswith("-edit"):
-        write_raw(repo / trace, original)
-        git("add", trace)
-        git("commit", "-qm", "committed epic trace")
+        write_raw(repo / log, original)
+        git("add", log)
+        git("commit", "-qm", "committed decision log")
     if change == "uncommitted-epic":
         write_raw(repo / epic / "epic.md", "# New epic\n")
-    write_raw(repo / trace, original + "Run decision\n")
+    write_raw(repo / log, original + "Run decision\n")
     if change != "unstaged-edit":
-        git("add", trace)
+        git("add", log)
 
     before = primary_snapshot(repo, git)
-    result = run("--branch", "epic-trace")
+    result = run("--branch", "decision-log")
     assert primary_snapshot(repo, git) == before
     if change == "uncommitted-epic":
         assert result.returncode != 0
         assert not root.exists()
         return
     assert result.returncode == 0, result.stderr
-    feature_trace = root / "pivan/epic-trace" / trace
+    feature_log = root / "pivan/decision-log" / log
     if change == "staged-add":
-        assert not feature_trace.exists()
+        assert not feature_log.exists()
     else:
-        assert feature_trace.read_text() == original
+        assert feature_log.read_text() == original
 
 
 def classify_path(repo, name, status, committed_files):
