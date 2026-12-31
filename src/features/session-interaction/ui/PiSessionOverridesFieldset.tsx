@@ -188,11 +188,13 @@ export const PiSessionOverridesFieldset = forwardRef<
             : "Choose a model override first, or leave thinking unset for Pi/App Settings default."}
         </small>
       </div>
-      <p className="kanban-start-override-note" role="status">
-        {loadingChoices
-          ? "Loading Pi model/thinking choices…"
-          : "No override is selected by default; App Settings defaults still apply when unset."}
-      </p>
+      {loadingChoices || (!unsetModelLabel && !unsetThinkingLabel) ? (
+        <p className="kanban-start-override-note" role="status">
+          {loadingChoices
+            ? "Loading Pi model/thinking choices…"
+            : "No override is selected by default; App Settings defaults still apply when unset."}
+        </p>
+      ) : null}
       {selectedModel &&
       !models.some((model) => piModelValue(model) === piModelValue(selectedModel)) ? (
         <p className="kanban-start-override-warning">
