@@ -748,13 +748,13 @@
 
 .kanban-task-ci-time,
 .kanban-task-results-sessions > .pr-measurement-details > summary,
-.pr-measurement-details.change-size-summary > summary {
+.change-size-summary {
   font-size: 12px;
 }
 
 .kanban-task-ci-time strong,
 .kanban-task-results-sessions > .pr-measurement-details > summary strong,
-.pr-measurement-details.change-size-summary > summary strong {
+.change-size-summary strong {
   color: var(--text-heading);
   font-weight: 650;
   white-space: nowrap;
@@ -764,7 +764,12 @@
   white-space: nowrap;
 }
 
-.kanban-task-results > .pr-measurement-details .change-size-view {
+.kanban-change-size {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-change-size .change-size-view {
   max-width: none;
 }
 
@@ -1772,18 +1777,13 @@ summary.kanban-completion-row:focus-visible {
   content: "▾ ";
 }
 
-.pr-measurement-details.change-size-summary > summary {
-  position: relative;
+.change-size-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
-  padding-inline-start: 12px;
-}
-
-.pr-measurement-details.change-size-summary > summary::before {
-  position: absolute;
-  inset-inline-start: 0;
+  margin-top: 8px;
+  color: var(--text-soft);
 }
 
 .change-size-summary-total {
@@ -1792,7 +1792,7 @@ summary.kanban-completion-row:focus-visible {
   text-align: end;
 }
 
-.pr-measurement-details.change-size-summary .change-size-summary-total > strong {
+.change-size-summary .change-size-summary-total > strong {
   white-space: normal;
 }
 
@@ -1825,10 +1825,6 @@ summary.kanban-completion-row:focus-visible {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
-}
-
-.pr-measurement-details .change-size {
-  margin: 8px 0 0 12px;
 }
 
 .pr-ci-time-runs {
