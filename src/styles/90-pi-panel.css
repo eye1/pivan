@@ -203,7 +203,8 @@
   background: #22c55e;
 }
 
-.pi-status-dot.disconnected {
+.pi-status-dot.disconnected,
+.pi-status-dot.ended {
   background: var(--text-muted);
 }
 

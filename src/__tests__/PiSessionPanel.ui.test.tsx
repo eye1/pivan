@@ -298,29 +298,36 @@ describe("AI session panel presentation and mounted lifetimes", () => {
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 
-  it("projects row status from session facts and does not hide an error on disconnect", () => {
+  it("projects row status from session facts and does not hide an error on disconnect", async () => {
     const { store } = renderPiSessionPanel();
     registerRows(store, [taskRow]);
     const sid = taskRow.rpcSessionId;
     const actions = piRpcSlice.actions;
     act(() => {
       store.dispatch(actions.sessionConnecting(sid));
-      store.dispatch(actions.sessionConnected(sid));
     });
+    const textarea = await waitForActivePiTextarea();
     const tab = openSessions().getByRole("tab", { selected: true });
-    expect(tab).toHaveClass("pi-session-tab-status-idle");
-    for (const [action, label] of [
-      [null, "idle"],
-      [actions.turnRunning(sid), "running"],
-      [actions.turnIdle(sid), "idle"],
-      [actions.sessionDisconnected(sid), "disconnected"],
-      [actions.sessionError({ sessionId: sid, message: "failure" }), "error"],
-      [actions.sessionDisconnected(sid), "error"],
+    const statusText = () => document.querySelector(".pi-session.active .pi-status-text");
+    const failure = actions.sessionError({ sessionId: sid, message: "failure" });
+    for (const [action, label, placeholder] of [
+      [null, "connecting", "Connecting..."],
+      [failure, "error", "Connecting..."],
+      [actions.sessionConnected(sid), "idle", "Type a message for pi..."],
+      [actions.turnRunning(sid), "running", "Enter to queue · Option+Enter to steer"],
+      [actions.turnIdle(sid), "idle", "Type a message for pi..."],
+      [failure, "error", "Type a message for pi..."],
+      [actions.sessionDisconnected(sid), "ended", "Session ended"],
+      [failure, "ended", "Session ended"],
+      [actions.sessionConnecting(sid), "connecting", "Connecting..."],
     ] as const) {
       if (action) act(() => store.dispatch(action));
       expect(tab).toHaveAccessibleName(new RegExp(label + "$"));
+      if (label !== "idle") expect(statusText()).toHaveTextContent(label);
+      expect(textarea).toHaveAttribute("placeholder", placeholder);
+      if (label === "ended")
+        expect(document.querySelector(".pi-error-banner")).toHaveTextContent("failure");
     }
-    expect(document.querySelector(".pi-error-banner")).toHaveTextContent("failure");
   });
 
   it("disables the composer while selected history is restoring", async () => {

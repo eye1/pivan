@@ -91,6 +91,7 @@ export type PiRpcSessionState = ContextFacts &
     connectionGeneration?: number;
     toolBoundaryGuard?: PiToolBoundaryGuardState;
     isConnected: boolean;
+    ended?: boolean;
     isRestoringSession?: boolean;
     isRunning: boolean;
     pendingInputId?: string;
@@ -193,6 +194,7 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       if (!state.sessions[sid].isConnected) state.sessions[sid].sessionTiming = undefined;
       state.sessions[sid].isConnected = true;
+      state.sessions[sid].ended = false;
       state.sessions[sid].status = "connected";
       observeTiming(state.sessions[sid]);
       addActivity(state.sessions[sid], { type: "status", status: "connected", ts: Date.now() });
@@ -202,6 +204,7 @@ export const piRpcSlice = createSlice({
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       disconnectSession(state.sessions[sid]);
+      state.sessions[sid].ended = true;
       addActivity(state.sessions[sid], { type: "status", status: "disconnected", ts: Date.now() });
     },
 
