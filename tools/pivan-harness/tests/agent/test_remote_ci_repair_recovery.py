@@ -9,7 +9,6 @@ import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, create, AGENT
 from harness_kit import git, isolated_env, run
 from task_stub_git import CommandResult, StubError
-from test_remote_ci_protected_no_jobs import no_jobs
 
 
 def setup_creation(repair, incident, monkeypatch):
@@ -30,19 +29,19 @@ def refuse_before_allocation(repair, ws, task, selected):
 
 
 @pytest.mark.parametrize("retry", [False, True], ids=["new", "retry"])
-def test_concurrent_clicks_coalesce_one_publication_one_live_start_intent(repair, incident, monkeypatch, retry):
+def test_concurrent_repairs_coalesce_one_publication(repair, incident, monkeypatch, retry):
     ws, task, selected = setup_creation(repair, incident, monkeypatch)
     if retry:
         assert refuse_before_allocation(repair, ws, task, selected)["retryable"] is True
     context = multiprocessing.get_context("fork"); queue = context.Queue()
-    def click(): queue.put(create(repair, ws, task, selected, "create-and-start"))
-    children = [context.Process(target=click) for _ in range(2)]
+    def request(): queue.put(create(repair, ws, task, selected))
+    children = [context.Process(target=request) for _ in range(2)]
     for child in children: child.start()
     results = [queue.get(timeout=30) for _ in children]
     for child in children:
         child.join(30); assert child.exitcode == 0
     assert len({value["taskPath"] for value in results}) == 1
-    assert sorted(value["start"]["state"] for value in results) == ["authorized", "uncertain"]
+    assert [value["start"]["state"] for value in results] == ["not-requested"] * 2
     assert sorted(value["replayed"] for value in results) == [False, True]
     assert len(list(task.parent.glob("T*"))) == 2
 
@@ -132,19 +131,19 @@ def test_crash_or_effect_records_replay_without_reallocating(repair, incident, m
     if point == "crash-before-allocation":
         with mock.patch.object(repair.TaskStubPublication, "publish_with_retries", side_effect=KeyboardInterrupt):
             with pytest.raises(KeyboardInterrupt):
-                create(repair, ws, task, selected, "create-and-start")
+                create(repair, ws, task, selected)
         path, = (ws / ".git/pivan-remote-ci-repairs").glob("*.json")
         crash = json.loads(path.read_text())
         assert crash["start"]["state"] == "not-requested" and "error" not in crash
         key = crash["key"]
     else:
         with mock.patch.object(repair.RepairPacket, "expand", side_effect=RuntimeError("interrupted after bind")):
-            first = create(repair, ws, task, selected, "create-and-start")
+            first = create(repair, ws, task, selected)
         assert first["publication"]["state"] == "uncertain" and "retryable" not in first
         key = first["key"]
     identities = sorted(str(path) for path in task.parent.glob("T*"))
-    again = create(repair, ws, task, selected, "create-and-start")
-    assert again["key"] == key and again["start"]["state"] != "authorized"
+    again = create(repair, ws, task, selected)
+    assert again["key"] == key
     assert again["replayed"] and "retryable" not in again
     assert sorted(str(path) for path in task.parent.glob("T*")) == identities
 
@@ -157,65 +156,14 @@ def test_pending_push_reconciles_same_identity_without_push_or_start_replay(repa
             pushes.append(args); return CommandResult(args, 1, "", "fixture push refusal")
         return actual_run(self, args, **kwargs)
     with mock.patch.object(publisher, "run", new=refused):
-        first = create(repair, ws, task, selected, "create-and-start")
-        again = create(repair, ws, task, selected, "create-and-start")
+        first = create(repair, ws, task, selected)
+        again = create(repair, ws, task, selected)
     assert first["publication"]["state"] == "pending", first
     assert again["taskPath"] == first["taskPath"] and len(pushes) == 1
     git(ws, "push", "origin", "HEAD:main")
-    recovered = create(repair, ws, task, selected, "create-and-start")
+    recovered = create(repair, ws, task, selected)
     assert recovered["taskPath"] == first["taskPath"] and recovered["publication"]["state"] == "published"
-    assert recovered["start"]["state"] != "authorized" and len(list(task.parent.glob("T*"))) == 2
-
-
-@pytest.mark.parametrize("provider_query", [provider, no_jobs], ids=["jobs", "no-jobs"])
-@pytest.mark.parametrize("refusal", [None, "directory", "repair-stop", "repair-pause", "session", "recovered", "epic", "catalog"])
-def test_exact_native_start_once_with_fresh_failure_destination_and_controls(repair, incident, monkeypatch, refusal, provider_query):
-    ws, original, _ = incident
-    selected = inspect(repair, ws, original, query=provider_query)["selection"]
-    result = create(repair, ws, original, selected, "create-and-start", query=provider_query)
-    assert result["start"]["state"] == "authorized", result
-    task = Path(result["taskPath"]); config_path = task / "kanban.json"; config = json.loads(config_path.read_text())
-    config["scheduler"] = {"runId": "fixture-run", "piSession": "kanban-task-fixture-run", "piSessionPath": str(ws / "worker.jsonl")}
-    if refusal == "directory":
-        task.rename(task.with_name(task.name + "-retained"))
-        import shutil
-        shutil.copytree(task.with_name(task.name + "-retained"), task)
-    if refusal == "repair-stop": config["scheduler"]["stopRequested"] = True
-    if refusal == "repair-pause": config["scheduler"]["pauseRequested"] = True
-    if refusal == "session": config["scheduler"]["piSession"] = "foreign-worker"
-    if refusal == "epic": (original.parent / "epic.md").write_text("**Status:** ❌ Cancelled\n")
-    if refusal == "catalog": (original.parent / "repos.json").write_text("# Changed catalog\n")
-    config_path.write_text(json.dumps(config))
-    def current(args):
-        value = provider_query(args)
-        if refusal == "recovered" and args[1].endswith("/actions/runs/100"): value["conclusion"] = "success"
-        return value
-    begin = lambda: repair.begin_start(ws, result["key"], str(task), "kanban-task-fixture-run", str(ws / "worker.jsonl"), query=current)
-    if refusal:
-        with pytest.raises((ValueError, RuntimeError)): begin()
-    else:
-        assert begin()["status"] == "committed"
-    with pytest.raises(ValueError, match="consumed|unbound"): begin()
-    assert not (ws / "worker.jsonl").exists()
-
-
-def test_recovery_after_publication_retains_task_without_live_start(repair, incident):
-    ws, original, _ = incident
-    selection = inspect(repair, ws, original)["selection"]
-    publisher = repair.TaskStubPublication; actual = publisher.publish_with_retries; published = []
-    def publish(*args, **kwargs):
-        value = actual(*args, **kwargs); published.append(value); return value
-    def query(args):
-        value = provider(args)
-        if published and args[1].endswith("/actions/runs/100"): value["conclusion"] = "success"
-        return value
-    with mock.patch.object(publisher, "publish_with_retries", new=publish):
-        result = create(repair, ws, original, selection, "create-and-start", query=query)
-    assert result["publication"]["state"] == "published" and result["start"]["state"] == "refused"
-    assert Path(result["taskPath"]).is_dir() and len(list(original.parent.glob("T*"))) == 2
-    assert "retryable" not in result
-    replay = create(repair, ws, original, selection, "create-and-start")
-    assert replay["start"]["state"] == "refused" and replay["replayed"] and "retryable" not in replay
+    assert len(list(task.parent.glob("T*"))) == 2
 
 
 def test_cancelled_destination_refuses_before_allocation(repair, incident):
@@ -223,7 +171,7 @@ def test_cancelled_destination_refuses_before_allocation(repair, incident):
     selected = inspect(repair, ws, task)["selection"]
     (task.parent / "epic.md").write_text("**Status:** ❌ Cancelled\n")
     with pytest.raises(ValueError, match="status"):
-        create(repair, ws, task, selected, "create-and-start")
+        create(repair, ws, task, selected)
     assert len(list(task.parent.glob("T*"))) == 1
 
 

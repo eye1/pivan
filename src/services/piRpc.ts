@@ -51,7 +51,6 @@ export function piRpcStartSession(
     taskGuidanceRole?: "guided-create" | "task-worker";
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
-    repairStartKey?: string;
     taskStartClaim?: { sessionId: string; requestId: string };
     creatorClaim?: { sessionId: string; requestId: string };
     dutyEpicId?: string;
@@ -70,13 +69,11 @@ export function piRpcStartSession(
     ...(options?.successorRequestId ||
     options?.taskStartClaim ||
     options?.creatorClaim ||
-    options?.repairStartKey ||
     options?.dutyEpicId ||
     options?.holdForModel
       ? {
           startAuthority: {
             successorRequestId: options.successorRequestId,
-            repairStartKey: options.repairStartKey,
             taskStartClaim: options.taskStartClaim,
             creatorClaim: options.creatorClaim,
             dutyEpicId: options.dutyEpicId,

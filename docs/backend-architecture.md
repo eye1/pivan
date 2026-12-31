@@ -525,7 +525,7 @@ channels and scheduling follow the capability-pair rules, including `workspace_o
 Spawn rechecks the live claim through the native seam below, not through command
 transport.
 
-See the [command contract](../src-tauri/command-contract.json) for exact registration and wire names. Snapshot requests may omit the picker argument to use the default. Old task-bound repair inputs cannot authorize [protected-run repair](monitoring-workflows.md#explicit-remote-ci-repair).
+See the [command contract](../src-tauri/command-contract.json) for exact registration and wire names. Snapshot requests may omit the picker argument to use the default. Old task-bound repair inputs cannot authorize [protected-run repair](monitoring-workflows.md#remote-ci-repair-tasks).
 
 For Git-sync refusal, follow registration → `transport::git::sync_workspace_on_pi_start`
 → `git_ops` admission → `git_sync::execution` and domain paths. Core tests explain

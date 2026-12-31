@@ -185,6 +185,8 @@ fn repair_destinations_require_verified_agreement_and_separate_bounded_diagnosti
         ),
         ("availableEpics", json!([])),
         ("epics", json!([epic, epic])),
+        ("scope", Value::Null),
+        ("selection", Value::Null),
     ] {
         let mut damaged = value.clone();
         damaged[key] = replacement;

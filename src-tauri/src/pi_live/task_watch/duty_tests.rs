@@ -400,6 +400,64 @@ fn run_item(run_id: u64, task: Option<String>) -> RunItem {
     }
 }
 
+fn install_declined_run_fixture(world: &World) {
+    let helper = world.workspace.join(".test-bin/pivan-harness");
+    fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    fs::write(
+        &helper,
+        r###"#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+request = json.load(sys.stdin)
+workspace = Path.cwd()
+effects = []
+if request["operation"] == "remote-ci.run-facts":
+    query = json.loads(request["payload"]["query"])
+    result = {"epics": {epic: {"repositories": ["example/source"]} for epic in query["epics"]},
+              "runs": [{**run, "repair": None, "declined": "One-off"} for run in query["runs"]]}
+elif request["operation"] == "remote-ci.repair-inspect":
+    epics = [{"path": str(workspace / "epics/E0001-demo"), "label": "E0001-demo"}]
+    result = {"runId": 100, "attempt": 1, "headSha": "a" * 40, "scope": "protected-run-v2",
+              "selection": "complete-run", "epics": epics, "availableEpics": epics,
+              "destinationDiagnostics": [],
+              "failures": [{"jobId": 7, "name": "tests", "jobUrl": "canonical", "conclusion": "failure"}]}
+else:
+    assert request["operation"] == "remote-ci.repair-create", request["operation"]
+    task = workspace / "epics/E0001-demo/T0002-repair"
+    task.mkdir()
+    (task / "checklist.md").write_text("## Status: \U0001F7E1 Not started\n")
+    result = {"key": "a" * 64, "taskPath": str(task), "publication": {"state": "published"},
+              "start": {"state": "not-requested"}, "nextAction": "Start it"}
+    effects = ["exact-task-publication"]
+print(json.dumps({"version": 1, "id": request["id"], "operation": request["operation"],
+                  "ok": True, "result": result, "effects": effects, "error": None}))
+"###,
+    )
+    .unwrap();
+    fs::set_permissions(&helper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn a_declined_run_is_no_open_work_but_a_requested_repair_takes_it() {
+    let _env = env_guard();
+    let mut world = World::new();
+    world.duty();
+    install_declined_run_fixture(&world);
+    crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100)]);
+    assert!(runs::items(&world.name, EPIC).0.is_empty());
+
+    let decide =
+        |run_id, action| decide_run(world.app.handle(), &world.state.0, "duty", run_id, action);
+    let refused = |run_id, action| decide(run_id, action).unwrap_err();
+    assert!(refused(100, RunAction::Decline("Again".into())).contains("not an open duty item"));
+    assert!(refused(99, RunAction::Repair).contains("not an open duty item"));
+
+    let receipt = decide(100, RunAction::Repair).unwrap();
+    let task = world.workspace.join("epics/E0001-demo/T0002-repair");
+    assert_eq!(receipt["task"], task.to_str().unwrap());
+    assert!(world.watches("duty", "epics/E0001-demo/T0002-repair"));
+}
+
 #[test]
 fn a_later_failed_run_notifies_once_and_its_repair_task_may_start() {
     let _env = env_guard();

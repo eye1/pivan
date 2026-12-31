@@ -868,12 +868,11 @@ describe("Kanban Start/Resume application contracts", () => {
       expect(f.events.filter((e) => e === "input")).toHaveLength(1);
     },
   );
-  it("stops CI repair on the same refused-model path as board Start", async () => {
+  it("stops on a refused model before any thinking change or input", async () => {
     const f = fixture("setExplicitModel:1");
     await expect(
       f.workflow.start({
         task: f.task,
-        repairStartKey: "fixture-repair",
         sessionOverrides: { model: { provider: "requested", id: "model" }, thinkingLevel: "high" },
       }),
     ).rejects.toContain("set requested model");

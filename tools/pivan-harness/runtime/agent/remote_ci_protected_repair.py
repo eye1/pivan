@@ -218,7 +218,7 @@ def epics(workspace, repository, base):
             diagnostics.append({"epicPath": str(epic), "label": name,
                 "kind": "setup-required" if matched else "unavailable",
                 "message": (reason + "Configure or reconcile this epic's repository/base CI and source clone setup."
-                            if matched else "Verification unavailable. Check this epic's catalog and source setup, then refresh Repair.")})
+                            if matched else "Verification unavailable. Check this epic's catalog and source setup, then repeat the repair.")})
             continue
         candidates.append({"path": str(epic), "label": name})
         destinations[str(epic)] = destination

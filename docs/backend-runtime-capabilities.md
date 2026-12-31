@@ -200,7 +200,7 @@ own their private binding and outcome records.
   exposes observations only. Native code owns receipt reads, kernel origin
   ownership, retention, acknowledgment and projection cache. Historical projection
   does not rewrite the receipt or its original Git object path.
-- **Readiness:** `task.ready-verify` checks the minimal target files and canonical directory identity for ordinary Start, Repair and continuation. Optional plan/trace/spec/INDEX are not consumed or hashed. Guided creation records [Autostart](guided-publication-events.md#autostart-authority) in the native watch store, not in a helper-writable request. It does not launch a worker.
+- **Readiness:** `task.ready-verify` checks the minimal target files and canonical directory identity for ordinary Start and continuation. Optional plan/trace/spec/INDEX are not consumed or hashed. Guided creation records [Autostart](guided-publication-events.md#autostart-authority) in the native watch store, not in a helper-writable request. It does not launch a worker.
 - **Start/Resume:** `Channel` bounds native chat references and owns attempts.
   The Pi registry lends coordinator scope without giving this adapter control of the permission.
   Application validates provenance and fresh directory identity, applies the

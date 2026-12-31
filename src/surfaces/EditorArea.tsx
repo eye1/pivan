@@ -44,7 +44,6 @@ import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessi
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { BackgroundTaskStartsIndicator } from "../features/kanban/ui/BackgroundTaskStartsIndicator";
-import { useRemoteCiRepair } from "../app/useRemoteCiRepair";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import {
@@ -55,7 +54,6 @@ import {
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 
 export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanban> }) {
-  const repairRemoteCi = useRemoteCiRepair();
   const dispatch = useAppDispatch();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const { showAbout, setShowAbout } = useEditorAbout();
@@ -352,8 +350,6 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               snapshot={remoteCiMonitorSnapshot}
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
-              onRepair={repairRemoteCi.onRepair}
-              isRepairRunning={repairRemoteCi.isRepairRunning}
             />
             <BackgroundTaskStartsIndicator />
             <KeepAwakeButton />

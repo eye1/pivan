@@ -14,13 +14,12 @@ RPC_FIXTURES = {
     "task-created": ("task_created_rpc_driver.py", TASK_MARKER),
     "guided-creator": ("task_ready_rpc_driver.py", TASK_MARKER),
     "task-create-session": ("task_create_session_rpc_driver.py", TASK_MARKER),
-    "remote-ci-repair": ("task_ready_rpc_driver.py", TASK_MARKER),
     "duty-failed-ci": ("duty_session_rpc_driver.py", TASK_MARKER),
     "task-start-selection": ("task_successor_rpc_driver.py", TASK_MARKER),
     "questionnaire-link": ("questionnaire_link_rpc_driver.py", "# Disposable questionnaire-link smoke\n"),
     "duty-session": ("duty_session_rpc_driver.py", "# Disposable duty-session smoke\n"),
 }
-REPAIR_PROVIDER_FIXTURES = {"remote-ci-repair": (), "duty-failed-ci": ("--live",)}
+REPAIR_PROVIDER_FIXTURES = {"duty-failed-ci": ("--live",)}
 GIT_PUBLISHING_RPC_FIXTURES = frozenset({"task-created", "guided-creator", "task-create-session"}) | set(REPAIR_PROVIDER_FIXTURES)
 TASK_FINISHING_RPC_FIXTURES = frozenset({"simple-kanban", "task-created", "task-start-selection"})
 DUTY_NEVER_DUE_MS = 4_102_444_800_000
