@@ -104,9 +104,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     [selectedModel, thinkingChoice],
   );
 
-  const fieldsetClassName = ["kanban-pushback-fields", "kanban-start-overrides", className]
-    .filter(Boolean)
-    .join(" ");
+  const fieldsetClassName = ["kanban-start-overrides", className].filter(Boolean).join(" ");
 
   const unsetModelLabel = defaultModel ? `Default: ${formatPiModelLabel(defaultModel)}` : null;
   const unsetThinkingLabel = defaultThinking ? `Default: ${defaultThinking}` : null;
