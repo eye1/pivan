@@ -19,7 +19,7 @@ fn projection_reads_only_the_requested_workspace_and_refuses_invalid_storage() {
     })
     .unwrap();
     assert_eq!(
-        to_value(read_from(&path, &workspace).unwrap()).unwrap(),
+        to_value(read_from(&path, &workspace, &HashMap::new()).unwrap()).unwrap(),
         json!({"creators": [], "tasks": [{
             "task": "epics/E0001-demo/T0001-task",
             "createdBy": null,
@@ -27,11 +27,11 @@ fn projection_reads_only_the_requested_workspace_and_refuses_invalid_storage() {
         }]})
     );
     assert_eq!(
-        to_value(read_from(&path, &root.path().join("other")).unwrap()).unwrap(),
+        to_value(read_from(&path, &root.path().join("other"), &HashMap::new()).unwrap()).unwrap(),
         json!({"creators": [], "tasks": []})
     );
     std::fs::write(&path, b"invalid data").unwrap();
-    assert!(read_from(&path, &workspace).is_err());
+    assert!(read_from(&path, &workspace, &HashMap::new()).is_err());
 }
 
 #[test]
@@ -47,8 +47,8 @@ fn successful_update_hints_once_after_store_is_readable_and_refused_update_does_
     app.listen("pi-rpc:session-relations-changed", move |event| {
         assert_eq!(event.payload(), "null");
         assert_eq!(
-            to_value(read_from(&read_path, &read_workspace).unwrap()).unwrap()["tasks"][0]
-                ["watchers"],
+            to_value(read_from(&read_path, &read_workspace, &HashMap::new()).unwrap()).unwrap()
+                ["tasks"][0]["watchers"],
             json!(["watcher"])
         );
         observed.fetch_add(1, Ordering::SeqCst);

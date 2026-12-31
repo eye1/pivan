@@ -71,6 +71,28 @@ describe("session tree parent candidates", () => {
     expect([...sessionTreeParents(tabs, links, workspace)]).toEqual(expected);
   });
 
+  it("groups planner, worker and reviewer with Duty during a handoff, otherwise with the creator", () => {
+    const planner = tab("planner", task);
+    const reviewer = tab("reviewer", task);
+    const duty = tab("duty");
+    const tabs = [planner, child, reviewer, owner, watcher, duty];
+    const fallback = relations("/owner", ["/watcher", "/duty"]);
+    const handed = {
+      ...fallback,
+      tasks: fallback.tasks.map((link) => ({ ...link, dutyCoordinator: "/duty" })),
+    };
+    const grouped = (parent: string) => ["planner", "child", "reviewer"].map((id) => [id, parent]);
+    expect([...sessionTreeParents(tabs, handed, workspace)]).toEqual(grouped("duty"));
+    expect([
+      ...sessionTreeParents(
+        tabs.filter((tab) => tab !== duty),
+        handed,
+        workspace,
+      ),
+    ]).toEqual(grouped("owner"));
+    expect([...sessionTreeParents(tabs, fallback, workspace)]).toEqual(grouped("owner"));
+  });
+
   it("returns children to their groups while their coordinator is closed and rejoins on exact transcript Resume", () => {
     const links = relations("/owner");
     expect([...sessionTreeParents([child], links, workspace)]).toEqual([]);

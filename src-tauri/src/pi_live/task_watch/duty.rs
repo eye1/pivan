@@ -591,6 +591,7 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Opti
     }
     if let Some(handle) = handles.get_mut(sid) {
         handle.task_watch.duty = Some(Box::new(duty));
+        super::relations::notify();
     }
 }
 

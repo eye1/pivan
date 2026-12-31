@@ -200,6 +200,22 @@ fn delegated(world: &mut World, caller: &str, autostart: bool) {
     });
 }
 
+fn duty_coordinator(world: &World) -> Value {
+    let relations = super::super::super::relations::read_from(
+        &world.store(),
+        &world.workspace,
+        &world.handles(),
+    )
+    .unwrap();
+    serde_json::to_value(relations).unwrap()["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["task"] == NEXT)
+        .unwrap()["dutyCoordinator"]
+        .clone()
+}
+
 fn hand_to_duty(world: &World) {
     store::update(&world.store(), &world.name, |w| {
         w.subscribe(NEXT, "/duty.jsonl")
@@ -270,18 +286,31 @@ fn only_duty_hears_of_an_autostart_ticket_while_it_has_it() {
     delegated(&mut world, CALLER, true);
     planner_on_published_task(&mut world);
     assert_eq!(heard(&world, "planner"), BTreeSet::from(["caller"]));
+    assert!(duty_coordinator(&world).is_null());
 
     hand_to_duty(&world);
+    assert_eq!(duty_coordinator(&world), "/duty.jsonl");
     for source in ["planner", "worker", "reviewer"] {
         assert_eq!(heard(&world, source), BTreeSet::from(["duty"]), "{source}");
     }
     world.switch(false);
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
+    assert_eq!(duty_coordinator(&world), "/duty.jsonl");
     world.handles().remove("caller");
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
 
+    store::update(&world.store(), &world.name, |w| {
+        assert!(w.unsubscribe(NEXT, "/duty.jsonl"));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller"]));
+    assert!(duty_coordinator(&world).is_null());
+
+    hand_to_duty(&world);
     world.handles().remove("duty");
-    assert!(heard(&world, "worker").contains("caller"));
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+    assert!(duty_coordinator(&world).is_null());
 }
 
 #[test]
@@ -338,6 +367,7 @@ fn a_ticket_without_autostart_reports_to_both() {
     delegated(&mut world, CALLER, false);
     hand_to_duty(&world);
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+    assert!(duty_coordinator(&world).is_null());
 }
 
 #[test]
@@ -345,9 +375,11 @@ fn a_session_that_subscribed_itself_keeps_its_reports() {
     let _env = env_guard();
     let mut world = World::new();
     delegated(&mut world, CALLER, true);
-    subscribe(&world, CALLER);
     hand_to_duty(&world);
+    assert_eq!(duty_coordinator(&world), "/duty.jsonl");
+    subscribe(&world, CALLER);
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+    assert!(duty_coordinator(&world).is_null());
 }
 
 #[test]
@@ -369,8 +401,10 @@ fn an_epic_assistant_keeps_its_reports_with_its_tab_open_or_closed() {
     });
     hand_to_duty(&world);
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+    assert!(duty_coordinator(&world).is_null());
 
     world.handles().remove("caller");
+    assert!(duty_coordinator(&world).is_null());
     heard(&world, "worker");
     let pending = store::read(&world.store(), &world.name, |w| {
         w.pending(&transcript).len()
