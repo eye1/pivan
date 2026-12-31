@@ -557,8 +557,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 27019,
-      "reason": "Verify bounded synthetic chart-hover movement and hit-tested mouse presses alongside existing bridge interaction coverage."
+      "bytes": 27562,
+      "reason": "Verify bubbling MouseEvent hover and leave delivery alongside existing pointer and rejected-event coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
