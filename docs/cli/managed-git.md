@@ -471,7 +471,9 @@ See also [Workspace publication outcomes and recovery](#workspace-publication-ou
 ## Workspace publication outcomes and recovery
 
 `workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped. JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
-`indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
+`indexReconciled`, `remote`, `ref`, `failure` and `nextAction`. Successful
+`published` and `no-op` results carry `operationCount`; `pending`, `local`,
+`unknown` and `refused` retain `operationIds` for diagnosis and recovery:
 
 - `no-op`: no commit/push created. `pathProvenance` lists each selected path's
   last-changing historical `commit` (full SHA), `subject` and `remoteConfirmed`;

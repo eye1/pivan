@@ -50,7 +50,7 @@ def test_copied_cli_publishes_exact_selection_preserves_modes_staging_and_bytes(
     assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
     assert (root / "unrelated.md").read_text() == "foreign unstaged\n"
     assert (root / "untracked.md").read_text() == "foreign new\n"
-    assert data["operationIds"]
+    assert data["operationCount"] > 0 and "operationIds" not in data
     assert git(root, "rev-parse", "HEAD").decode() == commit
 
 
@@ -103,6 +103,7 @@ def test_noop_reports_each_path_history_without_effects(repository):
     arguments = [value for path in paths for value in ("--path=" + path,)]
     result, data = invoke(root, "--message", "No change", *arguments)
     assert result.returncode == 0 and data["state"] == "no-op", data
+    assert data["operationCount"] > 0 and "operationIds" not in data
     assert data["commit"] is None and not any(data[key] for key in ("localCreated", "pushAttempted", "indexReconciled"))
     assert data["pathProvenance"] == [
         {"path": REF, "commit": first, "subject": "first change", "remoteConfirmed": True},

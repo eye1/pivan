@@ -4,6 +4,12 @@
 
 Read this page when a task needs disposable Kanban metadata or deterministic session content without a provider. Use the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](screenshots.md#smoke-evidence-contract).
 
+## Open assistant and task sessions
+
+In a disposable app with a suitable RPC fixture, click `button[aria-label="New AI Session"]`, choose the epic assistant and click `.new-pi-session-mode-actions .primary-button`. Wait for the assistant row in `.pi-sessions-sidebar-surface` before sending input.
+
+For a fixture task, open `button[aria-label="Open Kanban board"]`, find its card, and click its `button[title="Start one AI session for this task."]`. Verify the task ID in `.kanban-start-dialog`, then click `.kanban-start-action-pair button[type="submit"]`. Wait for that task's sidebar row. The footer selectors avoid confusing these buttons with other dialog actions. These synthetic interactions do not prove a real provider ran.
+
 ## Kanban metadata for disposable fixtures
 
 From the source checkout, copy the [schema-v1 example](kanban-fixture.example.json) next to the fixture task's `checklist.md`. Set `FIXTURE` to the absolute disposable workspace path; replace `E9999-fixture` and `T0001-comparison` with your epic and task folder names, and match the task ID and epic in the checklist. The example is passive (`scheduler: null`), so there is no session task path to set.
