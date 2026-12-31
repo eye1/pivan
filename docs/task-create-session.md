@@ -13,7 +13,7 @@ receipts, naming/association and verification. The planner never starts implemen
 pivan-harness task-create-session --questionnaire --omit planning-model
 ```
 
-Send the helper's fenced JSON questionnaire and wait for answers. Repeat `--omit planning-model` and `--omit autostart` for choices already stated. It asks for the planning model and, when Duty is on or unknown, whether Autostart is allowed. No remaining choices means empty stdout. The planning row uses confirmed models from tasks used in this workspace in the last seven days, plus App default and Other. It uses the existing summary cache rather than scanning transcripts. Catalog or cache failures report a brief diagnostic on stderr and never guess a model.
+Send the helper's fenced JSON questionnaire and wait for answers. Repeat `--omit planning-model` and `--omit autostart` for choices already stated. It asks for the planning model and whether Autostart is allowed. No remaining choices means empty stdout. The planning row uses confirmed models from tasks used in this workspace in the last seven days, plus App default and Other. It uses the existing summary cache rather than scanning transcripts. Catalog or cache failures report a brief diagnostic on stderr and never guess a model.
 
 App default omits `planningOverrides.model`; a confirmed ref supplies it. Autostart **Yes** sends `autostartImplementation: true`; **No** or no choice sends false. Ask for a valid ref if Other is rejected. Questionnaire mode submits nothing and cannot be combined with `--input`, `--observe` or `--request-id`.
 

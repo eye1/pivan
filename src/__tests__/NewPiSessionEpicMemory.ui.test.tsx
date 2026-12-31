@@ -19,11 +19,6 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableModelsSnapshot: vi.fn().mockResolvedValue({ models: [] }),
 }));
 
-vi.mock("../services/duty", () => ({
-  readDuty: vi.fn(async () => true),
-  listenDutyChanged: vi.fn(async () => () => undefined),
-}));
-
 vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
   listEpicTaskTemplates: vi.fn().mockResolvedValue({ templates: [], diagnostics: [] }),
 }));
@@ -311,10 +306,10 @@ describe("New AI Session epic memory", () => {
     await screen.findByText("No recent AI sessions are available to resume.");
   });
 
-  it("hides footer autostart without a workspace", () => {
+  it("disables footer autostart without a workspace", () => {
     setup(null);
     switchMode("Create task");
-    expect(screen.queryByRole("button", { name: "Autostart implementation" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Autostart implementation" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
   });
 

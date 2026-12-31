@@ -44,7 +44,7 @@ interface SavedCheckboxSettingProps {
   write: (enabled: boolean) => Promise<boolean>;
 }
 
-export function SavedCheckboxSetting({
+function SavedCheckboxSetting({
   label,
   descriptionId,
   description,

@@ -433,8 +433,7 @@ A [duty session](session-event-workflows.md#duty) may create and start the
 is needed. The report then shows `No repair needed: <reason>` below that run's
 link and Repair button, also in Copy. It appears when the decision is recorded,
 without waiting for the next check, and lasts until a newer attempt or a repair
-task replaces it. It shows whether or not Duty is still on, and Repair stays
-enabled.
+task replaces it. Repair stays enabled.
 
 ## Explicit Remote CI Repair
 

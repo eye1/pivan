@@ -35,7 +35,7 @@ fn on_duty(handles: &Handles, workspace: &str, epic: &str) -> Option<String> {
 }
 
 pub(super) fn picked_up(workspace: &str, care: &Care) -> bool {
-    crate::duty::on_since(workspace).is_some_and(|since| care.since_ms > since)
+    care.since_ms > crate::duty::cutoff(workspace)
 }
 
 fn live<'a>(

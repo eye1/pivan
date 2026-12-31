@@ -1,14 +1,8 @@
-import pytest
 from task_create_questionnaire import build_questionnaire
 
 
 def ids(block):
     return [question["id"] for question in block["questions"]] if block else []
-
-
-@pytest.mark.parametrize("duty_on,expected", [(True, ["planningModel", "autostart"]), (False, ["planningModel"]), (None, ["planningModel", "autostart"])])
-def test_autostart_question_depends_on_known_duty_state(duty_on, expected):
-    assert ids(build_questionnaire([], duty_on=duty_on)) == expected
 
 
 def test_model_choices_offer_default_and_distinct_live_refs():
@@ -26,7 +20,6 @@ def test_model_choices_offer_default_and_distinct_live_refs():
 
 def test_stated_choices_do_not_repeat():
     assert build_questionnaire([], omitted=["planning-model", "autostart"]) is None
-    assert build_questionnaire([], omitted=["planning-model"], duty_on=False) is None
-    row, = build_questionnaire([], omitted=["planning-model"], duty_on=True)["questions"]
+    row, = build_questionnaire([], omitted=["planning-model"])["questions"]
     assert row["id"] == "autostart"
     assert [option["value"] for option in row["options"]] == ["yes", "no"]

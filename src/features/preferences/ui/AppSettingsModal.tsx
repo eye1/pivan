@@ -30,7 +30,6 @@ import {
   NeedsYouNotificationSetting,
   SpeakNotificationsSetting,
 } from "./NeedsYouNotificationSetting";
-import { DutySetting } from "./DutySetting";
 import { AiSessionDefaultGroups } from "./AiSessionDefaultGroups";
 import { formatPiModelLabel } from "../../../shared/piModel";
 
@@ -274,7 +273,6 @@ export function AppSettingsModal({
                 onChange={(e) => dispatch(restoreOpenSessionsSet(e.target.checked))}
               />
             </label>
-            <DutySetting />
             <NeedsYouNotificationSetting />
             <SpeakNotificationsSetting />
             <AiSessionDefaultGroups

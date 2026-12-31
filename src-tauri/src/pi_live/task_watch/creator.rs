@@ -60,7 +60,7 @@ pub(crate) fn model_refused<R: Runtime>(
 }
 
 const UNAVAILABLE_ASSISTANT: &str =
-    "That epic assistant is no longer available. Duty will look after the task if it is on.";
+    "That epic assistant is no longer available. Duty will look after the task.";
 
 fn assignee<'a>(
     handles: &'a Handles,
@@ -97,10 +97,6 @@ pub(crate) fn configure(
     autostart: bool,
 ) -> Result<Option<&'static str>, String> {
     let workspace_key = workspace.to_str().ok_or("Invalid creation workspace")?;
-    let duty_on = crate::duty::on_since(workspace_key).is_some();
-    if assistant_id.is_none() && !autostart && !duty_on {
-        return Ok(None);
-    }
     let creator = handles.get(sid).ok_or("Creation session unavailable")?;
     let binding = creator
         .task_watch
@@ -113,7 +109,7 @@ pub(crate) fn configure(
         .lock()
         .map_err(|error| error.to_string())?
         .epic_for(workspace_key, PiSessionDisplayType::Creator);
-    let care = epic.filter(|_| assistant.is_some() || duty_on).map(|epic| {
+    let care = epic.map(|epic| {
         let watcher = assistant.map_or_else(
             || Care::duty_watcher(&epic),
             |assistant| assistant.transcript.clone(),

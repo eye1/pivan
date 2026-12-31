@@ -44,17 +44,14 @@ struct World {
 }
 
 impl World {
-    fn new(duty_on: bool) -> Self {
+    fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().canonicalize().unwrap();
         let isolated = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
         fs::create_dir_all(workspace.join("epics/E0001-demo")).unwrap();
         fs::create_dir_all(store::path().unwrap().parent().unwrap()).unwrap();
         let name = workspace.to_str().unwrap().to_owned();
-        duty::open_workspace(&name).unwrap();
-        if !duty_on {
-            duty::set_enabled(Some(&name), false).unwrap();
-        }
+        duty::cutoff(&name);
         std::thread::sleep(std::time::Duration::from_millis(2));
         Self {
             root,
@@ -297,30 +294,22 @@ impl Drop for World {
 }
 
 #[test]
-fn a_dialog_creation_is_looked_after_by_the_assistant_else_duty_while_on() {
+fn a_dialog_creation_is_looked_after_by_the_assistant_else_duty() {
     let _env = env_guard();
-    for (duty_on, chosen, autostart) in [
-        (true, false, false),
-        (true, false, true),
-        (true, true, false),
-        (false, true, true),
-        (false, false, false),
-        (false, false, true),
-    ] {
-        let mut world = World::new(duty_on);
+    for (chosen, autostart) in [(false, false), (false, true), (true, false)] {
+        let mut world = World::new();
         let assistant = world.open("assistant", PiSessionDisplayType::Epic);
         let planner = world.planner(chosen.then_some("assistant"), autostart);
         let expected = if chosen {
-            Some(assistant)
+            assistant
         } else {
-            duty_on.then(|| Care::duty_watcher(EPIC))
+            Care::duty_watcher(EPIC)
         };
-        let case = format!("duty {duty_on}, chosen {chosen}, autostart {autostart}");
-        assert_eq!(world.watcher(&planner), expected, "{case}");
-        let opens = duty_on && !chosen;
+        let case = format!("chosen {chosen}, autostart {autostart}");
+        assert_eq!(world.watcher(&planner), Some(expected), "{case}");
         assert_eq!(
             matches!(world.evaluate(), Reconsidered::Requested),
-            opens,
+            !chosen,
             "{case}"
         );
     }
@@ -329,7 +318,7 @@ fn a_dialog_creation_is_looked_after_by_the_assistant_else_duty_while_on() {
 #[test]
 fn turns_wait_for_duty_and_reach_it_once_before_and_after_publication() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     let planner = world.planner(None, true);
     let request = world.request(&planner);
     let placeholder = Care::duty_watcher(EPIC);
@@ -392,7 +381,7 @@ fn turns_wait_for_duty_and_reach_it_once_before_and_after_publication() {
 #[test]
 fn a_live_duty_is_told_of_a_new_planner_once_and_not_of_its_start_again() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     let duty = world.duty("duty");
     let planner = world.planner(None, true);
 
@@ -429,7 +418,7 @@ fn a_live_duty_is_told_of_a_new_planner_once_and_not_of_its_start_again() {
 #[test]
 fn a_task_that_could_not_start_when_its_plan_arrived_is_announced_later() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     world.duty("duty");
     let planner = world.planner(None, true);
     world.evaluate();
@@ -451,7 +440,7 @@ fn a_task_that_could_not_start_when_its_plan_arrived_is_announced_later() {
 #[test]
 fn duty_takes_over_a_closed_assistant_or_duty_tab_and_keeps_what_it_watches() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     let assistant = world.open("assistant", PiSessionDisplayType::Epic);
     let planner = world.planner(Some("assistant"), false);
     world.settle("Question for the assistant");
@@ -489,18 +478,12 @@ fn duty_takes_over_a_closed_assistant_or_duty_tab_and_keeps_what_it_watches() {
         world.inbox(&second).last().unwrap().payload.last_response,
         "Question after the Duty tab closed"
     );
-
-    world.on("second", |handle| handle.task_watch.queued.clear());
-    duty::set_enabled(Some(&world.name), false).unwrap();
-    world.settle("Question with Duty off");
-    assert_eq!(world.queued("second").len(), 1);
-    world.message("second", Some(FIRST), None).unwrap();
 }
 
 #[test]
 fn a_resumed_duty_takes_planners_over_and_hears_of_them_in_a_notice() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     let planner = world.planner(None, false);
     world.settle("A question while Duty was closed");
     assert!(world.slots.request(&world.name, EPIC));
@@ -520,7 +503,7 @@ fn a_resumed_duty_takes_planners_over_and_hears_of_them_in_a_notice() {
 #[test]
 fn closing_an_idle_duty_tab_does_not_reopen_it_until_the_planner_speaks() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     world.duty("duty");
     world.planner(None, false);
     world.evaluate();
@@ -535,7 +518,7 @@ fn closing_an_idle_duty_tab_does_not_reopen_it_until_the_planner_speaks() {
 #[test]
 fn turns_taken_at_launch_wait_for_the_duty_sessions_initial_prompt() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     world.planner(None, false);
     world.settle("A question before Duty is ready");
     world.duty("duty");
@@ -564,7 +547,7 @@ fn turns_taken_at_launch_wait_for_the_duty_sessions_initial_prompt() {
 #[test]
 fn a_restarted_planner_is_still_looked_after() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     let planner = world.planner(None, false);
     world.publish(&planner, FIRST, "creating");
     world.on("planner", |handle| handle.task_created_channel = None);
@@ -580,7 +563,7 @@ fn a_restarted_planner_is_still_looked_after() {
 #[test]
 fn watchers_message_and_close_only_the_planners_they_look_after() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     world.duty("duty");
     world.open("assistant", PiSessionDisplayType::Epic);
     let planner = world.planner(None, false);
@@ -646,7 +629,7 @@ fn waiting_answers(world: &World) -> (usize, bool) {
 #[test]
 fn the_operators_input_beats_a_watchers_answer() {
     let _env = env_guard();
-    let mut world = World::new(true);
+    let mut world = World::new();
     world.duty("duty");
     let planner = world.planner(None, false);
     world.evaluate();
@@ -688,7 +671,7 @@ fn the_operators_input_beats_a_watchers_answer() {
 #[test]
 fn a_chosen_assistant_messages_and_closes_its_planner_before_publication() {
     let _env = env_guard();
-    let mut world = World::new(false);
+    let mut world = World::new();
     world.open("assistant", PiSessionDisplayType::Epic);
     let planner = world.planner(Some("assistant"), false);
     let request = world.request(&planner);

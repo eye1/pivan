@@ -18,7 +18,6 @@ const piConfig: PiConfigSnapshot = {
 };
 
 const settingsReads: Record<string, unknown> = {
-  get_duty: true,
   get_claude_code_subscription: {
     enabled: false,
     webSearch: false,

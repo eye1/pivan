@@ -1,4 +1,4 @@
-use super::{on_since, read_on_since, trigger, work, Trigger};
+use super::{cutoff, trigger, work, Trigger};
 use crate::app_operations::{self, Operation};
 use pivan_domain::duty::runs::{
     known_runs, new_runs, owner_order, run_items, FailedRun, RunFacts, RunItem, RunKey, RunWork,
@@ -96,10 +96,7 @@ pub(crate) fn by_epic(workspace: &str, since: i64) -> BTreeMap<String, Vec<RunIt
 }
 
 pub(crate) fn items(workspace: &str, epic: &str) -> (Vec<RunItem>, Option<String>) {
-    let Some(since) = on_since(workspace) else {
-        return (Vec::new(), None);
-    };
-    match read_work(workspace, &known(workspace), since) {
+    match read_work(workspace, &known(workspace), cutoff(workspace)) {
         Ok(mut work) => (work.items.remove(epic).unwrap_or_default(), work.error),
         Err(error) => (Vec::new(), Some(error)),
     }
@@ -117,19 +114,12 @@ pub(crate) fn take_new_work(
     workspace: &str,
     keys: &BTreeSet<RunKey>,
 ) -> Result<BTreeMap<String, Vec<RunItem>>, String> {
-    let since = read_on_since(workspace)?;
     let runs = known(workspace);
     let RunWork {
         mut items,
         unowned,
         error,
-    } = match since {
-        Some(since) => read_work(workspace, &runs, since)?,
-        None => RunWork::default(),
-    };
-    if read_on_since(workspace)? != since {
-        return Err("The Duty setting changed while reading failed runs".into());
-    }
+    } = read_work(workspace, &runs, cutoff(workspace))?;
     if let Some(error) = error {
         eprintln!("[duty] {error}");
     }

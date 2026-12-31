@@ -39,7 +39,7 @@ impl World {
         TaskWorld::new(&workspace).task("E0001-demo", "T0001-one", "✅ Done");
         let isolated = IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
         let name = workspace.to_str().unwrap().to_owned();
-        duty::open_workspace(&name).unwrap();
+        duty::cutoff(&name);
         let world = Self {
             _root: root,
             _isolated: isolated,
@@ -112,7 +112,7 @@ impl World {
     }
 
     fn evaluate(&self) -> Reconsidered {
-        let since = duty::on_since(&self.name).unwrap();
+        let since = duty::cutoff(&self.name);
         let items = work::open_items(&self.workspace, EPIC, since);
         evaluate(
             &mut self.handles(),
@@ -153,7 +153,7 @@ impl World {
             super::super::tests::assist(handle, sid);
             handle.task_watch.display_type = Some(PiSessionDisplayType::Duty);
         });
-        let since = duty::on_since(&self.name).unwrap();
+        let since = duty::cutoff(&self.name);
         let fresh = Work {
             items: work::open_items(&self.workspace, EPIC, since),
             runs: Vec::new(),
@@ -166,10 +166,6 @@ impl World {
             watches.contains(task, &format!("/{sid}.jsonl"))
         })
         .unwrap()
-    }
-
-    fn switch(&self, on: bool) {
-        duty::set_enabled(Some(&self.name), on).unwrap();
     }
 
     fn coordinator(&mut self) {
@@ -220,7 +216,7 @@ fn duty_stays_open_between_rounds_and_hears_each_finish_once() {
     assert!(world.slots.admit(&world.name, EPIC).is_err());
     assert!(matches!(world.evaluate(), Reconsidered::Nothing));
     drop(lease);
-    let first_finish = duty::on_since(&world.name).unwrap() + 1000;
+    let first_finish = duty::cutoff(&world.name) + 1000;
     world.status_at("✅ Done", first_finish);
     world.duty();
     let same_session = |notified| match world.evaluate() {
@@ -322,11 +318,6 @@ fn duty_watches_what_it_is_handed_and_still_lists_it() {
     assert!(unsubscribe(&world));
     listed(&world);
     assert!(world.watches("duty", TASK));
-
-    assert!(unsubscribe(&world));
-    world.switch(false);
-    assert_eq!(listed(&world)["items"], json!([]));
-    assert!(!world.watches("duty", TASK));
 }
 
 #[test]
@@ -364,8 +355,6 @@ fn a_task_finished_while_the_app_was_closed_is_requested_at_start() {
     .unwrap();
     super::handle_trigger(world.app.handle(), &world.state.0, Trigger::AllEpics);
     assert_eq!(duty::slots().requested(&world.name), [EPIC, "E0002"]);
-    world.switch(false);
-    assert!(duty::slots().requested(&world.name).is_empty());
 }
 
 #[test]
@@ -377,7 +366,6 @@ fn lists_open_items_with_their_sessions() {
     let store = world.store();
     let listed = list(&mut world.handles(), "duty", &store, Default::default()).unwrap();
     assert_eq!(listed["epic"], EPIC);
-    assert_eq!(listed["on"], true);
     assert_eq!(listed["items"][0]["task"], TASK);
     assert_eq!(listed["items"][0]["reviewDecided"], false);
     assert_eq!(
@@ -508,7 +496,6 @@ fn unreadable_run_facts_are_reported_and_retried_at_the_next_check() {
     }
     assert_eq!(duty::slots().requested(&world.name), [EPIC]);
     assert!(observe().is_none());
-    world.switch(false);
 }
 
 #[test]
@@ -530,7 +517,6 @@ fn a_new_failed_run_requests_duty_after_the_operator_closes_it() {
     };
     super::handle_trigger(world.app.handle(), &world.state.0, new);
     assert_eq!(duty::slots().requested(&world.name), [EPIC]);
-    world.switch(false);
 }
 
 const WATCHED: &str = "epics/E0001-demo/T0002-watched";
@@ -886,7 +872,7 @@ fn every_other_session_type_is_refused() {
 }
 
 #[test]
-fn stop_and_the_switch_keep_the_permission_and_a_forked_conversation_gets_its_own() {
+fn stop_keeps_the_permission_and_a_forked_conversation_gets_its_own() {
     let _env = env_guard();
     for (kind, on_duty) in ASSISTANTS {
         let world = case_world();
@@ -894,7 +880,6 @@ fn stop_and_the_switch_keep_the_permission_and_a_forked_conversation_gets_its_ow
         world.become_assistant(sid, kind, on_duty);
         let before = world.grant_id(sid);
         world.on(sid, |handle| handle.send_abort().unwrap());
-        world.switch(false);
         assert_eq!(world.grant_id(sid), before);
         assert_eq!(world.plain(sid, WATCHED, None).unwrap(), "watched");
         world.authorize(sid, "resume", WATCHED).unwrap();
