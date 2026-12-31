@@ -15,7 +15,8 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../features/git/state/gitSelectors";
-import { refreshActiveTab } from "../features/editor/commands";
+import { openFile, refreshActiveTab } from "../features/editor/commands";
+import { joinPath } from "../parsers/path-helpers";
 import { tabMarkdownModeChanged } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
@@ -352,8 +353,11 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
               onOpenRepairTask={(taskPath) => {
+                hideKanbanBoard();
                 void dispatch(openTaskByPath({ taskPath }));
-                handleCockpitOpen();
+                void dispatch(
+                  openFile({ path: joinPath(taskPath, "checklist.md"), source: "task-artifact" }),
+                );
               }}
             />
             <BackgroundTaskStartsIndicator />
