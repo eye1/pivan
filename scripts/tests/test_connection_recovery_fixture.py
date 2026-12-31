@@ -69,7 +69,6 @@ def test_only_the_first_delivery_after_the_marker_loses_its_connection(tmp_path)
     try:
         prompt = "[Pivan session delivery]\nWorker ended."
         dropped = turn(prompt)
-        # The wake hints follow settlement and precede the next turn's events.
         read = turn(prompt)
         process.stdin.close()
         assert process.wait(timeout=5) == 0

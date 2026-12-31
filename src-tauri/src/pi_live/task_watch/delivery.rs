@@ -192,8 +192,6 @@ fn send(
         route,
     });
     let encoded = command.to_string();
-    // A delivery into a running turn leaves that turn's recovery as it is: new
-    // input there would discard the failure of the request already in flight.
     let written = match behavior {
         None => handle.write_input(&command, &encoded),
         Some(_) => handle.write_stdin(&encoded),

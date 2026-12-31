@@ -19,7 +19,6 @@ impl LiveRecovery {
         self.publish_work(true);
     }
 
-    /// Pi refused the input that would have started a turn.
     pub(crate) fn turn_refused(&mut self) {
         self.running = false;
     }

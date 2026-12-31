@@ -47,8 +47,6 @@ impl PiRpcSessionHandle {
         Ok(())
     }
 
-    /// Writes input that starts work. Connection recovery and work tracking see it
-    /// first, whether the operator or Pivan sent it.
     pub(super) fn write_input(&mut self, value: &JsonValue, encoded: &str) -> Result<(), String> {
         if let Ok(mut recovery) = self.recovery.lock() {
             recovery.command(value);

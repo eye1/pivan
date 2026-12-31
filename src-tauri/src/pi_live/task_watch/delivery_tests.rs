@@ -38,7 +38,6 @@ fn capture_prompts(run: impl FnOnce(&mut PiRpcSessionHandle)) -> Vec<Value> {
         .collect()
 }
 
-/// Delivers one item through the real writer on a bound conversation.
 pub(in super::super::super) fn deliver_for_test(
     handle: &mut PiRpcSessionHandle,
     item: Queued,

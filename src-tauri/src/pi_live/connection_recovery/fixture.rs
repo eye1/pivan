@@ -110,8 +110,6 @@ for line in sys.stdin:
             .filter(|value| value["type"] == "prompt")
             .collect()
     }
-    /// Ends the current run normally, wakes the session with a delivered Pivan
-    /// message and drops the connection during that turn.
     fn wake_by_delivery_then_disconnect(&self) {
         let observe = |live: &mut recovery::LiveRecovery, value: Value| {
             live.observe_with_measurement(value, 100, None);
