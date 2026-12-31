@@ -1063,10 +1063,7 @@ button.task-inline-link {
   stroke: #555b65;
 }
 
-.cockpit-timing-wait {
-  color: #e3b969;
-}
-.cockpit-timing-stream {
+.cockpit-timing-model {
   color: #79b9ef;
 }
 .cockpit-timing-tool {

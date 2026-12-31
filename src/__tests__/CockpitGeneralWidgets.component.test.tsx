@@ -85,7 +85,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       onOpenReadFile: vi.fn(),
       onInspectTool: vi.fn(),
       timing: {
-        totals: { wait: 600_000, stream: 0, tool: 0, idle: 0 },
+        totals: { model: 600_000, tool: 0, idle: 0 },
         observed: true,
         phase: null,
         boundaryAt: 0,
@@ -98,7 +98,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     const original = within(originalRegion);
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
     expect(original.getByText("Unknown").nextElementSibling?.textContent).toBe("15h 00m");
-    expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
+    expect(original.getByText("Model work").nextElementSibling?.textContent).toBe("10m 00s");
     const note = originalRegion.querySelector(".cockpit-timing-note");
     expect(note).toBeEmptyDOMElement();
     view.rerender(
@@ -115,7 +115,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     act(() => vi.advanceTimersByTime(10000));
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("—");
     expect(note).toBeEmptyDOMElement();
-    expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("10m 00s");
+    expect(original.getByText("Model work").nextElementSibling?.textContent).toBe("10m 00s");
   });
   it.each([false, true])(
     "applies the file-only 5 KiB aggregate cutoff (qualifying: %s)",

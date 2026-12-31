@@ -9,11 +9,11 @@ import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
 import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
 import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
 
-const timing = (phase: PiSessionTiming["phase"] = "stream"): PiSessionTiming => ({
-  totals: { wait: 0, stream: 10000, tool: 0, idle: 0 },
+const timing = (phase: PiSessionTiming["phase"] = "model"): PiSessionTiming => ({
+  totals: { model: 10000, tool: 0, idle: 0 },
   phase,
   boundaryAt: 100000,
-  modelPhase: "stream",
+  modelPhase: "model",
   pendingIdle: null,
 });
 const range = (endMs = 100000) => ({
@@ -24,7 +24,7 @@ const range = (endMs = 100000) => ({
   endMs,
   activityCount: 2,
 });
-const value = (label = "Model stream") => screen.getByText(label).nextElementSibling?.textContent;
+const value = (label = "Model work") => screen.getByText(label).nextElementSibling?.textContent;
 const stats = (completed: number) => {
   const fixture = callStatisticsFixture();
   return {
@@ -74,7 +74,7 @@ describe("timing-only sampled presentation", () => {
     expect(value()).toBe("20s");
     advance(10000);
     expect(value()).toBe("30s");
-    expect(phase.totals.stream).toBe(10000);
+    expect(phase.totals.model).toBe(10000);
   });
 
   it("refreshes each completed LLM call inside a still-running phase, not duplicate sequence receipts", () => {
@@ -104,7 +104,7 @@ describe("timing-only sampled presentation", () => {
   it("extends routine deferral throughout focus and for 10s after dismissal; semantic refresh keeps it open", () => {
     const phase = timing();
     const view = render(<CockpitCallStatistics timing={phase} />);
-    const row = screen.getByText("Model stream").parentElement!;
+    const row = screen.getByText("Model work").parentElement!;
     fireEvent.focus(row);
     advance(30000);
     expect(value()).toBe("10s");
@@ -145,7 +145,7 @@ describe("timing-only sampled presentation", () => {
     const view = render(
       <CockpitCallStatistics timing={phase} timingPresentation={{ identity: "a" }} />,
     );
-    fireEvent.focus(screen.getByText("Model stream").parentElement!);
+    fireEvent.focus(screen.getByText("Model work").parentElement!);
     advance(1000);
     view.rerender(<CockpitCallStatistics timing={phase} timingPresentation={{ identity: "b" }} />);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -240,10 +240,11 @@ describe("timing-only sampled presentation", () => {
 });
 
 describe("common-cutoff discrepancy", () => {
-  it.each(["stream", "tool"] as const)(
+  it.each(["model", "tool"] as const)(
     "reproduces sparse %s false drift without modifying Total or phase measurements",
     (phase) => {
-      const t = { ...timing(phase), totals: { wait: 10000, stream: 0, tool: 0, idle: 0 } };
+      const totals = { model: 10000, tool: 10000, idle: 0, [phase]: 0 };
+      const t = { ...timing(phase), totals };
       const input = { timing: t, elapsed: { ms: 10000, label: "10s" }, activityRange: range() };
       expect(timingBreakdown(projectSessionTiming(t, 180000), 10000).mismatch).not.toBeNull();
       const sample = sampleTimingPresentation(input, 180000);
@@ -255,8 +256,8 @@ describe("common-cutoff discrepancy", () => {
   );
 
   it("retains genuine comparable overruns during active work and after settlement", () => {
-    for (const phase of ["stream", "tool", null] as const) {
-      const t = { ...timing(phase), totals: { wait: 70000, stream: 0, tool: 0, idle: 0 } };
+    for (const phase of ["model", "tool", null] as const) {
+      const t = { ...timing(phase), totals: { model: 70000, tool: 0, idle: 0 } };
       expect(
         sampleTimingPresentation(
           { timing: t, activityRange: range(), elapsed: { ms: 10000, label: "10s" } },

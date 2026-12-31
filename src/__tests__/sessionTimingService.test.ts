@@ -8,7 +8,7 @@ describe("session timing typed transport", () => {
     const snapshot = {
       lease: "7",
       revision: 2,
-      totals: { idle: 0, wait: 100, stream: 200, tool: 300 },
+      totals: { idle: 0, model: 300, tool: 300 },
     };
     vi.mocked(invoke).mockResolvedValueOnce(snapshot).mockResolvedValueOnce(3);
     expect(await readSessionTiming("rpc-a", "/saved/a")).toEqual(snapshot);
