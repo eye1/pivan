@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
+import { aiSessionDefaultChanged, newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
 import { piRpcListSessionsSnapshot } from "../services/piRpc";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
@@ -101,6 +101,45 @@ describe("New AI Session epic memory", () => {
     rerender(dialog());
     expect(screen.getByLabelText(/Epic assistant/)).toBeChecked();
     expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("shows the launch group’s defaults in each fresh mode", async () => {
+    const { store } = setup();
+    const model = () => screen.getByRole("button", { name: /Choose model override/ });
+    const thinking = () => screen.getByRole("button", { name: /Choose thinking override/ });
+    const expectDefaults = (modelValue: string, thinkingValue: string) => {
+      expect(model()).toHaveTextContent(`Default: ${modelValue}`);
+      expect(thinking()).toHaveTextContent(`Default: ${thinkingValue}`);
+    };
+    expectDefaults("Pi chooses", "Pi chooses");
+    act(() => {
+      store.dispatch(
+        aiSessionDefaultChanged({
+          role: "epic",
+          field: "model",
+          value: { provider: "fixture", id: "assistant" },
+        }),
+      );
+      store.dispatch(aiSessionDefaultChanged({ role: "epic", field: "thinking", value: "high" }));
+      store.dispatch(
+        aiSessionDefaultChanged({
+          role: "planner",
+          field: "model",
+          value: { provider: "fixture", id: "planner" },
+        }),
+      );
+      store.dispatch(aiSessionDefaultChanged({ role: "planner", field: "thinking", value: "low" }));
+    });
+    expectDefaults("fixture/assistant", "high");
+    chooseEpic("E0001 — first");
+    expectDefaults("fixture/assistant", "high");
+    switchMode("Create task");
+    expectDefaults("fixture/planner", "low");
+    fireEvent.click(screen.getByRole("radio", { name: /Plain session/ }));
+    expectDefaults("fixture/planner", "low");
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    await screen.findByText("No E0001 sessions are available to resume.");
+    expect(screen.queryByRole("button", { name: /Choose model override/ })).toBeNull();
   });
 
   it("keeps a plain name draft inside the current dialog and out of Create and Resume", async () => {

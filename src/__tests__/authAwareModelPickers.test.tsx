@@ -242,7 +242,7 @@ it("prepares before picker use, keeps defaults usable while held, and retains a 
   );
   expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledTimes(1);
   expect(ref.current?.buildOverrides()).toBeUndefined();
-  fireEvent.click(screen.getAllByRole("button", { name: "Choose model override" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /Choose model override/ })[0]);
   expect(screen.getByRole("dialog")).toBeVisible();
   await act(async () => resolve({ models: [direct] }));
   fireEvent.click(screen.getByText("anthropic/claude-same"));
@@ -257,7 +257,5 @@ it("prepares before picker use, keeps defaults usable while held, and retains a 
     provider: direct.provider,
     id: direct.id,
   });
-  expect(screen.getAllByRole("button", { name: "Choose model override" })[1]).toHaveTextContent(
-    "Use Pi default",
-  );
+  expect(screen.getByRole("button", { name: /Choose model override · Default:/ })).toBeEnabled();
 });

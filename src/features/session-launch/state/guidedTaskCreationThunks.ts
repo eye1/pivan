@@ -41,6 +41,10 @@ import {
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
+import {
+  defaultsForFreshSession,
+  selectAiSessionDefaults,
+} from "../../../store/selectors/uiPrefsSelectors";
 import { rememberAutomaticSessionName } from "../adapters/sessionNaming";
 import { setCreatorOptions } from "../../../services/creatorOptions";
 import type { CreatorClaim } from "../../../services/taskCreateSession";
@@ -133,15 +137,15 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
               ["set_session_name"],
             ),
           rememberName: (name) => rememberAutomaticSessionName(rpcSessionId, name),
-          configure: () =>
-            applyLaunchPreferences(
+          configure: () => {
+            const defaults = () =>
+              defaultsForFreshSession(selectAiSessionDefaults(getState() as RootState));
+            return applyLaunchPreferences(
               {
                 sessionId: rpcSessionId,
                 overrides: sessionOverrides,
-                defaultModel: () =>
-                  (getState() as RootState).uiPrefs.aiSessionDefaults.planner.model,
-                defaultThinking: () =>
-                  (getState() as RootState).uiPrefs.aiSessionDefaults.planner.thinking,
+                defaultModel: () => defaults().model,
+                defaultThinking: () => defaults().thinking,
                 includeDefaultModelLabel: false,
               },
               launchPreferenceCapabilities(
@@ -149,7 +153,8 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                   !delegation ||
                   (getState() as RootState).workspace.summary?.root === delegation.workspaceRoot,
               ),
-            ),
+            );
+          },
           recordPrompt: (cockpitSessionId, text) =>
             dispatch(
               initialPromptSent({

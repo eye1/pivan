@@ -541,7 +541,10 @@
     "src/__tests__/taskGitInventory.test.tsx": 17005,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
     "src/__tests__/taskHandoff.test.tsx": 8766,
-    "src/__tests__/timingPresentation.test.tsx": 10897,
+    "src/__tests__/timingPresentation.test.tsx": {
+      "bytes": 12506,
+      "reason": "Regressions for one-clock live Total, including the rendered tool/model refresh and frozen fallback cases."
+    },
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 2244,
@@ -554,8 +557,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 27019,
-      "reason": "Verify bounded synthetic chart-hover movement and hit-tested mouse presses alongside existing bridge interaction coverage."
+      "bytes": 27562,
+      "reason": "Verify bubbling MouseEvent hover and leave delivery alongside existing pointer and rejected-event coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
@@ -674,10 +677,7 @@
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 1989,
-    "src/__tests__/factories/modelChoices.ts": {
-      "bytes": 1544,
-      "reason": "The Claude Code snapshot fixture carries the web search switch."
-    },
+    "src/__tests__/factories/modelChoices.ts": 1012,
     "src/__tests__/factories/piEventBridge.ts": {
       "bytes": 2687,
       "reason": "The fake bridge types the error event, for a worker lost to a read failure."
