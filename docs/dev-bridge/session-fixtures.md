@@ -38,6 +38,8 @@ frontend paths, not injected measurements or provider requests. Gates are files 
 `release-measurement-<gate>`; gate delays are controlled receipt evidence, not
 provider timing.
 
+For an offline model picker, link `<run-dir>/core` to the checkout’s bundled Pi `dist/core` and seed `<run-dir>/home/.pi/agent/models.json` with synthetic models and a dummy key.
+
 | Send                               | Gates (in order)                    | Expect                                                                                                                                 |
 | ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `measurement`                      | `wait`, `stream`, `tools`, `retry`  | Wait before output, First freezes, Executing during the confirmed tool, then the classified retry label. Calls update across attempts. |

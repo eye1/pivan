@@ -27,11 +27,7 @@ export type ChangeSize = ChangeSizeBreakdown & {
   schemaVersion: 1;
   baseCommit: string;
   mergeCommit: string | null;
-  rulesSource: string;
-  rulesVersion: string;
   fallback: { used: boolean; reason: string | null };
-  renameCount: number;
-  binaryFiles: number;
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -74,8 +70,6 @@ function parseChangeSize(value: unknown): ChangeSize | null {
       schemaVersion: 1,
       baseCommit: text(item.baseCommit),
       mergeCommit,
-      rulesSource: text(item.rulesSource),
-      rulesVersion: text(item.rulesVersion),
       fallback: {
         ...fallback,
         used: fallback.used === true,
@@ -97,8 +91,6 @@ function parseChangeSize(value: unknown): ChangeSize | null {
           })),
         };
       }),
-      renameCount: count(item.renameCount ?? 0),
-      binaryFiles: count(item.binaryFiles ?? 0),
     };
   } catch {
     return null;
@@ -197,19 +189,9 @@ export function formatCharacterDelta({ charsAdded, charsRemoved }: ChangeSizeCou
 
 export function changeSizeNote(size: ChangeSize | ChangeSizeBreakdown): string {
   const incomplete = size.truncated ? "Very large change: figures are incomplete." : null;
-  if (!("rulesSource" in size)) return incomplete ?? "";
-  const rules =
-    size.rulesSource === "default" ? "Default rules" : `Repo rules ${size.rulesVersion}`;
-  return [
-    size.fallback.used
-      ? `${rules} · fell back to defaults: ${size.fallback.reason ?? "unknown reason"}`
-      : size.rulesSource === "default"
-        ? null
-        : rules,
-    incomplete,
-    size.renameCount ? `${formatCount(size.renameCount)} renamed, counted once.` : null,
-    size.binaryFiles ? `${formatCount(size.binaryFiles)} binary, files only.` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const fallback =
+    "fallback" in size && size.fallback.used
+      ? `Default rules · fell back to defaults: ${size.fallback.reason ?? "unknown reason"}`
+      : null;
+  return [fallback, incomplete].filter(Boolean).join(" · ");
 }

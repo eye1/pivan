@@ -18,7 +18,13 @@ Scan counts and snippets are signals, not findings: a search that matched nothin
 
 ### Reflect at task close
 
-At close, use existing task evidence to briefly consider what worked, what to prevent next time and what you learned. Keep qualifying friction in this step; record a demonstrated, transferable success in the [trace](#1-append-tracemd). If there is no such lesson, close as usual: no extra search, entry, checkbox or report.
+At close, use existing task evidence to briefly consider what worked, what to prevent next time and what you learned. For a demonstrated, transferable success, add one `Learning:` bullet to the [trace](#1-append-tracemd): the technique, when to reuse it and the evidence. It is an observation, not a binding `Decision:` or permission to change policy or start intake. With none, add nothing: no extra search, entry, checkbox or report.
+
+A worker closing an implementation task (not a planner or reviewer) also judges its reading, using the scan's largest results: read nothing extra and spend about one turn. Add to the closing trace entry at most three notes, on a bloated document, a file where only one section was needed, noisy command output or a long search for one fact:
+
+`- Unneeded reading: <what> · <which part, or all> · <size from the scan> · <why not needed>`
+
+`<what>` names the content, not the tool, so that notes from different tasks line up: a repository or skill path even when a shell command printed it, the bare name of a task's own file (`kanban.json`), otherwise the command without arguments (`git diff`, never `bash`). One result can join several commands while the scan shows only the first, so skip what you cannot place. For a long search, give the number of calls as the size. Writing none is a good answer: you may call your reading useful, and an unused safety rule can still matter. Notes are hints for later review, not `friction.md` entries.
 
 ### What counts as friction
 
@@ -80,7 +86,7 @@ Sessions without an active task (epic assistant, operational or analysis session
 
 ### Record-only boundary
 
-Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
+Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or a named owner, or stop authorized work for improvement approval.
 
 Triage is separate: follow [finished-task follow-ups](../epic/assistant.md#merges-done-replies-and-friction), or [review recent friction](../epic/assistant.md#reviews-on-request) on request. Follow [Where improvements belong](task-create.md#where-improvements-belong) for routing by change type and source availability.
 
@@ -111,8 +117,6 @@ Use a single-quoted heredoc for any text with backticks, `$`, quotes or pipes; o
 
 Write each binding decision made during execution (an operator instruction, a settled choice or a constraint later sessions must follow) as its own bullet starting with `Decision:` and naming its source, for example `- Decision: no full local CI for this task; targeted checks and hosted CI only (operator).` When a decision changes, add a new `Decision:` bullet that names what it supersedes; never edit earlier entries. Decisions that change the plan's scope or approach also update the plan.
 
-For a demonstrated, transferable success at close, append one concise `Learning:` bullet: what technique worked, when to reuse it and what evidence supports it. A lesson is an observation, not a binding `Decision:` or permission to change policy or start intake.
-
 Put conclusions directly in their owner (task files, PR, code). Do not create parallel scratch narratives or certificates; scratch holds raw logs, captures, provider JSON and reproduction inputs.
 
 ## 2. Sync `checklist.md` to reality
@@ -135,4 +139,4 @@ Task inputs, attachments and outputs (even small text) belong in the primary wor
 
 ## Rules
 
-Read before writing and persist meaningful deltas immediately. Sweeps never `git add`, commit or push; operational state is synced separately from feature delivery and never goes into feature PRs.
+Persist meaningful deltas immediately. Sweeps never `git add`, commit or push; operational state is synced separately from feature delivery and never goes into feature PRs.
