@@ -7,7 +7,6 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +32,7 @@ class Check:
     failure: str = ""
     quiet: bool = False
     required: bool = False
+    hook_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,19 +50,10 @@ def succeeds(*argv):
         return False
 
 
-def pinned(requirements):
-    match = re.search(r"^\w+==([0-9.]+)", Path(requirements).read_text(), re.MULTILINE)
-    return match[1] if match else None
-
-
-def python_tool(module, requirements, label, merge):
-    probe = f"import {module}"
-    if merge:
-        probe += f"; from importlib.metadata import version; assert version('{module}') == '{pinned(requirements)}'"
-    if succeeds("python3", "-I", "-c", probe):
+def python_tool(module, requirements, label):
+    if succeeds("python3", "-I", "-c", f"import {module}"):
         return None
-    state = "is not importable at the pinned version" if merge else "is not importable"
-    return (f"Skipping {label}: {module.title()} {state}. Install with python3 -m pip install "
+    return (f"Skipping {label}: {module.title()} is not importable. Install with python3 -m pip install "
             f"--only-binary=:all: --no-deps -r {requirements} {SETUP}.")
 
 
@@ -117,7 +108,8 @@ CHECKS = (
     Check("document budgets", (script("check_doc_budgets.py"),)),
     Check("Markdown links", (script("check_markdown_links.py"),)),
     Check("Python lint", (script("check_python_lint.py"),),
-          unavailable=lambda merge: python_tool("ruff", "scripts/python-lint-requirements.txt", "Python lint", merge)),
+          unavailable=lambda merge: python_tool("ruff", "scripts/python-lint-requirements.txt", "Python lint"),
+          hook_only=True),
     Check("nightly macOS selection",
           (("python3", "-B", "-m", "unittest", "scripts.tests.test_nightly_macos_gate."
             "SelectionContractTests.test_selected_files_exist_and_cfg_owners_are_listed"),),
@@ -131,7 +123,8 @@ CHECKS = (
           select="test-inputs", failure=guard("Test-input registry")),
     Check("Python dead code", (script("check_python_dead_code.py"),), select="harness", quiet=True,
           unavailable=lambda merge: python_tool(
-              "vulture", "scripts/python-dead-code-requirements.txt", "Python dead code", merge)),
+              "vulture", "scripts/python-dead-code-requirements.txt", "Python dead code"),
+          hook_only=True),
     Check("frontend size records",
           (("node", "scripts/check_frontend_decisions.mjs"), ("node", "scripts/check_frontend_test_types.mjs")),
           select="node", unavailable=no_frontend),
@@ -228,7 +221,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     merge = args.pre_push is None
     selected = [check for check in CHECKS
-                if merge or check.select is None or check.select in args.pre_push.split()]
+                if (not check.hook_only if merge else check.select is None or check.select in args.pre_push.split())]
     os.environ["RUSTUP_AUTO_INSTALL"] = "0"
     os.environ["npm_config_offline"] = "true"
     os.environ["npm_config_yes"] = "false"

@@ -98,7 +98,9 @@ class Provider:
         assert endpoint.startswith(prefix + "/"), endpoint
         tail = endpoint[len(prefix):]
         path = tail.split("?", 1)[0]
-        if path == "/branches/" + self.pr["baseRefName"]:
+        if path == "/git/ref/heads/" + self.pr["baseRefName"]:
+            raw = dict(object=dict(sha=self.pr["headRefOid"]))
+        elif path == "/branches/" + self.pr["baseRefName"]:
             raw = dict(name=self.pr["baseRefName"], protected=self.protected)
         elif path.endswith("/protection"):
             raw = dict(url="https://api.github.com/fixture/protection", required_status_checks={
@@ -530,7 +532,8 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
         {**fixture.recorded_pr, "state": "MERGED", "ci": "success"}
     ]
     assert len(fixture.merges()) == 1
-    assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))
+    git_queries = [arg for call in fixture.calls("gh") for arg in call["args"] if "/git/" in arg]
+    assert git_queries == ["repos/example/fixture/git/ref/heads/main"]
 
 
 @pytest.mark.parametrize("status,conclusion,state", [

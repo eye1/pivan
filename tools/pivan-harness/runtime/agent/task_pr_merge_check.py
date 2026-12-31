@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import signal
@@ -7,10 +8,11 @@ import tempfile
 import time
 
 import task_pr_merge_io as io
-from task_pr_merge_rules import OUTPUT_LIMIT, Refusal, entry_status, fetch_receipt, not_run_lines
+from task_pr_merge_rules import OUTPUT_LIMIT, SHA, Refusal, entry_status, not_run_lines
 
 ENTRY = ".pivan/merge-checks"
 LIMIT_SECONDS = 60
+REMOTE_SECONDS = 30
 INTERRUPTS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -37,9 +39,40 @@ def tail(handle):
     return handle.read().decode(errors="replace")
 
 
-def fetch(repo, ref):
-    return io.run(["git", "-C", str(repo), "fetch", "--porcelain", "--refmap=", "--no-prune", "--no-prune-tags",
-                   "--no-tags", "--no-recurse-submodules", "origin", ref], repo, timeout=120)
+def run_group(argv, cwd, environment, seconds, out, err):
+    child = subprocess.Popen(argv, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
+                             stdout=out, stderr=err, start_new_session=True)
+    try:
+        return child.wait(timeout=seconds)
+    finally:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        child.wait()
+
+
+def fetch(repo, commit):
+    argv = ["git", "-C", str(repo), "fetch", "--quiet", "--refmap=", "--no-write-fetch-head", "--no-prune",
+            "--no-prune-tags", "--no-tags", "--no-recurse-submodules", "origin", commit]
+    with tempfile.TemporaryFile() as log:
+        try:
+            code = run_group(argv, repo, io.command_environment(), REMOTE_SECONDS, log, log)
+        except subprocess.TimeoutExpired:
+            raise Refusal(f"fetch of {commit[:12]} did not finish within {REMOTE_SECONDS} seconds") from None
+        if code:
+            raise Refusal(tail(log).strip()[-300:] or f"fetch of {commit[:12]} failed")
+
+
+def base_tip(repo, repository, base_name):
+    response = io.run(["gh", "api", f"repos/{repository}/git/ref/heads/{base_name}"], repo, timeout=REMOTE_SECONDS)
+    try:
+        tip = str(json.loads(response.stdout)["object"]["sha"])
+    except (ValueError, KeyError, TypeError):
+        tip = ""
+    if not SHA.fullmatch(tip):
+        raise Refusal(f"GitHub did not return the tip of {base_name}")
+    return tip
 
 
 def succeeds(repo, *args):
@@ -57,20 +90,11 @@ def run_entry(source, tree):
     environment = {**io.command_environment(), "PIVAN_MERGE_SOURCE": str(source)}
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         try:
-            child = subprocess.Popen([str(tree / ENTRY)], cwd=tree, env=environment, stdin=subprocess.DEVNULL,
-                                     stdout=out, stderr=err, start_new_session=True)
+            code = run_group([str(tree / ENTRY)], tree, environment, LIMIT_SECONDS, out, err)
         except OSError as exc:
             return {"status": "incomplete", "notRun": [f"{ENTRY} could not start: {exc.strerror}"]}
-        try:
-            code = child.wait(timeout=LIMIT_SECONDS)
         except subprocess.TimeoutExpired:
             return {"status": "incomplete", "notRun": [f"{ENTRY} did not finish within {LIMIT_SECONDS} seconds"]}
-        finally:
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except OSError:
-                pass
-            child.wait()
         status = entry_status(code)
         if status == "failed":
             return {"status": status, "output": (tail(out) + tail(err))[-OUTPUT_LIMIT:].strip()}
@@ -100,25 +124,41 @@ def check_tree(source, base_name, base, head, scratch):
     return run_entry(source, tree)
 
 
-def compare(repo, base_name, head, result):
-    base = fetch_receipt(fetch(repo, f"refs/heads/{base_name}").stdout.splitlines())
-    result["base"] = base
-    if not succeeds(repo, "cat-file", "-e", f"{head}^{{commit}}"):
-        fetch(repo, head)
-    if is_ancestor(repo, base, head):
+def is_local(repo, commit):
+    return succeeds(repo, "cat-file", "-e", f"{commit}^{{commit}}")
+
+
+def lists_checks(repo, repository, commit):
+    if is_local(repo, commit):
+        return succeeds(repo, "cat-file", "-e", f"{commit}:{ENTRY}")
+    response = io.run(["gh", "api", f"repos/{repository}/contents/{ENTRY}?ref={commit}", "--silent"], repo,
+                      check=False, timeout=REMOTE_SECONDS)
+    if response.returncode and "HTTP 404" not in response.stderr:
+        raise Refusal(response.stderr.strip()[:300] or "cannot ask GitHub for the check list")
+    return not response.returncode
+
+
+def compare(repo, repository, base_name, head, result):
+    base = result["base"] = base_tip(repo, repository, base_name)
+    missing = [commit for commit in (head, base) if not is_local(repo, commit)]
+    if not missing and is_ancestor(repo, base, head):
         return {"status": "not-needed"}
-    if not any(succeeds(repo, "cat-file", "-e", f"{revision}:{ENTRY}") for revision in (base, head)):
+    if not any(lists_checks(repo, repository, commit) for commit in (head, base)):
         return {"status": "not-configured"}
+    for commit in missing:
+        fetch(repo, commit)
+    if missing and is_ancestor(repo, base, head):
+        return {"status": "not-needed"}
     with tempfile.TemporaryDirectory(prefix="pivan-merge-check-") as directory:
         return check_tree(repo, base_name, base, head, Path(directory).resolve())
 
 
-def check_merged_result(repo, base_name, head):
+def check_merged_result(repo, repository, base_name, head):
     started = time.monotonic()
     result = {"status": "incomplete", "base": None, "notRun": [], "output": ""}
     with interrupts_unwind():
         try:
-            result.update(compare(repo, base_name, head, result))
+            result.update(compare(repo, repository, base_name, head, result))
         except (Refusal, OSError) as exc:
             result["notRun"] = [f"merged result could not be checked: {str(exc)[:300]}"]
     result["seconds"] = round(time.monotonic() - started, 1)

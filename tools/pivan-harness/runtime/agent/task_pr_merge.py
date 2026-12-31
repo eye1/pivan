@@ -116,8 +116,8 @@ def record_change_size(args, repo, repository, number, commit, *, error_output):
         return {"record": "failed", "comment": "skipped", "warnings": [str(exc)[:200]]}
 
 
-def require_mergeable_result(repo, base, head, merge, *, error_output):
-    check = check_merged_result(repo, base, head)
+def require_mergeable_result(repo, repository, base, head, merge, *, error_output):
+    check = check_merged_result(repo, repository, base, head)
     merge["resultCheck"] = check
     if check["status"] in BLOCKING_RESULTS:
         raise Refusal(merged_result_refusal(check, base))
@@ -156,7 +156,8 @@ def merge_pr(args: MergeRequest, *, error_output):
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
                     raise Refusal(evidence["reason"])
-                require_mergeable_result(repo, args.base, args.head, result["merge"], error_output=error_output)
+                require_mergeable_result(repo, repository, args.base, args.head, result["merge"],
+                                         error_output=error_output)
                 latest, observed_at = io.view(repo, repository, number, args.head, args.base)
                 merge_gates(latest, check="final", observed_at=observed_at)
                 if not setup.record["hostedCi"] and latest["statusCheckRollup"]:
