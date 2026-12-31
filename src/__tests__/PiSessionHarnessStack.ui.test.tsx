@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { PiSessionTabView } from "../features/session-launch/hooks/usePiSessionShell";
 import { PiSessionHarnessStack } from "../features/session-launch/ui/PiSessionShellPresentation";
+import { renderWithProviders } from "./test-utils";
 
 vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
   PiHarnessPanel: ({ sessionId }: { sessionId: string }) => <div>{sessionId}</div>,
@@ -33,7 +33,9 @@ it("does not detach the visible harness when a background tab moves ahead in the
     clearQuestionnaireDraftForSession: vi.fn(),
     onResponseListenerReady: vi.fn(),
   };
-  const { getByText, rerender } = render(<PiSessionHarnessStack {...props} tabs={[foreground]} />);
+  const { getByText, rerender } = renderWithProviders(
+    <PiSessionHarnessStack {...props} tabs={[foreground]} />,
+  );
   const visibleHarness = getByText(foreground.sessionId).parentElement!;
   const mutations = new MutationObserver(() => {});
   mutations.observe(visibleHarness.parentElement!, { childList: true });

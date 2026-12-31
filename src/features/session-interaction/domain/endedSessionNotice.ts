@@ -8,7 +8,9 @@ interface RecordedTask {
 export function endedSessionNotice(
   summary: { epics: Array<{ tasks: RecordedTask[] }> } | null,
   conversationPath: string | null,
+  continuesElsewhere = false,
 ): string {
+  if (continuesElsewhere) return "Session ended. It continues in another tab.";
   const resumesTask =
     conversationPath &&
     summary?.epics.some((epic) =>

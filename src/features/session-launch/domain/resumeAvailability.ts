@@ -19,3 +19,17 @@ export function openResumeSessionPaths(
   }
   return paths;
 }
+
+export function endedTabsContinuedElsewhere(
+  tabs: readonly Pick<PiSessionTabInfo, "sessionId" | "resumeSessionPath">[],
+  sessions: Parameters<typeof openResumeSessionPaths>[1],
+): string[] {
+  const open = openResumeSessionPaths(tabs, sessions);
+  return tabs
+    .filter((tab) => {
+      const session = sessions[tab.sessionId];
+      const path = resumePathForTab(tab, session?.activeSessionPath);
+      return session?.ended && path !== undefined && open.has(path);
+    })
+    .map((tab) => tab.sessionId);
+}

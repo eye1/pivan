@@ -100,6 +100,7 @@ interface PiHarnessPanelProps {
   retainTranscript?: boolean;
   transcriptDocked?: boolean;
   copyAssistantReply?: boolean;
+  continuesElsewhere?: boolean;
 }
 
 export function PiHarnessPanel({
@@ -122,6 +123,7 @@ export function PiHarnessPanel({
   retainTranscript = false,
   transcriptDocked = true,
   copyAssistantReply,
+  continuesElsewhere,
   initializeName = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
@@ -322,7 +324,9 @@ export function PiHarnessPanel({
   const error = sessionState?.connectionErrorSeen ? null : (sessionState?.error ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const endedNotice =
-    status === "ended" ? endedSessionNotice(workspaceSummary, inspectionSessionPath) : undefined;
+    status === "ended"
+      ? endedSessionNotice(workspaceSummary, inspectionSessionPath, continuesElsewhere)
+      : undefined;
   const workspaceRoot = workspaceSummary?.root ?? null;
   const cockpitTaskArtifacts = useAppSelector((s: RootState) =>
     cockpitSessionId === undefined || cockpitSessionId === null
