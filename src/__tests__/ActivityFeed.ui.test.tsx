@@ -715,6 +715,23 @@ it("jumps and focuses without snapping back, and dismisses a reminder without cl
   expect(screen.queryByRole("button", { name: /Open question:/ })).toBeNull();
 });
 
+it("renders one quick reply in place of its JSON block", () => {
+  const { container } = show(
+    [
+      text(
+        'Start Docker.\n\n```json\n{"type":"pivan-replies","replies":["Docker is running"]}\n```',
+      ),
+    ],
+    { onQuickReply: () => true },
+  );
+  const row = container.querySelector<HTMLElement>(".pi-quick-replies")!;
+  const button = within(row).getByRole("button", { name: "Docker is running" });
+  expect(within(row).getAllByRole("button")).toEqual([button]);
+  expect(button).toBeEnabled();
+  expect(screen.getByText("Start Docker.")).toBeVisible();
+  expect(screen.queryByText(/pivan-replies/)).not.toBeInTheDocument();
+});
+
 it.each([false, true])(
   "routes confirmation without hiding neighboring Markdown (mixed: %s)",
   (mixed) => {
