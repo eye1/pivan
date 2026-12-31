@@ -452,35 +452,7 @@ head-bound merge request, and the exact PR is queried afterwards without polling
 GitHub's head match protects the mutation; the base is freshly checked, not an
 atomic lock against an unrelated concurrent retarget.
 
-See [merged-result check](#merged-result-check), [required check identity](#merge-check-identity) and [primary sync and outcomes](#primary-sync-and-merge-outcomes).
-
-## Merged-result check
-
-Two PRs can each pass CI and still break `main` together, for example through a size limit they both add to. So after the hosted gate and before the final PR re-read, `task-pr-merge` checks the merged result whenever the base tip is not an ancestor of the PR head. It applies to all three merge methods; an already merged PR is skipped.
-
-A repository opts in with a committed executable, `.pivan/merge-checks`. The command merges base and head in a temporary shared clone, leaving refs, index, working files and worktree lists of the source and primary checkouts unchanged, and runs the merged tree's entry from its root:
-
-- No arguments. `PIVAN_MERGE_SOURCE` names the `--repo` checkout, for reading installed dependencies.
-- `origin/<base>` is the base tip and `HEAD` a merge commit of base and head.
-- Exit 0: every check ran and passed. Exit 3: nothing failed but something could not run; print one line per such check with its reason on stdout. Any other status is a finding, except 126, 127 or death by signal, which count as could not run.
-- The entry gets 60 seconds; its whole process group is then stopped.
-- It runs branch code on this machine, like a pre-push hook.
-
-The base tip comes from the GitHub API. A commit is fetched, without updating any ref, only when it is not local, with a 30-second limit. When neither the head nor the base tip has the entry, nothing is fetched; GitHub is asked for the file of a commit that is not local.
-
-`merge.resultCheck` reports `status`, `base` (the base tip), `notRun`, `seconds` and bounded `output`:
-
-| `status` | Meaning | Merge |
-| --- | --- | --- |
-| `not-needed` | The head already contains the base | Continues |
-| `not-configured` | No entry in the merged tree | Continues |
-| `passed` | All checks passed | Continues |
-| `incomplete` | A check, a GitHub query, a fetch or the merged tree could not run | Continues with a `WARNING:` on stderr |
-| `failed`, `conflict` | A finding, or base and head conflict | Refused: exit 1, `not-merged`, no merge request |
-
-After a refusal, sync with the base ([`task-base-sync`](#pre-pr-task-base-sync)), fix, push, wait for CI and merge the new head. While `main` itself is red, other moved PRs are refused until it is repaired; the repair passes because its merged result is clean.
-
-Remaining gaps: the base can still move between this check and the merge request (no lock is taken), and merges made outside `task-pr-merge` are not checked. A process killed with `SIGKILL` can leave a `pivan-merge-check-*` directory in the system temporary folder. [Installed-helper compatibility](runtime.md#installed-helper-compatibility) applies: the step needs a release that contains it.
+See [required check identity](#merge-check-identity) and [primary sync and outcomes](#primary-sync-and-merge-outcomes).
 
 ## Merge check identity
 

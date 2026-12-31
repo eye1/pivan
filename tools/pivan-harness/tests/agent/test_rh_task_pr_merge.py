@@ -4,16 +4,11 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
-import subprocess
-import sys
-import tempfile
-from time import sleep, time
+from time import time
 from unittest import mock
 
 import pytest
 import task_pr_merge as workflow
-import task_pr_merge_check as RESULT_CHECK
 import task_pr_merge_rules as POLICY
 from kanban_writer import PR_RECORD_FAILURE
 from harness_kit import (
@@ -51,13 +46,6 @@ if [[ $1 == api ]]; then
         esac
     fi
     case $2 in
-        */git/ref/heads/*)
-            tip=$("$REAL_GIT" -C "$FIXTURE/remote.git" rev-parse "refs/heads/${2##*/git/ref/heads/}") || exit 1
-            printf '{"object":{"sha":"%s"}}\n' "$tip"; exit 0 ;;
-        */contents/*)
-            file=${2#*/contents/}
-            "$REAL_GIT" -C "$FIXTURE/remote.git" cat-file -e "${file#*=}:${file%%\?*}" 2>/dev/null && exit 0
-            echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
         */branches/*) echo 'HTTP 403 configuration unavailable' >&2; exit 1 ;;
         */pulls/*) response=pull ;;
         */check-suites/*) response=suite ;;
@@ -93,12 +81,7 @@ for ((i=0; i<${#args[@]}; i++)); do
     if $fetch && [[ ${args[i]} == origin ]]; then args[i]="$FIXTURE/remote.git"; fi
 done
 p="$FIXTURE/primary with spaces"
-if $fetch && [[ -n ${FETCH_STALL:-} ]]; then
-    sleep 60 &
-    printf '%s %s\n' $$ $! > "$FIXTURE/pids"
-    wait
-fi
-if $fetch && [[ $2 == "$p" ]]; then
+if $fetch; then
     [[ -n ${FETCH_FAIL:-} ]] && { echo 'fetch failed' >&2; exit 1; }
     [[ -n ${DIRTY_DURING_FETCH:-} ]] && printf 'preserve\n' > "$p/concurrent"
     [[ ${DIRTY_TASK_DURING:-} == fetch ]] && printf 'concurrent task update\n' > "$p/$TASK_CHECKLIST"
@@ -220,50 +203,7 @@ class Fixture:
         return self.git(self.primary, 'rev-parse', 'HEAD') == self.before
 
     def fetched_or_updated(self):
-        return any(str(self.primary) in call and ('fetch' in call or 'merge' in call) for call in self.calls('git'))
-
-    def commit_files(self, files):
-        for name, text in files.items():
-            path = self.feature / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-            if text.startswith('#!'):
-                path.chmod(0o755)
-        self.git(self.feature, 'add', '-A')
-        self.git(self.feature, 'commit', '--allow-empty', '-m', 'fixture change')
-        return self.git(self.feature, 'rev-parse', 'HEAD')
-
-    def diverge(self, *, shared, head, base):
-        self.git(self.feature, 'reset', '--hard', self.before)
-        start = self.commit_files(shared)
-        self.head = self.commit_files(head)
-        self.git(self.feature, 'checkout', '--detach', start)
-        moved = self.commit_files(base) if base else start
-        self.git(self.feature, 'push', '--force', str(self.remote), f'{moved}:refs/heads/main')
-        self.git(self.feature, 'checkout', 'task')
-        self.env['MERGE_SHA'] = self.head
-        (self.root / 'tmp').mkdir(exist_ok=True)
-        self.env['TMPDIR'] = str(self.root / 'tmp')
-
-    def push_from_elsewhere(self, files):
-        other = self.root / 'other'
-        self.git(self.root, 'clone', str(self.remote), str(other))
-        for name, text in files.items():
-            (other / name).parent.mkdir(parents=True, exist_ok=True)
-            (other / name).write_text(text)
-        self.git(other, 'add', '-A')
-        self.git(other, '-c', 'user.name=Other', '-c', 'user.email=other@example.invalid', 'commit', '-m', 'elsewhere')
-        self.git(other, 'push', 'origin', 'HEAD:main')
-
-    def fetches(self):
-        return [call for call in self.calls('git') if 'fetch' in call]
-
-    def checkouts(self):
-        return [self.git(checkout, *args) for checkout in (self.primary, self.feature)
-                for args in (('show-ref',), ('worktree', 'list'), ('status', '--porcelain'), ('rev-parse', 'HEAD'))]
-
-    def leftovers(self):
-        return list((self.root / 'tmp').glob('pivan-merge-check-*'))
+        return any('fetch' in call or 'merge' in call for call in self.calls('git'))
 
 
 @pytest.fixture
@@ -788,136 +728,3 @@ def test_sync_lock_preserves_primary(fixture, kind):
     finally:
         if fd is not None:
             os.close(fd)
-
-
-ENTRY = '.pivan/merge-checks'
-ONE_PART = """#!/bin/sh
-test "$(git merge-base origin/main HEAD)" = "$(git rev-parse origin/main)" || exit 9
-printf '%s\\n' "$PIVAN_MERGE_SOURCE" > "$FIXTURE/source"
-count=$(($(git ls-files parts | wc -l)))
-if [ "$count" -gt 1 ]; then echo "parts over budget: $count of 1" >&2; exit 1; fi
-"""
-
-
-def gated(fixture, **env):
-    before = fixture.checkouts()
-    base = fixture.git(fixture.remote, 'rev-parse', 'main')
-    code, report = fixture.invoke('--skip-main-sync', **env)
-    assert fixture.checkouts() == before and not fixture.leftovers()
-    assert fixture.git(fixture.remote, 'rev-parse', 'main') == base
-    return code, report['merge'], base
-
-
-@pytest.mark.parametrize('case,shared,head,base,status,merged', [
-    ('base-not-moved', {ENTRY: '#!/bin/sh\nexit 1\n'}, {'parts/head': 'h'}, {}, 'not-needed', True),
-    ('moved-and-clean', {ENTRY: ONE_PART}, {'parts/head': 'h'}, {'other': 'b'}, 'passed', True),
-    ('combination', {ENTRY: ONE_PART}, {'parts/head': 'h'}, {'parts/base': 'b'}, 'failed', False),
-    ('conflict', {ENTRY: ONE_PART}, {'parts/same': 'h'}, {'parts/same': 'b'}, 'conflict', False),
-    ('no-entry', {}, {'parts/head': 'h'}, {'parts/base': 'b'}, 'not-configured', True),
-    ('entry-removed-by-pr', {ENTRY: ONE_PART}, {ENTRY: 'gone'}, {'other': 'b'}, 'incomplete', True),
-])
-def test_merged_result_gate(fixture, case, shared, head, base, status, merged):
-    fixture.diverge(shared=shared, head=head, base=base)
-    code, merge, fetched = gated(fixture)
-    check = merge['resultCheck']
-    assert (check['status'], check['base'], code == 0, bool(fixture.merges())) == (status, fetched, merged, merged), merge
-    assert ('WARNING: merged result' in fixture.stderr) == (status == 'incomplete')
-    assert not fixture.fetches()
-    if case == 'moved-and-clean':
-        assert (fixture.root / 'source').read_text().strip() == str(fixture.feature.resolve())
-    if case == 'combination':
-        assert 'parts over budget: 2 of 1' in merge['reason'] and 'task-base-sync' in merge['reason']
-    if case == 'conflict':
-        assert 'parts/same' in merge['reason'] and 'task-base-sync' in merge['reason']
-
-
-@pytest.mark.parametrize('shared,status,fetched', [
-    ({ENTRY: ONE_PART}, 'failed', True),
-    ({}, 'not-configured', False),
-])
-def test_base_tip_that_is_not_local(fixture, shared, status, fetched):
-    fixture.diverge(shared=shared, head={'parts/head': 'h'}, base={})
-    fixture.push_from_elsewhere({'parts/base': 'b'})
-    _, merge, tip = gated(fixture)
-    assert (merge['resultCheck']['status'], merge['resultCheck']['base']) == (status, tip), merge
-    assert [call[-1] for call in fixture.fetches()] == ([tip] if fetched else [])
-
-
-@pytest.mark.parametrize('body,not_run', [
-    ("#!/bin/sh\necho 'Skipping lint: tool missing'\nexit 3\n", 'Skipping lint: tool missing'),
-    ('#!/nonexistent/interpreter\n', 'could not start'),
-    ('#!/bin/sh\nexit 127\n', 'status 127'),
-    ('#!/bin/sh\nkill -9 $$\n', 'status -9'),
-])
-def test_check_that_cannot_run_merges_with_a_warning(fixture, body, not_run):
-    fixture.diverge(shared={ENTRY: body}, head={'parts/head': 'h'}, base={'other': 'b'})
-    code, merge, _ = gated(fixture)
-    assert (code, merge['status'], merge['resultCheck']['status']) == (0, 'merged', 'incomplete'), merge
-    assert not_run in merge['resultCheck']['notRun'][0]
-    assert 'WARNING: merged result' in fixture.stderr and not_run in fixture.stderr
-
-
-STUCK = """#!/bin/sh
-sleep 60 &
-printf '%s %s\\n' $$ $! > "$PIVAN_MERGE_SOURCE/../pids.tmp"
-mv "$PIVAN_MERGE_SOURCE/../pids.tmp" "$PIVAN_MERGE_SOURCE/../pids"
-wait
-"""
-
-
-def stuck_check(fixture):
-    fixture.diverge(shared={ENTRY: STUCK}, head={'parts/head': 'h'}, base={'other': 'b'})
-    fixture.git(fixture.primary, 'remote', 'set-url', 'origin', str(fixture.remote))
-
-
-def assert_gone(fixture):
-    deadline = time() + 10
-    for pid in map(int, (fixture.root / 'pids').read_text().split()):
-        while time() < deadline:
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                break
-            sleep(0.05)
-        else:
-            pytest.fail(f'check process {pid} survived')
-    assert not fixture.leftovers()
-
-
-def check_in_process(fixture, monkeypatch, **env):
-    for name, value in {**fixture.env, **env}.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setattr(tempfile, 'tempdir', str(fixture.root / 'tmp'))
-    return RESULT_CHECK.check_merged_result(fixture.feature, 'example/fixture', 'main', fixture.head)
-
-
-def test_time_limit_stops_the_check_and_its_children(fixture, monkeypatch):
-    stuck_check(fixture)
-    monkeypatch.setattr(RESULT_CHECK, 'LIMIT_SECONDS', 2)
-    check = check_in_process(fixture, monkeypatch)
-    assert check['status'] == 'incomplete' and 'within 2 seconds' in check['notRun'][0], check
-    assert_gone(fixture)
-
-
-def test_stalled_fetch_is_stopped_and_does_not_block_the_merge(fixture, monkeypatch):
-    fixture.diverge(shared={ENTRY: ONE_PART}, head={'parts/head': 'h'}, base={})
-    fixture.push_from_elsewhere({'parts/base': 'b'})
-    monkeypatch.setattr(RESULT_CHECK, 'REMOTE_SECONDS', 2)
-    check = check_in_process(fixture, monkeypatch, FETCH_STALL='1')
-    assert check['status'] == 'incomplete' and 'did not finish within 2 seconds' in check['notRun'][0], check
-    assert_gone(fixture)
-
-
-@pytest.mark.parametrize('number', [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
-def test_interruption_removes_the_tree_and_children(fixture, number):
-    stuck_check(fixture)
-    program = ('import sys; from pathlib import Path; from task_pr_merge_check import check_merged_result; '
-               'check_merged_result(Path(sys.argv[1]), "example/fixture", "main", sys.argv[2])')
-    child = subprocess.Popen([sys.executable, '-c', program, str(fixture.feature), fixture.head],
-                             env={**fixture.env, 'PYTHONPATH': str(AGENT)})
-    deadline = time() + 30
-    while not (fixture.root / 'pids').exists() and time() < deadline:
-        sleep(0.05)
-    child.send_signal(number)
-    assert child.wait(timeout=30) == 128 + number
-    assert_gone(fixture)
