@@ -75,7 +75,7 @@ Append the Markdown below with `pivan-harness trace append <task>/review.md --no
 
 ## Afterwards
 
-Whoever decides on the review records the outcome and reasons in the task's trace. Decide each **small improvement** yourself: name the accepted ones in the same entry and give each declined one a line with the reason.
+Whoever decides on the review records the outcome and reasons in the task's trace. Name the accepted **small improvements** in the same entry, and each declined one with why.
 
 ```bash
 pivan-harness trace append <task>/trace.md --note "Review decided" --stdin

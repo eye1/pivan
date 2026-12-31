@@ -30,7 +30,11 @@ Other sections, such as what is untested on the installed app, go before **In pr
 
 `epics/<epic>/decisions.md` holds decisions made outside a task, what the operator turned down included, and his corrections; your Decisions tab shows it. A task's decisions stay in its trace. Work the next session needs goes in a brief, and logging a decision never makes a task necessary.
 
-Before you propose or decide something material, [search earlier decisions](../task/task-state.md#1-append-tracemd). A "no" or correction stands until a later decision replaces it.
+Before you propose or decide something material, run this search with two or three specific words. Most decisions sit in task traces, so reading the log is not enough:
+
+`rg -i -N -M 300 --max-columns-preview --sort path '^- (Decision:|Correction:|Operator decision).*(<word>|<word>)' <epic-path> -g decisions.md -g trace.md`
+
+A "no" or correction stands until a later decision replaces it.
 
 Epic assistants, Duty included, log each one as it is decided, in the [decision and correction form](../task/task-state.md#1-append-tracemd), with `pivan-harness trace append "<epic-path>/decisions.md" --stdin`. The first append creates the file; if another session creates it at the same moment, repeat the refused command. With no epic yet, log the decisions so far once you have one; if the idea is dropped, log the "no" in the epic it would have belonged to, if any. No log yet means nothing is recorded there.
 
