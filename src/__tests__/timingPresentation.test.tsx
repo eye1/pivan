@@ -164,19 +164,21 @@ describe("timing-only sampled presentation", () => {
   });
 
   it("bridges pointer transfer into the portal and resumes a fresh cooldown on leave", () => {
-    render(<CockpitCallStatistics timing={timing()} />);
+    render(
+      <CockpitCallStatistics timing={timing()} timingPresentation={{ activityRange: range() }} />,
+    );
     const slice = document.querySelector(".cockpit-timing-slice")!;
     fireEvent.mouseEnter(slice);
     fireEvent.mouseLeave(slice);
     advance(100);
     fireEvent.mouseEnter(screen.getByRole("tooltip"));
     advance(20000);
-    expect(value()).toBe("10s");
+    expect(value("Total")).toBe("10s");
     fireEvent.mouseLeave(screen.getByRole("tooltip"));
     advance(9999);
-    expect(value()).toBe("10s");
+    expect(value("Total")).toBe("10s");
     advance(1);
-    expect(value()).toBe("40s");
+    expect(value("Total")).toBe("40s");
   });
 
   it("refreshes phase/tool/terminal boundaries and invalidates identical-number identity changes", () => {

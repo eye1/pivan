@@ -95,6 +95,7 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(100000);
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
 });
 afterEach(() => {
@@ -153,7 +154,10 @@ it.each(["Session", "Indicators"] as const)(
       indicators ? <CockpitSessionTiming sessionId={sessionId} /> : <SessionStatus />,
       { store },
     );
-    advance(10000);
+    expect(displayed()).toBe("1s");
+    advance(9999);
+    expect(displayed()).toBe("1s");
+    advance(1);
     expect(displayed()).toBe("11s");
     act(() => store.dispatch(turnAborted(sessionId)));
     expect(displayed()).toBe("1s");
