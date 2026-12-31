@@ -146,7 +146,7 @@ To hear what a notification is about without looking, turn on **App Settings →
 - **Redirect** it by typing what you want instead. You are talking to a model; plain language works.
 - **Paste a screenshot** into the box when a picture explains it faster.
 
-If a session ends before the task is done, or you closed it, there are two ways back in. A session whose process is gone reads **ended**, its message box names the way back, and you do not need to close it first. Both ways reopen the session with its history and continue:
+If a session ends before the task is done, or you closed it, there are two ways back in. A session whose process is gone reads **ended**, its message box names the way back or says the conversation continues in another tab, and you do not need to close it first. Both ways reopen the session with its history and continue:
 
 - **Resume task** on the task's card.
 - ⌘⇧N → **Resume existing session**, then pick the session from the list.
