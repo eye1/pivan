@@ -75,7 +75,7 @@ export interface SessionFacts {
   responsePhaseChanged(payload: {
     sessionId: string;
     phase: "started" | "output" | "ended" | "paused";
-    timingWait?: boolean;
+    modelTurn?: boolean;
   }): void;
   inputDispositionReceived(payload: {
     sessionId: string;

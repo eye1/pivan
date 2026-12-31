@@ -1,6 +1,6 @@
 import { formatSessionElapsedMs } from "../../../shared/piSessionStatus";
 
-export type TimingComponents = { wait: number; stream: number; tool: number; idle: number };
+export type TimingComponents = { model: number; tool: number; idle: number };
 
 export const validTimingMs = (value: unknown): value is number =>
   typeof value === "number" &&
@@ -9,7 +9,7 @@ export const validTimingMs = (value: unknown): value is number =>
   value <= Number.MAX_SAFE_INTEGER;
 
 export function timingBreakdown(components: TimingComponents | null | undefined, total: unknown) {
-  const values = [components?.wait, components?.stream, components?.tool, components?.idle];
+  const values = [components?.model, components?.tool, components?.idle];
   const complete = values.every(validTimingMs);
   const sum = complete ? values.reduce<number>((result, value) => result + value!, 0) : NaN;
   const validSum = complete && validTimingMs(sum);
@@ -19,7 +19,7 @@ export function timingBreakdown(components: TimingComponents | null | undefined,
   const displayed = validSum
     ? [...(values as number[]), unknown ?? 0]
     : absent && unknown !== null
-      ? [0, 0, 0, 0, unknown]
+      ? [0, 0, 0, unknown]
       : null;
   const displayedSum = displayed?.reduce((result, value) => result + value, 0) ?? NaN;
   const shares =

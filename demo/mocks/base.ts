@@ -1112,7 +1112,7 @@ export default function baseMock(now: number): DemoMock {
       read_session_timing: value({
         lease: "demo",
         revision: 1,
-        totals: { idle: 0, wait: 38 * 60_000, stream: 21 * 60_000, tool: 52 * 60_000 },
+        totals: { idle: 0, model: 59 * 60_000, tool: 52 * 60_000 },
       }),
       get_tool_boundary_guard_enabled: value(true),
       write_session_timing: value(1),

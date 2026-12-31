@@ -122,7 +122,6 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
         current.call_statistics.summary.answer.first_measured_count,
         1
     );
-    assert_eq!(current.model_output.subtype, None);
     assert_eq!(
         fs::read(root.join(identity.text_filename())).unwrap(),
         bytes
@@ -221,10 +220,6 @@ fn stale_restore_result_cannot_mutate_new_session_and_fresh_calls_merge_once() {
     state.receipt.observe(&serde_json::json!({"type":"message_update","message":{"id":"fresh"},"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"command\":\"fixture\"}"}}), 2);
     let observed = state.receipt.measurements.current_snapshot(2);
     assert_eq!(observed.first_ms, Some(2));
-    assert_eq!(
-        observed.model_output.subtype,
-        Some(pivan_domain::pi_live::measurement::OutputSubtype::Arguments)
-    );
     assert!(apply_restore(
         &mut state,
         2,
@@ -235,7 +230,6 @@ fn stale_restore_result_cannot_mutate_new_session_and_fresh_calls_merge_once() {
     assert_eq!(state.receipt.measurements.statistics.summary.incomplete, 1);
     let restored = state.receipt.measurements.current_snapshot(3);
     assert_eq!(restored.first_ms, observed.first_ms);
-    assert_eq!(restored.model_output.subtype, observed.model_output.subtype);
     assert!(state.receipt.measurements.flags.restored);
 }
 

@@ -70,31 +70,15 @@ pub enum CockpitPanel {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TimingTotals {
     pub idle: f64,
-    pub wait: f64,
-    pub stream: f64,
+    pub model: f64,
     pub tool: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub split: Option<StreamSplit>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct StreamSplit {
-    pub thinking: f64,
-    pub text: f64,
-    pub arguments: f64,
 }
 
 impl TimingTotals {
     pub fn valid(&self) -> bool {
         let valid = |n: f64| n.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&n);
-        let values = [self.idle, self.wait, self.stream, self.tool];
-        values.into_iter().all(valid)
-            && valid(values.iter().sum())
-            && self.split.as_ref().is_none_or(|s| {
-                [s.thinking, s.text, s.arguments].into_iter().all(valid)
-                    && s.thinking + s.text + s.arguments <= self.stream
-            })
+        let values = [self.idle, self.model, self.tool];
+        values.into_iter().all(valid) && valid(values.iter().sum())
     }
 }
 

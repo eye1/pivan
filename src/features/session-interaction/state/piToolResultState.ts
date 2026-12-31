@@ -53,7 +53,7 @@ export function receiveToolResult(
   }
   const wasExecuting = Boolean(session.liveResponse?.executions?.[toolUseId]);
   completeToolExecution(session, toolUseId);
-  if (wasExecuting) observeTiming(session, "wait");
+  if (wasExecuting) observeTiming(session, "model");
   for (let i = session.activityLog.length - 1; i >= 0; i--) {
     const entry = session.activityLog[i];
     if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId)

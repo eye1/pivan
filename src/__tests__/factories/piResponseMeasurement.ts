@@ -53,11 +53,6 @@ export function measurementFixture(
     attempt: 2,
     phase: "streaming",
     elapsedMs: 4500,
-    outputElapsedMs:
-      overrides.firstMs === null
-        ? 0
-        : Math.max(0, (overrides.elapsedMs ?? 4500) - (overrides.firstMs ?? 2000)),
-    outputActive: overrides.firstMs !== null && (overrides.phase ?? "streaming") === "streaming",
     firstMs: 2000,
     retryAttempt: null,
     retryDelayMs: null,

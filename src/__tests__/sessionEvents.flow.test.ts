@@ -1021,7 +1021,7 @@ describe("event ingress and publication", () => {
       f.published.filter(
         (entry) =>
           entry.kind === "responsePhaseChanged" &&
-          (entry.payload as { timingWait?: boolean }).timingWait,
+          (entry.payload as { modelTurn?: boolean }).modelTurn,
       ),
     ).toHaveLength(4);
     f.handlers.handleProgress!({ sessionId: "s1", eventType: "unknown_event" });

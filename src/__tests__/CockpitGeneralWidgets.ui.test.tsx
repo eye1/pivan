@@ -93,7 +93,7 @@ it.each([null, 0])("displays cost %s without inventing timing or context", (cost
   expect(within(row).getByText("Cost").nextElementSibling).toHaveTextContent(
     cost === 0 ? "$0.00" : "—",
   );
-  for (const name of ["Total", "Model wait"])
+  for (const name of ["Total", "Model work"])
     expect(within(row).getByText(name).nextElementSibling).toHaveTextContent("—");
   expect(row.querySelector(".cockpit-context-placeholder")).toBeInTheDocument();
   expect(row.querySelector(".cockpit-timing-slice")).toBeNull();

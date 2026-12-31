@@ -23,41 +23,41 @@ describe("timing display cutoff (not accounting)", () => {
   it.each([0, 1, 499, 999, 1999, 1999.999, 2000, 2001])(
     "uses raw %sms for every category",
     (ms) => {
-      for (let index = 0; index < 5; index++) {
-        const values = [10000, 10000, 10000, 10000];
-        if (index < 4) values[index] = ms;
-        const totals = { wait: values[0], stream: values[1], tool: values[2], idle: values[3] };
+      for (let index = 0; index < 4; index++) {
+        const values = [10000, 10000, 10000];
+        if (index < 3) values[index] = ms;
+        const totals = { model: values[0], tool: values[1], idle: values[2] };
         const before = { ...totals };
         const display = timingDisplay(
           totals,
-          values.reduce((a, b) => a + b, 0) + (index === 4 ? ms : 0),
+          values.reduce((a, b) => a + b, 0) + (index === 3 ? ms : 0),
         );
         expect(display.shares?.[index]).toBe(
-          ms < 2000 ? 0 : ms / (30000 + ms + (index === 4 ? 10000 : 0)),
+          ms < 2000 ? 0 : ms / (20000 + ms + (index === 3 ? 10000 : 0)),
         );
-        expect(display.unknown).toBeCloseTo(index === 4 ? ms : 0, 8);
+        expect(display.unknown).toBeCloseTo(index === 3 ? ms : 0, 8);
         expect(totals).toEqual(before);
       }
     },
   );
   it("keeps the numerical safety gate, full Unknown and mismatch independent of filtering", () => {
-    expect(timingDisplay({ wait: 1000, stream: 1000, tool: 0, idle: 0 }, 2000)).toMatchObject({
+    expect(timingDisplay({ model: 1000, tool: 1000, idle: 0 }, 2000)).toMatchObject({
       unknown: 0,
       shares: null,
     });
-    expect(timingDisplay({ wait: 1000, stream: 0, tool: 0, idle: 0 }, 4000)).toMatchObject({
+    expect(timingDisplay({ model: 1000, tool: 0, idle: 0 }, 4000)).toMatchObject({
       unknown: 3000,
-      shares: [0, 0, 0, 0, 1],
+      shares: [0, 0, 0, 1],
     });
     expect(
-      timingDisplay({ wait: Number.MAX_SAFE_INTEGER, stream: 0, tool: 0, idle: 1 }, 1).shares,
+      timingDisplay({ model: Number.MAX_SAFE_INTEGER, tool: 0, idle: 1 }, 1).shares,
     ).toBeNull();
-    expect(timingDisplay({ wait: 3000, stream: NaN, tool: 0, idle: 0 }, 4000).shares).toBeNull();
-    expect(timingDisplay(null, TIMING_DISPLAY_MIN_MS).shares).toEqual([0, 0, 0, 0, 1]);
+    expect(timingDisplay({ model: 3000, tool: NaN, idle: 0 }, 4000).shares).toBeNull();
+    expect(timingDisplay(null, TIMING_DISPLAY_MIN_MS).shares).toEqual([0, 0, 0, 1]);
     expect(timingDisplay(null, TIMING_DISPLAY_MIN_MS - 1).shares).toBeNull();
-    expect(
-      timingDisplay({ wait: 159000, stream: 1000, tool: 0, idle: 0 }, 100000).mismatch,
-    ).toContain("1m 00s (60.0%)");
+    expect(timingDisplay({ model: 160000, tool: 0, idle: 0 }, 100000).mismatch).toContain(
+      "1m 00s (60.0%)",
+    );
   });
 });
 
