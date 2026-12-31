@@ -279,8 +279,8 @@ describe("kanban JSON schema v1", () => {
           ],
         },
       ],
-      renameCount: 0,
-      binaryFiles: 0,
+      renameCount: 1,
+      binaryFiles: 1,
       measuredAt: "2026-12-10T12:00:00Z",
     };
     const withRecord = (value: unknown) =>
