@@ -43,7 +43,7 @@ impl Lease {
                 )
             })
             .map_err(|_e| "Cannot create task-start channel lease")?;
-        match inherited_lease(file, Resource::StartChannel) {
+        match inherited_lease(file, Resource::StartChannel, Duration::ZERO) {
             Ok(Admission::Held(lease)) => Ok(Self(lease)),
             _ => Err("Cannot acquire new task-start channel lease".into()),
         }
