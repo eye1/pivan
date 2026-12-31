@@ -81,11 +81,11 @@ fn validates_tab_enums_numeric_bounds_and_legacy_defaults() {
     value["filesSubtab"] = serde_json::json!("sources");
     value["cockpitPanel"] = serde_json::json!("tech-spec");
     value["timings"] = serde_json::json!([{"sessionId":"worker", "sessionPath":"/saved", "generation":2,
-            "totals":{"idle":100,"wait":200,"stream":300,"tool":400}, "pendingIdle":{"questionId":"q","ms":20}}]);
+            "totals":{"idle":100,"model":500,"tool":400}, "pendingIdle":{"questionId":"q","ms":20}}]);
     let baseline: Checkpoint = serde_json::from_value(value).unwrap();
     assert!(baseline.validate().is_ok());
     let mut invalid = baseline.clone();
-    invalid.timings[0].totals.wait = -1.0;
+    invalid.timings[0].totals.model = -1.0;
     assert!(invalid.validate().is_err());
     invalid = baseline.clone();
     invalid.timings.push(invalid.timings[0].clone());

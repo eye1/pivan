@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PiToolExecution } from "../../../shared/piActivity";
 import {
-  responseFirstMs,
   responseMeasurementLabels,
   type PiResponseObservation,
 } from "../../../shared/piResponseMeasurement";
@@ -24,7 +23,7 @@ export function ResponseMeasurementIndicators({
     executionStart !== null ||
     (measurement !== undefined &&
       (measurement.phase === "waiting" || measurement.phase === "streaming") &&
-      responseFirstMs(measurement) === null);
+      measurement.firstMs === null);
   useEffect(() => {
     if (!ticking) return;
     const startClock = () => startPresentationInterval(() => setNow(Date.now()), 250);

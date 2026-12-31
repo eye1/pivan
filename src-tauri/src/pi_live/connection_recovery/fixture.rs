@@ -283,6 +283,29 @@ fn ordinary_and_task_events_reconcile_then_write_exactly_one_same_session_contin
 }
 
 #[test]
+fn a_delivering_task_continues_exactly_once_after_duplicate_signals() {
+    let _environment = crate::test_support::env_guard();
+    let fixture = Fixture::new(true, "inactive");
+    fixture.change_controls(|value| {
+        value["currentLane"] = json!("Review/PR");
+        value["substate"] = json!("Delivering");
+    });
+    for _ in 0..3 {
+        fixture
+            .identity
+            .lock()
+            .unwrap()
+            .connection
+            .policy
+            .signal(false);
+        fixture.sweep();
+    }
+    let prompts = fixture.prompts();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["message"], AUTOMATIC_MESSAGE);
+}
+
+#[test]
 fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
     let _environment = crate::test_support::env_guard();
     for case in ["stop", "pause", "gate", "done", "new-run", "waiting"] {
@@ -293,7 +316,10 @@ fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
             "gate" => value["hitlGates"]["reviewPr"] = json!(true),
             "done" => value["currentLane"] = json!("Done"),
             "new-run" => value["scheduler"]["runId"] = json!("other-run"),
-            _ => value["substate"] = json!("Needs operator"),
+            _ => {
+                value["substate"] = json!("Needs operator");
+                value["scheduler"]["runState"] = json!("needs-operator");
+            }
         });
         fixture.sweep();
         assert!(fixture.prompts().is_empty(), "{case}");

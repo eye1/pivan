@@ -52,7 +52,7 @@ describe("session statistics scalar projection", () => {
         usage={{ input: 100, cacheRead: 300, cacheWrite: 100 }}
         elapsed={{ ms: 125000, label: "2m 05s" }}
         timing={{
-          totals: { idle: 78000, wait: 3660000, stream: 37600, tool: 999 },
+          totals: { idle: 78000, model: 3697600, tool: 999 },
           phase: null,
           boundaryAt: 1000,
           modelPhase: null,
@@ -68,18 +68,8 @@ describe("session statistics scalar projection", () => {
         document.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
         (n) => n.textContent,
       ),
-    ).toEqual([
-      "Cost",
-      "Cache hit",
-      "Calls",
-      "Avg first",
-      "Total",
-      "Model wait",
-      "Model stream",
-      "Operator wait",
-    ]);
-    expect(metric("Model wait")).toBe("1h 01m");
-    expect(metric("Model stream")).toBe("37s");
+    ).toEqual(["Cost", "Cache hit", "Calls", "Avg first", "Total", "Model work", "Operator wait"]);
+    expect(metric("Model work")).toBe("1h 01m");
     expect(metric("Operator wait")).toBe("1m 18s");
     expect(document.querySelector(".cockpit-timing-note")).toHaveTextContent(
       "Timing breakdown differs from total",
@@ -105,7 +95,7 @@ describe("session statistics scalar projection", () => {
     [3660000, "1h 01m"],
   ] as const)("retains Total and category format %i = %s", (ms, label) => {
     const timing: PiSessionTiming = {
-      totals: { idle: ms, wait: ms, stream: ms, tool: ms },
+      totals: { idle: ms, model: ms, tool: ms },
       phase: null,
       boundaryAt: 1000,
       modelPhase: null,
@@ -128,7 +118,7 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(metric("Total")).toBe(label);
-    for (const field of ["Operator wait", "Model wait", "Model stream", "Tool execute"]) {
+    for (const field of ["Operator wait", "Model work", "Tool execute"]) {
       if (ms < 2000) expect(screen.queryByText(field)).toBeNull();
       else expect(metric(field)).toBe(label);
     }
@@ -268,40 +258,22 @@ describe("session statistics scalar projection", () => {
 
 describe("response timing projection", () => {
   it("ages Wait through thinking and freezes First after observed output", () => {
-    const native = { generation: 1, outputActive: undefined, outputElapsedMs: undefined };
-    const thinking = measurementFixture({
-      ...native,
-      firstMs: null,
-      modelOutput: { subtype: "thinking" },
-    });
+    const thinking = measurementFixture({ generation: 1, firstMs: null });
     expect(validResponseMeasurement(thinking)).toBe(true);
     expect(texts(thinking)).toEqual(["Wait 4.5s"]);
     expect(texts(thinking, 2000)).toEqual(["Wait 5.5s"]);
     for (const now of [900, 62000]) expect(texts(thinking, now)).toEqual(["Wait —"]);
     expect(labels(thinking)[0].title).toContain("first text");
     const first = measurementFixture({
-      ...native,
-      modelOutput: { subtype: "arguments" },
+      generation: 1,
       elapsedMs: 14500,
       firstMs: 12000,
     });
     expect(validResponseMeasurement(first)).toBe(true);
     for (const now of [900, 1000, 6000, 62000]) expect(texts(first, now)).toEqual(["First 12.0s"]);
-    expect(
-      texts(
-        measurementFixture({
-          ...native,
-          modelOutput: { subtype: "text" },
-          elapsedMs: 0,
-          firstMs: 0,
-        }),
-      ),
-    ).toEqual(["First 0.0s"]);
-  });
-  it("does not present legacy any-output timing as First", () => {
-    const legacy = measurementFixture({ outputElapsedMs: undefined, outputActive: undefined });
-    expect(validResponseMeasurement(legacy)).toBe(true);
-    expect(texts(legacy)).toEqual(["Wait 4.5s"]);
+    expect(texts(measurementFixture({ generation: 1, elapsedMs: 0, firstMs: 0 }))).toEqual([
+      "First 0.0s",
+    ]);
   });
   it("projects retry and compaction facts, not a phase label without a clock", () => {
     for (const phase of ["tools", "compacting", "retrying", "idle", "unavailable"] as const) {
@@ -320,7 +292,6 @@ describe("response timing projection", () => {
       ),
     ).toEqual(["Retrying #2 · 1.0s · Rate limited"]);
     expect(validResponseMeasurement(measurementFixture({ elapsedMs: NaN }))).toBe(false);
-    expect(validResponseMeasurement(measurementFixture({ outputElapsedMs: 5000 }))).toBe(false);
   });
   it("rejects duplicate/foreign/disconnected observations, preserves clear and resets identity", () => {
     const reduce = piRpcSlice.reducer;

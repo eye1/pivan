@@ -37,7 +37,7 @@ function streamChunk(
     f.handlers.handleToolCallUpdate!({ sessionId: "s1", id: "args", name: "read", input: "args" });
 }
 
-describe("stream timing at the workflow boundary", () => {
+describe("model timing at the workflow boundary", () => {
   it.each([
     ["text", "foreground"],
     ["thinking", "foreground"],
@@ -46,7 +46,7 @@ describe("stream timing at the workflow boundary", () => {
     ["thinking", "background"],
     ["tool-arguments", "background"],
   ] as const)(
-    "retains three covered stream seconds across %s batches in the %s",
+    "retains three covered output seconds across %s batches in the %s",
     async (kind, mode) => {
       const f = await timingFixture(mode);
       const flushDelay = f.clock.flushDelay;
@@ -71,11 +71,8 @@ describe("stream timing at the workflow boundary", () => {
       await f.clock.advance(flushDelay);
       await f.clock.advance(1000);
       f.handlers.handleMessageEnd!({ sessionId: "s1", data: { role: "assistant", content: [] } });
-      expect(f.session().sessionTiming).toMatchObject({
-        phase: "wait",
-        boundaryAt: 4000,
-        totals: { idle: 0, wait: receiptOffset, stream: 3000 + flushDelay, tool: 0 },
-      });
+      expect(f.session().sessionTiming?.phase).toBe("model");
+      expect(f.totals()).toEqual({ idle: 0, model: 4000, tool: 0 });
 
       f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
       await f.clock.advance(receiptOffset);
@@ -83,7 +80,7 @@ describe("stream timing at the workflow boundary", () => {
       streamChunk(f, kind);
       await f.clock.advance(flushDelay);
       await f.clock.advance(2000);
-      expect(f.totals()?.stream).toBe(5000 + 2 * flushDelay);
+      expect(f.totals()?.model).toBe(7000);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
       await f.clock.advance(500);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "two", name: "read", input: {} });
@@ -104,25 +101,14 @@ describe("stream timing at the workflow boundary", () => {
         isError: false,
       });
       f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
-      expect(f.session().sessionTiming?.phase).toBe("wait");
+      expect(f.session().sessionTiming?.phase).toBe("model");
       await f.clock.advance(500 - flushDelay);
       streamChunk(f, kind);
       f.measurement(5);
       await f.clock.advance(flushDelay);
       await f.clock.advance(1000);
       f.handlers.handleDone!({ sessionId: "s1" });
-      const stream = 6000 + 3 * flushDelay;
-      expect(f.totals()).toEqual({
-        idle: 0,
-        wait: 2500 - 3 * flushDelay,
-        stream,
-        tool: 1500,
-        split: {
-          thinking: kind === "thinking" ? stream : 0,
-          text: kind === "text" ? stream : 0,
-          arguments: kind === "tool-arguments" ? stream : 0,
-        },
-      });
+      expect(f.totals()).toEqual({ idle: 0, model: 8500, tool: 1500 });
       expect(f.session().isRunning).toBe(false);
       f.workflow.dispose();
     },
@@ -154,16 +140,9 @@ describe("stream timing at the workflow boundary", () => {
       if (boundary === "dispose") f.workflow.dispose();
       expect(f.session().responseMeasurement?.measurement.sequence).toBe(1);
       expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
-      expect(f.totals()?.stream).toBe(1006);
-      expect(f.totals()?.split).toEqual({ thinking: 0, text: 1000, arguments: 6 });
+      expect(f.totals()?.model).toBe(1990);
       expect(f.session().sessionTiming?.phase).toBe(
-        boundary === "tool-start"
-          ? "tool"
-          : boundary === "done"
-            ? "idle"
-            : boundary === "message-end"
-              ? "wait"
-              : "stream",
+        boundary === "tool-start" ? "tool" : boundary === "done" ? "idle" : "model",
       );
       f.workflow.dispose();
       const saved = f.session();
@@ -181,16 +160,24 @@ describe("stream timing at the workflow boundary", () => {
   it("distinguishes delayed receipts from real application-clock reversal and invalid clocks", async () => {
     const f = await timingFixture();
     await f.clock.advance(984);
+    f.handlers.handleToolUse!({ sessionId: "s1", id: "t", name: "read", input: {} });
+    f.handlers.handleToolResult!({
+      sessionId: "s1",
+      toolUseId: "t",
+      content: "ok",
+      isError: false,
+    });
     streamChunk(f, "text");
     f.measurement(1);
     await f.clock.advance(16);
-    expect(f.session().sessionTiming?.phase).toBe("stream");
+    expect(f.session().sessionTiming?.phase).toBe("model");
     f.clock.time = 500;
+    streamChunk(f, "text");
     f.measurement(2);
     await f.clock.advance(16);
     expect(f.session().responseMeasurement?.measurement.sequence).toBe(2);
     expect(f.session().sessionTiming).toMatchObject({ phase: null, boundaryAt: 516 });
-    expect(f.totals()).toEqual({ idle: 0, wait: 984, stream: 0, tool: 0 });
+    expect(f.totals()).toEqual({ idle: 0, model: 984, tool: 0 });
     const timing = f.session().sessionTiming;
     let sequence = 2;
     for (const invalid of [NaN, Infinity, -1, Number.MAX_SAFE_INTEGER + 1]) {

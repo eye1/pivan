@@ -63,45 +63,6 @@ function session() {
 }
 
 describe("exclusive current-connection timing", () => {
-  it("classifies native stream subtypes and retains their totals across matching attachment", () => {
-    const { store, at, timing, totals } = session();
-    store.dispatch(turnRunning("a"));
-    const publish = (sequence: number, subtype: "text" | "arguments" | "thinking" | null) => {
-      store.dispatch(
-        responseMeasurementReceived({
-          sessionId: "a",
-          receivedAt: Date.now(),
-          measurement: measurementFixture({
-            generation: 9,
-            sequence,
-            attempt: 1,
-            phase: subtype ? "streaming" : "waiting",
-            firstMs: subtype === "text" || subtype === "arguments" ? 100 : null,
-            modelOutput: { subtype },
-          }),
-        }),
-      );
-    };
-    publish(1, null);
-    expect(timing()?.phase).toBe("wait");
-    at(2000);
-    publish(2, "text");
-    at(4000);
-    publish(3, "thinking");
-    at(14000);
-    publish(4, "arguments");
-    at(22000);
-    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
-    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "output" }));
-    expect(timing()?.streamSubtype).toBe("arguments");
-    const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 22000, 9)!;
-    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
-    store.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
-    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
-    publish(5, "arguments");
-    expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
-  });
-
   it("keeps the previous timing and sequence on stale or malformed observations", () => {
     const { store, at, timing } = session();
     store.dispatch(turnRunning("a"));
@@ -110,7 +71,6 @@ describe("exclusive current-connection timing", () => {
       sequence: 1,
       phase: "waiting",
       firstMs: null,
-      modelOutput: { subtype: null },
     });
     const publish = (m: typeof measurement) =>
       store.dispatch(
@@ -121,14 +81,15 @@ describe("exclusive current-connection timing", () => {
         }),
       );
     publish(measurement);
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "paused" }));
     const previous = timing();
     at(2000);
-    publish({ ...measurement, phase: "streaming", modelOutput: { subtype: "text" } });
-    publish({ ...measurement, sequence: 2, modelOutput: { subtype: "text" } });
+    publish(measurement);
+    publish({ ...measurement, sequence: 2, elapsedMs: NaN });
     expect(timing()).toBe(previous);
     expect(store.getState().piRpc.sessions.a.responseMeasurement?.measurement.sequence).toBe(1);
-    publish({ ...measurement, sequence: 2, phase: "streaming", modelOutput: { subtype: "text" } });
-    expect(timing()?.streamSubtype).toBe("text");
+    publish({ ...measurement, sequence: 2 });
+    expect(timing()?.phase).toBe("model");
   });
 
   it("retains only captured observations across a reset gap and resumes confirmed phases", () => {
@@ -140,13 +101,7 @@ describe("exclusive current-connection timing", () => {
     at(4000);
     store.dispatch(textReceived({ sessionId: "a", delta: "output" }));
     const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 7000, 7)!;
-    expect(baseline.totals).toEqual({
-      idle: 0,
-      wait: 2000,
-      stream: 3000,
-      tool: 0,
-      split: { thinking: 0, text: 3000, arguments: 0 },
-    });
+    expect(baseline.totals).toEqual({ idle: 0, model: 5000, tool: 0 });
     const fresh = createTestStore();
     at(30000);
     fresh.dispatch(sessionConnecting("a"));
@@ -171,14 +126,8 @@ describe("exclusive current-connection timing", () => {
     at(32000);
     expect(
       projectSessionTiming(fresh.getState().piRpc.sessions.a.sessionTiming, Date.now()),
-    ).toEqual({
-      idle: 0,
-      wait: 2000,
-      stream: 3000,
-      tool: 2000,
-      split: { thinking: 0, text: 3000, arguments: 0 },
-    });
-    expect(validTimingBaseline({ ...baseline, totals: { ...baseline.totals, wait: NaN } })).toBe(
+    ).toEqual({ idle: 0, model: 5000, tool: 2000 });
+    expect(validTimingBaseline({ ...baseline, totals: { ...baseline.totals, model: NaN } })).toBe(
       false,
     );
     fresh.dispatch(
@@ -228,25 +177,20 @@ describe("exclusive current-connection timing", () => {
   });
   it("settles supplied boundaries once, projects without mutation, and rejects invalid clocks", () => {
     const idle = transitionSessionTiming(undefined, "idle", 1000)!;
-    const wait = transitionSessionTiming(idle, "wait", 2000)!;
-    expect(transitionSessionTiming(wait, "wait", 3000)).toBe(wait);
-    expect(projectSessionTiming(wait, 4000)).toEqual({
-      idle: 0,
-      wait: 2000,
-      stream: 0,
-      tool: 0,
-    });
-    expect(wait.totals.wait).toBe(0);
-    expect(transitionSessionTiming(wait, "tool", NaN)).toBe(wait);
+    const model = transitionSessionTiming(idle, "model", 2000)!;
+    expect(transitionSessionTiming(model, "model", 3000)).toBe(model);
+    expect(projectSessionTiming(model, 4000)).toEqual({ idle: 0, model: 2000, tool: 0 });
+    expect(model.totals.model).toBe(0);
+    expect(transitionSessionTiming(model, "tool", NaN)).toBe(model);
     expect(transitionSessionTiming(undefined, "tool", Infinity)).toBeUndefined();
-    const backwards = transitionSessionTiming(wait, "stream", 500)!;
+    const backwards = transitionSessionTiming(model, "model", 500)!;
     expect(backwards.phase).toBeNull();
-    expect(projectSessionTiming(backwards, 9000)).toEqual(wait.totals);
-    expect(projectSessionTiming(wait, 1500)).toEqual(wait.totals);
+    expect(projectSessionTiming(backwards, 9000)).toEqual(model.totals);
+    expect(projectSessionTiming(model, 1500)).toEqual(model.totals);
     expect(projectSessionTiming(null, 4000)).toBeNull();
   });
 
-  it("counts all four categories, stream silence and overlapping tools as an exclusive wall-clock union", () => {
+  it("counts all three categories, output silence and overlapping tools as an exclusive wall-clock union", () => {
     const { store, at, totals, timing } = session();
     at(2000);
     store.dispatch(turnRunning("a"));
@@ -254,12 +198,12 @@ describe("exclusive current-connection timing", () => {
     at(3000);
     store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "output" }));
     store.dispatch(textReceived({ sessionId: "a", delta: "" }));
-    expect(timing()?.phase).toBe("wait");
+    expect(timing()?.phase).toBe("model");
     at(4000);
     store.dispatch(thinkingReceived({ sessionId: "a", delta: "visible" }));
     at(6000);
     store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
-    expect(timing()?.phase).toBe("stream");
+    expect(timing()?.phase).toBe("model");
     at(7000);
     store.dispatch(toolCallUpdate({ sessionId: "a", id: "one", name: "bash", input: "args" }));
     at(8000);
@@ -287,7 +231,7 @@ describe("exclusive current-connection timing", () => {
     at(14000);
     store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
     at(15000);
-    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "paused", timingWait: true }));
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "paused", modelTurn: true }));
     at(16000);
     store.dispatch(compactionStarted({ sessionId: "a", reason: "auto" }));
     at(18000);
@@ -300,19 +244,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnIdle("a"));
     at(22000);
     store.dispatch(turnIdle("a"));
-    expect(totals()).toEqual({
-      idle: 2000,
-      wait: 8000,
-      stream: 5000,
-      tool: 4000,
-      split: { thinking: 3000, text: 1000, arguments: 1000 },
-    });
-    expect(
-      [totals()!.idle, totals()!.wait, totals()!.stream, totals()!.tool].reduce(
-        (sum, value) => sum + value,
-        0,
-      ),
-    ).toBe(19000);
+    expect(totals()).toEqual({ idle: 2000, model: 13000, tool: 4000 });
   });
 
   it("does not infer phases from unknown runs, empty preparation, output-only tools or history", () => {
@@ -336,7 +268,7 @@ describe("exclusive current-connection timing", () => {
       activityLoaded({ sessionId: "a", entries: [{ type: "text", delta: "old", ts: 0 }] }),
     );
     expect(timing()).toBe(saved);
-    expect(totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 0, model: 1000, tool: 0 });
   });
 
   it("freezes terminal/disconnect once, preserves initial path association and resets identity/reconnect", () => {
@@ -350,12 +282,12 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
     at(6000);
     store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
-    expect(totals()).toEqual({ idle: 0, wait: 0, stream: 0, tool: 2000 });
+    expect(totals()).toEqual({ idle: 0, model: 0, tool: 2000 });
     expect(timing()?.phase).toBeNull();
     store.dispatch(sessionDisconnected("a"));
     at(10000);
     store.dispatch(sessionConnected("a"));
-    expect(timing()?.totals).toEqual({ idle: 0, wait: 0, stream: 0, tool: 0 });
+    expect(timing()?.totals).toEqual({ idle: 0, model: 0, tool: 0 });
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/two" }));
     expect(timing()).toBeNull();
     store.dispatch(sessionConnecting("a"));
@@ -367,7 +299,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnAborted("a"));
     at(14000);
     store.dispatch(turnAborted("a"));
-    expect(totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 0, model: 1000, tool: 0 });
     store.dispatch(sessionRemoved("a"));
     expect(timing()).toBeNull();
   });
@@ -381,7 +313,7 @@ describe("exclusive current-connection timing", () => {
     at(20000);
     store.dispatch(turnIdle("a"));
     at(80000);
-    expect(totals()).toEqual({ idle: 0, wait: 9000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 0, model: 9000, tool: 0 });
     store.dispatch(turnIdle("a"));
     store.dispatch(clearActivity("a"));
     store.dispatch(activityLoaded({ sessionId: "a", entries: [] }));
@@ -399,7 +331,7 @@ describe("exclusive current-connection timing", () => {
     expect(totals()?.idle).toBe(65000);
     store.dispatch(sessionDisconnected("a"));
     store.dispatch(sessionDisconnected("a"));
-    expect(totals()).toEqual({ idle: 65000, wait: 14000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 65000, model: 14000, tool: 0 });
     expect(store.getState().piRpc.sessions.a.isRunning).toBe(false);
   });
 
@@ -418,8 +350,8 @@ describe("exclusive current-connection timing", () => {
     at(45000);
     expect(totals()?.idle).toBe(0);
     store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
-    expect(totals()).toEqual({ idle: 10000, wait: 29000, stream: 0, tool: 5000 });
-    expect(timing()?.phase).toBe("wait");
+    expect(totals()).toEqual({ idle: 10000, model: 29000, tool: 5000 });
+    expect(timing()?.phase).toBe("model");
     expect(store.getState().piRpc.sessions.a.isRunning).toBe(true);
     store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
     expect(totals()?.idle).toBe(10000);
@@ -469,7 +401,7 @@ describe("exclusive current-connection timing", () => {
     at(8000);
     store.dispatch(questionAnswered({ sessionId: "a", id: "new" }));
     expect(totals()?.idle).toBe(0);
-    expect(timing()?.phase).toBe("stream");
+    expect(timing()?.phase).toBe("model");
     at(9000);
     store.dispatch(questionReceived({ sessionId: "a", id: "third", method: "confirm" }));
     at(10000);
@@ -480,7 +412,7 @@ describe("exclusive current-connection timing", () => {
     expect(totals()?.idle).toBe(0);
     store.dispatch(questionAnswered({ sessionId: "a", id: "fourth" }));
     expect(totals()?.idle).toBe(2000);
-    expect(totals()?.stream).toBe(2000);
+    expect(totals()?.model).toBe(2000);
   });
 
   it("drops pending portions on clock reversal and rejects invalid completion clocks", () => {
@@ -491,7 +423,7 @@ describe("exclusive current-connection timing", () => {
     const tool = transitionSessionTiming(start, "tool", 2000)!;
     expect(tool.pendingIdle?.ms).toBe(1000);
     expect(projectSessionTiming(tool, Infinity)?.idle).toBe(0);
-    const invalid = transitionSessionTiming(tool, "wait", NaN, {
+    const invalid = transitionSessionTiming(tool, "model", NaN, {
       type: "complete",
       questionId: "q",
     })!;
@@ -499,7 +431,7 @@ describe("exclusive current-connection timing", () => {
     expect(invalid.totals).toEqual(tool.totals);
     const reversed = transitionSessionTiming(tool, "idle", 500)!;
     expect(reversed.pendingIdle).toBeNull();
-    const completed = transitionSessionTiming(reversed, "wait", 9000, {
+    const completed = transitionSessionTiming(reversed, "model", 9000, {
       type: "complete",
       questionId: "q",
     })!;
@@ -537,7 +469,7 @@ describe("exclusive current-connection timing", () => {
       questionId: null,
     })!;
     const idleMs = TIMING_DISPLAY_MIN_MS + 1000;
-    const completed = transitionSessionTiming(pending, "wait", 1000 + idleMs, {
+    const completed = transitionSessionTiming(pending, "model", 1000 + idleMs, {
       type: "complete",
       questionId: null,
     })!;
@@ -546,7 +478,7 @@ describe("exclusive current-connection timing", () => {
       questionId: null,
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
-    expect(finalWait.totals).toMatchObject({ idle: idleMs, wait: 1000 });
+    expect(finalWait.totals).toMatchObject({ idle: idleMs, model: 1000 });
     expect(screen.getByText("Operator wait").nextElementSibling?.textContent).toBe(
       formatSessionElapsedMs(idleMs),
     );
@@ -592,8 +524,8 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(sessionConnected("b"));
     store.dispatch(turnRunning("b"));
     store.dispatch(responsePhaseChanged({ sessionId: "b", phase: "started" }));
-    expect(timing()?.phase).toBe("stream");
-    expect(selectPiSessionTimingForSession(store.getState(), "b")?.phase).toBe("wait");
+    expect(timing()?.phase).toBe("model");
+    expect(selectPiSessionTimingForSession(store.getState(), "b")?.phase).toBe("model");
     expect(selectPiSessionTimingForSession(store.getState(), null)).toBeNull();
     expect(
       piRpcSlice.reducer(undefined, sessionConnecting("history")).sessions.history.sessionTiming,
@@ -604,7 +536,7 @@ describe("exclusive current-connection timing", () => {
     vi.useFakeTimers();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(1000);
-    const timing = transitionSessionTiming(undefined, "stream", 1000)!;
+    const timing = transitionSessionTiming(undefined, "model", 1000)!;
     const view = render(
       <CockpitCallStatistics timing={timing} cost={0} elapsed={{ label: "0s", ms: 0 }} />,
     );
@@ -618,13 +550,13 @@ describe("exclusive current-connection timing", () => {
     expect(row.querySelector("details, summary")).toBeNull();
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(9999));
-    expect(screen.queryByText("Model stream")).toBeNull();
+    expect(screen.queryByText("Model work")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("10s");
+    expect(screen.getByText("Model work").nextElementSibling?.textContent).toBe("10s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={timing} />);
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1m 40s");
+    expect(screen.getByText("Model work").nextElementSibling?.textContent).toBe("1m 40s");
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
   });
 });

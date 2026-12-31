@@ -102,7 +102,7 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 
 ## Numbers-only session statistics
 
-**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first with Nohup calls when a match is known, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. The context treemap is followed by a narrow region with Model above Thinking. Those values mirror the Session status bar and show `—` when unavailable. Model displays the provider above the name when separated by a slash; long names may wrap and the tooltip retains the full value. All four regions sit side by side when wide, form two rows at intermediate widths, and stack when narrow. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
+**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first with Nohup calls when a match is known, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a four-category donut with the legend Model work → Tool execute → Operator wait → Unknown. The context treemap is followed by a narrow region with Model above Thinking. Those values mirror the Session status bar and show `—` when unavailable. Model displays the provider above the name when separated by a slash; long names may wrap and the tooltip retains the full value. All four regions sit side by side when wide, form two rows at intermediate widths, and stack when narrow. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
 
 **Definitions.**
 
@@ -227,18 +227,18 @@ cannot be the only observation. This also applies to a fresh app/native process.
 
 ## Current-connection exclusive timing totals
 
-Idle, Model wait, Model stream and Tool execute remain canonical session Redux facts,
+Idle, Model work and Tool execute are canonical session Redux facts,
 shared through a sibling selector and a pure supplied-clock transition/projection.
 They use frontend-observed wall-clock application boundaries (the same reducer
-Date.now basis as stream updates and confirmed tool receipts), not native relative
-offsets or provider/CPU compute. Accepted response measurements can establish
-wait/first output at application time, but do not change native statistics, run
-liveness or Session status. Buffered measurements keep their original receivedAt
-for Wait/First calibration only; replaying that earlier receipt into phase
-accounting would falsely signal a backwards clock after stream publication.
+Date.now basis as content updates and confirmed tool receipts), not native relative
+offsets or provider/CPU compute. Accepted waiting, retrying and compacting response
+measurements can establish model work at application time, but do not change native
+statistics, run liveness or Session status. Buffered measurements keep their original
+receivedAt for Wait/First calibration only; replaying that earlier receipt into phase
+accounting would falsely signal a backwards clock.
 Batching latency is not provider timing precision, and consecutive batches never
 backdate phase transitions across already-applied facts. No transcript scans or
-hot-path IO are added. Streaming snapshots/chunks do not accumulate again within the same phase.
+hot-path IO are added. Content chunks do not accumulate again within the same phase.
 
 - Idle counts completed connected operator waits only. Initial connection
   readiness is excluded. Settlement/abort starts a pending between-run wait, committed
@@ -248,15 +248,17 @@ hot-path IO are added. Streaming snapshots/chunks do not accumulate again within
   discard pending portions. Confirmed tool overlap contributes tool time, not Idle.
   Current/open and final unanswered waits remain excluded even after disconnect/error.
   Silence and terminal errors are not idle evidence.
-- Model wait includes known pre-output/post-response waits during an active run,
-  explicit retry/backoff and compaction. Unknown progress pauses observed coverage.
-- Raw compatible Model stream starts on nonempty text, visible thinking/tool arguments or a validated
-  native first-output observation, and includes silent gaps until response end.
-  Empty output-start metadata, tool preparation without output and history do not count.
+- Model work is the time the model has the turn during an active run: waiting for
+  and receiving output, thinking, explicit retry/backoff and compaction. Waiting and
+  output are not separated, because that boundary depends on when output reaches
+  Pivan, not on when the model produces it. Unknown progress pauses observed coverage
+  until a later fact shows the model has the turn: a new turn, text, visible thinking
+  or tool-argument content, or a waiting, retrying or compacting measurement. Empty
+  output-start metadata, tool preparation without output and history do not resume it.
 - Tool execute uses confirmed execution receipts only. Parallel tools count one
   wall-clock union; exact duplicate starts/results and completed IDs cannot reopen it.
   Actual execution takes precedence over a question, then question wait takes
-  precedence over compaction/ordinary model phases. Tool-output previews alone never
+  precedence over model work. Tool-output previews alone never
   establish execution, even though Session's existing liveness projection may use them.
 
 Semantic boundaries settle the preceding known category once; Idle portions remain
@@ -278,6 +280,8 @@ transcript clear/trim preserve the current epoch. Normal settlement/abort stops 
 unanswered question and begins a fresh pending connected between-run wait; terminal
 error discards pending Idle and is unmeasured until credible new facts.
 
+## Activity range and saved timing
+
 Total and Session Elapsed share the complete applicable first-to-last credible activity
 span, independent of the bounded restored display history. Native history computes
 its additive range before the <=400-entry tail in the existing read pass, respecting the
@@ -291,8 +295,8 @@ still starts blank until explicit Resume. Formatting retains unbounded hours. Th
 activity wall span, not continuous uptime, provider work or a sum of measured phases. Cost keeps the existing snapshot and
 two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
 snapshots, separate from response-measurement statistics and Pi transcripts.
-The writer uses envelope v2 with an optional validated stream-only thinking/text/argument
-split on the same identity/revision/cut; without it, history reads as coarse-only.
+The envelope is version 3 and holds the idle, model and tool totals; any other version
+is refused and left unchanged.
 They are not historically backfilled and may differ from both this activity interval
 and restored native call statistics. Exact canonical transcript/workspace/header identity,
 live-handle observed association/epoch, per-read lease and on-disk revision checks fence
@@ -319,20 +323,17 @@ Cost/cache recover only from matching authoritative stats;
 unavailable Cost remains unavailable rather than fabricated zero. The bases and partial
 coverage are documented here; missing epochs render unavailable, measured zeros zero.
 
-### Timing donut presentation
+## Timing donut presentation
 
-The original chart projects supported thinking out of raw Model stream into Model wait
-exactly once, preserving Total/execution/completed operator waits. Legacy `idle` storage
-keys remain unchanged; visible copy is Operator wait. The chart's accessible description
-identifies partial, unsplit output without implying an exact historical split.
+The chart shows Model work, Tool execute and Operator wait, whose stored key is `idle`.
 
-Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
+Slices normalize the three observed durations (Model work, Tool execute,
 Operator wait) plus **Unknown** to their displayed sum, not session activity Total.
 For valid Total and known coverage, Unknown is `max(0, Total - sum(known))`.
 It may include offline/unobserved intervals and is **not measured active work**.
 Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
 Invalid attempted known components or Total leave Unknown unavailable; known overruns
-are never shrunk to fit Total. Unknown is derived, not a fifth live phase or saved value. Idle includes completed connected
+are never shrunk to fit Total. Unknown is derived, not a live phase or saved value. Idle includes completed connected
 operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
 Each actual positive arc offers its category, duration and normalized percentage on hover;
 the corresponding focusable legend row offers the same disclosure and category meaning.
@@ -357,17 +358,17 @@ invents an activity end, truncates measured totals or suppresses all running-ses
 Live slice values may continue past the activity cutoff; their geometry and Unknown still
 use the sampled full observations. The warning alone uses common-cutoff coverage. Frozen
 legacy direct consumers without range provenance retain their existing comparison.
-Both `abs(wait + stream + tool + idle + unknown - total) >= 60_000` milliseconds AND
-`abs(wait + stream + tool + idle + unknown - total) / total > 0.02` must hold before display
+Both `abs(model + tool + idle + unknown - total) >= 60_000` milliseconds AND
+`abs(model + tool + idle + unknown - total) / total > 0.02` must hold before display
 rounding. Under 60 seconds and exactly 2% or below hide it, in either
 direction. Exactly 60 seconds qualifies only above 2%; this is a discrepancy floor,
 not a minimum session age. The note reports the unchanged absolute difference
 duration and percentage; a just-above boundary may display 2.0%. A compact reserved
 text row keeps note toggles from shifting the summary or following widgets: one
 line in the side-by-side layout, two in the stacked layout.
-The supplied 12m 53s / 5m 14s / 4m 50s breakdown with zero Idle versus 22m 45s Total
+The supplied 18m 07s / 4m 50s breakdown with zero Idle versus 22m 45s Total
 differs by 12s (~0.879%), so no note appears. With 1m 18s completed Idle, shares use
-the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
+the three-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
 stays 22m 45s. Measurements are never adjusted to fit the chart.
 
 The chart omits every valid duration below raw 2,000ms from both legend and slices;
@@ -387,22 +388,15 @@ positive known components may still show relative shares. Unsafe derived geometr
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
 cadence and disclosure continuity follow the visibility-aware sampler above. Display retention does not shorten Total.
 
-### Timing attribution and Indicators presentation
+## Timing attribution and Indicators presentation
 
 Indicators shows one timing donut alongside metrics and context composition. Its legend
 shows durations; normalized percentages remain in accessible hover/focus tooltips.
-An active disclosure pauses routine presentation refreshes, not acquisition. The
-underlying fine and coarse timing facts remain available for correction and recovery;
-removing the redundant Activity timing presentation does not remove those measurements.
+An active disclosure pauses routine presentation refreshes, not acquisition.
 
-Only the first credible nonempty subtype observation opens fine attribution; consecutive
-same-kind updates do not restart it. Switches flush ordered accepted streams before the
-next subtype, and text/argument end facts stop attribution through the existing progress
-route. Empty metadata cannot invent a subtype; runtime typed output deltas preserve the
-established classifier, while ambiguous legacy boundaries leave coverage unsplit.
-Execution > active question > compaction/wait > output precedence remains session-owned.
-Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
-backfill, transcript reconstruction or per-token IO. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+Execution > active question > model work precedence remains session-owned.
+Numeric snapshots recover once, with no open clock/reset/offline backfill,
+transcript reconstruction or per-token IO. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
 applies to the timing changes.
 
 ## Estimated current-context composition

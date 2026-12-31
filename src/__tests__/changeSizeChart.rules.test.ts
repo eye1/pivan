@@ -20,8 +20,6 @@ const size: ChangeSize = {
   schemaVersion: 1,
   baseCommit: "a".repeat(40),
   mergeCommit: "b".repeat(40),
-  rulesSource: "default",
-  rulesVersion: "default-1",
   fallback: { used: false, reason: null },
   truncated: false,
   totals: {
@@ -54,8 +52,6 @@ const size: ChangeSize = {
       languages: [{ ...counts(1, [400, 0], [7000, 0]), language: "JSON" }],
     },
   ],
-  renameCount: 0,
-  binaryFiles: 0,
 };
 
 type Series = { name: string; data: Array<number | null>; markLine?: unknown };

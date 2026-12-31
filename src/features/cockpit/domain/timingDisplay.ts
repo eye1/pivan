@@ -4,7 +4,7 @@ export const TIMING_DISPLAY_MIN_MS = 2000;
 
 export function timingDisplay(totals: TimingComponents | null, total: unknown) {
   const breakdown = timingBreakdown(totals, total);
-  const durations = [totals?.wait, totals?.stream, totals?.tool, totals?.idle, breakdown.unknown];
+  const durations = [totals?.model, totals?.tool, totals?.idle, breakdown.unknown];
   const visible = durations.map((ms) =>
     validTimingMs(ms) && ms >= TIMING_DISPLAY_MIN_MS ? ms : 0,
   );

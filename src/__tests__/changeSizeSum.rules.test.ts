@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   changeSizeNote,
+  parseRecordedChangeSize,
   sumChangeSizes,
   type ChangeSize,
   type ChangeSizeBreakdown,
@@ -16,28 +17,42 @@ function counts(n: number) {
   };
 }
 
-it("shows only useful rules and change notes", () => {
-  const size: ChangeSize = {
-    schemaVersion: 1,
-    baseCommit: "base",
-    mergeCommit: null,
-    rulesSource: "default",
-    rulesVersion: "1",
-    fallback: { used: false, reason: null },
-    renameCount: 0,
-    binaryFiles: 0,
+const recordedSize = {
+  schemaVersion: 1,
+  baseCommit: "base",
+  mergeCommit: null,
+  measuredAt: "2026-12-31T12:00:00Z",
+  rulesSource: "repo",
+  rulesVersion: "2",
+  renameCount: 2,
+  binaryFiles: 1,
+  totals: { headline: counts(3), all: counts(3) },
+  categories: [],
+};
+
+it.each([
+  { name: "complete measurement", truncated: false, reason: null, note: "" },
+  {
+    name: "truncated measurement",
+    truncated: true,
+    reason: null,
+    note: "Very large change: figures are incomplete.",
+  },
+  {
+    name: "fallback measurement",
     truncated: false,
-    totals: { headline: counts(0), all: counts(0) },
-    categories: [],
-  };
-  expect(changeSizeNote(size)).toBe("");
-  expect(changeSizeNote({ ...size, truncated: true, renameCount: 2, binaryFiles: 1 })).toBe(
-    "Very large change: figures are incomplete. · 2 renamed, counted once. · 1 binary, files only.",
-  );
-  expect(changeSizeNote({ ...size, rulesSource: "repo", rulesVersion: "2" })).toBe("Repo rules 2");
-  expect(changeSizeNote({ ...size, fallback: { used: true, reason: "invalid" } })).toBe(
-    "Default rules · fell back to defaults: invalid",
-  );
+    reason: "invalid rules",
+    note: "Default rules · fell back to defaults: invalid rules",
+  },
+])("shows only the warning for a $name", ({ truncated, reason, note }) => {
+  const size = parseRecordedChangeSize({
+    ...recordedSize,
+    rulesSource: reason ? "default" : recordedSize.rulesSource,
+    fallback: { used: reason !== null, reason },
+    truncated,
+  });
+  expect(size).toBeDefined();
+  expect(changeSizeNote(size!)).toBe(note);
 });
 
 it("sums PR measurements by category and language in measurement order", () => {
@@ -56,7 +71,11 @@ it("sums PR measurements by category and language in measurement order", () => {
     languages: [{ ...counts(1), language: "Lockfile" }],
   };
   const production = { id: "production", label: "Production code", headline: true };
-  const first: ChangeSizeBreakdown = {
+  const first: ChangeSize = {
+    schemaVersion: 1,
+    baseCommit: "base",
+    mergeCommit: null,
+    fallback: { used: true, reason: "invalid rules" },
     truncated: false,
     totals: { headline: counts(2), all: counts(3) },
     categories: [docs, generated],
@@ -100,5 +119,5 @@ it("sums PR measurements by category and language in measurement order", () => {
     ],
   });
   expect(second.categories[0].languages).toEqual([{ ...counts(3), language: "TypeScript" }]);
-  expect(changeSizeNote(sum)).toMatch(/figures are incomplete/);
+  expect(changeSizeNote(sum)).toBe("Very large change: figures are incomplete.");
 });
