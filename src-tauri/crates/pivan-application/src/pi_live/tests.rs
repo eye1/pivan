@@ -440,7 +440,8 @@ fn stream_eof_and_read_failure_preserve_distinct_terminal_sequences() {
             "Event loop error: read failed",
             "error",
             "removed",
-            "stopped"
+            "stopped",
+            "disconnected"
         ]
     );
 }

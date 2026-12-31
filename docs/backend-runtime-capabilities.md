@@ -106,7 +106,8 @@ argument precedence. Application contracts use no Tauri or native effect types.
   `agent_settled`; Pi/frontend reconcile normal one-run completion. EOF checks
   registration/exit, publishes any unexpected-exit failure then disconnected,
   removes the handle and kills/waits. Removed sessions suppress unexpected-EOF
-  errors. A read error publishes error, removes and stops without disconnected.
+  errors. A read error publishes error, removes, stops and then publishes
+  disconnected, so a worker is reported gone only after it has been reaped.
 - **Projection:** native `pi_live/events.rs` owns Tauri names, payload omission,
   response mapping, sanitized diagnostics and real file preimage/diff effects.
   The stream adapter owns per-worker accumulators/pending edits; domain handles

@@ -622,7 +622,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           `Could not locate preserved AI session file for run ${runId} on this machine.`,
         );
       }
-      const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
+      const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}-${clock.uniqueSuffix()}`;
       const interruptedResumePrompt = task.kanban?.scheduler?.runId
         ? await buildWorkspaceKanbanInterruptedResumePrompt({
             taskId: task.id,

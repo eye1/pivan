@@ -85,6 +85,7 @@ export function PiHarnessInputBar({
   acRef,
   inputText,
   isConnected,
+  ended,
   isRunning,
   isCompacting,
   showAutocomplete,
@@ -107,6 +108,7 @@ export function PiHarnessInputBar({
   acRef: React.RefObject<HTMLDivElement | null>;
   inputText: string;
   isConnected: boolean;
+  ended?: boolean;
   isRunning: boolean;
   isCompacting: boolean;
   showAutocomplete: boolean;
@@ -135,7 +137,9 @@ export function PiHarnessInputBar({
     ? queuedInput.text || attachmentOnlyLabel(queuedInput.imageCount ?? 0, queuedInput.fileCount)
     : "";
   const placeholder = !isConnected
-    ? "Connecting..."
+    ? ended
+      ? "Session ended"
+      : "Connecting..."
     : showQueueActions
       ? "Enter to queue · Option+Enter to steer"
       : "Type a message for pi...";

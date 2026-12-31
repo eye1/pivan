@@ -53,6 +53,7 @@ import {
   selectPiSessionStatusSnapshotForSession,
   selectPiResponseMeasurementForSession,
   selectPiToolExecutionForSession,
+  piSessionStatusWord,
 } from "../state/piRpcSelectors";
 import { PiHarnessTranscript } from "./PiHarnessTranscript";
 import { MessageLikesContext } from "./MessageLikeButton";
@@ -296,7 +297,7 @@ export function PiHarnessPanel({
   const beginSessionChange = () =>
     sessionChangeGuard.begin(dispatch, sessionId, sessionState?.connectionGeneration);
   const aiSessionDefaults = useAppSelector(selectAiSessionDefaults);
-  const status = sessionState?.status ?? "disconnected";
+  const status = piSessionStatusWord(sessionState);
   const sessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, sessionId),
   );
@@ -712,6 +713,7 @@ export function PiHarnessPanel({
         acRef={acRef}
         inputText={inputText}
         isConnected={isConnected}
+        ended={status === "ended"}
         isRunning={isRunning}
         isCompacting={isCompacting}
         showAutocomplete={showAutocomplete}

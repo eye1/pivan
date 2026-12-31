@@ -167,6 +167,7 @@ pub fn run(stream: &mut impl LiveStream) {
                 error(stream, format!("Event loop error: {message}"));
                 stream.remove_session();
                 stream.stop_process();
+                stream.status("disconnected");
                 break;
             }
         }
