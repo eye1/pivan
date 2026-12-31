@@ -1,10 +1,10 @@
 # Review merged work
 
-A review answers one thing for the operator: **now that this exists, is it good, and does it belong?** You did not plan or build it. Do not repeat the plan check or rerun the tests, but passing tests do not prove that it holds up in real use.
+**Now that this exists, is it good, and does it belong?** You didn't plan or build it. Don't repeat the plan check or rerun the suite: passing tests don't prove it holds up in use.
 
-**Judge the result first, the code second.** Large, well-tested and well-explained work will look right to you, because you share its author's habits. A followed plan is not a reason to keep something. The plan and the agreed decisions may be the mistake.
+**Judge the result first, the code second.** Large, well-tested, well-explained work can look right because you share its author's habits. Following the plan isn't a reason to keep it: the plan or decisions may be the mistake.
 
-The review is advisory and never holds a merge. Your only write is the verdict in the task's `review.md`.
+Review is advisory and never holds a merge. Write only the verdict in the task's `review.md`.
 
 ## How to look
 
@@ -29,10 +29,10 @@ Look beyond the change. With this in place, what is now redundant, said twice or
 
 ### 3. Is it the simplest solid solution?
 
-- **Right tool:** code for facts, fixed procedures and safety; AI for meaning and judgment. Code that sorts or interprets prose with rules is wrong however small it is.
-- **Right size:** what could be deleted, reused or merged, in code, tests and guides? Is it built for needs nobody has?
-- **Real cause:** is the problem gone, or only its symptom, such as a longer timeout, a retry or an exception?
-- **Next change:** will the next session have less to read and one obvious place to work, or more?
+- **Real cause:** before judging the fix, [question the rule and check the signals](task-create.md#question-the-rule-before-fixing). Did it fix the cause or only the symptom?
+- **Right tool:** code for facts, fixed procedures and safety; AI for meaning and judgment. Don't sort or interpret prose with rules, however small.
+- **Right size:** what can you delete, reuse or merge in code, tests or guides? Does it serve a need nobody has?
+- **Next change:** less to read and one obvious place to work, or more?
 
 ### 4. Does it hold up?
 
@@ -51,7 +51,7 @@ Put serious defects first and order the rest by value. Report up to three of eac
 
 - **Keep:** good as it is, small improvements aside.
 - **Follow up:** worth keeping, with something worth fixing now.
-- **Reconsider:** it should work differently or not exist. Say what you would do instead.
+- **Reconsider:** it should work differently or not exist. Several unanswered signals point here. Say what you'd do instead.
 
 Append the Markdown below with `pivan-harness trace append <task>/review.md --note Review --stdin`, then give the same text as your final reply. Write in plain words, under 300 words, so that it stands alone:
 
@@ -64,7 +64,7 @@ Append the Markdown below with `pivan-harness trace append <task>/review.md --no
 
 **Small improvements.** None. <Or a numbered list.>
 
-**Does it belong?** <What is redundant now, and whether the solution is the right size.>
+**Does it belong?** <What's redundant, whether the size fits, and which signals showed up.>
 
 **Holds up?** <Which promises you followed through the code, and what happened.>
 
