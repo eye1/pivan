@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  buildWorkspaceDefaultsSection,
-  WORKSPACE_DEFAULTS_INLINE_LIMIT,
-} from "../features/session-launch/prompts/workspaceDefaultsSection";
+import { buildWorkspaceDefaultsSection } from "../features/session-launch/prompts/workspaceDefaultsSection";
 import { buildDutySessionPrompt } from "../features/session-launch/prompts/dutySessionPrompt";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { readWorkspaceFile } from "../services/workspace";
@@ -34,8 +31,10 @@ describe("workspace defaults in assistant prompts", () => {
     expect(section).toContain(["````text", defaults.trimEnd(), "````"].join("\n"));
   });
 
-  it("points at a file that is too long instead of cutting it", async () => {
-    const long = "x".repeat(WORKSPACE_DEFAULTS_INLINE_LIMIT + 1);
+  it("points at a file over 12,000 characters instead of cutting it", async () => {
+    vi.mocked(readWorkspaceFile).mockResolvedValue("y".repeat(12_000));
+    expect(await buildWorkspaceDefaultsSection("/ws")).toContain("y".repeat(12_000));
+    const long = "x".repeat(12_001);
     vi.mocked(readWorkspaceFile).mockResolvedValue(long);
     const section = await buildWorkspaceDefaultsSection("/ws");
     expect(section).toContain(path);

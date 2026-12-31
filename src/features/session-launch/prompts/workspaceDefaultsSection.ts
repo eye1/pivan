@@ -1,7 +1,7 @@
 import { readWorkspaceFile } from "../../../services/workspace";
 import { renderPromptLiteralBlock } from "./promptLiteralBlock";
 
-export const WORKSPACE_DEFAULTS_INLINE_LIMIT = 12_000;
+const WORKSPACE_DEFAULTS_INLINE_LIMIT = 12_000;
 
 export async function buildWorkspaceDefaultsSection(
   workspaceRoot: string | null | undefined,

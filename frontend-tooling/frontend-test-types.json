@@ -16,7 +16,6 @@
     "src/__tests__/CockpitCallbackCapture.test.tsx": "dom",
     "src/__tests__/CockpitContextComposition.test.tsx": "dom",
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": "dom",
-    "src/__tests__/CockpitDecisionsTab.test.tsx": "dom",
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": "dom",
     "src/__tests__/CockpitIndicatorSummary.connected.test.tsx": "dom",
     "src/__tests__/CockpitSessionUsage.component.test.tsx": "dom",
@@ -272,7 +271,6 @@
       "reason": "Covers the compact chart capacity label, accessible meaning, retention, placeholders and overflow."
     },
     "src/__tests__/CockpitDebugAutoOpen.test.tsx": 5249,
-    "src/__tests__/CockpitDecisionsTab.test.tsx": 6060,
     "src/__tests__/CockpitGeneralWidgets.component.test.tsx": {
       "bytes": 14453,
       "reason": "Verify keyboard dismissal and the visible and accessible text of mixed read-size estimates."
