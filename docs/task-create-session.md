@@ -220,6 +220,8 @@ confirmation, artifact retention and worker responsibilities see
 
 ## Evidence
 
+For opening assistant and task tabs in the fixture, see the [session-opening recipe](dev-bridge/session-fixtures.md#open-assistant-and-task-sessions).
+
 Focused producer, native claim/concurrency/lifetime and real guided-thunk/Open tests
 protect bounds, default-off and independent choices, duplicate/uncertain handling,
 trusted presets and unchanged manual Create. Disposable app smoke uses
