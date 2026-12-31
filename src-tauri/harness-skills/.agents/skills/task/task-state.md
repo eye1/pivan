@@ -122,9 +122,9 @@ Write each binding decision (an operator instruction, a settled choice or a cons
 
 Each line makes sense without the session, links its task when there is one and quotes only when the wording matters; leave out mood and swearing. A correction binds and supersedes like a later decision. When a decision changes, add a new bullet that names what it supersedes; never edit earlier entries. Decisions that change the plan's scope or approach also update the plan.
 
-To search earlier decisions, use two or three specific words and don't read whole files. This lists the log first, then the newest tasks:
+To search earlier decisions, use two or three specific words and don't read whole files. The decision log prints last, so cut-off output keeps it; `Operator decision` is the older form:
 
-`rg -i -N -M 300 --max-columns-preview --sortr path '^- (Decision|Correction):.*(<word>|<word>)' <epic> -g decisions.md -g trace.md`
+`rg -i -N -M 300 --max-columns-preview --sort path '^- (Decision:|Correction:|Operator decision).*(<word>|<word>)' <epic-path> -g decisions.md -g trace.md`
 
 Put conclusions directly in their owner (task files, PR, code). Do not create parallel scratch narratives or certificates; scratch holds raw logs, captures, provider JSON and reproduction inputs.
 

@@ -30,11 +30,11 @@ For each finished task, read its trace for reopenings and older verdicts and `re
 
 Look only while already handling a finished task, and only if `{{epicPath}}/decisions.md` has no `Weekly look:` line dated within the last week. Earlier lines say what was handled and what is waiting. Each part below gives at most one proposal in your brief. Never change anything or create a task for it without the operator's yes.
 
-**Unneeded reading.** Closing workers may leave `Unneeded reading:` lines in their traces. First list names from the traces changed in 30 days:
+**Unneeded reading.** Count the `Unneeded reading:` names in traces changed in 30 days:
 
 `find "{{epicPath}}" -name trace.md -mtime -30 -exec rg -I -o -N -- '^- Unneeded reading: [^·]+' {} + | sort | uniq -c`
 
-Open full notes only for likely repeats. Group by meaning; count distinct tasks, not notes. Reconsider `waiting` items; skip handled ones unless new notes from sessions after the fix was installed qualify on their own. Rank repeats from at least three tasks by current file or section bytes × task count. Measure at the source, not from the notes; leave unmeasurable repeats waiting. Check only the top repeat against other recent sessions that read it. If they confirm waste, propose to trim, split, move, link or stop requiring it.
+Group by meaning; a repeat spans three tasks. Skip a handled one unless it recurs after its fix is installed. Take the largest by source size × tasks, confirm the waste in sessions that read it, then propose to trim, move or stop requiring it.
 
 **Corrections.** List this epic's:
 
