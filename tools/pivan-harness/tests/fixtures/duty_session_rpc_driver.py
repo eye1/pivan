@@ -231,6 +231,10 @@ class Session:
             model = ["--model", named[2]] if named[2] else []
             return self.harness("task-start", str(self.workspace / named[1]),
                                 "--operator-message", "latest", *model, timeout=120)
+        anyway = re.fullmatch(r"Repair run (\d+) anyway", prompt.strip())
+        if self.duty and anyway:
+            repair = json.loads(self.harness("duty", "repair", anyway[1], timeout=430))
+            return f"Repair task {Path(repair['task']).name} created; not started."
         told = re.fullmatch(r"Tell (\S+): (.+)", prompt.strip())
         if self.duty and told:
             return self.tell(told[1], told[2] + "\n")

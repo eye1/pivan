@@ -506,113 +506,14 @@ button.harness-divergence-indicator--repair:focus-visible {
   flex-basis: 100%;
 }
 
-.remote-ci-repair-action {
-  font: inherit;
-  color: inherit;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-color, #444);
-  border-radius: 4px;
-  padding: 2px 6px;
-  cursor: pointer;
-}
-
-.remote-ci-repair-action:disabled {
-  opacity: 0.62;
-  cursor: default;
-}
-
-.remote-ci-repair-dialog {
-  width: min(600px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  overflow-wrap: anywhere;
-}
-
-.remote-ci-repair-dialog > header {
-  flex-shrink: 0;
-}
-
-.remote-ci-repair-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  overflow: auto;
-  padding: 2px;
-}
-
-.remote-ci-repair-body > * {
-  flex-shrink: 0;
-}
-
-.remote-ci-repair-epic {
-  display: grid;
-  gap: 4px;
-}
-
-.remote-ci-repair-reasons {
-  display: grid;
-  gap: 6px;
-}
-
-.remote-ci-repair-reasons summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-.remote-ci-repair-reasons summary::before {
-  content: "▸ ";
-}
-
-.remote-ci-repair-reasons details[open] > summary::before {
-  content: "▾ ";
-}
-
-.remote-ci-repair-reasons ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding-left: 18px;
-}
-
-.remote-ci-repair-reasons details:not([open]) > ul {
-  display: none;
-}
-
-.remote-ci-repair-reasons li {
-  overflow-wrap: anywhere;
-}
-
-.remote-ci-repair-body .kanban-start-overrides,
-.remote-ci-repair-epic select {
-  min-width: 0;
-}
-
-.remote-ci-repair-body .kanban-start-override-picker-row button {
-  min-width: 0;
-  white-space: normal;
-}
-
-.remote-ci-repair-body .kanban-start-overrides small {
-  display: none;
-}
-
-@media (max-width: 520px) {
-  .remote-ci-repair-body .kanban-start-overrides {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.remote-ci-details a,
-.remote-ci-repair-body > [role="status"] > a {
+.remote-ci-details a {
   color: #8ab4ff;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .remote-ci-details a:hover,
-.remote-ci-details a:focus-visible,
-.remote-ci-repair-body > [role="status"] > a:hover,
-.remote-ci-repair-body > [role="status"] > a:focus-visible {
+.remote-ci-details a:focus-visible {
   color: #b7d0ff;
   outline: 1px solid currentColor;
   outline-offset: 2px;

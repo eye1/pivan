@@ -69,13 +69,6 @@ fn checklist_reminder_uses_native_worker_classification() {
             true,
         ),
         (
-            LaunchOrigin::Repair("repair"),
-            Role::Implementation,
-            None,
-            Some(task_path),
-            true,
-        ),
-        (
             LaunchOrigin::Ordinary,
             Role::Review,
             Some("task-worker"),

@@ -271,7 +271,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     navigation,
     successorRequestId,
     taskStartClaim,
-    repairStartKey,
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
@@ -371,7 +370,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           ...(sessionOverrides?.model ? { holdForModel: true } : {}),
           ...(successorRequestId ? { successorRequestId } : {}),
           ...(taskStartClaim ? { taskStartClaim } : {}),
-          repairStartKey,
         });
       } catch (error) {
         if (!(error instanceof PiRpcPreSpawnRejection) || error.sessionId !== rpcSessionId) {

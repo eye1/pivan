@@ -86,7 +86,7 @@ def test_epic_directory_substitution_refuses_new_effects(repair, incident, tmp_p
     elif kind == "alias":
         target = ws / "epics/E8888-alias"; target.symlink_to(task.parent)
     else:
-        first = create(repair, ws, task, selected, "create-and-start")
+        first = create(repair, ws, task, selected)
         destination = json.loads((ws / ".git/pivan-remote-ci-repairs" / (first["key"] + ".json")).read_text())["destination"]
         assert destination["epicIdentity"] == repair.protected.identity(task.parent)
         task.parent.rename(ws / "retained-epic")
@@ -95,7 +95,7 @@ def test_epic_directory_substitution_refuses_new_effects(repair, incident, tmp_p
             repair.bind_repair_epic(ws, str(task.parent), "example/source", "main")
         return
     with pytest.raises((ValueError, RuntimeError, FileNotFoundError)):
-        repair.create_protected(ws, str(target), selected, "create-only", query=provider)
+        repair.create_protected(ws, str(target), selected, query=provider)
     assert len(list(task.parent.glob("T*"))) == 1
 
 

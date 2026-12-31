@@ -29,11 +29,11 @@ def test_declined_run_is_reported_and_repair_still_creates_its_task(decisions, r
     assert facts(decisions, ws, attempt=3)["runs"][0]["declined"] is None
     assert git(ws, "status", "--porcelain").stdout == ""
 
-    created = create(repair, ws, task, inspect(repair, ws, task)["selection"], "create-and-start")
+    created = create(repair, ws, task, inspect(repair, ws, task)["selection"])
 
-    assert created["publication"]["state"] == "published" and created["start"]["state"] == "authorized", created
+    assert created["publication"]["state"] == "published" and created["start"]["state"] == "not-requested", created
     row = facts(decisions, ws)["runs"][0]
-    assert row["declined"] is None and row["repair"] == {"taskPath": created["taskPath"], "open": False}
+    assert row["declined"] is None and row["repair"] == {"taskPath": created["taskPath"], "open": True}
 
 
 def test_decline_refuses_once_a_repair_task_exists_for_any_attempt(decisions, repair, incident):
@@ -49,7 +49,7 @@ def test_competing_creates_give_one_task_that_stays_open_until_it_starts(decisio
     ws, task, _ = incident
     selection = inspect(repair, ws, task)["selection"]
     first = create(repair, ws, task, selection)
-    second = create(repair, ws, task, selection, "create-and-start")
+    second = create(repair, ws, task, selection)
     assert second["taskPath"] == first["taskPath"] and second["replayed"]
     assert len(list(task.parent.glob("T*"))) == 2
     assert facts(decisions, ws)["runs"][0]["repair"] == {"taskPath": first["taskPath"], "open": True}

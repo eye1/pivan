@@ -5,7 +5,6 @@ use std::path::Path;
 pub(crate) struct LaunchOriginInput<'a> {
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
-    pub(crate) repair_start_key: Option<&'a str>,
     pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
 }
 
@@ -14,7 +13,6 @@ pub(super) enum LaunchOrigin<'a> {
     Ordinary,
     TaskStart(&'a crate::task_start::StartClaim),
     Successor(&'a str),
-    Repair(&'a str),
     Creator(&'a crate::task_start::StartClaim),
 }
 
@@ -33,7 +31,7 @@ impl LaunchOrigin<'_> {
         match self {
             Self::Ordinary => role == Some("task-worker"),
             Self::Creator(_) => false,
-            Self::TaskStart(_) | Self::Successor(_) | Self::Repair(_) => true,
+            Self::TaskStart(_) | Self::Successor(_) => true,
         }
     }
 }
@@ -47,20 +45,8 @@ impl<'a> LaunchOriginInput<'a> {
         let Self {
             successor_request_id,
             task_start_claim,
-            repair_start_key,
             creator_claim,
         } = self;
-        if let Some(key) = repair_start_key {
-            if task_start_claim.is_some()
-                || successor_request_id.is_some()
-                || creator_claim.is_some()
-            {
-                return Err(
-                    "Repair Start cannot carry another origin; no authority fallback".into(),
-                );
-            }
-            return Ok(LaunchOrigin::Repair(key));
-        }
         if let Some(claim) = creator_claim {
             if task_start_claim.is_some()
                 || successor_request_id.is_some()
