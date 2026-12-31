@@ -24,11 +24,11 @@ beforeEach(() => {
 });
 async function selectFallback() {
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Choose model override" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: /Choose model override/ })).toBeEnabled(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+  fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
   fireEvent.click(screen.getByText("fixture/unknown"));
-  fireEvent.click(screen.getByRole("button", { name: "Choose thinking override" }));
+  fireEvent.click(screen.getByRole("button", { name: /Choose thinking override/ }));
   fireEvent.click(screen.getByText("high"));
 }
 

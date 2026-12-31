@@ -42,10 +42,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
-.manual-pi-session-dialog .kanban-start-overrides small {
-  display: none;
-}
-
 .kanban-start-override-picker-row .secondary-button:not(:disabled) {
   border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-panel-strong));
 }
@@ -210,7 +206,7 @@
   flex: 0 0 auto;
 }
 
-.new-pi-session-mode-dialog > .modal-help-text {
+.new-pi-session-mode-dialog > .modal-help-text:not(.manual-pi-session-overrides-help) {
   display: none;
 }
 
@@ -352,12 +348,6 @@
   gap: 3px;
 }
 
-.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-label,
-.new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-note,
-.new-pi-session-mode-dialog .manual-pi-session-overrides-help {
-  display: none;
-}
-
 .new-pi-session-mode-dialog .manual-pi-session-overrides .kanban-start-override-warning {
   grid-column: 1 / -1;
   margin: 3px 0;
@@ -367,10 +357,6 @@
 .new-pi-session-mode-dialog .manual-pi-session-overrides legend {
   grid-column: 1 / -1;
   max-width: none;
-}
-
-.new-pi-session-mode-dialog .manual-pi-session-overrides.kanban-start-overrides small {
-  display: none;
 }
 
 .new-pi-session-mode-dialog

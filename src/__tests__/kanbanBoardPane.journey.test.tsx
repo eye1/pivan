@@ -279,13 +279,13 @@ describe("Kanban board wiring", () => {
       fireEvent.click(checkbox);
     }
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Choose model override/ }));
     const picker = screen.getByRole("dialog", { name: "Choose Kanban Start Model" });
     fireEvent.change(within(picker).getByPlaceholderText("Filter models..."), {
       target: { value: "gpt" },
     });
     fireEvent.click(await within(picker).findByText("openai/gpt-5"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Choose thinking override/ }));
     const thinkingPicker = screen.getByRole("dialog", { name: "Choose Kanban Start Thinking" });
     fireEvent.click(within(thinkingPicker).getByText("high"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));

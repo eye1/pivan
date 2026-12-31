@@ -70,7 +70,7 @@ function ChangeSizeChart({
   );
   const compact = plotWidth < 170;
   const rowHeight = compact ? CHANGE_SIZE_CHART_COMPACT_ROW_HEIGHT : CHANGE_SIZE_CHART_ROW_HEIGHT;
-  const height = changeSizeChartHeight(rows.length, rowHeight);
+  const height = changeSizeChartHeight(rows, metric, plotWidth, rowHeight);
 
   useEffect(() => {
     const container = containerRef.current;

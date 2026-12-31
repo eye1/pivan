@@ -95,11 +95,11 @@ describe("KanbanStartTaskDialog — background preparation", () => {
       }),
     );
     const { onStart } = renderStartDialog();
-    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
     expect(screen.getByRole("button", { name: "Refresh choices" })).toBeDisabled();
     await act(async () => settle({ models: [{ provider: "fixture", id: "same-id" }] }));
     fireEvent.click(screen.getByText("fixture/same-id"));
-    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
     expect(
       vi.mocked(piRpcGetAvailableModelsSnapshot).mock.calls.filter(([o]) => !o?.cancel),
     ).toHaveLength(1);
