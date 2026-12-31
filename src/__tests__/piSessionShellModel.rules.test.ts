@@ -94,10 +94,72 @@ describe("piSessionShellModel", () => {
       reconcilePiSessionPlacement(empty, [cleared], facts, false).rows[0].identity.epicId,
     ).toBeNull();
     const held = reconcilePiSessionPlacement(empty, [tab], facts, true);
-    expect(held.rows[0].identity.epicId).toBeNull();
-    expect(reconcilePiSessionPlacement(held, [tab], facts, false).rows[0].identity.epicId).toBe(
-      "E0007",
+    expect(held.rows[0].identity.epicId).toBe("E0007");
+    const released = reconcilePiSessionPlacement(held, [tab], facts, false);
+    const heldAgain = reconcilePiSessionPlacement(
+      released,
+      [tab],
+      { ...facts, sessionsById: { 7: { taskPath: "/task" } } },
+      true,
     );
+    expect(heldAgain.rows[0].identity.epicId).toBe("E0007");
+  });
+  it("uses current identity only for arrivals during the hold, without moving any rows", () => {
+    const tabs: PiSessionTabInfo[] = [
+      { sessionId: "existing", cockpitSessionId: 1, label: "Existing plain session" },
+      {
+        sessionId: "duty",
+        cockpitSessionId: 2,
+        label: "Duty",
+        launchIdentity: { role: "duty", epicId: "E0005" },
+      },
+      { sessionId: "late", cockpitSessionId: 3, label: "Late task" },
+      { sessionId: "plain", cockpitSessionId: 4, label: "New plain session" },
+    ];
+    const facts: PiSessionIdentityFacts = {
+      tasks: new Map([["/task", { epicId: "E0005", taskId: "T0007" }]]),
+      epicIds: new Set(["E0005"]),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const base = reconcilePiSessionPlacement(
+      { rows: [], pending: false },
+      tabs.slice(0, 1),
+      facts,
+      false,
+    );
+    const held = reconcilePiSessionPlacement(base, tabs, facts, true);
+    const placement = ({ rows }: PiSessionPlacementState) =>
+      rows.map(({ sessionId, identity }) => [
+        sessionId,
+        identity.epicId,
+        identity.role,
+        identity.taskNumber,
+      ]);
+    expect(placement(held)).toEqual([
+      ["existing", null, "other", null],
+      ["duty", "E0005", "duty", null],
+      ["late", null, "other", null],
+      ["plain", null, "other", null],
+    ]);
+    const assigned = {
+      ...facts,
+      sessionsById: { 1: { taskPath: "/task" }, 3: { taskPath: "/task" } },
+    };
+    const updated = reconcilePiSessionPlacement(held, tabs, assigned, true);
+    expect(placement(updated)).toEqual([
+      ["existing", null, "other", null],
+      ["duty", "E0005", "duty", null],
+      ["late", "E0005", "task", 7],
+      ["plain", null, "other", null],
+    ]);
+    const released = reconcilePiSessionPlacement(updated, tabs, assigned, false);
+    expect(placement(released)).toEqual([
+      ["duty", "E0005", "duty", null],
+      ["existing", "E0005", "task", 7],
+      ["late", "E0005", "task", 7],
+      ["plain", null, "other", null],
+    ]);
   });
   it.each(["epic", "other"] as const)(
     "keeps the resumed epic and %s role on a confirmed copy only",
