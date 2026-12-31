@@ -138,13 +138,13 @@ it("watches a loaded epic-root trace but no other epic-root file", async () => {
       planContent: null,
     });
   store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "epic" }));
-  store.dispatch(sessionTrace(1, "/ws/epics/E0001-example/trace.md"));
+  store.dispatch(sessionTrace(1, "/ws/epics/E0001-example/decisions.md"));
   store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 2, rpcSessionId: "other" }));
   store.dispatch(sessionTrace(2, "/ws/epics/E0001-example/notes.md"));
   await settle();
   expect(lastInterests()).toEqual({
     workspaceRoot: "/ws",
-    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/epics/E0001-example/trace.md"] },
+    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/epics/E0001-example/decisions.md"] },
   });
 });
 it("watches readable recent closed friction and retires old interest after the last mark", async () => {

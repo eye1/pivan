@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { epicTracePathForSession } from "../features/cockpit/domain/epicTrace";
+import { decisionLogPathForSession } from "../features/cockpit/domain/decisionLog";
 
 const epics = [
   { id: "E0005", path: "/ws/epics/E0005-pivan" },
@@ -7,9 +7,9 @@ const epics = [
 ];
 const epicTab = { cockpitSessionId: 3, displayRole: "epic", groupId: "E0005" } as const;
 
-describe("epicTracePathForSession", () => {
-  const resolve = (overrides: Partial<Parameters<typeof epicTracePathForSession>[0]> = {}) =>
-    epicTracePathForSession({
+describe("decisionLogPathForSession", () => {
+  const resolve = (overrides: Partial<Parameters<typeof decisionLogPathForSession>[0]> = {}) =>
+    decisionLogPathForSession({
       liveCockpitSessionId: 3,
       taskPath: null,
       tabs: [epicTab],
@@ -17,12 +17,17 @@ describe("epicTracePathForSession", () => {
       ...overrides,
     });
 
-  it.each(["epic", "duty"] as const)("resolves the epic-root trace for live %s", (displayRole) => {
-    expect(resolve({ tabs: [{ ...epicTab, displayRole }] })).toBe("/ws/epics/E0005-pivan/trace.md");
-    expect(resolve({ tabs: [{ ...epicTab, displayRole, groupId: "E0009" }] })).toBe(
-      "/ws/epics/E0009-docs/trace.md",
-    );
-  });
+  it.each(["epic", "duty"] as const)(
+    "resolves the epic decision log for live %s",
+    (displayRole) => {
+      expect(resolve({ tabs: [{ ...epicTab, displayRole }] })).toBe(
+        "/ws/epics/E0005-pivan/decisions.md",
+      );
+      expect(resolve({ tabs: [{ ...epicTab, displayRole, groupId: "E0009" }] })).toBe(
+        "/ws/epics/E0009-docs/decisions.md",
+      );
+    },
+  );
 
   it.each([
     ["no live session", { liveCockpitSessionId: null }],
@@ -33,7 +38,7 @@ describe("epicTracePathForSession", () => {
     ["another session", { tabs: [{ ...epicTab, cockpitSessionId: 4 }] }],
     ["a missing epic", { tabs: [{ ...epicTab, groupId: "E0099" }] }],
     ["no epic group", { tabs: [{ ...epicTab, groupId: null }] }],
-  ] as const)("has no trace for %s", (_name, overrides) => {
+  ] as const)("has no decision log for %s", (_name, overrides) => {
     expect(resolve(overrides)).toBeNull();
   });
 });

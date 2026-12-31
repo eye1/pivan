@@ -17,7 +17,7 @@ const epic = "/ws/epics/E0007-repohub-gui";
 const dir = `${epic}/briefs`;
 const first = `${dir}/first.md`;
 const second = `${dir}/second.md`;
-const trace = `${epic}/trace.md`;
+const log = `${epic}/decisions.md`;
 const sessionId = 1;
 
 function setup() {
@@ -28,7 +28,7 @@ function setup() {
   return {
     store,
     session: () => store.getState().sessions.byId[sessionId],
-    sync: (path: string, kind: "brief" | "trace" = "brief") =>
+    sync: (path: string, kind: "brief" | "decisions" = "brief") =>
       store.dispatch(syncEpicAssistantArtifact({ sessionId, kind, path })).unwrap(),
     refresh: (...filePaths: string[]) =>
       store.dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths })).unwrap(),
@@ -74,10 +74,10 @@ it("does not preview a brief under an aliased directory", async () => {
   expect(readWorkspaceFile).not.toHaveBeenCalled();
 });
 
-it("switching briefs during a refresh keeps the new brief and still publishes Trace", async () => {
+it("switching briefs during a refresh keeps the new brief and still publishes the decision log", async () => {
   const f = setup();
   await f.sync(first);
-  await f.sync(trace, "trace");
+  await f.sync(log, "decisions");
   let finish!: (content: string) => void;
   let started!: () => void;
   const pending = new Promise<string>((resolve) => (finish = resolve));
@@ -89,7 +89,7 @@ it("switching briefs during a refresh keeps the new brief and still publishes Tr
     }
     return `fresh:${path}`;
   });
-  const older = f.refresh(first, trace);
+  const older = f.refresh(first, log);
   await startedRead;
   await f.sync(second);
   finish("old brief read");
@@ -98,7 +98,7 @@ it("switching briefs during a refresh keeps the new brief and still publishes Tr
     path: second,
     read: { content: `fresh:${second}`, error: null },
   });
-  expect(f.session().cockpitTraceContent).toBe(`fresh:${trace}`);
+  expect(f.session().cockpitTraceContent).toBe(`fresh:${log}`);
   f.store.dispatch(taskRemembered({ sessionId, taskPath: `${epic}/T0001-task` }));
   await f.sync(first);
   expect(f.session().cockpitBrief).toBeUndefined();

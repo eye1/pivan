@@ -2,7 +2,7 @@ use super::super::sync::commit_and_push_harness_changes;
 use super::*;
 use pivan_domain::git_sync::{is_operational_state_path, path_class, PathClass};
 
-const EPIC_TRACE: &str = "epics/E0001-demo/trace.md";
+const DECISION_LOG: &str = "epics/E0001-demo/decisions.md";
 const TASK_TRACE: &str = "epics/E0001-demo/T0001-demo/trace.md";
 const AUTHORED: &str = "epics/E0001-demo/content/reference.md";
 
@@ -43,7 +43,7 @@ impl Diverged {
         let workspace = init_workspace(false);
         let root = workspace.path();
         for (rel, text) in [
-            (EPIC_TRACE, "# Epic trace\n"),
+            (DECISION_LOG, "# Decisions\n"),
             (TASK_TRACE, "# Task trace\n"),
             (AUTHORED, "reference\n"),
             (
@@ -149,9 +149,9 @@ impl Diverged {
 
     fn diverge_like_the_incident(&self) {
         self.advance_remote(AUTHORED, "reviewed reference\n");
-        write(self.root(), EPIC_TRACE, "# Epic trace\n- entry\n");
+        write(self.root(), DECISION_LOG, "# Decisions\n- entry\n");
         self.commit_local(TASK_TRACE, "# Task trace\n- entry\n");
-        git_ok(self.root(), &["add", "--", EPIC_TRACE]);
+        git_ok(self.root(), &["add", "--", DECISION_LOG]);
         git_ok(self.root(), &["commit", "--amend", "--no-edit"]);
     }
 }
@@ -166,7 +166,7 @@ fn diverged_task_state_combines_and_pushes() {
     assert!(message.contains("auto-resolved"), "{message}");
     fixture.assert_combined();
     assert_eq!(fixture.remote_file(AUTHORED), "reviewed reference\n");
-    assert_eq!(fixture.remote_file(EPIC_TRACE), "# Epic trace\n- entry\n");
+    assert_eq!(fixture.remote_file(DECISION_LOG), "# Decisions\n- entry\n");
     assert_eq!(read(fixture.root(), AUTHORED), "reviewed reference\n");
 }
 
@@ -241,9 +241,9 @@ fn sync_commits_and_pushes_a_new_feature_brief() {
 }
 
 #[test]
-fn ahead_only_epic_trace_commit_is_pushed() {
+fn ahead_only_decision_log_commit_is_pushed() {
     let fixture = Diverged::new();
-    fixture.commit_local(EPIC_TRACE, "# Epic trace\n- entry\n");
+    fixture.commit_local(DECISION_LOG, "# Decisions\n- entry\n");
 
     let message = fixture.sync_new_task_state().unwrap();
 
@@ -359,7 +359,7 @@ fn hand_merge_that_drops_a_reviewed_change_is_refused() {
 fn merge_without_a_parent_on_origin_main_is_refused() {
     let fixture = Diverged::new();
     git_ok(fixture.root(), &["checkout", "-b", "side"]);
-    fixture.commit_local(EPIC_TRACE, "# Epic trace\n- side\n");
+    fixture.commit_local(DECISION_LOG, "# Decisions\n- side\n");
     git_ok(fixture.root(), &["checkout", "main"]);
     fixture.commit_local(TASK_TRACE, "# Task trace\n- entry\n");
     git_ok(
@@ -434,8 +434,8 @@ fn dirty_file_that_the_remote_also_changed_is_refused_without_changes() {
 fn replay_keeps_messages_and_authors_and_drops_an_already_applied_commit() {
     let fixture = Diverged::new();
     fixture.advance_remote(AUTHORED, "reviewed reference\n");
-    fixture.advance_remote(EPIC_TRACE, "# Epic trace\n- both\n");
-    fixture.commit_local(EPIC_TRACE, "# Epic trace\n- both\n");
+    fixture.advance_remote(DECISION_LOG, "# Decisions\n- both\n");
+    fixture.commit_local(DECISION_LOG, "# Decisions\n- both\n");
     write(fixture.root(), TASK_TRACE, "# Task trace\n- entry\n");
     git_ok(fixture.root(), &["add", "--", TASK_TRACE]);
     git_ok(

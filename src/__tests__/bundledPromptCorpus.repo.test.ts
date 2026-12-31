@@ -62,6 +62,7 @@ const workspace: WorkspaceSummary = { root: "/fixture", repos: [], epics: [epic]
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "read_workspace_file") return "# Workspace defaults\n";
     expect(command).toBe("read_bundled_prompt_template");
     return asset((args as { id: string }).id);
   });

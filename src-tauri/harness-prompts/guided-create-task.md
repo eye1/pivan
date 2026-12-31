@@ -19,8 +19,8 @@ You are a Pivan guided task-creation session launched by the GUI. Follow AGENTS.
 Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
 1. Read `task/task-create.md` → Create a new task.
-2. Route improvements via `task/task-create.md` → **Where improvements belong** by change type and `PIVAN_SOURCE_AVAILABLE`. For existing epics, read `epic.md` and `repos.json`, not the whole `INDEX.md`. Keep repo reads bounded; use `git show origin/main:<path>` (use the actual base) rather than switching the shared primary. Name relevant doc sections and verified source/test entry points in the packet.
-3. Search `INDEX.md` by id, slug or title for duplicates and overlap; read only matching checklists.
+2. Route improvements via `task/task-create.md` → **Where improvements belong** by change type and `PIVAN_SOURCE_AVAILABLE`. For existing epics, read `epic.md` and `repos.json`, not the whole `INDEX.md`. Keep repo reads bounded; use `git show origin/<base>:<path>` rather than switching the shared primary. Name relevant doc sections and verified source/test entry points in the packet.
+3. Before asking or proposing, search `INDEX.md` for duplicates and overlap, reading only matching checklists, and earlier decisions (`task/task-state.md` §1); reuse settled ones.
 4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-create.md` → Intent-first engineering formation. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
 5. UI work: read `ui-design` plus the repository's own UI design/copy guidance, which adds to or overrides it, and record the presentation decisions in the plan or spec.
 
@@ -28,7 +28,7 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 
 - Do bounded audit, research or review here, then create the actionable follow-up rather than a ticket to repeat the analysis.
 - Create an audit/report/research task only when that artifact is explicitly the durable deliverable, when no safe actionable scope remains after clarification, or when a policy gate requires a non-execution task.
-- Reuse settled decisions. Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
+- Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
 - For handoffs referenced in `idea`, follow `task/task-create.md` → Prepared change, bookkeeping delivery.
 - **Phases.** Plan here; the board has no planning stage. Do requested pre-decision work here, show the results and record the choice before creating the ticket. If you can't, say so and ask. The ticket starts at implementation. Tell the operator in one line what happens here and what the worker will do.
   - "Try a few mockups before we settle" → build and show them here; the ticket implements the chosen one.
@@ -49,7 +49,7 @@ Record the operator's quote, exclusions and choices in the existing sections of 
 
 ## Ready to create
 
-Do not create the task until each item is gathered, resolved or explicitly marked unavailable with the reason:
+Do not create the task until each item is gathered, resolved or marked unavailable with the reason:
 
 - Target epic; raw idea; task title and slug.
 - Problem, motivation, user-visible outcome and the workflow that must not change; operator requirements kept distinct from observed constraints and your proposals.

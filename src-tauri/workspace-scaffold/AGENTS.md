@@ -28,7 +28,7 @@ Run the `task/task-state.md` sweep before switching tasks, ending a session, aft
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `epics/`                                                                                          | Epics and their task folders                                                            |
 | `README.md`                                                                                       | Master epic index; update when an epic is added, completed or changes status            |
-| `epics/*/trace.md`                                                                                | Epic assistant operational log; the `epic` skill owns entries                           |
+| `epics/*/decisions.md`                                                                            | Epic decision log; the `epic` skill owns entries                                        |
 | `epics/*/notes.md`                                                                                | Free-form epic ideas only                                                               |
 | `epics/*/repos.json`                                                                              | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
 | `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |

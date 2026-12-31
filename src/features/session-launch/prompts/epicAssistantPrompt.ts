@@ -9,6 +9,7 @@ import {
   type EpicAssistantTemplate,
 } from "../domain/epicAssistantTemplates";
 import { renderPromptLiteralBlock } from "./promptLiteralBlock";
+import { buildWorkspaceDefaultsSection } from "./workspaceDefaultsSection";
 
 type EpicAssistantInput = {
   epic?: Pick<EpicSummary, "id" | "slug" | "path" | "statusText">;
@@ -62,14 +63,16 @@ async function buildEpicAssistantPrompt({
   epic,
   workspaceRoot,
 }: EpicAssistantInput): Promise<string> {
-  const [template, rules, context] = await Promise.all([
+  const [template, rules, context, workspaceDefaults] = await Promise.all([
     readBundledPromptTemplate("epic-assistant"),
     readBundledPromptTemplate("epic-assistant-rules"),
     readBundledPromptTemplate(epic ? "epic-assistant-epic-context" : "epic-assistant-no-epic"),
+    buildWorkspaceDefaultsSection(workspaceRoot),
   ]);
   const root = { workspaceRoot: workspaceRoot || "not loaded" };
   return render(template, {
     assistantRules: rules.content.trimEnd(),
+    workspaceDefaults,
     focus: epic ? `${epic.id} — ${epic.slug}` : "a new idea that has no epic yet",
     epicContext: render(
       context,

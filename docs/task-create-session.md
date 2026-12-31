@@ -255,7 +255,7 @@ Check that both rows are open, the caller gets an idle reply from each role, and
 `watch close-friction <task>` closes only Friction. Resume the saved Friction
 conversation to check its row type. Do not copy fixture transcripts or PNGs into Git.
 
-For an epic assistant without an epic, prepare the root with `--prepare-shaping` (it numbers the fixture epics low enough for `create-epic`), start one in the fixture app and send `epic create shaped-smoke`: it runs the real `create-epic` and then `session-epic`. `epic trace` appends to the attached epic's trace, `epic attach <id>` repeats the attach and `delegate attached` creates a ticket in the attached epic. To exercise a linked Brief, put a Markdown file in the fixture epic's `briefs/`, send `epic brief <path>` in the attached assistant and check the `ok` receipt and Cockpit Brief.
+For an epic assistant without an epic, prepare the root with `--prepare-shaping` (it numbers the fixture epics low enough for `create-epic`), start one in the fixture app and send `epic create shaped-smoke`: it runs the real `create-epic` and then `session-epic`. `epic decision [line]` appends to the attached epic's decision log, `epic attach <id>` repeats the attach and `delegate attached` creates a ticket in the attached epic. To exercise a linked Brief, put a Markdown file in the fixture epic's `briefs/`, send `epic brief <path>` in the attached assistant and check the `ok` receipt and Cockpit Brief.
 
 For the coordinator loop, also add `coordinator-smoke` and `coordinator-loop-smoke`.
 Start the fixture caller as an epic assistant and use `delegate loop-questionnaire`.

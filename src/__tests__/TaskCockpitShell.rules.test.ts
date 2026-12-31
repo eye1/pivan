@@ -174,39 +174,40 @@ describe("Friction and Smoke availability", () => {
   });
 
   describe("epic assistant sessions", () => {
-    const epicTrace = {
+    const withLog = {
       techSpec: false,
       friction: false,
       smoke: false,
       git: false,
-      epicTrace: true,
+      decisions: true,
     };
-    it("adds only the Trace tab to the unassigned set", () => {
-      expect(visibleCockpitTabs(epicTrace, false).map((tab) => tab.id)).toEqual([
-        "session",
-        "general",
-        "ai",
-        "trace",
-      ]);
-      expect(resolveActiveCockpitTab("trace", epicTrace, false)).toBe("trace");
-      expect(resolveActiveCockpitTab("plan", epicTrace, false)).toBe("session");
+    it("adds only the Decisions tab to the unassigned set, after Brief", () => {
+      expect(
+        visibleCockpitTabs({ ...withLog, epicBrief: true }, false).map((tab) => tab.id),
+      ).toEqual(["session", "general", "brief", "decisions", "ai"]);
+      expect(resolveActiveCockpitTab("decisions", withLog, false)).toBe("decisions");
+      expect(resolveActiveCockpitTab("trace", withLog, false)).toBe("session");
     });
 
-    it("keeps Trace hidden without an epic trace and for assigned tasks unchanged", () => {
-      expect(visibleCockpitTabs({ ...epicTrace, epicTrace: false }, false)).toHaveLength(3);
-      expect(visibleCockpitTabs(everything(true), true).map((tab) => tab.id)).toContain("trace");
+    it("keeps Decisions hidden without a log path and on assigned tasks", () => {
+      expect(visibleCockpitTabs({ ...withLog, decisions: false }, false)).toHaveLength(3);
+      const assigned = visibleCockpitTabs({ ...everything(true), decisions: true }, true).map(
+        (tab) => tab.id,
+      );
+      expect(assigned).toContain("trace");
+      expect(assigned).not.toContain("decisions");
     });
 
-    it("derives availability from the epic trace flag", () => {
+    it("derives availability from the decision log flag", () => {
       const base = {
-        activePanel: "trace",
+        activePanel: "decisions",
         hasReadableTechSpec: false,
         friction: "empty",
         smoke: "empty",
         hasTaskFeatureBranch: false,
       } as const;
-      expect(deriveCockpitTabAvailability({ ...base, hasEpicTrace: true }).epicTrace).toBe(true);
-      expect(deriveCockpitTabAvailability(base).epicTrace).toBe(false);
+      expect(deriveCockpitTabAvailability({ ...base, hasDecisionLog: true }).decisions).toBe(true);
+      expect(deriveCockpitTabAvailability(base).decisions).toBe(false);
     });
   });
 
@@ -230,7 +231,7 @@ describe("Friction and Smoke availability", () => {
         friction: false,
         smoke: false,
         git: true,
-        epicTrace: false,
+        decisions: false,
       });
       expect(derive("smoke-screenshots", "empty", "empty").smoke).toBe(false);
     });

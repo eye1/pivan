@@ -224,7 +224,7 @@ An epic assistant started with **No epic yet** runs this once its epic is create
 pivan-harness session-epic E0014
 ```
 
-The argument is an epic ID or exact folder name in the workspace. The command uses the calling session's private inbox. Native reads that conversation's [saved display identity](session-launch-workflows.md#durable-session-display-identity) and accepts only an epic assistant that has no epic, or already has this one. It writes the epic to the session's shell context, saves it, reads it back and tells the open tab, which moves under the epic with its epic trace. No polling is involved.
+The argument is an epic ID or exact folder name in the workspace. The command uses the calling session's private inbox. Native reads that conversation's [saved display identity](session-launch-workflows.md#durable-session-display-identity) and accepts only an epic assistant that has no epic, or already has this one. It writes the epic to the session's shell context, saves it, reads it back and tells the open tab, which moves under the epic with its Decisions tab. No polling is involved.
 
 The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
 
@@ -284,7 +284,7 @@ A duty session is an [epic assistant](#epic-assistant-authority) of its epic tha
 
 **Coming back.** [Session restore](session-launch-workflows.md#reopening-open-sessions-on-launch), Resume and a pinned entry put the same conversation back on duty when its epic has no other, and open work reaches it as a notice. A fresh one is launched only after restore has finished. A duty conversation that is not on duty, and any fork, clone or new conversation, gets nothing handed to it; a saved duty conversation keeps an epic assistant's rights.
 
-**Unneeded reading.** A closing implementation worker may [note what it read but did not need](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close). About weekly, while handling a finished task, Duty ranks its epic's repeats from at least three tasks by current file or section size times task count. It checks only the costliest for a possible fix in its brief and records the rest as waiting for another look. It cuts nothing and creates no task without the operator's yes.
+**Weekly look.** About weekly, while handling a finished task, Duty looks for repeats in workers' [reading notes](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close) and in the operator's corrections. Each gives at most one proposal in its brief; the rest waits. Nothing changes without the operator's yes.
 
 A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
 

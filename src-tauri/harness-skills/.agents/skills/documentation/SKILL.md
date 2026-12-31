@@ -30,6 +30,7 @@ Documents are read far more often than they are written, mostly by sessions that
 | Epic `content/`     | Epic-specific rules                                                  | Copies of skills or repository docs                    | 12 KB per file                     |
 | Epic `briefs/`      | The operator's current page for a feature or run                     | Working notes, copies of task packets                  | No budget                          |
 | `repos.json`        | Repository facts, entry links and CI setup                           | Prose and commands                                     | Schema only                        |
+| Epic `decisions.md` | Decisions made outside a task and the operator's corrections        | Task decisions, work notes                             | No budget; searched, not read whole |
 | Skill `SKILL.md`    | The frequent procedure for one job                                   | Rare detail, history                                   | 12 KB                              |
 | Skill helper        | Rare detail, read on demand by section                               | The skill entry restated                               | 16 KB                              |
 | Prompt              | Role, boundaries and pointers for one session type                   | Rules a skill already owns                             | 4 KB; 8 KB with procedure          |

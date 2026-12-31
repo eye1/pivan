@@ -32,7 +32,7 @@ Named commands are the only dispatch route (the former `run <path>` entry refuse
 
 When a command accepts a relative path, it looks in the directory you ran it
 from first, then in the selected workspace. If neither path exists, errors name
-the caller-relative path. For a new file, such as an epic's first `trace.md`, an
+the caller-relative path. For a new file, such as an epic's first `decisions.md`, an
 existing parent directory determines the location when neither file exists.
 For example, from a task folder run `pivan-harness checklist verify checklist.md`.
 

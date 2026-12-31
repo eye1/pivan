@@ -2,30 +2,30 @@ import { useEffect, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { selectLiveCockpitSessionId } from "../../../store/selectors/harnessSelectors";
 import { syncEpicAssistantArtifact } from "../../../store/thunks/harnessThunks";
-import { epicTracePathForSession } from "../domain/epicTrace";
+import { decisionLogPathForSession } from "../domain/decisionLog";
 
-type TraceInputs = Pick<
-  Parameters<typeof epicTracePathForSession>[0],
+type DecisionLogInputs = Pick<
+  Parameters<typeof decisionLogPathForSession>[0],
   "taskPath" | "tabs" | "epics"
 >;
 
-export function useCockpitEpicTrace({
+export function useCockpitDecisionLog({
   taskPath,
   tabs,
   epics,
-}: Omit<TraceInputs, "epics"> & {
-  epics: TraceInputs["epics"] | undefined;
+}: Omit<DecisionLogInputs, "epics"> & {
+  epics: DecisionLogInputs["epics"] | undefined;
 }) {
   const dispatch = useAppDispatch();
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const path = useMemo(
-    () => epicTracePathForSession({ liveCockpitSessionId, taskPath, tabs, epics: epics ?? [] }),
+    () => decisionLogPathForSession({ liveCockpitSessionId, taskPath, tabs, epics: epics ?? [] }),
     [liveCockpitSessionId, taskPath, tabs, epics],
   );
   useEffect(() => {
     if (liveCockpitSessionId === null) return;
     void dispatch(
-      syncEpicAssistantArtifact({ sessionId: liveCockpitSessionId, kind: "trace", path }),
+      syncEpicAssistantArtifact({ sessionId: liveCockpitSessionId, kind: "decisions", path }),
     );
   }, [dispatch, liveCockpitSessionId, path]);
   return path;

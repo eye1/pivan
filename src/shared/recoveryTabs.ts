@@ -5,6 +5,7 @@ export const recoveryTabs = {
     "session",
     "general",
     "brief",
+    "decisions",
     "checklist",
     "review",
     "trace",

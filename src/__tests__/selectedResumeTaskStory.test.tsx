@@ -215,7 +215,7 @@ describe("task-associated selected Resume through the real shell", () => {
       expect(resumedToolResults(store.getState())).toHaveLength(2);
       expect(store.getState().sessions.byId[42]?.taskPath ?? null).toBeNull();
       expect(piRpcUpdateSessionShellContext).not.toHaveBeenCalled();
-      expect(io.read).toHaveBeenCalledWith("/ws/epics/E0005-pivan/trace.md");
+      expect(io.read).toHaveBeenCalledWith("/ws/epics/E0005-pivan/decisions.md");
       expect(io.read.mock.calls.some(([path]) => path.startsWith(`${taskPath}/`))).toBe(false);
     },
   );
