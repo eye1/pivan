@@ -423,8 +423,8 @@ it("shows one framed combined change size in task results, not per PR", () => {
     mergeCommit: "b".repeat(40),
     rulesSource: "default",
     rulesVersion: "1",
-    fallback: { used: true, reason: "rules script: timed out" },
-    truncated: false,
+    fallback: { used: false, reason: null },
+    truncated: true,
     renameCount: 1,
     binaryFiles: 0,
     totals: { headline: counts, all: { ...counts, files: 4, linesAdded: 3200, charsAdded: 32000 } },
@@ -477,16 +477,16 @@ it("shows one framed combined change size in task results, not per PR", () => {
   const evidence = within(screen.getByRole("list", { name: "Repository PR and CI evidence" }));
   expect(evidence.queryByText(/^Change size ·/)).toBeNull();
   const results = within(screen.getByRole("group", { name: "Task results" }));
-  const summary = results.getByText(/^Change size ·/);
-  const disclosure = summary.closest("details")!;
-  expect(disclosure).toHaveClass("kanban-frame");
-  expect(disclosure.open).toBe(true);
+  const widget = results.getByRole("group", { name: "Change size" });
+  expect(widget).toHaveClass("kanban-frame");
   rerender(
     <KanbanTaskDetailContent card={cardFor({ kanban: { ...kanban } })} onOpenArtifact={vi.fn()} />,
   );
-  expect(disclosure.open).toBe(true);
-  const body = within(disclosure);
+  const body = within(widget);
   expect(body.getByRole("img", { name: /chars/ })).toBeVisible();
+  const note = body.getByText(/figures are incomplete/);
+  const summary = body.getByText(/^Change size ·/);
+  expect(note.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const category = body.getByRole("button", { name: /^Production code/ });
   expect(category).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(category);
