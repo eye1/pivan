@@ -217,7 +217,7 @@ describe("stable automatic placement through the real provider", () => {
         target.focus();
       });
       expect(f.ids()).toEqual(["b", "a", "c", "d"]);
-      expect(f.read().tabs.find((tab) => tab.sessionId === "d")?.groupId).toBeNull();
+      expect(f.read().tabs.at(-1)?.groupId).toBe("E0002");
       expect(a).toHaveAccessibleName("Renamed a running");
       expect(a).toHaveAccessibleDescription("Implementation task · Task checklist progress: 73%");
       fireEvent.pointerDown(target, { pointerId: 1 });

@@ -203,6 +203,7 @@ interface PiSessionPlacement {
   cockpitSessionId: number | null;
   launchIdentity: PiSessionLaunchIdentity;
   identity: SessionSemanticIdentity;
+  joinedDuringHold?: true;
 }
 
 export interface PiSessionPlacementState {
@@ -307,11 +308,13 @@ export function reconcilePiSessionPlacement(
     if (!sameSession || !sameIdentity(prior.identity, identity)) semanticChange = true;
     return { sessionId, cockpitSessionId: tab.cockpitSessionId, launchIdentity, identity };
   });
-  let rows = desired;
+  let rows: PiSessionPlacement[] = desired;
   if (held) {
     rows = desired.map((row) => {
       const prior = priorById.get(row.sessionId);
-      return { ...row, identity: prior?.identity ?? { ...row.identity, epicId: null } };
+      return !prior || prior.joinedDuringHold
+        ? { ...row, joinedDuringHold: true }
+        : { ...row, identity: prior.identity };
     });
   } else if (semanticChange || previous.pending) {
     rows.sort(
@@ -331,6 +334,7 @@ export function reconcilePiSessionPlacement(
         old.sessionId === row.sessionId &&
         old.cockpitSessionId === row.cockpitSessionId &&
         old.launchIdentity === row.launchIdentity &&
+        old.joinedDuringHold === row.joinedDuringHold &&
         sameIdentity(old.identity, row.identity)
       );
     });
