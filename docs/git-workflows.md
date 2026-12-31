@@ -354,8 +354,8 @@ not an I/O error, and a missing, replaced or unsafe input is neither.
   same-owner writable, same-device and identity checks, advance the stamp by at
   least 1 ns and `fsync`, and hold through the effect. Scanner samples take short
   shared holds; contention is `filesystem-changed`, a lock error `io-error`.
-  A refused change has no stamp and no deletion. The derived scan cache writer refuses immediately as
-  `cache-writer-busy`.
+  A refused change has no stamp and no deletion. The derived scan cache writer
+  refuses immediately as `cache-writer-busy`.
 - **Worktree removal:** the admission, the coordination files in the Git common
   directory (`pivan-primary-sync.lock`, `pivan-release-packaging.lock`, then Git
   mutation), maintenance, the exclusive

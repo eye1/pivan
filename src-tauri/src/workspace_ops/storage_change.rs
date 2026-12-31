@@ -91,11 +91,6 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
                 ));
             }
         }
-        if before.uid() != unsafe { libc::geteuid() } || before.mode() & 0o200 == 0 {
-            return Err(std::io::Error::other(
-                "Deletion observation requires writable same-owner root",
-            ));
-        }
         let wait = if expected.is_some() {
             Duration::ZERO
         } else {
@@ -107,6 +102,11 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
         let current = pin(root)?.metadata()?;
         if (current.dev(), current.ino()) != (before.dev(), before.ino()) {
             return Err(std::io::Error::other("Deletion observation root replaced"));
+        }
+        if current.uid() != unsafe { libc::geteuid() } || current.mode() & 0o200 == 0 {
+            return Err(std::io::Error::other(
+                "Deletion observation requires writable same-owner root",
+            ));
         }
         let parent = if target == root {
             root
