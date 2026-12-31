@@ -174,7 +174,10 @@ def exception_detail(failure, error):
 
 def publish_result(state, next_action, *, workspace, commit, created, push_attempted,
                    index_reconciled, operations, failure):
+    operation_ids = list(operations)
+    operation_detail = ({"operationCount": len(operation_ids)} if state in {"published", "no-op"}
+                        else {"operationIds": operation_ids})
     return {"state": state, "workspace": workspace, "commit": commit,
             "localCreated": created, "pushAttempted": push_attempted,
             "indexReconciled": index_reconciled, "remote": "origin", "ref": "refs/heads/main",
-            "operationIds": list(operations), "failure": failure, "nextAction": next_action}
+            **operation_detail, "failure": failure, "nextAction": next_action}
