@@ -9,74 +9,8 @@ import {
   type BoundaryDecision,
   type ProtectedContext,
 } from "./toolBoundaryProtected.ts";
+import { expandBraces, word } from "./toolBoundaryWords.ts";
 
-type Word = { value?: string; raw: string; glob: boolean };
-
-function readParameterExpansion(raw: string, start: number) {
-  if (raw[start + 1] !== "{") {
-    const expansion = raw.slice(start + 1).match(/^([A-Za-z_][A-Za-z_0-9]*)/);
-    return { expansion, length: (expansion?.[0].length || 0) + 1 };
-  }
-  let end = start + 2;
-  let depth = 1;
-  for (; end < raw.length && depth; end++) {
-    if (raw[end] === "{" && raw[end - 1] === "$") depth++;
-    if (raw[end] === "}") depth--;
-  }
-  const expansion = depth
-    ? null
-    : raw.slice(start + 2, end - 1).match(/^([A-Za-z_][A-Za-z_0-9]*)(?::-(.*))?$/s);
-  return { expansion, length: end - start };
-}
-
-function word(raw: string, literals: Record<string, string>): Word {
-  let quote = "",
-    value = "",
-    unresolved = false,
-    glob = false;
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw[i];
-    if (c === "'" && quote !== '"') {
-      quote = quote === "'" ? "" : "'";
-      continue;
-    }
-    if (c === '"' && quote !== "'") {
-      quote = quote === '"' ? "" : '"';
-      continue;
-    }
-    if (quote === "'") {
-      value += c;
-      continue;
-    }
-    if (c === "\\") {
-      const next = raw[++i];
-      if (next !== "\n") value += next || "";
-      continue;
-    }
-    if (c === "~" && i === 0 && (!raw[i + 1] || raw[i + 1] === "/")) {
-      value += literals.HOME || "~";
-      continue;
-    }
-    if (c === "$" && raw[i + 1] !== "(") {
-      const { expansion, length } = readParameterExpansion(raw, i);
-      if (!expansion) {
-        unresolved = true;
-        continue;
-      }
-      const bound = literals[expansion[1]];
-      const replacement =
-        bound || (expansion[2] !== undefined ? word(expansion[2], literals).value : bound);
-      if (replacement === undefined) unresolved = true;
-      else value += replacement;
-      i += length - 1;
-      continue;
-    }
-    if (c === "`" || (c === "$" && raw[i + 1] === "(")) unresolved = true;
-    if (!quote && /[*?[]/.test(c)) glob = true;
-    value += c;
-  }
-  return { raw, value: unresolved || quote ? undefined : value, glob };
-}
 const wordTypes = new Set([
   "word",
   "number",
@@ -86,6 +20,8 @@ const wordTypes = new Set([
   "simple_expansion",
   "expansion",
   "command_name",
+  "ansi_c_string",
+  "brace_expression",
 ]);
 const displayOptions = new Set(["--bullet", "--note"]);
 const pathOptions = new Set([
@@ -162,6 +98,14 @@ export async function decideBaselineBash(
     if (value.action === "block" || (value.fallback && result.action === "allow")) result = value;
   };
   const scoped = (state: State) => ({ ...context, cwd: state.cwd, literals: state.literals });
+  let braceWordsLeft = 1024,
+    loopPassesLeft = 64;
+  const expand = (node: ShellNode, state: State): ShellNode[] => {
+    const { words, capped } = expandBraces(node.text, braceWordsLeft);
+    if (capped) save(scanProtectedLiterals(node.text, scoped(state)));
+    if (words.length > 1) braceWordsLeft -= words.length;
+    return words.map((text) => ({ ...node, text }));
+  };
   const operand = (node: ShellNode, state: State, traversal = false) => {
     const w = word(node.text, state.literals);
     if (w.value === undefined) {
@@ -173,6 +117,8 @@ export async function decideBaselineBash(
       ? staticPart.slice(0, staticPart.lastIndexOf("/")) || (w.value.startsWith("/") ? "/" : ".")
       : w.value;
     save(observeProtectedPath(prefix, scoped(state), traversal, w.glob));
+    if (w.glob && w.value.includes("/.."))
+      save(observeProtectedPath(w.value, scoped(state), traversal));
   };
   const assignment = (node: ShellNode, state: State) => {
     const name = node.children.find((n) => n.type === "variable_name")?.text;
@@ -284,7 +230,9 @@ export async function decideBaselineBash(
     const local = { ...state, literals: { ...state.literals } };
     for (const child of node.children.filter((n) => n.type === "variable_assignment"))
       assignment(child, local);
-    const nodes = node.children.filter((n) => wordTypes.has(n.type));
+    const nodes = node.children
+      .filter((n) => wordTypes.has(n.type))
+      .flatMap((n) => expand(n, local));
     if (!nodes.length) return;
     const family = basename(word(nodes[0].text, local.literals).value || "");
     if (pathLooking(nodes[0].text)) operand(nodes[0], local);
@@ -411,7 +359,8 @@ export async function decideBaselineBash(
       const nameIndex = node.children.findIndex((child) => child.type === "command_name");
       const gitArgs = node.children
         .slice(nameIndex + 1)
-        .filter((child) => child.named && !child.type.endsWith("redirect"));
+        .filter((child) => child.named && !child.type.endsWith("redirect"))
+        .flatMap((child) => expand(child, local));
       save(
         primaryGitRefusal(
           gitArgs.map((arg) => gitLiteral(arg, local)),
@@ -433,6 +382,8 @@ export async function decideBaselineBash(
           : undefined;
       state.cwdKnown = !!knownTarget && (knownTarget.startsWith("/") || state.cwdKnown);
       if (target) state.cwd = target.startsWith("/") ? target : `${state.cwd}/${target}`;
+      if (state.cwdKnown) state.literals.PWD = state.cwd;
+      else delete state.literals.PWD;
     }
     if (opaque(family))
       for (const child of node.children)
@@ -448,6 +399,25 @@ export async function decideBaselineBash(
     }
     for (const child of node.children) await nested(child, state);
   }
+  async function walkEachLoopValue(node: ShellNode, state: State): Promise<boolean> {
+    const name = node.children.find((n) => n.type === "variable_name")?.text;
+    const body = node.children.find((n) => n.type === "do_group");
+    const values = node.children
+      .filter((n) => wordTypes.has(n.type))
+      .flatMap((n) => expand(n, state))
+      .map((n) => word(n.text, state.literals).value);
+    const runs: (string | undefined)[] = values.filter((value) => value !== undefined);
+    if (runs.length < values.length) runs.push(undefined);
+    if (!name || !body || !runs.length || runs.length > loopPassesLeft) return false;
+    loopPassesLeft -= runs.length;
+    for (const child of node.children) if (child.named && child !== body) await walk(child, state);
+    for (const value of runs) {
+      if (value === undefined) delete state.literals[name];
+      else state.literals[name] = value;
+      await walk(body, state);
+    }
+    return true;
+  }
   async function walk(node: ShellNode, state: State): Promise<void> {
     if (result.action === "block") return;
     if (node.type === "comment") return;
@@ -462,10 +432,11 @@ export async function decideBaselineBash(
     }
     if (node.type === "file_redirect") {
       const target = node.children.filter((n) => wordTypes.has(n.type)).at(-1);
-      if (target) operand(target, state);
+      if (target) for (const path of expand(target, state)) operand(path, state);
       await nested(node, state);
       return;
     }
+    if (node.type === "for_statement" && (await walkEachLoopValue(node, state))) return;
     if (["heredoc_redirect", "herestring_redirect"].includes(node.type)) {
       await nested(node, state);
       return;
@@ -516,7 +487,11 @@ export async function decideBaselineBash(
   await walk(parsed.root, {
     cwd: context.cwd,
     cwdKnown,
-    literals: { HOME: context.home || "", ...context.literals },
+    literals: {
+      HOME: context.home || "",
+      ...context.literals,
+      ...(cwdKnown && { PWD: context.cwd }),
+    },
   });
   return result;
 }

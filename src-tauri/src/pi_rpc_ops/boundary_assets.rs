@@ -7,6 +7,10 @@ pub(super) const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         include_str!("../../../src/piExtensions/toolBoundaryRoots.ts"),
     ),
     (
+        "toolBoundaryWords.ts",
+        include_str!("../../../src/piExtensions/toolBoundaryWords.ts"),
+    ),
+    (
         "toolBoundaryProtected.ts",
         include_str!("../../../src/piExtensions/toolBoundaryProtected.ts"),
     ),

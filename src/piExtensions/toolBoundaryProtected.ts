@@ -53,14 +53,15 @@ function homes(context: ProtectedContext): string[] {
     return [literal];
   }
 }
+const fold = (path: string) => path.toLowerCase();
 function protectedLabel(path: string, context: ProtectedContext): string | undefined {
   const normalized = posix.normalize(path);
   for (const home of homes(context))
     for (const suffix of protectedHomeSuffixes)
-      if (within(normalized, `${home}/${suffix}`)) return `home/${suffix}`;
+      if (within(fold(normalized), fold(`${home}/${suffix}`))) return `home/${suffix}`;
   if (/^\/Volumes\/[^/]+(?:\/|$)/.test(normalized)) return "external volume";
   const user = normalized.match(/^\/Users\/[^/]+/);
-  if (user && !homes(context).some((home) => user[0] === home || within(home, user[0])))
+  if (user && !homes(context).some((home) => within(fold(home), fold(user[0]))))
     return "other user's home";
   return undefined;
 }
@@ -69,7 +70,7 @@ function broadLabel(path: string, context: ProtectedContext): string | undefined
   if (["/", "/Users"].includes(normalized)) return normalized;
   for (const home of homes(context))
     for (const suffix of ["", "/Library", "/Library/Application Support"])
-      if (normalized === `${home}${suffix}`) return `home${suffix}`;
+      if (fold(normalized) === fold(`${home}${suffix}`)) return `home${suffix}`;
   return undefined;
 }
 function deny(reasonCode: string, label: string, fallback?: string): BoundaryDecision {
@@ -126,20 +127,21 @@ export function observeProtectedPath(
   return check(current);
 }
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const homeAsTilde = (text: string) => text.replace(/\$\{HOME\}|\$HOME(?![A-Za-z_0-9])/g, "~");
 export function scanProtectedLiterals(text: string, context: ProtectedContext): BoundaryDecision {
-  const source = text.replace(/\\([ /])/g, "$1");
-  const prefixes = ["~", "$HOME", "${HOME}", ...homes(context)].map(escape).join("|");
+  const source = homeAsTilde(text.replace(/\\([ /])/g, "$1"));
+  const prefixes = ["~", ...homes(context)].map(escape).join("|");
   const end = "(?=/|[\\s'\"`;,):\\]}>]|$)";
   for (const suffix of protectedHomeSuffixes) {
-    if (new RegExp(`(?:${prefixes})/${escape(suffix)}${end}`).test(source))
+    if (new RegExp(`(?:${prefixes})/${escape(suffix)}${end}`, "i").test(source))
       return deny("protected-location", `home/${suffix}`);
   }
   const candidates =
     source.match(
-      /(?:~|\$HOME|\$\{HOME\})?(?:\/(?:Application Support|Group Containers|Mobile Documents|[^/\s'"`;,)<>]+))+/g,
+      /~?(?:\/(?:Application Support|Group Containers|Mobile Documents|[^/\s'"`;,)<>]+))+/gi,
     ) || [];
   for (const candidate of candidates) {
-    const path = candidate.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/)/, context.home || "~");
+    const path = candidate.replace(/^~(?=\/)/, context.home || "~");
     const observed = observeProtectedPath(path, context);
     if (observed.action === "block") return observed;
   }
@@ -158,7 +160,7 @@ export function scanProtectedLiterals(text: string, context: ProtectedContext): 
     );
     const joined = tail.replace(/['"]\s*(?:\/|\+|,)\s*['"]/g, "/").replace(/^[\s/+,('"]+/, "");
     for (const suffix of protectedHomeSuffixes)
-      if (new RegExp(`^${escape(suffix)}${end}`).test(joined))
+      if (new RegExp(`^${escape(suffix)}${end}`, "i").test(joined))
         return deny("protected-location", `home/${suffix}`);
   }
   return { action: "allow" };
@@ -182,15 +184,17 @@ export function literalFallback(
     "~",
     "~/Library",
     "~/Library/Application Support",
-    "$HOME",
-    "$HOME/Library",
-    "$HOME/Library/Application Support",
   ];
-  for (const line of text.replace(/\$\{HOME\}/g, "$HOME").split(/[\n;|&]/)) {
+  for (const line of homeAsTilde(text).split(/[\n;|&]/)) {
     if (!/\b(?:find|rg|du|tree|mdfind|fd|rsync)\s|\b(?:grep|ls|cp)\s+[^\n]*-[^\s]*[rR]/.test(line))
       continue;
     for (const root of roots)
-      if (new RegExp(`(?:^|[\\s'"])${escape(root)}(?=[\\s'"]|/[*?[]|$)`).test(line))
+      if (
+        new RegExp(
+          `(?:^|[\\s'"])${escape(root)}(?=[\\s'"]|/[*?[]|$)`,
+          root === "/Users" ? "" : "i",
+        ).test(line)
+      )
         return deny("broad-scan", "broad parent", cause);
   }
   return { action: "allow", fallback: cause };

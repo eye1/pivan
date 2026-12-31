@@ -27,6 +27,7 @@ The guard inspects Bash commands before Pi runs them. Shell is too rich to model
 - `src/piExtensions/pivanLogOrigin.mjs`
 - `src/piExtensions/pivanSessionCatalog.ts`
 - `src/piExtensions/toolBoundaryBaseline.ts`
+- `src/piExtensions/toolBoundaryWords.ts`
 - `src/piExtensions/toolBoundaryProtected.ts`
 - `src/piExtensions/toolBoundaryRoots.ts`
 - `src/piExtensions/toolBoundaryPaths.ts`
