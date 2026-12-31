@@ -89,6 +89,13 @@ function samePiSessionStatusSnapshot(
   );
 }
 
+/** The word a session's row and status bar show; the stored status is unchanged. */
+export function piSessionStatusWord(
+  session: { ended?: boolean; status?: string } | null | undefined,
+) {
+  return session?.ended ? "ended" : (session?.status ?? "disconnected");
+}
+
 function createPiStatusSelector(display = false) {
   return createSelector(
     [selectPiRpcSessions],
@@ -96,7 +103,8 @@ function createPiStatusSelector(display = false) {
       const map: PiStatusMap = {};
       for (const [sid, session] of Object.entries(sessions)) {
         const recovery = display ? session.connectionRecovery : undefined;
-        map[sid] = recovery === "waiting" ? "waiting for network" : (recovery ?? session.status);
+        const word = display ? piSessionStatusWord(session) : session.status;
+        map[sid] = recovery === "waiting" ? "waiting for network" : (recovery ?? word);
       }
       return map;
     },

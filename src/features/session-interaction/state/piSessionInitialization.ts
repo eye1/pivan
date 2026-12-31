@@ -54,6 +54,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.sessionCompactionCount = null;
   session.sessionUserMessageCount = null;
   session.status = "connecting";
+  session.ended = false;
   session.contextPct = 0;
   session.contextWindow = null;
   session.turnCount = 0;
@@ -105,6 +106,7 @@ export function recoverLiveFacts(
   const session = state.sessions[sessionId];
   if (!session) return;
   session.isConnected = true;
+  session.ended = false;
   if (typeof action.payload.toolBoundaryGuardEnabled === "boolean") {
     session.toolBoundaryGuard = {
       enabled: action.payload.toolBoundaryGuardEnabled,

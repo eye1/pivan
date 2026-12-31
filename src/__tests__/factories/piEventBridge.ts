@@ -10,6 +10,7 @@ type Events = {
   "agent-start": Payload<"handleAgentStart">;
   "agent-end": Payload<"handleAgentEnd">;
   status: Payload<"handleStatus">;
+  error: Payload<"handleError">;
   text: Payload<"handleText">;
   thinking: Payload<"handleThinking">;
   "message-end": Payload<"handleMessageEnd">;

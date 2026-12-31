@@ -690,7 +690,10 @@
       "bytes": 1544,
       "reason": "The Claude Code snapshot fixture carries the web search switch."
     },
-    "src/__tests__/factories/piEventBridge.ts": 2654,
+    "src/__tests__/factories/piEventBridge.ts": {
+      "bytes": 2687,
+      "reason": "The fake bridge types the error event, for a worker lost to a read failure."
+    },
     "src/__tests__/factories/piResponseMeasurement.ts": 1641,
     "src/__tests__/factories/piSessionShellMocks.ts": 1608,
     "src/__tests__/factories/remoteCiRepair.ts": {
@@ -739,6 +742,7 @@
     "src/__tests__/PiHarnessPanel.journey.test.tsx": "session-interaction",
     "src/__tests__/PiSessionPanel.journey.test.tsx": "session-launch",
     "src/__tests__/openSessionRestore.journey.test.tsx": "session-launch",
+    "src/__tests__/KanbanDeadWorker.journey.test.tsx": "kanban",
     "src/__tests__/TaskCockpitActivity.journey.test.tsx": "cockpit",
     "src/__tests__/TaskCockpitCreate.journey.test.tsx": "cockpit",
     "src/__tests__/TaskCockpitDetails.journey.test.tsx": "cockpit",
