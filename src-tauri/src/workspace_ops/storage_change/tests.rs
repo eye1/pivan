@@ -47,6 +47,24 @@ fn helper_reader_blocks_native_change_without_stamp_until_released_or_crashed() 
 }
 
 #[test]
+fn storage_change_waits_for_a_short_holder_and_advances_its_stamp() {
+    let (_root, measured) = fixture();
+    let target = measured.join("target");
+    let first = begin_storage_change(&measured, &target).unwrap();
+    let (release, ready) = std::sync::mpsc::channel();
+    let previous = SystemTime::now() + Duration::from_secs(60);
+    let holder = std::thread::spawn(move || {
+        ready.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        first.set_modified(previous).unwrap();
+    });
+    release.send(()).unwrap();
+    let second = begin_storage_change(&measured, &target);
+    holder.join().unwrap();
+    assert!(second.unwrap().metadata().unwrap().modified().unwrap() > previous);
+}
+
+#[test]
 fn helper_and_native_storage_changes_exclude_each_other() {
     let (_root, measured) = fixture();
     let target = measured.join("target");
