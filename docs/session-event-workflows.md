@@ -284,7 +284,7 @@ A duty session is an [epic assistant](#epic-assistant-authority) of its epic tha
 
 **Coming back.** [Session restore](session-launch-workflows.md#reopening-open-sessions-on-launch), Resume and a pinned entry put the same conversation back on duty when its epic has no other, and open work reaches it as a notice. A fresh one is launched only after restore has finished. A duty conversation that is not on duty, and any fork, clone or new conversation, gets nothing handed to it; a saved duty conversation keeps an epic assistant's rights.
 
-**Unneeded reading.** A closing implementation worker may [note what it read but did not need](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close). About weekly, while handling a finished task, Duty gathers its epic's notes. When three tasks name the same thing, it checks other sessions and proposes one fix in its brief; it cuts nothing and creates no task without the operator's yes.
+**Unneeded reading.** A closing implementation worker may [note what it read but did not need](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close). About weekly, while handling a finished task, Duty ranks its epic's repeats from at least three tasks by current file or section size times task count. It checks only the costliest for a possible fix in its brief and records the rest as waiting for another look. It cuts nothing and creates no task without the operator's yes.
 
 A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
 
