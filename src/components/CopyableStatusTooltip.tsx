@@ -1,12 +1,15 @@
 import {
   cloneElement,
+  createContext,
   isValidElement,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentPropsWithoutRef,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -16,6 +19,21 @@ const OPEN_DELAY_MS = 1000;
 const DEFAULT_CLOSE_DELAY_MS = 1200;
 const COPY_FEEDBACK_RESET_MS = 1600;
 type CopyFeedbackState = "idle" | "copied" | "failed";
+const DismissStatusDetails = createContext<(() => void) | null>(null);
+
+export function StatusDetailsAction({ onClick, ...props }: ComponentPropsWithoutRef<"button">) {
+  const dismiss = useContext(DismissStatusDetails);
+  return (
+    <button
+      {...props}
+      type="button"
+      onClick={(event) => {
+        dismiss?.();
+        onClick?.(event);
+      }}
+    />
+  );
+}
 
 type CopyableStatusTooltipProps = {
   hint: string;
@@ -271,16 +289,18 @@ export function CopyableStatusTooltip({
             {...interaction}
           >
             <span className="status-details-text">
-              {content ??
-                tooltip.split("\n").map((line, index) => (
-                  <span
-                    className="status-details-line"
-                    key={index}
-                    aria-hidden={line ? undefined : true}
-                  >
-                    {line || "\u00a0"}
-                  </span>
-                ))}
+              <DismissStatusDetails value={dismiss}>
+                {content ??
+                  tooltip.split("\n").map((line, index) => (
+                    <span
+                      className="status-details-line"
+                      key={index}
+                      aria-hidden={line ? undefined : true}
+                    >
+                      {line || "\u00a0"}
+                    </span>
+                  ))}
+              </DismissStatusDetails>
             </span>
             {!passive && (
               <span className="status-details-footer">

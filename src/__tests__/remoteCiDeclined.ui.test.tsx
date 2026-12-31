@@ -73,5 +73,6 @@ it("refreshes the failed run's repair detail, includes it in Copy and opens the 
   expect(screen.queryByText(/No repair needed:/)).not.toBeInTheDocument();
   expect(await copy()).toContain(`${url} · Repair: T2611`);
   fireEvent.click(repair);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(openTask).toHaveBeenCalledWith(taskPath);
 });

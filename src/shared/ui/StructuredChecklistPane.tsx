@@ -66,7 +66,7 @@ function ChecklistItemTree({
 }) {
   const renderedItems = prioritizeIncomplete ? prioritizeIncompleteItems(items) : items;
   return (
-    <ul className={compact ? "checklist-item-tree compact" : "checklist-item-tree"}>
+    <ul role="list" className={compact ? "checklist-item-tree compact" : "checklist-item-tree"}>
       {renderedItems.map((item, index) => {
         const toneClass = item.cancelled
           ? "neutral"

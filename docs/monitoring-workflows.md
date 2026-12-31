@@ -427,7 +427,8 @@ adverse/unknown fields; no render-time or historical recovery migration occurs.
 Failed protected-branch runs go to [Duty](session-event-workflows.md#duty). It
 creates and starts the [repair task](#remote-ci-repair-tasks) for a run, or records
 that none is needed. Below the failed run, the report shows `Repair: T####` (the
-ID opens the task) or `No repair needed: <reason>`. Copy includes the same text.
+ID closes the report and opens the checklist) or `No repair needed: <reason>`.
+Copy includes the same text.
 Decisions appear without waiting for the next check. A repair still owns later
 failed attempts of the same run; a decline applies only to its attempt.
 Tell Duty to repair a declined run anyway while it is still the current failure.
@@ -440,8 +441,8 @@ A repair is an explicit ordinary owning task, not a branch-monitor effect. Only
 `duty repair` creates one. It inspects the exact run and publishes a Not started task
 without a worker; Duty then uses the ordinary task Start. New task slugs look like
 `repair-nightly-macos-157511`: the normalized workflow name (or `workflow` if
-empty) plus the run ID. The workflow part is shortened to keep the slug within
-48 characters. Existing task names do not change.
+empty) plus the last six digits of the run ID. The workflow part is shortened to
+keep the slug within 48 characters. Existing task names do not change.
 
 Native/helper inspection freshly binds selected workspace/directory, provider numeric
 repository/workflow/event/ref/head/run/current positive attempt, actual protection

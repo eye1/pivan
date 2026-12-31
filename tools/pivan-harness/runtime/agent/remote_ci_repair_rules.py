@@ -6,7 +6,7 @@ REPAIR_SLUG_LIMIT = 48
 
 
 def repair_slug(workflow_name, run_id):
-    prefix, suffix = "repair-", f"-{run_id}"
+    prefix, suffix = "repair-", f"-{str(run_id)[-6:]}"
     width = REPAIR_SLUG_LIMIT - len(prefix) - len(suffix)
     name = re.sub(r"[^a-z0-9]+", "-", workflow_name.lower()).strip("-")
     return prefix + (name[:width].rstrip("-") or "workflow") + suffix
