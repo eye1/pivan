@@ -686,10 +686,7 @@
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 1989,
-    "src/__tests__/factories/modelChoices.ts": {
-      "bytes": 1544,
-      "reason": "The Claude Code snapshot fixture carries the web search switch."
-    },
+    "src/__tests__/factories/modelChoices.ts": 1012,
     "src/__tests__/factories/piEventBridge.ts": {
       "bytes": 2687,
       "reason": "The fake bridge types the error event, for a worker lost to a read failure."
