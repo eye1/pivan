@@ -102,6 +102,17 @@ pub(crate) fn items(workspace: &str, epic: &str) -> (Vec<RunItem>, Option<String
     }
 }
 
+pub(crate) fn repairable(workspace: &str, epic: &str) -> (Vec<RunItem>, Option<String>) {
+    match read_work(workspace, &known(workspace), cutoff(workspace)) {
+        Ok(mut work) => {
+            let mut runs = work.items.remove(epic).unwrap_or_default();
+            runs.extend(work.declined.remove(epic).unwrap_or_default());
+            (runs, work.error)
+        }
+        Err(error) => (Vec::new(), Some(error)),
+    }
+}
+
 pub(crate) fn items_or_report(workspace: &str, epic: &str) -> Vec<RunItem> {
     let (items, error) = items(workspace, epic);
     if let Some(error) = error {
@@ -119,6 +130,7 @@ pub(crate) fn take_new_work(
         mut items,
         unowned,
         error,
+        ..
     } = read_work(workspace, &runs, cutoff(workspace))?;
     if let Some(error) = error {
         eprintln!("[duty] {error}");
@@ -208,7 +220,6 @@ pub(crate) fn repair(workspace: &str, epic: &str, run: &FailedRun) -> Result<Val
     let payload = json!({
         "epicPath": folder,
         "selection": inspection.get("selection"),
-        "action": "create-only",
     });
     crate::git_ops::create_remote_ci_repair(root, &payload)
 }

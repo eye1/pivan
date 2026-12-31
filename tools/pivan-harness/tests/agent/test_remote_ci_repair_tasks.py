@@ -41,7 +41,7 @@ def test_complete_publication_coalesces_across_epic_choice_and_preserves_origina
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     selected = inspect(repair, ws, task)["selection"]
     first = create(repair, ws, task, selected)
-    again = repair.create_protected(ws, str(ws / "epics/E8888-other"), selected, "create-and-start", query=provider)
+    again = repair.create_protected(ws, str(ws / "epics/E8888-other"), selected, query=provider)
     assert first["publication"]["state"] == "published", first
     assert first["taskPath"] == again["taskPath"] and again["start"]["state"] == "not-requested"
     created = Path(first["taskPath"])
@@ -57,16 +57,6 @@ def test_complete_publication_coalesces_across_epic_choice_and_preserves_origina
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
     assert len(list(task.parent.glob("T*"))) == 2 and git(ws, "status", "--porcelain").stdout == ""
     assert '"originalTask"' not in spec
-
-
-def test_create_and_start_consumed_before_return_never_replayed(repair, incident):
-    ws, task, _ = incident
-    selected = inspect(repair, ws, task)["selection"]
-    first = create(repair, ws, task, selected, "create-and-start")
-    again = create(repair, ws, task, selected, "create-and-start")
-    assert first["start"]["state"] == "authorized", first
-    assert again["start"]["state"] == "uncertain" and again["taskPath"] == first["taskPath"]
-    assert not (Path(first["taskPath"]) / ".lock").exists()
 
 
 def retained_record(repair, ws):
@@ -88,7 +78,7 @@ def test_new_record_key_ignores_device_and_legacy_device_keyed_owner_is_found(re
     record["key"] = legacy_key
     path.unlink()
     (path.parent / (legacy_key + ".json")).write_text(json.dumps(record, sort_keys=True))
-    again = create(repair, ws, task, selected, "create-only")
+    again = create(repair, ws, task, selected)
     assert again["replayed"] and again["taskPath"] == first["taskPath"]
     assert len(list(task.parent.glob("T*"))) == 2
     assert [p.name for p in path.parent.glob("*.json")] == [legacy_key + ".json"]

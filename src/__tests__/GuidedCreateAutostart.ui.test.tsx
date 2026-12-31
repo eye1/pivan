@@ -90,9 +90,9 @@ describe("guided Create launch choices", () => {
 
   it.each([
     ["Release assistant", "assistant"],
-    ["Duty session", "duty"],
+    ["Duty", undefined],
   ])(
-    "offers Duty and only open assistants of the selected epic, then submits %s",
+    "offers Duty once and only open epic assistants of the selected epic, then submits %s",
     async (label, sessionId) => {
       const assistant = {
         sessionId: "assistant",
@@ -125,7 +125,6 @@ describe("guided Create launch choices", () => {
       expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
         "Duty",
         "Release assistant",
-        "Duty session",
       ]);
       fireEvent.click(screen.getByRole("option", { name: label }));
       expect(screen.getByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
@@ -137,6 +136,19 @@ describe("guided Create launch choices", () => {
       });
     },
   );
+
+  it("asks for no owner when Duty is the only open assistant", () => {
+    setup(true, [
+      {
+        sessionId: "duty",
+        cockpitSessionId: 3,
+        displayRole: "duty",
+        groupId: "E0005",
+        label: "Duty session",
+      },
+    ]);
+    expect(screen.queryByRole("combobox", { name: "Looked after by" })).toBeNull();
+  });
 
   it("Escape dismisses the planning picker before the parent dialog", async () => {
     const { onCancel } = setup();

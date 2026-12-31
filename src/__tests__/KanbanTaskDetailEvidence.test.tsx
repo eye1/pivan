@@ -4,8 +4,6 @@ import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailC
 import { formatCheckedTime } from "../features/kanban/model/remoteCiPresentation";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../shared/kanban";
-import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
-vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
 import { renderWithProviders } from "./test-utils";
 import {
   makeCiMonitorRecord,
@@ -230,16 +228,11 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
           "href",
           request.lastObservation!.runUrl,
         );
-        const button = within(active).queryByRole("button", {
-          name: "Repair failed run",
-        });
-        expect(button).toBeNull();
-        expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
       },
     );
   });
 
-  it("preserves shared historical failure grouping without reviving its repair owner", () => {
+  it("preserves shared historical failure grouping", () => {
     const duplicate = { ...request, requestId: "base-2", requiredChecks: ["Harness"] };
     const run = {
       ...request.lastObservation!,
@@ -263,33 +256,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     expect(active).toHaveTextContent("attempt 1");
     expect(active).toHaveTextContent("2 records · shared run");
     expect(active).toHaveTextContent("base-2");
-    expect(within(active).queryByRole("button", { name: "Repair failed run" })).toBeNull();
-    expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
-  });
-
-  it("does not offer repair for a receipt-less or incomplete historical run", () => {
-    const partial = {
-      ...request,
-      requestId: "partial",
-      requiredSha: "short",
-      lastObservation: request.lastObservation,
-    };
-    renderWithProviders(
-      <KanbanTaskDetailContent
-        card={cardFor(
-          makeKanbanMetadata({
-            remoteCi: {
-              activeRequests: [{ ...request, lastObservation: null }, partial],
-              runHistory: [],
-            },
-          }),
-        )}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Repair failed run" })).toBeNull();
-    expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
   });
 
   it("retains pending requests without observations or run URLs", () => {

@@ -20,6 +20,8 @@ For each failed run, look at its failed jobs, at newer commits on the branch and
 
 Do not rerun or cancel runs or change CI. If repair is refused, put it in your brief and leave the run.
 
+Only when the operator asks, `duty repair <run-id>` also takes a run you declined that is still the current failure; the ID is in your conversation or the run's link in Remote CI.
+
 For each finished task, read its trace for reopenings and older verdicts and `review.md` for current ones; only a verdict since the last reopening counts. A live creator whose brief already covers a finding means that task is requested. If the original worker is busy or has an unanswered question, leave the item open without reopening. A follow-up that finishes returns as an item.
 
 ## Unneeded reading

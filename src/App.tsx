@@ -13,7 +13,6 @@ import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
 import { SessionRestore } from "./app/SessionRestore";
 import { NeedsYouNavigation } from "./app/NeedsYouNavigation";
 import { EditorKanbanStartFailure } from "./app/EditorKanban";
-import { RemoteCiRepairFailureDialog } from "./app/RemoteCiRepairFailureDialog";
 import { useEditorKanban } from "./app/hooks/useEditorKanban";
 import { WorkspaceSetupWizard } from "./features/onboarding/ui/WorkspaceSetupWizard";
 import { hydrateSelectedWorkspace } from "./features/workspace";
@@ -183,7 +182,6 @@ function App() {
         </main>
 
         <EditorKanbanStartFailure openBoard={kanban.open} />
-        <RemoteCiRepairFailureDialog />
         <CreateEntryModal />
         <DeleteEntryModal />
         <RecentsPickerModal />

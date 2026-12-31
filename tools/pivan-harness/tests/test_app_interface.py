@@ -63,12 +63,10 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"taskPath": str(task)}
     if operation == "task.publication-reconcile":
         payload = {"requestPath": str(root / "pending-request.json"), "origin": "native-fixture"}
-    if operation == "remote-ci.repair-start":
-        payload = {"taskPath": str(task), "key": "a" * 64, "rpcSessionId": "exact", "sessionPath": str(root / "worker.jsonl")}
     if operation == "remote-ci.repair-inspect":
         payload = {"runLocator": "exact-protected-run"}
     if operation == "remote-ci.repair-create":
-        payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run", "action": "create-only"}
+        payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run"}
     if operation == "task.session-copies-save":
         payload = {"batch": "{}"}
     if operation in ("remote-ci.run-facts", "remote-ci.run-decline"):
@@ -94,7 +92,7 @@ def test_retired_task_bound_repair_shape_refuses_before_dispatch(tmp_path, opera
     root = workspace(tmp_path)
     payload = {"taskPath": str(root / "epics/E0001-demo/T0001-old"), "requestId": "feature"}
     if operation.endswith("create"):
-        payload.update(selection="legacy-feature", action="create-and-start")
+        payload.update(selection="legacy-feature")
     with patch.object(app, "execute", side_effect=AssertionError("must not dispatch")):
         result = app.respond(request(root, operation, payload), "test")
     assert result["ok"] is False and result["effects"] == []
@@ -106,7 +104,7 @@ def test_repair_inspection_failure_has_no_mutation_reconciliation(tmp_path, oper
     epic = root / "epics/E0001-demo"
     epic.mkdir()
     payload = ({"runLocator": "exact-protected-run"} if operation.endswith("inspect") else
-               {"epicPath": str(epic), "selection": "frozen", "action": "create-only"})
+               {"epicPath": str(epic), "selection": "frozen"})
     injected = ValueError("fixture refusal text")
     with patch.object(app, "execute", side_effect=injected):
         response = app.respond(request(root, operation, payload), "test")

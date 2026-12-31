@@ -30,7 +30,6 @@ pub(crate) enum Operation<'a> {
     },
     InspectRemoteCiRepair(&'a Value),
     CreateRemoteCiRepair(&'a Value),
-    BeginRemoteCiRepair(&'a Value),
     Regenerate {
         epic: &'a str,
         task: &'a str,
@@ -86,9 +85,6 @@ impl Operation<'_> {
             Self::RemoteCiRunFacts(query) => ("remote-ci.run-facts", (*query).clone(), 60),
             Self::DeclineRemoteCiRun(decision) => {
                 ("remote-ci.run-decline", (*decision).clone(), 180)
-            }
-            Self::BeginRemoteCiRepair(binding) => {
-                ("remote-ci.repair-start", (*binding).clone(), 180)
             }
             Self::Regenerate { epic, task } => (
                 "summaries.regenerate",
@@ -219,7 +215,6 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "source-worktree.inspect"
         | "source-worktree.inspect-destructive" => &[],
         "remote-ci.repair-create" | "task.publication-reconcile" => &["exact-task-publication"],
-        "remote-ci.repair-start" => &["repair-start-commitment"],
         "remote-ci.run-decline" => &["repair-decision-record"],
         "retention.sweep" => &[
             "task-local-resource-deletion",
@@ -338,12 +333,6 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("runs").is_some_and(Value::is_array)
         }
         "remote-ci.run-decline" => value.get("status").and_then(Value::as_str) == Some("declined"),
-        "remote-ci.repair-start" => {
-            value.get("status").and_then(Value::as_str) == Some("committed")
-                && ["taskPath", "rpcSessionId", "sessionPath"]
-                    .iter()
-                    .all(|key| value.get(*key).and_then(Value::as_str).is_some())
-        }
         "remote-ci.repair-create" => {
             value.get("key").and_then(Value::as_str).is_some_and(|key| {
                 key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -352,12 +341,8 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 Some("published" | "pending" | "uncertain")
             ) && matches!(
                 value.pointer("/start/state").and_then(Value::as_str),
-                Some("authorized" | "not-requested" | "refused" | "uncertain")
-            ) && (value.pointer("/start/state").and_then(Value::as_str) != Some("authorized")
-                || (value.pointer("/publication/state").and_then(Value::as_str)
-                    == Some("published")
-                    && value.get("taskPath").and_then(Value::as_str).is_some()))
-                && value.get("nextAction").and_then(Value::as_str).is_some()
+                Some("not-requested" | "refused" | "uncertain")
+            ) && value.get("nextAction").and_then(Value::as_str).is_some()
         }
         "task.ready-verify" => value
             .get("digest")

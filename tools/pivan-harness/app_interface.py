@@ -24,7 +24,6 @@ OPERATIONS = {
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.repair-inspect": [],
     "remote-ci.repair-create": ["exact-task-publication"],
-    "remote-ci.repair-start": ["repair-start-commitment"],
     "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record", "pr-ci-time-record"],
     "remote-ci.run-facts": [],
     "remote-ci.run-decline": ["repair-decision-record"],
@@ -47,8 +46,7 @@ PAYLOAD_KEYS = {
     "task.ready-verify": {"taskPath"},
     "task.publication-reconcile": {"requestPath", "origin"},
     "remote-ci.repair-inspect": {"runLocator"},
-    "remote-ci.repair-create": {"epicPath", "selection", "action"},
-    "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
+    "remote-ci.repair-create": {"epicPath", "selection"},
     "remote-ci.run-facts": {"query"},
     "remote-ci.run-decline": {"decision"},
     "task.session-copies-save": {"batch"},
@@ -133,7 +131,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.repair-start", "task.ready-verify"):
+    if operation == "task.ready-verify":
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -187,14 +185,12 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         return {"digest": load_domain("agent/task_ready.py").verify(Path(payload["taskPath"]), workspace)}
     if operation.startswith("workspace."):
         return validation_pipeline(workspace, operation == "workspace.check-and-repair")
-    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create", "remote-ci.repair-start"):
+    if operation in ("remote-ci.repair-inspect", "remote-ci.repair-create"):
         repair = load_domain("agent/remote_ci_repair_tasks.py")
         with redirect_stdout(io.StringIO()):
-            if operation == "remote-ci.repair-start":
-                return repair.begin_start(workspace, payload["key"], payload["taskPath"], payload["rpcSessionId"], payload["sessionPath"])
             if operation == "remote-ci.repair-inspect":
                 return repair.inspect_protected(workspace, payload["runLocator"])
-            return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
+            return repair.create_protected(workspace, payload["epicPath"], payload["selection"])
     if operation in ("remote-ci.run-facts", "remote-ci.run-decline"):
         decisions = load_domain("agent/remote_ci_run_decisions.py")
         with redirect_stdout(io.StringIO()):

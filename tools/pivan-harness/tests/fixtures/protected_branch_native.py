@@ -469,19 +469,7 @@ def main():
         providers.append(github)
         return Provider(github, batch_query=github.batch)
     branch_health.Provider = provider
-    assert request['operation'] not in {'remote-ci.repair-create', 'remote-ci.repair-start'}, 'This fixture permits inspection/Cancel only, never repair publication/Start'
-    actual_load = app_interface.load_domain
-    def load(relative):
-        module = actual_load(relative)
-        if relative == 'agent/remote_ci_repair_tasks.py':
-            github = Github(scenario, (root / 'task-scoped-fixture').exists(),
-                            (root / 'correction-fixture').exists(), (root / 'current-report-fixture').exists())
-            def inspect_query(args):
-                assert len(args) == 2 and args[0] == 'api', 'Inspection fixture accepts read-only API only'
-                return github(args[1])
-            module.query_provider = lambda: inspect_query
-        return module
-    app_interface.load_domain = load
+    assert request['operation'] not in {'remote-ci.repair-inspect', 'remote-ci.repair-create'}, 'This fixture has no repair provider; no live fallback'
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")

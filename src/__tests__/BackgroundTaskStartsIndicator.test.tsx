@@ -16,8 +16,7 @@ it("lists just the current workspace’s starts in order with passive keyboard d
       backgroundTaskJobActions.added({
         id: "1",
         workspaceRoot: "/ws",
-        kind: "repair",
-        label: "Creating CI repair · owner/repo",
+        label: "Starting review session for T0100",
         startedAt: 1,
       }),
     );
@@ -25,7 +24,6 @@ it("lists just the current workspace’s starts in order with passive keyboard d
       backgroundTaskJobActions.added({
         id: "2",
         workspaceRoot: "/elsewhere",
-        kind: "start",
         label: "Starting T0310",
         startedAt: 2,
       }),
@@ -34,7 +32,6 @@ it("lists just the current workspace’s starts in order with passive keyboard d
       backgroundTaskJobActions.added({
         id: "3",
         workspaceRoot: "/ws",
-        kind: "start",
         label: "Starting T0207",
         startedAt: 3,
       }),
@@ -48,7 +45,7 @@ it("lists just the current workspace’s starts in order with passive keyboard d
   const tooltip = screen.getByRole("tooltip");
   expect(
     Array.from(tooltip.querySelectorAll(".status-details-line"), (line) => line.textContent),
-  ).toEqual(["Creating CI repair · owner/repo", "Starting T0207"]);
+  ).toEqual(["Starting review session for T0100", "Starting T0207"]);
   expect(within(tooltip).queryByRole("button")).not.toBeInTheDocument();
   fireEvent.keyDown(status, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();

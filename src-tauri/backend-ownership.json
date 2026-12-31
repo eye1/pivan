@@ -663,9 +663,7 @@
     },
     "src/transport/ci_monitor.rs": {
       "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "git_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "remote_ci_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
+      "remote_ci_ops": "Static Tauri composition/registration/delegation to this native owner."
     },
     "src/transport/git.rs": {
       "git_ops": "Static Tauri composition/registration/delegation to this native owner."

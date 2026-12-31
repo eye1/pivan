@@ -79,5 +79,5 @@ def inspect(repair, ws, task, query=provider):
     return repair.inspect_protected(ws, locator(), query=query)
 
 
-def create(repair, ws, task, selected, action="create-only", query=provider):
-    return repair.create_protected(ws, str(task.parent), selected, action, query=query)
+def create(repair, ws, task, selected, query=provider):
+    return repair.create_protected(ws, str(task.parent), selected, query=query)
