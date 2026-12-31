@@ -136,15 +136,14 @@ behavior and inspected changed/adjacent rendering; mocks are not OS-event eviden
 
 ## Files storage estimates
 
-**Presentation.** A shared, scrollable footer below both Files panes leaves tree
-virtualization the actual remaining height. Canonical row order is **Main repos**,
-**Worktrees**, **Task files** (`epics/`), **Artifacts** (`artifacts/`), **Disposable
-scratches**, **Other scratches**, **System temp (Pivan)**. Repos, worktrees and temp
-are app-wide; other rows are workspace-scoped. Sort measured bytes descending,
-including partial/retained/stale values; unknown follows zero and ties use canonical
-order. Sizes use decimal units (1 GB = 1,000,000,000 B), as in macOS Storage.
-Bars scale linearly to the largest reading, not capacity; unknown is dashed.
-Accessible diagnostics carry quality and reasons without visible quality/age labels
+**Presentation.** Both Files panes share a scrollable footer below the virtualized
+tree. Canonical order: **Main repos**, **Worktrees**, **Task files** (`epics/`),
+**Artifacts** (`artifacts/`), **Disposable scratches**, **Other scratches**,
+**System temp (Pivan)**. Repos, worktrees and temp are app-wide; the rest are
+workspace-scoped. Sort all measured bytes descending (including partial, retained
+and stale); unknown follows zero; ties use canonical order. Sizes are decimal as
+in macOS (1 GB = 1,000,000,000 B). Bars scale linearly to the largest value, not
+capacity; unknown is dashed. Quality and reasons are accessible only; no age labels
 or timestamp history. Pane interaction never starts scans.
 
 The **Find storage to clean up** wrench confirms model/thinking and opens a
