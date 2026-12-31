@@ -38,6 +38,8 @@ pub(crate) mod duty;
 pub(crate) mod earlier_worker;
 #[path = "task_watch/facts.rs"]
 mod facts;
+#[path = "task_watch/one_voice.rs"]
+mod one_voice;
 #[path = "task_watch/operator.rs"]
 pub(crate) mod operator;
 #[path = "task_watch/permission.rs"]
@@ -693,6 +695,7 @@ fn route_idle(
         return Ok(Vec::new());
     };
     subscribers.remove(&binding.transcript);
+    one_voice::leave_to_duty(&handles, &binding, &task, &mut subscribers)?;
     let mut wake = match &listener {
         Some(listener) => heard_by_watcher(
             &mut handles,
