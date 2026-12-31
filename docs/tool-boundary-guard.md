@@ -137,7 +137,9 @@ semantics and missing target suffixes. Its protected-home table has one owner in
   CallHistoryTransactions, com.apple.TCC, MobileSync, Knowledge and FileProvider.
 - Other users' `/Users/<other>` homes and children of `/Volumes`.
 
-Any access to those locations is denied. Targeted access to `/`, `/Users`, home,
+Any access to those locations is denied. This home's protected and broad
+folders match in any letter case, for Bash and file tools. Other homes and
+volumes match as written, so web paths such as `/users/<name>` pass. Targeted access to `/`, `/Users`, home,
 home Library and home Application Support is allowed, but recursive traversal or
 glob fan-out from those broad parents is denied. Traversal families include find,
 rg (unless `--max-depth 1`), recursive grep/ls, du, tree, mdfind, fd and recursive
@@ -169,18 +171,30 @@ Grep/rg patterns, git revisions, printf/echo arguments and trace `--bullet`/`--n
 values are data, not paths. Tilde matters only at the start of a path word. Shell
 substitutions within otherwise data-bearing words are still checked.
 
-Heredoc/herestring bodies are shell data, not file operands. Opaque interpreter input
+`toolBoundaryWords.ts` resolves words as Bash would, before these roles apply.
+A `for` loop over a written-out list checks its body per item. Brace and loop
+work is capped; above the brace cap a word counts as a wildcard.
+
+Heredoc/herestring bodies are shell data, not file operands. Text passed to an
+interpreter on standard input is still checked, so write such text with the write
+tool or `cat`. Opaque interpreter input
 (Python, Node, Ruby, Perl, osascript, awk and sed programs) is separately scanned for
 literal protected paths and home-API markers followed by a protected suffix.
 `Path.home()` alone is benign. Bash/sh `-c` strings are parsed recursively, bounded
 to eight nested shells. A protected literal inside an interpreter heredoc still
 denies; arbitrary non-shell programs are not executed or semantically interpreted.
 
-Baseline expands leading tilde, HOME forms and context-bound literal Pivan variables;
-`${VAR:-default}` selects a bound nonempty value or its default. Other unresolved
-operands allow unless their literal text reveals a protected target. No command is
-executed to discover bindings. Strict's independent syntax/context/executable rules
-still apply: baseline allowance never grants strict permission.
+Baseline resolves quoting (including `$'…'`), brace lists and ranges, leading
+`~`, `~+` or `~name`, HOME, a known `$PWD` and literal Pivan variables, with
+their default, alternative and fixed-text trimming operators. A wildcard before
+`..` is also checked as a folder name. Other unresolved operands allow unless
+their text reveals a protected target. No command is executed to discover
+bindings. Baseline allowance never grants strict permission.
+
+Known limits: `[ … ]` and `[[ … ]]` tests, arrays, `eval`, command output used as a
+path, lists piped to another program, wildcard list items used through a loop
+variable, commands the parser cannot read (plain-text search only) or splits
+differently from Bash, and other users' homes or volumes in different letter case.
 
 These are check-time observations. Files, parents, executables and config can race;
 hard links and indirect utility/runtime reads are not exhaustively confined. The
