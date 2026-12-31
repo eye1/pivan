@@ -20,8 +20,7 @@ fn competing_launches_get_one_lease_and_every_exit_frees_it() {
     assert!(slots.request("/w", "E0006"));
     assert!(slots.request("/other", "E0006"));
     let lease = slots.admit("/w", "E0006").unwrap();
-    slots.withdraw_all();
-    assert!(slots.requested("/other").is_empty());
+    assert_eq!(slots.requested("/other"), ["E0006"]);
     assert!(!slots.request("/w", "E0006"));
     drop(lease);
 }

@@ -182,8 +182,6 @@
   "frontend_recovery_begin": [],
   "frontend_recovery_save": ["lease", "revision", "checkpoint"],
   "frontend_recovery_inventory": ["lease", "state"],
-  "get_duty": [],
-  "set_duty": ["app", "enabled"],
   "duty_take_launches": ["workspace_root"],
   "duty_launch_failed": ["workspace_root", "epic_id"],
   "remote_ci_run_decisions": ["workspace_root"],

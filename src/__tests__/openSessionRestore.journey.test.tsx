@@ -61,8 +61,6 @@ vi.mock("../services/duty", () => ({
   listenDutyLaunchRequested: vi.fn(async () => () => undefined),
   takeDutyLaunches: vi.fn(async () => []),
   reportDutyLaunchFailed: vi.fn(async () => undefined),
-  listenDutyChanged: vi.fn(async () => () => undefined),
-  readDuty: vi.fn(async () => true),
 }));
 vi.mock("../services/promptTemplates", () => ({
   readBundledPromptTemplate: vi.fn(async (id: string) => ({

@@ -1,6 +1,6 @@
+mod cutoffs;
 pub(crate) mod runs;
 mod slots;
-mod switch;
 pub(crate) mod work;
 
 pub(crate) use slots::{Lease, Slots};
@@ -13,6 +13,7 @@ use std::{
 };
 
 static SLOTS: LazyLock<Arc<Slots>> = LazyLock::new(Default::default);
+static CUTOFFS: LazyLock<cutoffs::Cutoffs> = LazyLock::new(Default::default);
 static NOTIFIER: OnceLock<Box<dyn Fn(Trigger) + Send + Sync>> = OnceLock::new();
 
 pub(crate) enum Trigger {
@@ -65,35 +66,12 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-pub(crate) fn enabled() -> Result<bool, String> {
-    switch::on(&switch::path()?)
-}
-
-pub(crate) fn open_workspace(workspace: &str) -> Result<bool, String> {
-    switch::open(&switch::path()?, workspace, now_ms())
+pub(crate) fn cutoff(workspace: &str) -> i64 {
+    CUTOFFS.get(cutoffs::path().as_deref(), workspace, now_ms())
 }
 
 pub(crate) fn opened(workspace: &Path) {
-    if let Some(Err(error)) = workspace.to_str().map(open_workspace) {
-        eprintln!("[duty] {error}");
+    if let Some(workspace) = workspace.to_str() {
+        cutoff(workspace);
     }
-}
-
-pub(crate) fn read_on_since(workspace: &str) -> Result<Option<i64>, String> {
-    switch::since(&switch::path()?, workspace)
-}
-
-pub(crate) fn on_since(workspace: &str) -> Option<i64> {
-    read_on_since(workspace).unwrap_or_else(|error| {
-        eprintln!("[duty] {error}; treating Duty as off");
-        None
-    })
-}
-
-pub(crate) fn set_enabled(workspace: Option<&str>, on: bool) -> Result<(), String> {
-    switch::set(&switch::path()?, on, workspace, now_ms())?;
-    if !on {
-        slots().withdraw_all();
-    }
-    Ok(())
 }

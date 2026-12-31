@@ -23,10 +23,10 @@ fn writing_duty_does_not_touch_the_protected_home() {
     PROTECTED_HOME_OVERRIDE.with(|slot| slot.set(home.path().to_path_buf()).unwrap());
     let _home = EnvVarGuard::set("HOME", home.path());
 
-    crate::duty::set_enabled(None, false).unwrap();
+    crate::duty::cutoff("/fixture/workspace");
 
     assert!(!home.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR).exists());
-    assert!(!crate::duty::enabled().unwrap());
+    assert!(pivan_app_support_dir().unwrap().join("duty.json").is_file());
 }
 
 #[test]

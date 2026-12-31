@@ -1,8 +1,7 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DisplayedPiSessionTab } from "../features/session-launch/domain/shellModel";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
-import { listenDutyChanged, readDuty } from "../services/duty";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
@@ -17,20 +16,13 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableModelsSnapshot: vi.fn(),
   piRpcListSessionsSnapshot: vi.fn(async () => ({ sessions: [] })),
 }));
-vi.mock("../services/duty", () => ({ readDuty: vi.fn(), listenDutyChanged: vi.fn() }));
 vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
   listEpicTaskTemplates: vi.fn(async () => ({ templates: [], diagnostics: [] })),
 }));
 const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ id: "E0005", slug: "test" })] });
-let dutyChanged: () => void;
 beforeEach(() => {
   localStorage.clear();
   installScrollIntoViewMock();
-  vi.mocked(readDuty).mockResolvedValue(true);
-  vi.mocked(listenDutyChanged).mockImplementation(async (refresh) => {
-    dutyChanged = refresh;
-    return () => undefined;
-  });
   vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({
     models: [{ provider: "fixture", id: "planner", thinkingLevels: ["low", "high"] }],
   });
@@ -96,25 +88,12 @@ describe("guided Create launch choices", () => {
     expect(store.getState().uiPrefs.aiSessionDefaults).toBe(defaults);
   });
 
-  it("hides Autostart when Duty turns off and keeps the remembered choice", async () => {
-    const { onStart, store } = setup(true);
-    expect(await screen.findByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
-    vi.mocked(readDuty).mockResolvedValue(false);
-    await act(async () => dutyChanged());
-    expect(screen.queryByRole("button", autostart)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
-    expect(onStart.mock.calls[0][0].guidedCreateTaskIntake.autostartImplementation).toBe(false);
-    expect(store.getState().uiPrefs.guidedCreateAutostart).toBe(true);
-  });
-
   it.each([
     ["Release assistant", "assistant"],
     ["Duty session", "duty"],
   ])(
-    "offers only open assistants of the selected epic and enables Autostart for %s with Duty off",
+    "offers Duty and only open assistants of the selected epic, then submits %s",
     async (label, sessionId) => {
-      vi.mocked(readDuty).mockResolvedValue(false);
       const assistant = {
         sessionId: "assistant",
         cockpitSessionId: 1,
@@ -141,16 +120,15 @@ describe("guided Create launch choices", () => {
         },
       ]);
       const picker = screen.getByRole("combobox", { name: "Looked after by" });
-      expect(picker).toHaveValue("Duty (off)");
-      expect(screen.queryByRole("button", autostart)).toBeNull();
+      expect(picker).toHaveValue("Duty");
       fireEvent.click(picker);
       expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-        "Duty (off)",
+        "Duty",
         "Release assistant",
         "Duty session",
       ]);
       fireEvent.click(screen.getByRole("option", { name: label }));
-      expect(await screen.findByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
       fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
       await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
       expect(onStart.mock.calls[0][0].guidedCreateTaskIntake).toMatchObject({

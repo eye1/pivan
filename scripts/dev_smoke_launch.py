@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
 from dev_smoke_listeners import listener_cwd, listener_owner
 from dev_smoke_rpc_fixture import (GIT_PREFLIGHT_BUDGET, GIT_PUBLISHING_RPC_FIXTURES, RPC_FIXTURES,
-                                   REPAIR_PROVIDER_FIXTURES, git_preflight, rpc_fixture_driver, seed_duty_setting,
+                                   REPAIR_PROVIDER_FIXTURES, git_preflight, rpc_fixture_driver, quiet_duty,
                                    seed_repair_workspace)
 
 REPO = Path(__file__).resolve().parent.parent
@@ -745,7 +745,7 @@ def install_launch_adapters(run: Path, env: dict, receipt: dict, rpc_driver: Pat
         selection = workspace_selection(run)
         selection.parent.mkdir(parents=True)
         selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
-        seed_duty_setting(selection.parent, receipt["rpcFixture"])
+        quiet_duty(selection.parent, receipt["rpcFixture"], fixture)
 
 
 def launch_prepared(args, build_fd: int, env: dict, receipt: dict, rpc_driver: Path | None) -> int:

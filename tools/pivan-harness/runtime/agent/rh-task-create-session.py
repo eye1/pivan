@@ -43,8 +43,7 @@ import uuid
 from model_discovery import discover
 from caller_paths import resolve_arg
 from task_create_input import LIMIT, LocalError, decode_input
-from task_create_questionnaire import AUTOSTART, CHOICES, PLANNING_MODEL, build_questionnaire
-from task_channel_io import duty_setting
+from task_create_questionnaire import CHOICES, PLANNING_MODEL, build_questionnaire
 from task_create_session import request
 
 
@@ -72,7 +71,7 @@ def print_questionnaire(omitted):
             diagnostics = [catalog["message"]]
         if diagnostics:
             print(" ".join(" ".join(diagnostics).split()), file=sys.stderr)
-    block = build_questionnaire(models, omitted, duty_on=None if AUTOSTART in omitted else duty_setting())
+    block = build_questionnaire(models, omitted)
     if block is None:
         print("No launch questions remain.", file=sys.stderr)
     else:

@@ -60,7 +60,7 @@ For another task's Start or chain change, cite live operator chat explicitly nam
 
 `task-message` and `task-session-close` work from an epic assistant. They target only created or subscribed tasks or a watched delegated creator. Any session can use watches and `notify`. A native **Operator decision via coordinator S** or **via duty session S** notice carries scoped operator input, including `Questionnaire answers:`; record `Decision: … (operator via coordinator S)` in the task trace. Watch events and legacy direction-only notices are not decisions. An explicit coordinator instruction to merge the task's PR approves the responsible worker's normal checked `task-pr-merge` path, not direct or batch merge by the coordinator. Keep required CI, protection, credentials and guardrails intact; saved per-PR merge controls are unchanged.
 
-**Duty** is the one epic assistant per epic that Pivan starts itself, while switched on, for unwatched Autostart tasks, Done tasks and failed protected-branch CI. Its rights and limits are an epic assistant's.
+**Duty** is the one epic assistant per epic that Pivan starts itself for unwatched Autostart tasks, Done tasks and failed protected-branch CI. Its rights and limits are an epic assistant's.
 
 ### Coordinator work
 

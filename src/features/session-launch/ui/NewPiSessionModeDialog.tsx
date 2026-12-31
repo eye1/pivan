@@ -194,7 +194,7 @@ export function NewPiSessionModeDialog({
     description: "The selected template is no longer loaded for this target.",
     filterText: "unavailable",
   };
-  const owner = useCreateTaskOwner(mode === "create-task", workspaceRoot, existingEpicId, openTabs);
+  const owner = useCreateTaskOwner(workspaceRoot, existingEpicId, openTabs);
   const selectedEpic = epics.find((epic) => epic.id === existingEpicId) ?? null;
   const assistantEpic = assistantWithoutEpic ? null : selectedEpic;
   const assistantTemplates = useEpicAssistantTemplate(
@@ -204,7 +204,7 @@ export function NewPiSessionModeDialog({
   const createTaskIntake: GuidedCreateTaskIntake = {
     idea: createTaskIdea,
     images: images.images.length ? images.images : undefined,
-    autostartImplementation: owner.autostartAvailable && autostartImplementation,
+    autostartImplementation,
     assistantId: owner.assistantId,
     category: createTaskCategory,
     epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
@@ -514,7 +514,7 @@ export function NewPiSessionModeDialog({
         ) : null}
 
         <div className="modal-actions new-pi-session-mode-actions">
-          {mode === "create-task" && owner.autostartAvailable ? (
+          {mode === "create-task" ? (
             <button
               type="button"
               className="session-state-control"

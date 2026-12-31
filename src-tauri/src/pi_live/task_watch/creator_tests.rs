@@ -224,7 +224,7 @@ fn a_closed_or_foreign_assistant_falls_back_without_giving_it_a_watch() {
             world.workspace.to_str().unwrap(),
             |w| {
                 assert!(!w.contains(FIRST, &assistant));
-                assert_eq!(w.pending_ready().count(), 0);
+                assert_eq!(w.care(&planner).unwrap().1, Care::duty_watcher("E0001"));
                 assert!(w.publication(FIRST).unwrap().opted_in_at.is_none());
             },
         )

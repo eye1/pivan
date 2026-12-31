@@ -473,8 +473,7 @@ fn list_subscriptions(binding: &Binding) -> Result<Value, String> {
             )
             .collect::<Vec<_>>()
     })?;
-    let duty_on = crate::duty::on_since(&binding.workspace).is_some();
-    Ok(json!({"status":"ok", "subscriptions":subscriptions, "dutyOn":duty_on}))
+    Ok(json!({"status":"ok", "subscriptions":subscriptions}))
 }
 
 fn apply(

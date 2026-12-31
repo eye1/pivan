@@ -1,19 +1,4 @@
 import os
-from pathlib import Path
-
-from task_channel_records import read_record
-
-
-def duty_setting():
-    try:
-        record = read_record(Path.home() / "Library/Application Support/com.pivan.app/duty.json")
-    except FileNotFoundError:
-        return True
-    except (OSError, ValueError, RuntimeError):
-        return None
-    if not isinstance(record, dict) or record.get("schemaVersion") != 1 or type(record.get("on")) is not bool:
-        return None
-    return record["on"]
 
 
 def channel_value(variable):

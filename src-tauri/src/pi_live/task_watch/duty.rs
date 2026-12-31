@@ -46,10 +46,6 @@ impl DutySession {
         &self.lease.workspace
     }
 
-    pub(super) fn since(&self) -> Option<i64> {
-        duty::on_since(self.workspace())
-    }
-
     fn observe(&mut self, items: &[OpenItem]) -> Vec<OpenItem> {
         items
             .iter()
@@ -68,8 +64,7 @@ impl DutySession {
 }
 
 fn watch(binding: Option<&Binding>, tasks: Vec<String>) {
-    let Some(binding) = binding.filter(|binding| duty::on_since(&binding.workspace).is_some())
-    else {
+    let Some(binding) = binding else {
         return;
     };
     if let Err(error) = watch_missing(binding, &tasks) {
@@ -184,9 +179,8 @@ pub(super) fn evaluate(
 ) -> Reconsidered {
     let Work { items, runs } = work;
     let items = unwatched(handles, store, workspace, items);
-    let to_start = duty::on_since(workspace).map_or_else(Vec::new, |since| {
-        starts::candidates(handles, store, workspace, epic, since)
-    });
+    let since = duty::cutoff(workspace);
+    let to_start = starts::candidates(handles, store, workspace, epic, since);
     let planners = care::waiting(handles, store, workspace, epic);
     let live = handles.iter_mut().find(|(_, handle)| {
         handle
@@ -358,20 +352,14 @@ pub(super) fn list(
         .and_then(|handle| handle.task_watch.duty.as_deref())
         .ok_or("Only a duty session can list duty work")?;
     let (workspace, epic) = (duty.workspace().to_owned(), duty.epic().to_owned());
-    let since = duty.since();
-    let on = since.is_some();
-    let found = since.map_or_else(Vec::new, |since| {
-        work::open_items(Path::new(&workspace), &epic, since)
-    });
+    let since = duty::cutoff(&workspace);
+    let found = work::open_items(Path::new(&workspace), &epic, since);
     let found = unwatched(handles, store, &workspace, found);
     let items: Vec<_> = found
         .iter()
         .map(|item| task_item(handles, &workspace, item))
         .collect();
-    let to_start = since.map_or_else(Vec::new, |since| {
-        starts::candidates(handles, store, &workspace, &epic, since)
-    });
-    let runs = if on { runs } else { Vec::new() };
+    let to_start = starts::candidates(handles, store, &workspace, &epic, since);
     if let Some(handle) = handles.get_mut(sid) {
         let starting = to_start.iter().map(|item| item.task.as_str());
         watch(
@@ -385,7 +373,8 @@ pub(super) fn list(
             duty.observe_runs(&runs);
         }
     }
-    let mut receipt = json!({"status":"ok", "epic":epic, "on":on, "items":items, "toStart":to_start, "failedRuns":runs});
+    let mut receipt =
+        json!({"status":"ok", "epic":epic, "items":items, "toStart":to_start, "failedRuns":runs});
     if let Some((error, fields)) = runs_error.zip(receipt.as_object_mut()) {
         fields.insert("failedRunsError".into(), error.into());
     }
@@ -402,9 +391,6 @@ fn active(handles: &Handles, sid: &str) -> Result<(String, String), String> {
         .get(sid)
         .and_then(|handle| handle.task_watch.duty.as_deref())
         .ok_or("Only a duty session can decide about a failed run")?;
-    if duty.since().is_none() {
-        return Err("Duty is off".into());
-    }
     Ok((duty.workspace().into(), duty.epic().into()))
 }
 
@@ -544,9 +530,7 @@ pub(super) fn plan_announced(
     }) else {
         return;
     };
-    let Some(since) = duty::on_since(&workspace) else {
-        return;
-    };
+    let since = duty::cutoff(&workspace);
     let tasks = starts::planned(handles, store, &workspace, &epic, since, creator);
     let planned = tasks.iter().map(String::as_str);
     watch(Some(watcher), handed(&workspace, &[], planned, &[]));
@@ -577,9 +561,9 @@ pub(super) fn attach(handles: &mut Handles, sid: &str, lease: Lease, fresh: Opti
         if let Some(mut work) = fresh {
             duty.seen_planners.extend(planners);
             work.items = unwatched(handles, &binding.store, &workspace, work.items);
-            let to_start = duty.since().map_or_else(Vec::new, |since| {
-                starts::candidates(handles, &binding.store, &workspace, duty.epic(), since)
-            });
+            let since = duty::cutoff(&workspace);
+            let to_start =
+                starts::candidates(handles, &binding.store, &workspace, duty.epic(), since);
             let starting = to_start.iter().map(|item| item.task.as_str());
             watch(
                 Some(binding),
@@ -605,8 +589,7 @@ fn reconsider<R: Runtime>(
     if crate::workspace_ops::current_workspace_root()?.as_os_str() != workspace {
         return Err("The workspace is no longer active".into());
     }
-    let since = duty::on_since(workspace).ok_or("Duty is off")?;
-    let items = work::open_items(Path::new(workspace), epic, since);
+    let items = work::open_items(Path::new(workspace), epic, duty::cutoff(workspace));
     let store = store::path()?;
     let outcome = {
         let mut handles = state
@@ -692,10 +675,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         Trigger::AllEpics => {
             let Some(workspace) = current() else { return };
             announce(&workspace, Scope::Workspace);
-            let Some(since) = duty::on_since(&workspace) else {
-                return;
-            };
-            let mut failed = runs::by_epic(&workspace, since);
+            let mut failed = runs::by_epic(&workspace, duty::cutoff(&workspace));
             for epic in work::epics(Path::new(&workspace)) {
                 let runs = failed.remove(&epic.id).unwrap_or_default();
                 run(&workspace, &epic.id, runs);
@@ -718,18 +698,19 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             let Some(epic) = work::epic_of(&task) else {
                 return;
             };
-            if duty::on_since(workspace).is_some_and(|since| {
-                work::item(Path::new(workspace), &task, since).is_some()
-                    || store::path()
-                        .and_then(|path| {
-                            store::read(&path, workspace, |w| {
-                                w.publication(&task)
-                                    .and_then(|p| p.opted_in_at)
-                                    .is_some_and(|at| at > since)
-                            })
+            let since = duty::cutoff(workspace);
+            let opted_in = || {
+                store::path()
+                    .and_then(|path| {
+                        store::read(&path, workspace, |w| {
+                            w.publication(&task)
+                                .and_then(|p| p.opted_in_at)
+                                .is_some_and(|at| at > since)
                         })
-                        .unwrap_or(false)
-            }) {
+                    })
+                    .unwrap_or(false)
+            };
+            if work::item(Path::new(workspace), &task, since).is_some() || opted_in() {
                 run(workspace, epic, runs::items_or_report(workspace, epic));
             }
         }
@@ -738,7 +719,7 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
             transcript,
         } => {
             announce(&workspace, Scope::Creator(&transcript));
-            if current().as_deref() != Some(&workspace) || duty::on_since(&workspace).is_none() {
+            if current().as_deref() != Some(&workspace) {
                 return;
             }
             for epic in autostart_epics(&workspace, &transcript) {

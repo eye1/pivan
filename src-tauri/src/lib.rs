@@ -114,7 +114,7 @@ fn start_workspace_runtime(
 #[rustfmt::skip]
 fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
     use transport::{
-        ci_monitor, duty_switch, git, pi_rpc, session_cost, workspace, workspace_entries, workspace_files,
+        ci_monitor, duty_requests, git, pi_rpc, session_cost, workspace, workspace_entries, workspace_files,
     };
 
     builder.invoke_handler(tauri::generate_handler![
@@ -179,9 +179,8 @@ fn register_invoke_handlers(builder: Builder<Wry>) -> Builder<Wry> {
         pi_rpc::pi_rpc_send_abort, pi_rpc::pi_rpc_composer_input, pi_rpc::pi_rpc_release_launch_model_hold,
         pi_rpc::pi_rpc_resolve_session_path, pi_rpc::pi_rpc_send_raw,
         transport::frontend_recovery_begin, transport::frontend_recovery_save, transport::frontend_recovery_inventory,
-        duty_switch::get_duty, duty_switch::set_duty,
-        duty_switch::duty_take_launches, duty_switch::duty_launch_failed,
-        duty_switch::remote_ci_run_decisions,
+        duty_requests::duty_take_launches, duty_requests::duty_launch_failed,
+        duty_requests::remote_ci_run_decisions,
         transport::frontend_recovery_attach, pi_rpc::pi_rpc_load_session_activity,
         pi_rpc::pi_rpc_hydrate_activity_entry, pi_rpc::pi_rpc_close_session,
         append_state_log_line,

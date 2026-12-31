@@ -70,10 +70,6 @@ impl Slots {
         }
     }
 
-    pub(crate) fn withdraw_all(&self) {
-        self.lock().retain(|_, slot| *slot == Slot::Held);
-    }
-
     fn lease(self: &Arc<Self>, workspace: &str, epic: &str, requested: bool) -> Lease {
         Lease {
             slots: self.clone(),

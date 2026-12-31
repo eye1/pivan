@@ -703,8 +703,8 @@
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 7918,
     "src/__tests__/factories/settingsNative.ts": {
-      "bytes": 1792,
-      "reason": "Adds the Duty setting read the Settings modal now issues on open. The Claude Code snapshot fixture carries the web search switch."
+      "bytes": 1774,
+      "reason": "The Claude Code snapshot fixture carries the web search switch."
     },
     "src/__tests__/factories/shellParserClock.ts": 599,
     "src/__tests__/factories/store.ts": 2311,
