@@ -1,8 +1,12 @@
 #[cfg(test)]
 mod contracts {
     use super::super::*;
+    use crate::writer_lock::{exclusive, Admission, Resource};
+    use std::io::{BufRead, BufReader};
     use std::os::unix::fs::PermissionsExt;
-    use std::process::{Command, Output};
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Output, Stdio};
+    use std::time::Duration;
 
     struct Fixture {
         root: PathBuf,
@@ -195,6 +199,47 @@ python3 deactivated
             .unwrap();
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains("Install Pivan.pkg"));
+    }
+
+    #[test]
+    fn killed_session_adapter_releases_python_lock_immediately() {
+        let f = Fixture::new();
+        let python = std::env::var_os("PIVAN_HARNESS_PYTHON").unwrap_or_else(|| "python3".into());
+        executable(
+            &f.runtime,
+            "if [ \"$1\" = -I ]; then echo 3.12.99; else exec \"$TEST_PYTHON\" \"$@\"; fi\n",
+        );
+        let lock_path = f.root.join("lock");
+        let lock = fs::File::create(&lock_path).unwrap();
+        let mut child = Command::new(adapter_dir(&f.context).join("python3"))
+            .args([
+                "-c",
+                "import fcntl, sys\nwith open(sys.argv[1], 'r+') as lock:\n fcntl.flock(lock, fcntl.LOCK_EX)\n print('held', flush=True)\n sys.stdin.readline()",
+            ])
+            .arg(lock_path)
+            .env("TEST_PYTHON", python)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        let held = exclusive(&lock, Resource::GitMutation, Duration::ZERO);
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        let released = exclusive(&lock, Resource::GitMutation, Duration::ZERO);
+        drop(stdin);
+
+        assert_eq!(ready.trim(), "held");
+        assert!(matches!(held.unwrap(), Admission::Busy(_)));
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
+        assert!(
+            matches!(released.unwrap(), Admission::Held(())),
+            "Python still holds the lock after its wrapper was killed"
+        );
     }
 
     #[test]
