@@ -28,21 +28,13 @@ Other sections, such as what is untested on the installed app, go before **In pr
 
 ## Decision log
 
-`epics/<epic>/decisions.md` holds decisions made outside a task, what the operator turned down included, and his corrections; the Cockpit shows it in your Decisions tab. A task's decisions stay in its trace. Work the next session needs goes in a brief, not here, and logging a decision never makes a task necessary.
-
-Epic assistants, Duty included, log each one as it is decided, in the [decision and correction form](../task/task-state.md#1-append-tracemd). The first append creates the file; if another session creates it at the same moment, repeat the refused command:
-
-```bash
-pivan-harness trace append "<epic-path>/decisions.md" --stdin <<'BODY'
-- Decision: <proposed>; <decided>; <reason> (operator).
-BODY
-```
-
-With no epic yet, log the decisions so far once you have one; if the idea is dropped, log the "no" in the epic it would have belonged to, if any. A missing log means nothing is recorded there; carry on.
-
-A correction that applies from now on also belongs in the rules sessions read: propose where; the usual approval rules apply.
+`epics/<epic>/decisions.md` holds decisions made outside a task, what the operator turned down included, and his corrections; your Decisions tab shows it. A task's decisions stay in its trace. Work the next session needs goes in a brief, and logging a decision never makes a task necessary.
 
 Before you propose or decide something material, [search earlier decisions](../task/task-state.md#1-append-tracemd). A "no" or correction stands until a later decision replaces it.
+
+Epic assistants, Duty included, log each one as it is decided, in the [decision and correction form](../task/task-state.md#1-append-tracemd), with `pivan-harness trace append "<epic-path>/decisions.md" --stdin`. The first append creates the file; if another session creates it at the same moment, repeat the refused command. With no epic yet, log the decisions so far once you have one; if the idea is dropped, log the "no" in the epic it would have belonged to, if any. No log yet means nothing is recorded there.
+
+A correction that applies from now on also belongs in the rules sessions read: propose where; the usual approval rules apply.
 
 ## Plan in waves
 
