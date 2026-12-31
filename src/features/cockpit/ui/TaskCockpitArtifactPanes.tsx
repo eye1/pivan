@@ -73,38 +73,17 @@ export function TaskCockpitChecklistTab({
 
 export function TaskCockpitTraceTab({
   task,
-  epicTrace = false,
   tab,
   content,
   onOpenMarkdownLink,
 }: {
   task: TaskSummary | null;
-  epicTrace?: boolean;
   tab: OpenTab | null;
   content: string | null;
   onOpenMarkdownLink: MarkdownLinkHandler;
 }) {
   const structuredTrace = content ? parseTraceDocument(content) : null;
 
-  if (epicTrace) {
-    if (!tab || !structuredTrace?.hasStructuredSurface) {
-      return (
-        <EmptyState
-          title="No epic trace entries yet"
-          body="Decisions and work that no task or brief records appear here."
-        />
-      );
-    }
-    return (
-      <TracePreviewPane
-        tab={tab}
-        document={structuredTrace}
-        className="task-cockpit-entry-preview"
-        showEntryLabels={false}
-        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
-      />
-    );
-  }
   if (!task) {
     return (
       <EmptyState
@@ -136,6 +115,37 @@ export function TaskCockpitTraceTab({
   }
   return (
     <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+  );
+}
+
+export function TaskCockpitDecisionsTab({
+  tab,
+  content,
+  onOpenMarkdownLink,
+}: {
+  tab: OpenTab | null;
+  content: string | null;
+  onOpenMarkdownLink: MarkdownLinkHandler;
+}) {
+  const log = content ? parseTraceDocument(content) : null;
+
+  if (!tab || !log?.hasStructuredSurface) {
+    return (
+      <EmptyState
+        title="No decisions yet"
+        body="Decisions made outside a task appear here, including what you turned down or corrected."
+      />
+    );
+  }
+  return (
+    <TracePreviewPane
+      tab={tab}
+      document={log}
+      className="task-cockpit-entry-preview"
+      overviewLabel="Decisions"
+      showEntryLabels={false}
+      onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+    />
   );
 }
 

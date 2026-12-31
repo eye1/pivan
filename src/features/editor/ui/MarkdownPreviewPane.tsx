@@ -1,6 +1,6 @@
 import { type RefObject, useMemo, useRef } from "react";
 import type { OpenTab } from "../../../shared/editorTabs";
-import { isChecklistPath, isTracePath } from "../../../parsers/path-helpers";
+import { isChecklistPath, isEntryLogPath } from "../../../parsers/path-helpers";
 import { parseChecklistDocument } from "../../../shared/documents/checklist-parser";
 import { parseTraceDocument } from "../../../shared/documents/trace-parser";
 import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
@@ -22,7 +22,7 @@ export function MarkdownPreviewPane({
     [tab.path, tab.content],
   );
   const structuredTrace = useMemo(
-    () => (isTracePath(tab.path) ? parseTraceDocument(tab.content) : null),
+    () => (isEntryLogPath(tab.path) ? parseTraceDocument(tab.content) : null),
     [tab.path, tab.content],
   );
 

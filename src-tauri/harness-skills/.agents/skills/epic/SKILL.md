@@ -60,7 +60,7 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
    It writes `epic.md`, `INDEX.md` and the README row, validates them, then commits and pushes to `origin/main`. Record the returned epic ID, path and commit in task state.
 
-4. **Attach the session.** An epic assistant started without an epic runs `pivan-harness session-epic <epic-id>` right after creating the epic, or after choosing an existing one as its home. It is then that epic's assistant and records the creation in the [epic trace](assistant.md#epic-trace). A failed attach leaves the epic as it is; run the command again.
+4. **Attach the session.** An epic assistant started without an epic runs `pivan-harness session-epic <epic-id>` right after creating the epic, or after choosing an existing one as its home. It is then that epic's assistant and logs the decisions so far in its [decision log](assistant.md#decision-log). A failed attach leaves the epic as it is; run the command again.
 5. **Create the first tasks.** An epic assistant delegates the first stage's tasks to guided Create. Elsewhere, use `pivan-harness create-task-stub` (see `task` → Create a new task).
 
 ## Repository catalog CI targets

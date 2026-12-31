@@ -3,7 +3,8 @@
   "cases": [
     {"path": "README.md", "class": "state"},
     {"path": "epics/E0001-demo/INDEX.md", "class": "state"},
-    {"path": "epics/E0001-demo/trace.md", "class": "state"},
+    {"path": "epics/E0001-demo/decisions.md", "class": "state"},
+    {"path": "epics/E0001-demo/trace.md", "class": "other"},
     {"path": "epics/E0001-demo/briefs/feature.md", "class": "state"},
     {"path": "epics/E0001-demo/epic.md", "class": "status-only"},
     {"path": "epics/E0001-demo/notes.md", "class": "authored"},
@@ -19,6 +20,8 @@
     {"path": "epics/E0001-demo/T0001-task/content/review.md", "class": "other"},
     {"path": "epics/E0001-demo/T0001-task/.lock", "class": "state"},
     {"path": "epics/E0001-demo/nested/trace.md", "class": "other"},
+    {"path": "epics/E0001-demo/nested/decisions.md", "class": "other"},
+    {"path": "epics/E0001-demo/T0001-task/decisions.md", "class": "other"},
     {"path": "epics/E0001-demo/content/trace.md", "class": "other"},
     {"path": "epics/E0001-demo/trace.md/child", "class": "other"},
     {"path": "epics/E0001-demo/other.md", "class": "other"},

@@ -2,8 +2,8 @@ export function isChecklistPath(path: string) {
   return path.toLowerCase().endsWith("/checklist.md") || path.toLowerCase() === "checklist.md";
 }
 
-export function isTracePath(path: string) {
-  return path.toLowerCase().endsWith("/trace.md") || path.toLowerCase() === "trace.md";
+export function isEntryLogPath(path: string) {
+  return /(^|\/)(trace|decisions)\.md$/i.test(path);
 }
 
 export function inferLanguage(path: string) {

@@ -41,7 +41,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
       ["epic.md", "An assistant can report against the wrong epic"],
       ["repos.json", "Source investigation loses the repository router"],
       ["notes.md", "Ideas can be recorded in operational state"],
-      ["trace.md", "Operational history can be recorded in the ideas file"],
+      ["decisions.md", "Decisions can be recorded in the ideas file"],
     ] as const;
     for (const [file, failure] of epicFiles)
       expect(text, failure).toContain(`${epic.path}/${file}`);

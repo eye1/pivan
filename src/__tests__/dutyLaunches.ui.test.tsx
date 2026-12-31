@@ -35,7 +35,7 @@ it("coalesces repeated requests until the duty launch settles and reports real r
     path: `/app/${id}.md`,
     content:
       id === "duty-session"
-        ? "{{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}} {{assistantRules}}"
+        ? "{{epicId}} {{epicSlug}} {{epicPath}} {{workspaceRoot}} {{assistantRules}} {{workspaceDefaults}}"
         : "Rules",
   }));
   const epic = makeEpicSummary({ id: "E0007", slug: "seven", path: "/ws/epics/E0007-seven" });
@@ -62,7 +62,7 @@ it("coalesces repeated requests until the duty launch settles and reports real r
   const options = openPiSession.mock.calls[0]![0]!;
   expect(options).toMatchObject({
     label: "Duty · E0007 · seven",
-    initialPrompt: "E0007 seven /ws/epics/E0007-seven /ws Rules",
+    initialPrompt: expect.stringContaining("E0007 seven /ws/epics/E0007-seven /ws Rules"),
     launchIdentity: { role: "duty", epicId: "E0007" },
     backgroundStartLabel: "Starting duty session for E0007",
   });

@@ -115,7 +115,16 @@ TRACE_BODY
 
 Use a single-quoted heredoc for any text with backticks, `$`, quotes or pipes; one `- ` bullet per line. `--bullet "<text>"` (repeatable) and `--note "<heading note>"` suit short plain text. Never hand-write trace headings.
 
-Write each binding decision made during execution (an operator instruction, a settled choice or a constraint later sessions must follow) as its own bullet starting with `Decision:` and naming its source, for example `- Decision: no full local CI for this task; targeted checks and hosted CI only (operator).` When a decision changes, add a new `Decision:` bullet that names what it supersedes; never edit earlier entries. Decisions that change the plan's scope or approach also update the plan.
+Write each binding decision (an operator instruction, a settled choice or a constraint later sessions must follow, including what was turned down) as its own bullet. A task's decisions go in its trace, others in the epic's [decision log](../epic/assistant.md#decision-log); never both.
+
+- `- Decision: <what was proposed or asked>; <what was decided>; <reason> (<who>[, date or place]).` A "no" is a decision.
+- `- Correction: <what was chosen, and by whom>; <what the operator wants instead>; <reason> (operator).` Use it when he changes something chosen for him.
+
+Each line makes sense without the session, links its task when there is one and quotes only when the wording matters; leave out mood and swearing. A correction binds and supersedes like a later decision. When a decision changes, add a new bullet that names what it supersedes; never edit earlier entries. Decisions that change the plan's scope or approach also update the plan.
+
+To search earlier decisions, use two or three specific words and don't read whole files. This lists the log first, then the newest tasks:
+
+`rg -i -N -M 300 --max-columns-preview --sortr path '^- (Decision|Correction):.*(<word>|<word>)' <epic> -g decisions.md -g trace.md`
 
 Put conclusions directly in their owner (task files, PR, code). Do not create parallel scratch narratives or certificates; scratch holds raw logs, captures, provider JSON and reproduction inputs.
 

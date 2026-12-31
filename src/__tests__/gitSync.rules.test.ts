@@ -114,17 +114,18 @@ describe("gitSync path classification", () => {
     }
   });
 
-  it("allows exactly the epic-root trace as authored operational state", () => {
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/trace.md`, ROOT).className).toBe(
+  it("allows exactly the epic-root decision log as authored operational state", () => {
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0005-pivan/decisions.md`, ROOT).className).toBe(
       "harness",
     );
     for (const path of [
-      "trace.md",
-      "epics/trace.md",
-      "epics/E0005-pivan/content/trace.md",
-      "epics/E0005-pivan/nested/trace.md",
-      "epics/E0005-pivan/trace.md/child",
-      "src/trace.md",
+      "decisions.md",
+      "epics/decisions.md",
+      "epics/E0005-pivan/trace.md",
+      "epics/E0005-pivan/content/decisions.md",
+      "epics/E0005-pivan/nested/decisions.md",
+      "epics/E0005-pivan/decisions.md/child",
+      "src/decisions.md",
     ]) {
       expect(classifyGitSyncPath(`${ROOT}/${path}`, ROOT).className).toBe("workspace");
     }

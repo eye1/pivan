@@ -11,7 +11,7 @@ pub fn path_class(rel: &str) -> PathClass {
     match parts.as_slice() {
         ["README.md"] => PathClass::State,
         ["epics", epic, name] if epic.starts_with('E') => match *name {
-            "INDEX.md" | "trace.md" => PathClass::State,
+            "INDEX.md" | "decisions.md" => PathClass::State,
             "epic.md" => PathClass::EpicStatus,
             "notes.md" | "repos.json" => PathClass::Authored,
             _ => PathClass::Other,

@@ -20,7 +20,7 @@ function epicFolderForSession(input: {
   return epic ? epic.path.replace(/\/$/, "") : null;
 }
 
-export function epicTracePathForSession(input: Parameters<typeof epicFolderForSession>[0]) {
+export function decisionLogPathForSession(input: Parameters<typeof epicFolderForSession>[0]) {
   const folder = epicFolderForSession(input);
-  return folder ? `${folder}/trace.md` : null;
+  return folder ? `${folder}/decisions.md` : null;
 }

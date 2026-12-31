@@ -96,13 +96,13 @@ export function createCockpitArtifactReads() {
         continue;
       }
       next[`${name}Path`] = path;
-      const epicTraceCleared = name === "trace" && !session.taskPath;
+      const decisionLogCleared = name === "trace" && !session.taskPath;
       if (
         content !== null ||
         loading ||
         name === "techSpec" ||
         name === "review" ||
-        epicTraceCleared
+        decisionLogCleared
       ) {
         Object.assign(next, { [`${name}Content`]: content ?? (name === "checklist" ? "" : null) });
       }

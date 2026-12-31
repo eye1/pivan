@@ -224,7 +224,7 @@ An epic assistant started with **No epic yet** runs this once its epic is create
 pivan-harness session-epic E0014
 ```
 
-The argument is an epic ID or exact folder name in the workspace. The command uses the calling session's private inbox. Native reads that conversation's [saved display identity](session-launch-workflows.md#durable-session-display-identity) and accepts only an epic assistant that has no epic, or already has this one. It writes the epic to the session's shell context, saves it, reads it back and tells the open tab, which moves under the epic with its epic trace. No polling is involved.
+The argument is an epic ID or exact folder name in the workspace. The command uses the calling session's private inbox. Native reads that conversation's [saved display identity](session-launch-workflows.md#durable-session-display-identity) and accepts only an epic assistant that has no epic, or already has this one. It writes the epic to the session's shell context, saves it, reads it back and tells the open tab, which moves under the epic with its Decisions tab. No polling is involved.
 
 The result is one JSON object with `status`: `ok` with `epicId` and `epicPath`, or `rejected` or `unknown` with `message`. Only `ok` exits 0. A refusal or unknown result leaves the epic itself unaffected, and running the command again is safe. There is no move between epics. App and runtime must match.
 
@@ -284,7 +284,7 @@ Pivan starts one [epic assistant](#epic-assistant-authority) as its epic's Duty 
 
 **Coming back.** [Session restore](session-launch-workflows.md#reopening-open-sessions-on-launch), Resume and a pinned entry put the same conversation back on duty when its epic has no other, and open work reaches it as a notice. A fresh one is launched only after restore has finished. A duty conversation that is not on duty, and any fork, clone or new conversation, gets nothing handed to it; a saved duty conversation keeps an epic assistant's rights.
 
-**Unneeded reading.** Closing workers may [note unused reads](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close). Roughly weekly during finished-task review, Duty ranks epic repeats from at least three tasks by current file or section bytes × task count. It checks only the costliest for a fix to propose in its brief and records the rest as deferred. No cuts or tickets without operator approval.
+**Weekly look.** About weekly, while handling a finished task, Duty looks for repeats in workers' [reading notes](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close) and in the operator's corrections. Each gives at most one proposal in its brief; the rest waits. Nothing changes without the operator's yes.
 
 The worker's Start prompt and trace name the starting assistant by its decision-header ID. Resume keeps the prompt and attributes the assistant only in trace. Operator and app-started successor launches name no assistant.
 
@@ -314,7 +314,7 @@ pivan-harness task-session-close --creator <requestId>
 
 Use `--creator` for a watched planner before publication and the task path afterwards. An unqualified task target requires one live session. `--role implementation` reaches the worker that holds the task, or its exact recorded transcript reopened from Resume.
 
-When workspace policy calls for closing a [replaced worker](task-successors.md#a-second-worker-after-reopening), use `--replaced` only after the recorded follow-up holds the task. This reaches an earlier worker (including a reopened tab), never the follow-up. It refuses to guess between multiple matches; use `--transcript <path>` to select the earlier conversation whose reply you read. Leave any worker with an unanswered question open; Pivan cannot judge chat text. The calling assistant must have created or watched the task. Do not fall back to `--role implementation` on an older app.
+The [epic assistant guide](../src-tauri/harness-skills/.agents/skills/epic/assistant.md#one-tab-per-task) owns which tabs to close. To close a [replaced worker](task-successors.md#a-second-worker-after-reopening), use `--replaced` only after the recorded follow-up holds the task. This reaches an earlier worker (including a reopened tab), never the follow-up. It refuses to guess between multiple matches; use `--transcript <path>` to select the earlier conversation whose reply you read. Leave any worker with an unanswered question open; Pivan cannot judge chat text. The calling assistant must have created or watched the task. Do not fall back to `--role implementation` on an older app.
 
 `closed` confirms the live session is gone from Open. Closing preserves the transcript, pin, Resume entry and the epic assistant's watch and retained events. It does not start or reopen anything. `refused` explains what prevented closing, such as a running turn, an open Pi dialog, unsent input, a pending watch delivery or the task's Stop/Pause. On `unknown`, inspect the tab and the retained request before trying again; the command never retries. Closing needs matching app and runtime versions.
 
