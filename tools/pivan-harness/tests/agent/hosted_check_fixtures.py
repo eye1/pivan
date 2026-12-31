@@ -16,8 +16,6 @@ def no_workflows(pr):
 
     def query(args):
         endpoint = args[1]
-        if "/git/ref/heads/" in endpoint:
-            return {"object": {"sha": pr["headRefOid"]}}
         if "/protection" in endpoint:
             return {"url": "https://api.github.com/fixture/protection", "required_status_checks": {
                 "contexts": names, "checks": [{"context": name, "app_id": 1} for name in names]}}

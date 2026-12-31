@@ -4,11 +4,10 @@ from pathlib import Path
 import repo_ci_expectations
 import required_hosted_checks
 from kanban_writer import PullRequestRecordError, record_task_pull_request
-from task_pr_merge_check import check_merged_result
 import task_pr_merge_io as io
 from task_pr_merge_rules import (
-    BLOCKING_RESULTS, CONFIRMED, SHA, MergeGateRefusal, OperationalSyncWait, Refusal, fetch_receipt, merge_gates,
-    merged_result_refusal, observation_failure, only_task_state, recorded_ci, selector,
+    CONFIRMED, SHA, MergeGateRefusal, OperationalSyncWait, Refusal, fetch_receipt, merge_gates,
+    observation_failure, only_task_state, recorded_ci, selector,
 )
 from task_worktree_preflight import classify
 
@@ -116,15 +115,6 @@ def record_change_size(args, repo, repository, number, commit, *, error_output):
         return {"record": "failed", "comment": "skipped", "warnings": [str(exc)[:200]]}
 
 
-def require_mergeable_result(repo, repository, base, head, merge, *, error_output):
-    check = check_merged_result(repo, repository, base, head)
-    merge["resultCheck"] = check
-    if check["status"] in BLOCKING_RESULTS:
-        raise Refusal(merged_result_refusal(check, base))
-    if check["status"] == "incomplete":
-        error_output(f"WARNING: merged result not fully checked; not run: {'; '.join(check['notRun'])}")
-
-
 def merge_pr(args: MergeRequest, *, error_output):
     result = {"repository": None, "pr": None, "url": None,
               "merge": {"status": "not-merged", "state": None, "commit": None},
@@ -156,8 +146,6 @@ def merge_pr(args: MergeRequest, *, error_output):
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
                     raise Refusal(evidence["reason"])
-                require_mergeable_result(repo, repository, args.base, args.head, result["merge"],
-                                         error_output=error_output)
                 latest, observed_at = io.view(repo, repository, number, args.head, args.base)
                 merge_gates(latest, check="final", observed_at=observed_at)
                 if not setup.record["hostedCi"] and latest["statusCheckRollup"]:

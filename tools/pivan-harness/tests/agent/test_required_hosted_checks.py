@@ -98,9 +98,7 @@ class Provider:
         assert endpoint.startswith(prefix + "/"), endpoint
         tail = endpoint[len(prefix):]
         path = tail.split("?", 1)[0]
-        if path == "/git/ref/heads/" + self.pr["baseRefName"]:
-            raw = dict(object=dict(sha=self.pr["headRefOid"]))
-        elif path == "/branches/" + self.pr["baseRefName"]:
+        if path == "/branches/" + self.pr["baseRefName"]:
             raw = dict(name=self.pr["baseRefName"], protected=self.protected)
         elif path.endswith("/protection"):
             raw = dict(url="https://api.github.com/fixture/protection", required_status_checks={
@@ -147,8 +145,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     calls = []
     actual_run = merge_io.run
     def foreground(args, cwd, **kwargs):
-        if args[0] != "gh":
-            return actual_run([str(fixture.remote) if "fetch" in args and arg == "origin" else arg for arg in args], cwd, **kwargs)
+        if args[0] != "gh": return actual_run(args, cwd, **kwargs)
         if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
         calls.append(args)
         response = current
@@ -532,8 +529,7 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
         {**fixture.recorded_pr, "state": "MERGED", "ci": "success"}
     ]
     assert len(fixture.merges()) == 1
-    git_queries = [arg for call in fixture.calls("gh") for arg in call["args"] if "/git/" in arg]
-    assert git_queries == ["repos/example/fixture/git/ref/heads/main"]
+    assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))
 
 
 @pytest.mark.parametrize("status,conclusion,state", [
