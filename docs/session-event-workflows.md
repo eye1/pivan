@@ -149,9 +149,9 @@ pivan-harness task-message epics/E0005-pivan/T0123-example --role implementation
 pivan-harness task-unsubscribe epics/E0005-pivan/T0123-example
 ```
 
-A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. `dutyOn` says whether Duty is on in this workspace, independent of the calling conversation’s watches. Older apps need a matching app/runtime upgrade for these commands.
+A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. `dutyOn` says whether Duty is on in this workspace, independent of the calling conversation’s watches. Older apps need an upgrade.
 
-See [watch retention](#watch-retention).
+See [retention](#watch-retention) and [quiet watches](#quiet-watches).
 
 The [Sidebar Open view](session-launch-workflows.md#open-ai-sessions) uses the creator and watch links for display only.
 
@@ -272,7 +272,7 @@ A duty session is an [epic assistant](#epic-assistant-authority) of its epic tha
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant other than the one on duty.
 
-**Watching.** What Pivan hands the session on duty, in its first prompt, a notice, `duty list` or a new repair, it also watches, together with the declared chain of a task to start and the tickets of planners it looks after. An unsubscribe lasts until the task is handed over again.
+**Watching.** What Pivan hands the session on duty, in its first prompt, a notice, `duty list` or a new repair, it also watches, together with the declared chain of a task to start and the tickets of planners it looks after. An unsubscribe lasts until the task is handed over again. A delegator that cannot send messages [goes quiet](#quiet-watches).
 
 **Brief.** A duty session keeps one page per epic, `briefs/duty.md` for its questions and decisions, and [links it](#link-a-brief) to its Cockpit Brief tab. A later duty session reads and relinks the same file.
 
@@ -293,6 +293,12 @@ pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>
 ```
 
 `list` returns `toStart` tasks, open finished task items with their live sessions and the same `recordedFacts` summary as an idle notice, the open `failedRuns` (with any repair task created but not started) live task creators in the epic with their briefs, and the live `planners` it looks after with their transcripts. `repair` creates the run's one repair task in the session's epic through the [Repair path](app-operations.md#deterministic-owning-remote-ci-repair) without starting a worker, and says whether it already existed. It can take minutes; after an unknown outcome check `list`, and repeating it is safe. `decline` saves the reason in the [repair records](app-operations.md#deterministic-owning-remote-ci-repair), and Remote CI shows it at the run. Duty commands need matching app and runtime versions.
+
+## Quiet watches
+
+A session that delegated an Autostart ticket, and is not an epic assistant, cannot act on its reports. While an open Duty session watches that ticket, only Duty receives them, also after Duty is switched off. The delegator's watch stays saved and listed: once that Duty tab closes or stops watching, the next report reaches it again. Reports already waiting for it are still delivered.
+
+`task-subscribe`, or a `task-start` that subscribes the caller, is an explicit choice and keeps every report. So does a ticket published before Pivan recorded this choice.
 
 ## Close a helper tab
 

@@ -37,6 +37,8 @@ pub struct Publication {
     pub opted_in_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ready: Option<ready::Recipient>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unrequested_watcher: Option<String>,
 }
 
 impl Watches {
@@ -51,7 +53,24 @@ impl Watches {
             .map(|(task, value)| (task.as_str(), value))
     }
 
+    pub fn unrequested_autostart_watcher(&self, task: &str) -> Option<&str> {
+        self.publications
+            .get(task)
+            .filter(|publication| publication.opted_in_at.is_some())?
+            .unrequested_watcher
+            .as_deref()
+    }
+
+    fn request_watch(&mut self, task: &str, subscriber: &str) {
+        if let Some(publication) = self.publications.get_mut(task) {
+            if publication.unrequested_watcher.as_deref() == Some(subscriber) {
+                publication.unrequested_watcher = None;
+            }
+        }
+    }
+
     pub fn subscribe(&mut self, task: &str, subscriber: &str) -> Result<(), String> {
+        self.request_watch(task, subscriber);
         if !self.contains(task, subscriber) {
             self.check_watch_capacity(subscriber)
                 .map_err(Limit::message)?;
@@ -219,9 +238,14 @@ impl Watches {
             planner_session_id: care.planner_session_id.clone(),
         });
         let unclaimed = care.is_some_and(|care| care.unclaimed(&owner));
+        let delegated = care.is_none();
+        let mut unrequested_watcher = None;
         if self.delegated_creators.contains_key(creator) {
             self.finish_creator_request(creator, &owner);
             if !unclaimed && !self.creators_without_watch.contains(creator) {
+                if delegated && !self.contains(task, &owner) {
+                    unrequested_watcher = Some(owner.clone());
+                }
                 self.insert_watch(task, &owner);
             }
         }
@@ -232,6 +256,7 @@ impl Watches {
                 identity: identity.into(),
                 opted_in_at: self.creator_launches.get(creator).copied().flatten(),
                 ready,
+                unrequested_watcher,
             },
         );
         self.created_tasks
@@ -327,3 +352,6 @@ impl Watches {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
