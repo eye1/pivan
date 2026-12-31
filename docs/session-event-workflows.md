@@ -266,7 +266,7 @@ Native gives each confirmed conversation one grant ID and records it with that c
 
 ## Duty
 
-A duty session is an [epic assistant](#epic-assistant-authority) of its epic that Pivan starts itself, with the same rights and limits. What differs is what Pivan hands it, its **Duty** badge and decision header, and how it starts. It picks up eligible Autostart and finished tasks that no other live epic assistant watches, and failed CI runs on protected branches.
+Pivan starts one [epic assistant](#epic-assistant-authority) as its epic's Duty session, with the same authority, a **Duty** badge and a distinct decision header. Duty handles eligible Autostart and finished tasks unwatched by other live epic assistants, and failed CI on protected branches.
 
 **Cut-off.** Each workspace has one, fixed when the app first opens it and kept across restarts; older finishes, failures and Autostart choices are not picked up. It is saved in `duty.json` in Pivan’s app support folder. With no usable saved value (a missing, damaged or unreadable file) the cut-off is now: it holds until the app quits and is saved if the folder allows, so nothing old arrives. Each Mac keeps its own cut-offs and runs its own Duty, without coordination.
 
@@ -286,7 +286,7 @@ A duty session is an [epic assistant](#epic-assistant-authority) of its epic tha
 
 **Weekly look.** About weekly, while handling a finished task, Duty looks for repeats in workers' [reading notes](../src-tauri/harness-skills/.agents/skills/task/task-state.md#reflect-at-task-close) and in the operator's corrections. Each gives at most one proposal in its brief; the rest waits. Nothing changes without the operator's yes.
 
-A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
+The worker's Start prompt and trace name the starting assistant by its decision-header ID. Resume keeps the prompt and attributes the assistant only in trace. Operator and app-started successor launches name no assistant.
 
 ```bash
 pivan-harness duty list
@@ -294,7 +294,7 @@ pivan-harness duty repair <run-id>
 pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>"
 ```
 
-`list` returns `toStart` tasks, open finished task items with their live sessions and the same `recordedFacts` summary as an idle notice, the open `failedRuns` (with any repair task created but not started) live task creators in the epic with their briefs, and the live `planners` it looks after with their transcripts. `repair` creates the run's one repair task in the session's epic through the [repair operations](app-operations.md#remote-ci-repair-operations) without starting a worker, and says whether it already existed. It can take minutes; after an unknown outcome check `list`, and repeating it is safe. It also takes a run this epic declined that is still the current failure, though `list` never shows it again; Duty does that only when the operator asks. `decline` saves the reason in the [repair records](app-operations.md#remote-ci-repair-operations), and Remote CI shows it at the run. Duty commands need matching app and runtime versions.
+`list` returns `toStart`, open finished items with live sessions and idle-notice `recordedFacts`, open `failedRuns` with unstarted repairs, live epic creators with briefs, and Duty's live `planners` with transcripts. `repair` [creates or finds](app-operations.md#remote-ci-repair-operations) the epic's one task for the run without starting it and reports whether it already existed. Allow minutes; after an unknown result, check `list`. Repeating `repair` is safe. A declined run stays out of `list`; Duty repairs it only on operator request and while it is still the current failure. `decline` saves the reason in the [repair records](app-operations.md#remote-ci-repair-operations) for Remote CI to show on the run. Duty commands need matching app and runtime versions.
 
 ## Quiet watches
 
