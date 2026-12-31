@@ -17,11 +17,7 @@ const changeSize: KanbanChangeSize = {
   mergeCommit: "b".repeat(40),
   measuredAt: "2026-12-25T10:00:00Z",
   fallback: { used: false, reason: null },
-  rulesSource: "default",
-  rulesVersion: "default-1",
   truncated: false,
-  renameCount: 0,
-  binaryFiles: 0,
   totals: { headline: counts, all: counts },
   categories: [
     { ...counts, id: "production", label: "Production code", headline: true, languages: [] },
