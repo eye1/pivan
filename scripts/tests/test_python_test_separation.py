@@ -114,7 +114,6 @@ class TestPythonTestSeparation(unittest.TestCase):
             "scripts/test_probe.py",
             "tools/pivan-harness/probe_test.py",
             "scripts/smoke_simple_kanban.py",
-            "scripts/smoke_remote_ci_repair.py",
         ):
             self.write(name, 'import pytest, runpy\nrunpy.run_path("scripts/tests/probe.py")')
         self.assertEqual(list(violations(self.root, {})), [])

@@ -199,4 +199,7 @@ fn a_run_from_before_the_cut_off_and_a_closed_one_are_no_items() {
     facts.runs[0].repair = None;
     facts.runs[0].declined = Some("Fixed on main".into());
     assert!(items(&facts, 0).is_empty());
+    let declined = |since| run_items(&order, &facts, &known(), since).declined;
+    assert_eq!(declined(at - 1)["E0001"][0].run.run_id, 10);
+    assert!(declined(at).is_empty());
 }

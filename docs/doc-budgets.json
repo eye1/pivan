@@ -27,12 +27,6 @@
     },
     {
       "path": "docs/app-operations.md",
-      "section": "## Deterministic owning Remote CI Repair",
-      "bytes": 6547,
-      "reason": "Read Remote CI Repair target binding and refusal cases with its launch response so a broker cannot infer authority from a receipt."
-    },
-    {
-      "path": "docs/app-operations.md",
       "section": "## Wire contract v1",
       "bytes": 6371,
       "reason": "Keep the v1 envelope, decoding rules and typed refusal responses together for clients implementing the wire protocol."

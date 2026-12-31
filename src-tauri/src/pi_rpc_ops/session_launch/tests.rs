@@ -96,7 +96,7 @@ fn only_a_saved_record_makes_a_resumed_conversation_an_epic_assistant() {
 }
 
 #[test]
-fn a_start_successor_repair_or_creator_launch_is_never_an_epic_assistant() {
+fn a_start_successor_or_creator_launch_is_never_an_epic_assistant() {
     let saved = Saved::new();
     let untyped = saved.conversation("untyped", None);
     let assistant = saved.conversation("assistant", Some(Epic));
@@ -107,7 +107,6 @@ fn a_start_successor_repair_or_creator_launch_is_never_an_epic_assistant() {
     for origin in [
         LaunchOrigin::TaskStart(&claim),
         LaunchOrigin::Successor("next"),
-        LaunchOrigin::Repair("key"),
         LaunchOrigin::Creator(&claim),
     ] {
         for (session, claimed, expected) in [

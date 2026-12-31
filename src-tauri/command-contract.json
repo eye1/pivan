@@ -126,14 +126,6 @@
   "creator_options": ["session_id", "assistant_id", "autostart", "state"],
   "kanban_start_claim": ["task_path", "release_token"],
   "task_successor_operation": ["operation", "id", "outcome"],
-  "remote_ci_repair_task": [
-    "task_path",
-    "request_id",
-    "run_locator",
-    "epic_path",
-    "action",
-    "selection"
-  ],
   "task_start_pending": ["state"],
   "task_create_session_pending": ["app", "state"],
   "task_create_session_operation": [

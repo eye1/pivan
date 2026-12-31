@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import stat
 import tempfile
 
@@ -13,7 +12,6 @@ import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
 from remote_ci_repair_rules import is_declined, is_retryable_refusal
 import remote_ci_protected_repair as protected
-from task_ready import verify as verify_target
 from task_stub_files import runtime_root
 from task_stub_publication import TaskStubPublication
 
@@ -143,9 +141,7 @@ def record_directory(publisher):
 
 
 @ordinary_publication
-def create_protected(workspace, epic_path, selection, action, *, query=None):
-    if action not in ("create-only", "create-and-start"):
-        raise ValueError("explicit protected repair creation intent required")
+def create_protected(workspace, epic_path, selection, *, query=None):
     if not isinstance(selection, str) or len(selection) > 16000:
         raise ValueError("invalid bounded protected repair selection")
     chosen = json.loads(selection)
@@ -223,15 +219,6 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
                 classification={"workType": "fix", "area": "ci"}, allow_pending=True, repair_packet=packet)
             record["result"] = result
             record["taskPath"] = result.get("task_dir") or record["taskPath"]
-            if result.get("publication", {}).get("state") == "published" and action == "create-and-start":
-                verify_protected(workspace, facts, query=query)
-                if bind_repair_epic(workspace, epic_path, facts["repository"], facts["branch"]) != destination:
-                    raise ValueError("selected epic/catalog changed after publication; task retained without Start")
-                digest = verify_target(Path(record["taskPath"]), workspace)
-                record["start"] = {"state": "prepared", "digest": digest,
-                                   "message": "Live create-and-start intent consumed; inspect exact task/session, never replay."}
-                store(path, record)
-                return {**outcome(record), "start": {"state": "authorized"}}
             store(path, record)
             return outcome(record)
         except Exception as exc:
@@ -241,50 +228,12 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             return outcome(record)
 
 
-def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, query=None):
-    if not re.fullmatch(r"[0-9a-f]{64}", key):
-        raise ValueError("invalid repair Start identity")
-    publisher = TaskStubPublication(workspace, runtime_root())
-    with publisher.managed_creation_mutation():
-        path = record_directory(publisher) / (key + ".json")
-        record = read_json(path)
-        if (not valid_key(record) or record.get("key") != key
-                or record["facts"].get("scope") != protected.SCOPE):
-            raise ValueError("legacy task-bound/feature repair Start is retired; retain issued effects for reconciliation")
-        if (record.get("taskPath") != task_path or record["result"].get("publication", {}).get("state") != "published"
-                or record["start"].get("state") != "prepared"):
-            raise ValueError("repair Start unbound/already consumed; inspect exact session, never replay")
-        try:
-            verify_protected(workspace, record["facts"], query=query)
-            destination = record["destination"]
-            if bind_repair_epic(workspace, destination["epicPath"], record["facts"]["repository"], record["facts"]["branch"]) != destination:
-                raise ValueError("chosen epic/catalog directory changed before Start")
-            task = Path(task_path)
-            if (task.parent != Path(destination["epicPath"]) or task.resolve(strict=True) != task
-                    or verify_target(task, workspace) != record["start"]["digest"]):
-                raise ValueError("repair published target directory changed before Start")
-            config = read_json(task / "kanban.json")
-            controls = config.get("scheduler") or {}
-            if (controls.get("stopRequested") or controls.get("pauseRequested")
-                    or controls.get("piSession") != rpc_session_id or controls.get("piSessionPath") != session_path
-                    or not controls.get("runId") or rpc_session_id != "kanban-task-" + controls["runId"]):
-                raise ValueError("repair Start controls or normal scheduler/session linkage changed")
-            record["start"] = {"state": "uncertain", "rpcSessionId": rpc_session_id, "sessionPath": session_path,
-                               "message": "Native normal Start committed once; inspect scheduler/session for confirmation."}
-            store(path, record)
-            return {"status": "committed", "taskPath": task_path, "rpcSessionId": rpc_session_id, "sessionPath": session_path}
-        except (OSError, ValueError, RuntimeError) as exc:
-            record["start"] = {"state": "refused", "message": str(exc)[:1200]}
-            store(path, record)
-            raise
-
-
 def outcome(record, replay=False):
     result = record.get("result") or {}
     next_action = "Inspect the retained exact task/publication/session; Resume a recorded worker, never recreate or blindly retry."
     retryable = is_retryable_refusal(record)
     if retryable:
-        next_action = "Nothing was created. Click Repair again once the cause is resolved."
+        next_action = "Nothing was created. Repeat the repair once the cause is resolved."
     elif result.get("publication", {}).get("state") == "published" and record["start"]["state"] == "not-requested":
         next_action = "Task created without a worker. Use its normal Kanban Start when implementation is intended."
     return {"key": record["key"], "taskPath": record.get("taskPath"), "taskId": result.get("task_id"),
