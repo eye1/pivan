@@ -62,8 +62,9 @@ values, and surrounding text still use the same decoder.
 ### Quick replies
 
 A fenced `json` object with exactly `"type": "pivan-replies"` and a `replies`
-array of two to four nonblank strings shows buttons in the block's place. Labels
-are trimmed; a label starting with `/` invalidates the block. Invalid and partial
+array of one to four nonblank strings shows buttons in the block's place. Use one
+button to confirm a single action, and at least two for a choice. Labels are
+trimmed; a label starting with `/` invalidates the block. Invalid and partial
 blocks render as normal message text. Pressing a button sends only its label as
 ordinary input, with no draft text or attachments. While running it uses the one
 follow-up slot; when unavailable, the buttons stay visible but disabled. A queued

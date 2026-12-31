@@ -57,14 +57,15 @@ const replyLabels = (log: PiRpcActivityEntry[]) => planOpenInteractions(log).ope
 const labels = ["Shorten it", "Remove the section"];
 
 describe("quick reply protocol", () => {
-  it.each([labels, ["A", "B", "C"], ["A", "B", "C", "D"]].map((replies) => ({ replies })))(
-    "parses the bare labels $replies",
-    ({ replies }) => {
-      expect(parseInteractionMessageParts(jsonBlock({ type: wire.type, replies }))).toEqual([
-        { type: "replies", labels: replies },
-      ]);
-    },
-  );
+  it.each(
+    [["Docker is running"], labels, ["A", "B", "C"], ["A", "B", "C", "D"]].map((replies) => ({
+      replies,
+    })),
+  )("parses the bare labels $replies", ({ replies }) => {
+    expect(parseInteractionMessageParts(jsonBlock({ type: wire.type, replies }))).toEqual([
+      { type: "replies", labels: replies },
+    ]);
+  });
 
   it("keeps surrounding prose and returns exactly the trimmed labels", () => {
     expect(parseInteractionMessageParts(quickReplyText)).toEqual([
@@ -79,7 +80,7 @@ describe("quick reply protocol", () => {
     ["blank", jsonBlock({ ...wire, replies: ["A", "  "] })],
     ["slash command", jsonBlock({ ...wire, replies: ["A", " /compact"] })],
     ["object", jsonBlock({ ...wire, replies: ["A", { label: "B" }] })],
-    ["one label", jsonBlock({ ...wire, replies: ["A"] })],
+    ["zero labels", jsonBlock({ ...wire, replies: [] })],
     ["five labels", jsonBlock({ ...wire, replies: ["A", "B", "C", "D", "E"] })],
     ["unfenced JSON", JSON.stringify(wire)],
     ["different language", jsonBlock(wire).replace("```json", "```text")],

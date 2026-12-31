@@ -195,7 +195,7 @@ function parseQuickReplyLabels(value: unknown): string[] | null {
   const raw = asRecord(value);
   if (!raw || raw.type !== PIVAN_REPLIES_TYPE || Object.keys(raw).length !== 2) return null;
   const replies: unknown = raw.replies;
-  if (!Array.isArray(replies) || replies.length < 2 || replies.length > 4) return null;
+  if (!Array.isArray(replies) || replies.length < 1 || replies.length > 4) return null;
   const labels = replies.map(cleanString);
   if (!labels.every((label): label is string => label !== null && !label.startsWith("/"))) {
     return null;
