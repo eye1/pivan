@@ -13,9 +13,7 @@ import {
   makeEpicSummary,
 } from "./factories/index";
 import { refreshWorkspaceSummary } from "../features/workspace/state/workspaceThunks";
-import {
-  selectBackgroundTaskJobs,
-} from "../features/kanban/state/backgroundTaskJobsSlice";
+import { selectBackgroundTaskJobs } from "../features/kanban/state/backgroundTaskJobsSlice";
 import {
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,

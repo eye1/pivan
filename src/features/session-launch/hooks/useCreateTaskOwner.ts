@@ -11,10 +11,7 @@ export function useCreateTaskOwner(
   const assistantId = choice?.scope === scope ? choice.id || undefined : undefined;
   const assistants =
     tabs?.filter(
-      (tab) =>
-        tab.displayRole === "epic" &&
-        tab.groupId === epic &&
-        tab.cockpitSessionId !== null,
+      (tab) => tab.displayRole === "epic" && tab.groupId === epic && tab.cockpitSessionId !== null,
     ) ?? [];
   const selected = assistants.find((tab) => tab.sessionId === assistantId);
   return {
