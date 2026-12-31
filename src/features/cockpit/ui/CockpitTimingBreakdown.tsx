@@ -203,7 +203,7 @@ export function CockpitTimingBreakdown({
         </svg>
         <dl className="cockpit-timing-total">
           <div
-            title="Complete applicable session activity span, from first to last credible activity; not measured work."
+            title="Time since the first session activity, ending at the last activity or counting up to now while work is timed."
             tabIndex={0}
           >
             <dt>Total</dt>
