@@ -184,6 +184,16 @@ to allow normal completion. Each continuation must match the original fixture PI
 and history; the other session waits until its own host is restored. Inspect one
 original error in Session, retry details under Debug, and the visible `auth` control.
 
+For a task worker that is delivering, give the fixture a task with every
+`hitlGates` value false and an In progress checklist, create
+`workspace.parent/connection-task-run` and use **Start task** in Kanban. The driver
+holds the worker's first turn. Move the card with the run's `bin/pivan-harness`
+`kanban-transition <task> --phase delivery`, with `PIVAN_WORKSPACE_ROOT` set to the
+fixture, then create `workspace.parent/release-connection-task-run`. The turn ends
+with `WebSocket error`, `fetch failed: getaddrinfo ENOTFOUND chatgpt.com` and
+duplicate wake hints. Expect one automatic prompt with the same PID and history,
+and the card still in Review/PR / `Delivering`.
+
 Task authority, uncertain transport and races also use the connected native tests.
 Keep simulated lookup/path/provider facts distinct from actual DNS, OS wake and
 live providers. Capture and inspect using the common evidence recipe.

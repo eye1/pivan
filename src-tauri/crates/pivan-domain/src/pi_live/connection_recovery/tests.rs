@@ -111,6 +111,49 @@ fn input_stop_progress_retry_nonconnection_and_abort_invalidate_an_effect() {
 }
 
 #[test]
+fn the_last_failure_before_settlement_decides() {
+    for (series, waits) in [
+        (&[false, true][..], true),
+        (&[true, false], false),
+        (&[true, false, true], true),
+    ] {
+        let mut recovery = Recovery::default();
+        recovery.input();
+        for transient in series {
+            recovery.failure(*transient);
+        }
+        recovery.settle(false, 0);
+        recovery.signal(false);
+        assert_eq!(
+            recovery.reserve_read(0, true).is_some(),
+            waits,
+            "{series:?}"
+        );
+        if !waits {
+            recovery.failure(true);
+            recovery.settle(false, 0);
+            assert_eq!(recovery.phase(), Phase::Active, "{series:?}");
+        }
+    }
+}
+
+#[test]
+fn another_failure_in_a_continuation_still_backs_off_and_supersedes_a_check() {
+    let mut recovery = failed();
+    recovery.signal(false);
+    let generation = recovery.reserve_read(0, true).unwrap();
+    assert!(recovery.consume(generation, true));
+    recovery.failure(false);
+    recovery.failure(true);
+    recovery.settle(false, 0);
+    recovery.signal(false);
+    assert_eq!(recovery.reserve_read(INITIAL_DELAY_MS - 1, true), None);
+    let generation = recovery.reserve_read(INITIAL_DELAY_MS, true).unwrap();
+    recovery.failure(false);
+    assert!(!recovery.consume(generation, true));
+}
+
+#[test]
 fn only_narrow_provider_connection_errors_qualify() {
     for error in [
         "terminated: read ECONNRESET",
@@ -121,6 +164,9 @@ fn only_narrow_provider_connection_errors_qualify() {
         "connection lost before a response (getaddrinfo ENOTFOUND api.anthropic.com)",
         "OpenAI request failed: fetch failed (getaddrinfo EAI_AGAIN api.openai.com)",
         "connection closed (write EPIPE)",
+        "WebSocket error",
+        "WebSocket idle timeout after 300000ms",
+        "terminated: other side closed (UND_ERR_SOCKET)",
     ] {
         assert!(transient_connection_error(error), "{error}");
     }
@@ -143,6 +189,11 @@ fn only_narrow_provider_connection_errors_qualify() {
         "Command timed out: read ETIMEDOUT",
         "Tool execution error: connection lost",
         "Policy denied: stream ended before message_stop (native retries denied 2)",
+        "WebSocket closed 1012",
+        "WebSocket closed 1000",
+        "terminated",
+        "This operation was aborted",
+        "WebSocket error: usage limit reached",
     ] {
         assert!(!transient_connection_error(error), "{error}");
     }

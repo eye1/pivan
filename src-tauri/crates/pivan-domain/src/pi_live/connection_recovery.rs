@@ -68,7 +68,7 @@ impl Recovery {
         if transient {
             self.failed = true;
         } else {
-            self.invalidate();
+            self.activity();
         }
     }
 
@@ -210,6 +210,9 @@ pub fn transient_connection_error(error: &str) -> bool {
         "failed to fetch",
         "socket hang up",
         "sse response headers timed out",
+        "websocket error",
+        "websocket idle timeout",
+        "other side closed",
     ]
     .iter()
     .any(|term| error.contains(term))

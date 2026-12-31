@@ -220,17 +220,48 @@ mod contract {
             .check_connection_recovery(task, "rpc-1")
             .is_err());
         fixture.channel.worker_started();
-        fixture
-            .channel
-            .check_connection_recovery(task, "rpc-1")
-            .unwrap();
+        for (lane, substate, run_state, continues) in [
+            ("Coding", "Running", "running", true),
+            ("Review/PR", "PR open", "running", true),
+            ("Review/PR", "Delivering", "running", true),
+            ("Review/PR", "Runner merge pending", "running", true),
+            ("Review/PR", "Needs operator", "needs-operator", false),
+            ("Review/PR", "Needs operator", "timeout", false),
+            ("Review/PR", "Needs operator", "cancelled", false),
+            ("Coding", "Blocked", "blocked", false),
+            ("Review/PR", "CI failed", "failed", false),
+            ("QA", "Validation failed", "failed", false),
+            ("Coding", "Run failed", "failed", false),
+            ("Review/PR", "Done evidence pending", "succeeded", false),
+            ("Coding", "Worker settled", "succeeded", false),
+            ("Coding", "Reopened", "idle", false),
+            ("Done", "Complete", "running", false),
+            ("Cancelled", "Cancelled", "running", false),
+        ] {
+            let mut card = active.clone();
+            card["currentLane"] = json!(lane);
+            card["substate"] = json!(substate);
+            card["scheduler"]["runState"] = json!(run_state);
+            write(&path, &card).unwrap();
+            assert_eq!(
+                fixture
+                    .channel
+                    .check_connection_recovery(task, "rpc-1")
+                    .is_ok(),
+                continues,
+                "{lane} / {substate} / {run_state}"
+            );
+        }
         for (pointer, value) in [
-            ("/currentLane", json!("Cancelled")),
-            ("/scheduler/runState", json!("needs-operator")),
+            ("/scheduler/runId", json!("run-2")),
+            ("/scheduler/stopRequested", json!(true)),
+            ("/scheduler/pauseRequested", json!(true)),
+            ("/hitlGates/reviewPr", json!(true)),
             ("/hitlGates", Value::Null),
         ] {
             let mut card = active.clone();
-            *card.pointer_mut(pointer).unwrap() = value;
+            let (parent, key) = pointer.rsplit_once('/').unwrap();
+            card.pointer_mut(parent).unwrap()[key] = value;
             write(&path, &card).unwrap();
             assert!(
                 fixture

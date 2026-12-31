@@ -409,21 +409,6 @@ impl Channel {
     }
 
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
-        self.check_continuation(task, rpc, |metadata| {
-            metadata.get("substate").and_then(Value::as_str) == Some("Running")
-                && !matches!(
-                    metadata.get("currentLane").and_then(Value::as_str),
-                    Some("Done" | "Cancelled")
-                )
-        })
-    }
-
-    fn check_continuation(
-        &self,
-        task: &str,
-        rpc: &str,
-        eligible: impl FnOnce(&Value) -> bool,
-    ) -> Result<(), String> {
         if self.flags.invalidated
             || self.delegation_only
             || !self.flags.worker_started
@@ -445,7 +430,10 @@ impl Channel {
                 .pointer("/scheduler/runState")
                 .and_then(Value::as_str)
                 != Some("running")
-            || !eligible(&metadata)
+            || matches!(
+                metadata.get("currentLane").and_then(Value::as_str),
+                Some("Done" | "Cancelled")
+            )
             || metadata
                 .get("hitlGates")
                 .and_then(Value::as_object)
