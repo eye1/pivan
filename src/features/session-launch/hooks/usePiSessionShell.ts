@@ -18,6 +18,7 @@ export interface PiSessionShellContextValue {
     canLand?: () => boolean;
     backgroundStartLabel?: string;
     overrides?: PiSessionOverrides;
+    defaultGroup?: "repairCleanup";
     label?: string;
     sessionName?: string;
     initialPrompt?: string;

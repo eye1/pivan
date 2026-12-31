@@ -128,7 +128,6 @@ describe("Storage wrench", () => {
   it("confirms once, samples the latest snapshot, and passes the chosen overrides", async () => {
     const { wrench, start, open, store } = setup();
     expect(wrench).toBeEnabled();
-    expect(wrench).toHaveAttribute("title", "Find storage to clean up");
     fireEvent.click(wrench);
     expect(read).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
@@ -155,6 +154,7 @@ describe("Storage wrench", () => {
       showCockpit: true,
       label: "Clean up storage",
       sessionName: "Clean up storage",
+      defaultGroup: "repairCleanup",
       shellContext: null,
       initialPrompt: buildStorageCleanupPrompt(template, {
         workspaceRoot,

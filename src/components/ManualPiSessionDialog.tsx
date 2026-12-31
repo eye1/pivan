@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+import type { DefaultPiModel } from "../shared/piModel";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,
@@ -10,6 +11,7 @@ import {
 export function ManualPiSessionDialog({
   onCancel,
   onStart,
+  defaults,
   title = "New AI Session",
   description = "Choose optional model and thinking settings for this session.",
   startLabel = "Start session",
@@ -17,6 +19,7 @@ export function ManualPiSessionDialog({
 }: {
   onCancel: () => void;
   onStart: (overrides?: PiSessionOverrides) => void | Promise<void>;
+  defaults?: { model: DefaultPiModel | null; thinking: string | null };
   title?: string;
   description?: string;
   startLabel?: string;
@@ -75,6 +78,8 @@ export function ManualPiSessionDialog({
           ref={overridesRef}
           onPickerOpenChange={setPickerOpen}
           disabled={starting}
+          defaultModel={defaults?.model}
+          defaultThinking={defaults?.thinking}
           legend="Optional AI session overrides"
           modelPickerTitle="Choose session model"
           thinkingPickerTitle="Choose session thinking"

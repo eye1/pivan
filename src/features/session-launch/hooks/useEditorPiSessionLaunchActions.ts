@@ -225,6 +225,7 @@ export function useEditorPiSessionLaunchActions({
           label,
           initialPrompt: buildWorkspaceTemplateRepairPrompt(facts),
           shellContext: { templateRepairRoot: root },
+          defaultGroup: "repairCleanup",
           onInitialPromptResult: resolve,
         });
         if (!id) resolve(false);

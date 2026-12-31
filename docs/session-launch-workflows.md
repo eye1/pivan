@@ -266,14 +266,17 @@ publish session, prompt and warning facts without taking focus.
 
 ## Launch preference precedence
 
-Explicit per-launch choices win field by field. Otherwise, plain sessions, guided
-Create (foreground or delegated), and side sessions such as template review and stand-alone
-repair use **Planner**. All new epic assistants use **Epic assistant**, regardless of
-template or whether an epic is selected. Kanban workers use **Implementation** for
-manual and automatic Start, including assistant/Duty starts, successors and Remote CI Repair
-that creates and starts a task. An unset field leaves Pi's choice in effect, not another
-role's default. See [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults)
-for persistence.
+Explicit per-launch choices win field by field. **Repair & cleanup** applies only to
+fresh storage cleanup, harness sync repair, Local Check repair and workspace template
+repair. Each unset field inherits **Planner**; the confirmation dialogs name the
+resulting defaults without submitting them as overrides. Resume is unchanged.
+Plain sessions, guided Create (foreground or delegated), and other side sessions
+such as template review and friction use **Planner**. All new epic assistants use
+**Epic assistant**, regardless of template or whether an epic is selected. Kanban
+workers use **Implementation** for manual and automatic Start, including assistant/Duty
+starts, successors and Remote CI Repair that creates and starts a task. An unset
+field without a Planner fallback leaves Pi's choice in effect. See
+[Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults) for persistence.
 
 An explicitly requested launch model must be acknowledged by Pi and read back as
 active. A failed set or confirmation is retried once after a short pause. Until

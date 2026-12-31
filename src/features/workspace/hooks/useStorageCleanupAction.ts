@@ -81,6 +81,7 @@ export function useStorageCleanupAction() {
           sessionName: STORAGE_CLEANUP_TITLE,
           initialPrompt,
           shellContext: null,
+          defaultGroup: "repairCleanup",
           overrides,
         })
       )

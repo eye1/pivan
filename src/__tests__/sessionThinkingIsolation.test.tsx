@@ -44,6 +44,7 @@ function Indicators({ sessionId }: { sessionId: string }) {
 }
 it("keeps two real session state owners isolated across global replies, ack, clamp and tab projections", () => {
   const store = createTestStore();
+  const defaults = store.getState().uiPrefs.aiSessionDefaults;
   for (const sessionId of ["A", "B"]) store.dispatch(sessionConnecting(sessionId));
   const apply = (sessionId: string, command: string, data: unknown) => {
     const setters: PiRpcEventSetters = {
@@ -114,11 +115,7 @@ it("keeps two real session state owners isolated across global replies, ack, cla
   expect(screen.getByTestId("B")).toHaveTextContent("Think: low");
   expect(screen.getByTestId("B")).toHaveTextContent("200K");
   expect(store.getState().piRpc.sessions.B).toEqual(b);
-  expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
-    planner: { model: null, thinking: null },
-    implementation: { model: null, thinking: null },
-    epic: { model: null, thinking: null },
-  });
+  expect(store.getState().uiPrefs.aiSessionDefaults).toBe(defaults);
   const live = store.getState().piRpc.sessions;
   act(() => {
     store.dispatch(

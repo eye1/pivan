@@ -3,11 +3,13 @@ import { formatPiModelLabel } from "../../../shared/piModel";
 import { formatPiThinkingLevelLabel } from "../../../shared/piThinkingLevel";
 import type { AiSessionDefaultRole, AiSessionDefaults } from "../../../store/slices/uiPrefsSlice";
 
-const roles = ["planner", "implementation", "epic"] as const;
+const roles = ["planner", "implementation", "epic", "repairCleanup"] as const;
 const descriptions: Record<AiSessionDefaultRole, string> = {
-  planner: "Plain sessions, Create task and side sessions.",
+  planner: "Plain sessions, Create task and other side sessions, such as reviews.",
   implementation: "Kanban task workers, including automatic starts.",
   epic: "New epic assistants, with any template.",
+  repairCleanup:
+    "Storage cleanup, harness sync repair, Local Check repair and workspace template repair.",
 };
 const fields = ["model", "thinking"] as const;
 type DefaultField = (typeof fields)[number];
@@ -54,11 +56,13 @@ export function AiSessionDefaultGroups({
                   <span className="app-setting-label">{fieldLabel}</span>
                   <span className="app-setting-actions">
                     <span className="app-setting-value" id={valueId}>
-                      {isModel
-                        ? model
-                          ? formatPiModelLabel(model)
-                          : "Use Pi default"
-                        : formatPiThinkingLevelLabel(thinking)}
+                      {role === "repairCleanup" && defaults[role][field] === null
+                        ? "Same as Planner"
+                        : isModel
+                          ? model
+                            ? formatPiModelLabel(model)
+                            : "Use Pi default"
+                          : formatPiThinkingLevelLabel(thinking)}
                     </span>
                     <button
                       type="button"
