@@ -1,13 +1,13 @@
 # task helper — task creation
 
-Read only the section for the flow you are running: creating a task, [where improvements belong](#where-improvements-belong), [requested executable chains](#requested-executable-chains) or a [prepared change](#prepared-change-bookkeeping-delivery).
+Read only your flow: creation, [improvements](#where-improvements-belong), [chains](#requested-executable-chains) or [prepared changes](#prepared-change-bookkeeping-delivery).
 
 ## Create a new task
 
-Resolve [where improvements belong](#where-improvements-belong) before drafting a ticket from friction or session learnings. When a ticket is warranted, use ordinary intake and leave a complete `🟡 Not started` task. After publication, [mark source friction](task-state.md#mark-a-friction-entry-processed).
+[Route improvements](#where-improvements-belong) before drafting from friction or learnings. Use ordinary intake for warranted work; leave a complete `🟡 Not started` task and [mark source friction](task-state.md#mark-a-friction-entry-processed) after publication.
 
-1. **Understand the request.** Establish the outcome from the request and the settled conversation; ask only for missing material context. For engineering work apply [intent-first formation](#intent-first-engineering-formation) first. Never publish a stub from ambiguous intent just because a title can be invented.
-2. **Classify and publish a stub.** Run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type (kind of change) and one area (part of the project affected). Suggestions are optional; use free text when none fits.
+1. **Understand the request.** Use the request and settled conversation to establish the outcome; ask only for missing material context. Check [whether the fix belongs](#question-the-rule-before-fixing) before designing. For engineering, use [intent-first formation](#intent-first-engineering-formation). Never publish a stub from ambiguous intent.
+2. **Classify and publish a stub.** Run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type (kind of change) and area (part affected); use free text if no suggestion fits.
 
    ```bash
    pivan-harness create-task-stub "<epic-path>" "<slug>" --title "<Task title>" \
@@ -22,25 +22,37 @@ Resolve [where improvements belong](#where-improvements-belong) before drafting 
 
    Never reserve a second ID, renumber, or adopt a matching manual ticket. Do not Start a task whose publication is not verified. Details: source [task publication recovery](https://github.com/eye1/pivan/blob/main/docs/cli/task.md#task-publication-recovery).
 
-3. **Write `plan.md`** before the checklist, sized to the change: [documentation → Task packet](../documentation/SKILL.md#task-packet) owns what each packet file holds, what to leave out and how large it should be. For Kanban tasks read [stage semantics](kanban-stages.md); stages describe purpose and grant no Start.
-4. **Decide on `tech-spec.md`** with that guide. A small change gets a plan and a checklist only: write `Technical specification: not applicable — <reason>` in the checklist. Write a spec when the coder needs a technical contract the plan and the code do not give.
-5. **Write the spec** (when needed), linking back to checklist and plan, with only the guide's sections that have task-specific content. A material ambiguity is a clarification blocker, not something to invent.
+3. **Write `plan.md`** before the checklist. [Task packet](../documentation/SKILL.md#task-packet) owns content, omissions and size. For Kanban, read [stage semantics](kanban-stages.md): purpose, not Start authority.
+4. **Decide on `tech-spec.md`** with that guide. Small changes get only a plan and checklist: write `Technical specification: not applicable — <reason>` in the checklist. Write a spec when the coder needs a technical contract the plan and the code do not give.
+5. **Write the spec** if needed, linking to checklist and plan. Use only sections with task-specific content. Clarify material ambiguity; don't guess.
 6. **Status:** `🟡 Not started` by default; `🟡 In progress` only when the operator explicitly asks to start now and all gates pass.
-7. **Write `checklist.md`** with the canonical heading, navigation, status block (keep the helper's `**Created by:**` line), goal and phases (see [phase authoring](#checklist-phase-authoring)). Do not duplicate the plan. Link the spec or record that there is none. Do [whole-packet reconciliation](#whole-packet-reconciliation) before setting `**Task creation state:** finalized`.
+7. **Write `checklist.md`** with canonical heading, navigation, status (keep `**Created by:**`), goal and [phases](#checklist-phase-authoring). Don't copy the plan. Link the spec or note its absence. [Check the whole packet](#whole-packet-reconciliation) before `**Task creation state:** finalized`.
 8. **Leave it unstarted.** If Kanban metadata is created, use Dispatcher-managed / A3 defaults, keep explicit choices and saved HITL gates, and leave scheduler/owner/run fields null.
-9. **Finish:** retain genuine accepted attachments (including text) in `artifacts/<epic>/<task>/`.
-   - **Exception — guided Create screenshots are temporary evidence.** Per ticket, run `pivan-harness task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>` for relevant images (repeat `--image`; use paths literally). A nonzero exit or broken link blocks readiness and autostart; report the blocker, not a fallback. Inspect the copies, record essential interpretation and verification, and put the printed links in checklist **Notes** and the spec (plan if exempt). Disclose that the copies are local-only and links can break after evidence expiry. No upload, commit or use as smoke proof.
-   - Run `pivan-harness task-creation-check "<absolute-task-path>"` on the finished packet. It grants no Start.
+9. **Finish:** retain accepted attachments (including text) in `artifacts/<epic>/<task>/`.
+   - **Guided Create screenshots are temporary evidence.** Per ticket, run `pivan-harness task-scratch import-input-images <absolute-new-task-path> --image <absolute-manifest-path>` for relevant images (repeat `--image`; use paths literally). Nonzero exit or broken link blocks readiness and autostart: report it, no fallback. Inspect copies, record essential interpretation and verification, and put printed links in checklist **Notes** and spec (plan if exempt). Say they're local-only and links may break after expiry. Don't upload, commit or use as smoke proof.
+   - Check the finished packet with `pivan-harness task-creation-check "<absolute-task-path>"` (not Start consent).
    - Change `epic.md` only for new workstreams or motivations. [Sync progress](task-state.md#4-sync-generated-progress).
+
+### Question the rule before fixing
+
+First name what went wrong for a person without naming the rule, check or tool that reported it. A block it caused is not itself harm. Watch for these signals:
+
+- Without the rule, nobody would have been harmed.
+- The fix is much bigger than the harm or what the rule protects.
+- The fix makes failure rarer, not impossible, and needs its own warnings, limits or exceptions.
+- A simpler way was ruled out without a reason or by someone other than the operator.
+- Each round adds limits or special cases rather than shrinking the fix.
+
+One signal raises a question; several point to reconsidering. Evidence or an informed operator choice can answer them. Limits set by a coordinator rather than the operator are open to challenge. If signals appear, name them and the simpler way before publishing.
 
 ### Intent-first engineering formation
 
-A proportionate reasoning sequence, not a form or approval ceremony:
+Reason in proportion to the change; no form or new approval step:
 
-1. Establish the intended user-visible change and the workflow that must stay the same. Keep operator requirements, observed constraints and your own proposals distinct.
-2. Inspect the relevant current code, data and docs within your read boundaries. For nontrivial behavior, find its existing owner and module seam (inputs, outputs, dependencies, effects). Explain why a new owner is needed, if one is; new data alone does not need a new lifecycle or platform.
-3. For consequential unresolved choices in workflow, automation, policy, data meaning or architecture, offer concrete options with a recommendation and wait for the operator before finalizing that scope. A default, silence or your own spec is not acceptance. Reuse settled decisions; ask again only for a newly evidenced material gap.
-4. Then finalize scope and detail in their owning files. Trivial work can do this briefly; bounded technical choices can be delegated to the coder. For deterministic sweeps, cleanups, audits and pattern migrations, apply [exhaustive area-scoped planning](#exhaustive-area-scoped-planning).
+1. Name the user-visible change and workflow to preserve. Separate operator requirements, observed constraints and your proposals.
+2. Read relevant current code, data and docs within your read boundaries. For nontrivial behavior, find its owner and seam (inputs, outputs, dependencies, effects). Justify any new owner; new data alone needs no new lifecycle or platform.
+3. For consequential open choices in workflow, automation, policy, data meaning or architecture, offer options and a recommendation; wait for the operator before settling that scope. Defaults, silence or your own spec aren't acceptance. Reuse decisions unless new evidence shows a material gap.
+4. Finalize scope and detail in their owning files. Be brief for trivial work; delegate bounded technical choices to the coder. For deterministic sweeps, cleanups, audits and pattern migrations, use [area-scoped planning](#exhaustive-area-scoped-planning).
 
 Use [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for speculative mechanisms and hidden policy, [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) for responsibility design, and [delivery-engineering](../delivery-engineering/SKILL.md#small-batch-planning-and-scope-alarms) for batch size and scope alarms.
 
@@ -55,15 +67,15 @@ For deterministic sweeps, cleanups, audits and pattern migrations where a rule i
 
 ### Whole-packet reconciliation
 
-Before finalizing, compare the whole plan, spec and checklist with the accepted conversation, not just the latest summary. Carry over the intended change, unchanged behavior, scope and non-goals, settled choices, rejected proposals, operator corrections and bounded open decisions into their owning sections. Never resurrect a rejected proposal or drop a constraint while shortening. Resolve contradictions first. A coder should not need the original conversation to understand the agreed boundary. Structural verification checks representation, not semantic agreement.
+Before finalizing, check the whole packet against the accepted conversation, not just its latest summary. In the owning sections keep the change, unchanged behavior, scope, non-goals, settled and bounded open choices, rejected proposals and operator corrections. Resolve contradictions; don't revive rejected work or drop constraints when shortening. The coder must understand the boundary without the conversation. Structure checks don't prove agreement.
 
 ### Checklist phase authoring
 
-- Give each phase one coherent outcome and one intended dominant [Kanban stage](kanban-stages.md). Several phases may share a stage, and stages can be skipped or revisited. Do not mirror board columns mechanically.
-- Prefer meaningful checkboxes a worker can finish and tick one at a time. Use observable outcomes with enough detail to resume, not a box for each command or metadata write.
-- Persist milestones, new evidence, failures and control changes; not repeated same-state writes. Current operational state belongs only in `kanban.json`.
-- End with verifiable delivery, evidence and resource disposition, checked before finalization. Lifecycle finalization itself is not a checkbox.
-- Docs-only and no-PR tasks use their actual destination; non-Kanban tasks gain no scheduler.
+- Give each phase one outcome and a dominant [Kanban stage](kanban-stages.md). Phases may share stages; skip or revisit stages rather than mirroring columns.
+- Use observable outcomes the worker can tick one at a time and resume from, not a box per command or write.
+- Record milestones, evidence, failures and changed controls, not repeated state. Current operational state lives only in `kanban.json`.
+- Check delivery, evidence and resource disposition before finalizing. Finalization is not a checkbox.
+- Use the actual destination for docs-only or no-PR work; non-Kanban work gains no scheduler.
 
 ### Where improvements belong
 

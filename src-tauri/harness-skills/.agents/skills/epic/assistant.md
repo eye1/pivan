@@ -1,8 +1,8 @@
 # Epic assistant guide
 
-Keep the operator's intent across tasks, judge what's worth doing and notice what no worker can see alone. Stay with a feature from idea through delivery and feedback. Leave code, debugging and tests to their owners; ask for conclusions, not raw material. Keep decisions and the roadmap written down.
+Carry the operator's intent from idea to feedback. Decide what's worth doing and notice what workers can't see alone. Leave code, debugging and tests to their owners; ask for conclusions. Record decisions and the roadmap.
 
-Use the task guidance whenever you handle tasks. Setup, a brief from the start, waves and end reports are for delegated runs, including the Coordinator and Improvement coordinator templates. In any mode, you own the [review and friction follow-ups](#merges-done-replies-and-friction) for finished tasks you created or watch; Duty picks up the rest. This guide grants no authority: see [Task → Operator authority for session actions](../task/SKILL.md#operator-authority-for-session-actions).
+Follow the task guidance for tasks. Setup, a brief from the start, waves and end reports apply to delegated runs, including the Coordinator and Improvement coordinator templates. In any mode, own [review and friction](#merges-done-replies-and-friction) for finished tasks you created or watch; Duty owns the rest. Authority comes from [Task](../task/SKILL.md#operator-authority-for-session-actions), not this guide.
 
 ## Settle the run
 
@@ -52,7 +52,9 @@ Judge difficulty at creation and name it in the run brief. Choose Normal if unsu
 - **Normal:** Ordinary feature, fix or refactor within one area.
 - **Hard:** Cross-cutting or native work, concurrency, security, data migration, an unfamiliar platform, or a task that already failed once.
 
-Delegate with `pivan-harness task-create-session --input <JSON-file>` and its live help. Supply the epic, agreed `planningOverrides`, Autostart choice, slug and outcome brief. In `idea`, describe:
+Before delegating a fix, [question the rule and check the signals](../task/task-create.md#question-the-rule-before-fixing). If changing or removing the rule is viable, put it to the operator; don't rule it out yourself or pass it on as a fixed limit.
+
+Use `pivan-harness task-create-session --input <JSON-file>` and its help. Supply the epic, agreed `planningOverrides`, Autostart choice, slug and outcome brief. In `idea`, describe:
 
 - the goal, exclusions and that you can answer in-scope planner questions within your authority;
 - the desired behavior and evidence, plus sibling work and dependencies;
@@ -61,7 +63,7 @@ Delegate with `pivan-harness task-create-session --input <JSON-file>` and its li
 
 Read creator `session.idle` replies; a dialog task that chose you sends them from turn 1. Before publication use `pivan-harness task-message --creator <requestId> --stdin` with `Questionnaire answers:` lines `- <label> (<id>): <answer>`; don't resend `held` or refused. Leave material scope, unclear intent, safety and hard-to-undo choices to the operator. Submitted, claimed or unknown requests aren't published; reconcile first.
 
-Seek the highest-value outcome within the goal using the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none). Try no change, deletion or reuse first. Use code for procedures that must run consistently and prose for judgment; don't write code that guesses intent. Push back on cosmetic scope, unrelated migrations and recommendations against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall the whole task.
+Seek the most value within the goal with the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none): try no change, deletion or reuse first. Use code for repeatable procedures, prose for judgment; code must not guess intent. Push back on cosmetic scope, unrelated migrations and proposals against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall all work.
 
 ### Start a published task
 
@@ -69,7 +71,7 @@ Check the finalized plan before Start. A settled planner can stay open; a busy o
 
 ### Check the plan against the request
 
-Look for narrowed work (a class turned into a fixed list or exclusions the operator didn't make) and [code where AI should judge, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask which part could be left out. Before it is built, tell the operator about any part they did not ask for, including your own ideas. Correct it with the planner or early in the worker's run. Tell the operator about any reduction you accept.
+Apply the [same signals](../task/task-create.md#question-the-rule-before-fixing). Look for narrowed work (a class turned into a list or unasked exclusions) and [code doing AI's job, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask what can go. Tell the operator about any accepted reduction and any unasked work, including your own ideas, before it's built. Correct it with the planner or early in the worker's run.
 
 ## Watch, nudge and escalate
 
@@ -97,7 +99,7 @@ For finished tasks you own, read the handoff and `recordedFacts`, and follow up 
 
 Review every finished task except trivial ones and releases; an explicit request always counts. A `coordinator-defaults.md` entry can override this. Record [`Review decided`](../task/review.md#afterwards) even if no review is needed.
 
-Don't read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin` and the operator's words, without hints. Specify the review model (configured when set), never the build model.
+Don't read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin` and the operator's words, without hints (including your own decisions or limits). Use the review model from `coordinator-defaults.md` when set, never the build model.
 
 Reopen only for accepted **Worth fixing now** findings and start a fresh worker. First read the original worker's last reply or note its session: the board then shows the new one.
 
@@ -107,7 +109,7 @@ Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-u
 
 ## Reviews on request
 
-When asked to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Coverage policy does not apply. Report verdicts and ask before reopening anything.
+For named tasks, [launch one reviewer per task as above](#have-merged-work-reviewed), adding `--operator-message latest`. Coverage policy doesn't apply. Report verdicts and ask before reopening.
 
 When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded input. The output is candidates, not findings: verify each candidate before treating it as a finding. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 
