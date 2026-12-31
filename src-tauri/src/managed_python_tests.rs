@@ -1,11 +1,15 @@
 #[cfg(test)]
 mod contracts {
     use super::super::*;
+    use crate::writer_lock::{exclusive, Admission, Resource};
+    use std::io::{BufRead, BufReader};
     use std::os::unix::fs::PermissionsExt;
-    use std::process::{Command, Output};
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Output, Stdio};
+    use std::time::Duration;
 
     struct Fixture {
-        root: PathBuf,
+        root: tempfile::TempDir,
         context: PathBuf,
         runtime: PathBuf,
         path: String,
@@ -13,29 +17,26 @@ mod contracts {
 
     impl Fixture {
         fn new() -> Self {
-            let root = std::env::temp_dir().join(format!(
-                "pivan python {} {}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            ));
-            fs::create_dir_all(root.join("ambient")).unwrap();
-            let runtime = root.join("managed python");
+            let root = tempfile::Builder::new()
+                .prefix("pivan python ")
+                .tempdir()
+                .unwrap();
+            let directory = root.path();
+            fs::create_dir(directory.join("ambient")).unwrap();
+            let runtime = directory.join("managed python");
             executable(
                 &runtime,
                 "if [ \"$1\" = -I ] && [ \"$2\" = -B ] && [ \"$3\" = -c ]; then echo 3.12.99; else printf 'managed:%s\\n' \"$*\"; fi\n",
             );
             executable(
-                &root.join("ambient/python3"),
+                &directory.join("ambient/python3"),
                 "echo ambient-called >&2; exit 89\n",
             );
-            executable(&root.join("ambient/node"), "echo original-node\n");
-            let context = root.join("session.sh");
+            executable(&directory.join("ambient/node"), "echo original-node\n");
+            let context = directory.join("session.sh");
             materialize(&context, &runtime.to_string_lossy()).unwrap();
             fs::write(&context, shell_context(&context)).unwrap();
-            let path = format!("{}:/usr/bin:/bin", root.join("ambient").display());
+            let path = format!("{}:/usr/bin:/bin", directory.join("ambient").display());
             Self {
                 root,
                 context,
@@ -50,15 +51,9 @@ mod contracts {
                 .env_remove("VIRTUAL_ENV")
                 .env("BASH_ENV", &self.context)
                 .env("PATH", &self.path)
-                .env("FIXTURE", &self.root)
+                .env("FIXTURE", self.root.path())
                 .output()
                 .unwrap()
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.root).unwrap();
         }
     }
 
@@ -95,8 +90,11 @@ mod contracts {
     #[test]
     fn activation_deactivation_explicit_interpreter_and_owned_helper() {
         let f = Fixture::new();
-        fs::create_dir_all(f.root.join("project env/bin")).unwrap();
-        executable(&f.root.join("project env/bin/python3"), "echo project\n");
+        fs::create_dir_all(f.root.path().join("project env/bin")).unwrap();
+        executable(
+            &f.root.path().join("project env/bin/python3"),
+            "echo project\n",
+        );
         let script = format!(
             r#"
 old_path=$PATH
@@ -142,7 +140,10 @@ python3 deactivated
                 passed(f.run("printf 'continue anyway'; node >/dev/null")),
                 "continue anyway"
             );
-            executable(&f.root.join("project-python"), "echo independent-project\n");
+            executable(
+                &f.root.path().join("project-python"),
+                "echo independent-project\n",
+            );
             assert_eq!(
                 passed(f.run("\"$FIXTURE/project-python\"")),
                 "independent-project\n"
@@ -159,7 +160,7 @@ python3 deactivated
     fn real_venv_activation_nested_bash_and_deactivation() {
         let f = Fixture::new();
         let python = std::env::var("PIVAN_HARNESS_PYTHON").unwrap_or_else(|_| "python3".into());
-        let project = f.root.join("real project env");
+        let project = f.root.path().join("real project env");
         passed(
             Command::new(python)
                 .args(["-m", "venv", "--without-pip"])
@@ -195,6 +196,47 @@ python3 deactivated
             .unwrap();
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains("Install Pivan.pkg"));
+    }
+
+    #[test]
+    fn killed_session_adapter_releases_python_lock_immediately() {
+        let f = Fixture::new();
+        let python = std::env::var_os("PIVAN_HARNESS_PYTHON").unwrap_or_else(|| "python3".into());
+        executable(
+            &f.runtime,
+            "if [ \"$1\" = -I ]; then echo 3.12.99; else exec \"$TEST_PYTHON\" \"$@\"; fi\n",
+        );
+        let lock_path = f.root.path().join("lock");
+        let lock = fs::File::create(&lock_path).unwrap();
+        let mut child = Command::new(adapter_dir(&f.context).join("python3"))
+            .args([
+                "-c",
+                "import fcntl, sys\nwith open(sys.argv[1], 'r+') as lock:\n fcntl.flock(lock, fcntl.LOCK_EX)\n print('held', flush=True)\n sys.stdin.readline()",
+            ])
+            .arg(lock_path)
+            .env("TEST_PYTHON", python)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        let held = exclusive(&lock, Resource::GitMutation, Duration::ZERO);
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        let released = exclusive(&lock, Resource::GitMutation, Duration::ZERO);
+        drop(stdin);
+
+        assert_eq!(ready.trim(), "held");
+        assert!(matches!(held.unwrap(), Admission::Busy(_)));
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
+        assert!(
+            matches!(released.unwrap(), Admission::Held(())),
+            "Python still holds the lock after its wrapper was killed"
+        );
     }
 
     #[test]

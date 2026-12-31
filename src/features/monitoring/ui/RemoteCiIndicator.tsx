@@ -2,7 +2,10 @@ import { useLayoutEffect, useState } from "react";
 import { describeRemoteCiIndicator } from "../domain/remoteCiIndicator";
 import { remoteCiAge } from "../domain/remoteCiFreshness";
 import type { RemoteCiMonitorSnapshot } from "../../../shared/monitoring";
-import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
+import {
+  CopyableStatusTooltip,
+  StatusDetailsAction,
+} from "../../../components/CopyableStatusTooltip";
 import { useRemoteCiDecisions } from "../hooks/useRemoteCiDecisions";
 
 const TONE_CLASS = {
@@ -80,14 +83,13 @@ export function RemoteCiIndicator({
                             <span className="remote-ci-run-decision">
                               Repair:{" "}
                               {onOpenRepairTask ? (
-                                <button
-                                  type="button"
+                                <StatusDetailsAction
                                   role="link"
                                   className="remote-ci-task-link"
                                   onClick={() => onOpenRepairTask(repair.taskPath)}
                                 >
                                   {repair.taskId}
-                                </button>
+                                </StatusDetailsAction>
                               ) : (
                                 repair.taskId
                               )}

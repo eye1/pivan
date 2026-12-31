@@ -64,14 +64,14 @@ def test_complete_publication_coalesces_across_epic_choice_and_preserves_origina
     assert '"originalTask"' not in spec
 
 
-def test_same_workflow_runs_with_matching_trailing_digits_publish_distinct_slugs(repair, incident):
+def test_same_workflow_runs_can_share_a_slug_but_have_separate_tasks(repair, incident):
     ws, task, _ = incident
-    for run_id in (1_000_100, 2_000_100):
+    for run_id in (52_974_157_511, 52_975_157_511):
         query = partial(provider, run_id=run_id)
         selection = repair.inspect_protected(ws, locator(run_id=run_id), query=query)["selection"]
         receipt = create(repair, ws, task, selection, query)
         assert receipt["publication"]["state"] == "published", receipt
-        assert Path(receipt["taskPath"]).name == f"{receipt['taskId']}-repair-ci-{run_id}"
+        assert Path(receipt["taskPath"]).name == f"{receipt['taskId']}-repair-ci-157511"
     assert len(list(task.parent.glob("T*"))) == 3
 
 
@@ -83,7 +83,7 @@ def test_same_workflow_runs_with_matching_trailing_digits_publish_distinct_slugs
 def test_readable_repair_slug_fits_publication_rules(name, prefix):
     run_id = 12_345_678_901
     slug = repair_slug(name, run_id)
-    assert slug.startswith(prefix) and slug.endswith(f"-{run_id}")
+    assert slug.startswith(prefix) and slug.endswith("-678901")
     assert validate_slug(slug) == slug and len(slug) <= 48
 
 

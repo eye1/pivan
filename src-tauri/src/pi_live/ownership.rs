@@ -9,7 +9,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const STARTING_PROCESS_COPY_WAIT: Duration = Duration::from_secs(1);
+const STARTING_PROCESS_COPY_WAIT: Duration = Duration::from_millis(250);
 
 pub(crate) struct Ownership {
     root: PathBuf,
