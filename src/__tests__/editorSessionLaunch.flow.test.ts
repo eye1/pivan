@@ -231,6 +231,7 @@ describe.each(["Harness sync repair", "Local Check repair"])("%s prelaunch", (la
         label,
         sessionName: label,
         initialPrompt: "Repair this workspace.",
+        defaultGroup: "repairCleanup",
       });
     },
   );

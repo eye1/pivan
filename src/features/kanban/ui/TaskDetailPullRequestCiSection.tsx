@@ -90,18 +90,16 @@ function GitHubPullRequestState({
 }
 
 function PrMeasurement({
-  initiallyOpen,
   summary,
   children,
   className = "",
 }: {
-  initiallyOpen: boolean;
   summary: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   const [manualOpen, setManualOpen] = useState<boolean>();
-  const open = manualOpen ?? initiallyOpen;
+  const open = manualOpen ?? false;
   return (
     <details className={`pr-measurement-details ${className}`} open={open}>
       <summary
@@ -112,7 +110,7 @@ function PrMeasurement({
       >
         {summary}
       </summary>
-      {(open || manualOpen !== undefined) && children}
+      {manualOpen !== undefined && children}
     </details>
   );
 }
@@ -130,28 +128,23 @@ function RecordedChangeSize({
   const dispatch = useAppDispatch();
   const { files, fileUnit, delta, unit } = recordedChangeSizeSummaryParts(size, metric);
   return (
-    <PrMeasurement
-      initiallyOpen
-      className="change-size-summary kanban-frame"
-      summary={
-        <>
-          <span>
-            Change size · <strong>{files}</strong> {fileUnit}
-            {coverage && ` · sum of ${coverage}`}
-          </span>{" "}
-          <span className="change-size-summary-total">
-            <strong>{delta}</strong> {unit}
-          </span>
-        </>
-      }
-    >
+    <div className="kanban-change-size kanban-frame" role="group" aria-label="Change size">
       <ChangeSizeView
         size={size}
         caption={caption}
         metric={metric}
         onMetricChange={(value) => dispatch(userChangeSizeMetricChanged(value))}
       />
-    </PrMeasurement>
+      <div className="change-size-summary">
+        <span>
+          Change size · <strong>{files}</strong> {fileUnit}
+          {coverage && ` · sum of ${coverage}`}
+        </span>{" "}
+        <span className="change-size-summary-total">
+          <strong>{delta}</strong> {unit}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -168,7 +161,6 @@ function RecordedCiTime({
   const multiple = totals.count > 1;
   return (
     <PrMeasurement
-      initiallyOpen={false}
       className={className}
       summary={compact ? <TaskCiTime totals={totals} /> : summary}
     >

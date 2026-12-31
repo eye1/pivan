@@ -74,6 +74,7 @@ describe("guided Create launch choices", () => {
 
   it("submits the planner choice and operator Autostart without changing model defaults", async () => {
     const { onStart, store } = setup();
+    const defaults = store.getState().uiPrefs.aiSessionDefaults;
     fireEvent.click(await screen.findByRole("button", autostart));
     await choosePlanner();
     fireEvent.click(planning().getByRole("button", { name: "Choose thinking override" }));
@@ -84,11 +85,7 @@ describe("guided Create launch choices", () => {
       overrides: { model: { provider: "fixture", id: "planner" }, thinkingLevel: "low" },
       guidedCreateTaskIntake: { autostartImplementation: true },
     });
-    expect(store.getState().uiPrefs.aiSessionDefaults).toEqual({
-      planner: { model: null, thinking: null },
-      implementation: { model: null, thinking: null },
-      epic: { model: null, thinking: null },
-    });
+    expect(store.getState().uiPrefs.aiSessionDefaults).toBe(defaults);
   });
 
   it.each([

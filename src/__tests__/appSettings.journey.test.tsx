@@ -42,8 +42,33 @@ it("chooses each role's model and thinking, and retains independent resets acros
     fireEvent.click(within(thinking).getByRole("option", { name: level }));
   }
 
+  const repair = () => group("Repair & cleanup");
+  const chooseRepairThinking = async () => {
+    fireEvent.click(
+      repair().getByRole("button", { name: "Choose Repair & cleanup thinking level" }),
+    );
+    return within(
+      await screen.findByRole("dialog", { name: "Choose Repair & cleanup Thinking Level" }),
+    );
+  };
+  expect(repair().getAllByText("Same as Planner")).toHaveLength(2);
+  fireEvent.click((await chooseRepairThinking()).getByRole("option", { name: "low" }));
+  fireEvent.click(repair().getByRole("button", { name: "Choose Repair & cleanup model" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Choose Repair & cleanup Model" })).getByRole(
+      "option",
+      { name: /example\/reasoning/ },
+    ),
+  );
+  fireEvent.click((await chooseRepairThinking()).getByRole("option", { name: "high" }));
+
   settings.unmount();
   settings = openSettings();
+  expect(repair().getByText("example/reasoning")).toBeVisible();
+  expect(repair().getByText("high")).toBeVisible();
+  fireEvent.click(repair().getByRole("button", { name: "Reset Repair & cleanup thinking level" }));
+  expect(repair().getByText("Same as Planner")).toBeVisible();
+  expect(repair().getByText("example/reasoning")).toBeVisible();
   expect(group("Planner").getByText("low")).toBeVisible();
   expect(group("Implementation").getByText("high")).toBeVisible();
   fireEvent.click(group("Planner").getByRole("button", { name: "Reset Planner model" }));

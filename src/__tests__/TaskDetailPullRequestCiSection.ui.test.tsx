@@ -37,7 +37,7 @@ it.each([
     lines: "+4 / −6 lines",
   },
 ])(
-  "shows only the current total, open or collapsed, for $count PRs",
+  "shows the selected total below the visible chart for $count PRs",
   ({ count, left, characters, lines }) => {
     const snapshot = buildKanbanBranchPrSnapshot(
       {
@@ -67,24 +67,16 @@ it.each([
         repositoryRecords={snapshot.repositoryRecords}
       />,
     );
-    const summary = screen.getByText(/^Change size ·/).closest("summary")!;
-    const details = summary.closest("details")!;
-    const widget = within(details);
-    const heading = (total: string) => expect(summary.textContent).toBe(`${left} ${total}`);
-    expect(details.open).toBe(true);
-    heading(characters);
-    fireEvent.click(summary);
-    expect(details.open).toBe(false);
-    heading(characters);
-    fireEvent.click(summary);
+    const widget = within(screen.getByRole("group", { name: "Change size" }));
+    const chart = widget.getByRole("img", { name: /chars/ });
+    const summary = widget.getByText(/^Change size ·/).parentElement!;
+    expect(chart).toBeVisible();
+    expect(chart.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary).toHaveTextContent(`${left} ${characters}`);
     fireEvent.click(widget.getByRole("button", { name: "Lines" }));
-    heading(lines);
-    fireEvent.click(summary);
-    expect(details.open).toBe(false);
-    heading(lines);
-    fireEvent.click(summary);
-    expect(widget.getByRole("button", { name: "Lines", pressed: true })).toBeVisible();
-    heading(lines);
+    expect(widget.getByRole("img", { name: /lines/ })).toBeVisible();
+    expect(summary).toHaveTextContent(`${left} ${lines}`);
+    expect(summary).not.toHaveTextContent(characters);
     first.unmount();
     renderWithProviders(
       <TaskDetailPullRequestCiSection
@@ -94,9 +86,7 @@ it.each([
       />,
     );
     expect(screen.getByRole("button", { name: "Lines", pressed: true })).toBeVisible();
-    const newSummary = screen.getByText(/^Change size ·/).closest("summary")!;
-    fireEvent.click(newSummary);
-    expect(newSummary).toHaveTextContent(lines);
+    expect(screen.getByText(/^Change size ·/).parentElement).toHaveTextContent(lines);
   },
 );
 
@@ -190,12 +180,14 @@ it.each([
         ? ["2.0 min", "2.1 min", "2"]
         : ["1.0 min", "<0.1 min", "1"],
   );
-  const size = report.querySelector<HTMLElement>(".kanban-task-results > details > summary")!;
-  expect(size.closest("details")?.open).toBe(true);
-  expect(size.closest("details")).toHaveClass("kanban-frame");
-  expect(Array.from(size.querySelectorAll("strong"), (element) => element.textContent)).toEqual(
-    count === 4 ? ["2", "+80 / −180"] : ["1", "+40 / −90"],
-  );
+  const size = results.getByRole("group", { name: "Change size" });
+  expect(size).toHaveClass("kanban-frame");
+  expect(
+    Array.from(
+      size.querySelectorAll(".change-size-summary strong"),
+      (element) => element.textContent,
+    ),
+  ).toEqual(count === 4 ? ["2", "+80 / −180"] : ["1", "+40 / −90"]);
   expect(results.queryByRole("list", { name: "CI run attempts" })).toBeNull();
   if (count > 1) {
     expect(size).toHaveTextContent(count === 2 ? "sum of 1 of 2 PRs" : "sum of 2 of 4 PRs");
@@ -262,10 +254,9 @@ it.each([
     expect(rows[0]).toHaveTextContent(measuredRuns ? "macos-latest" : "runner unavailable");
     expect(rows[0]).not.toHaveTextContent(/\bmin\b/);
   }
-  if (count === 1) {
-    fireEvent.click(ci);
-    expect(ci.closest("details")?.open).toBe(false);
-  }
+  const disclosure = attempt.closest("details")!;
+  fireEvent.click(disclosure.querySelector("summary")!);
+  expect(disclosure.open).toBe(false);
 });
 
 it("links pending checks with a web URL and shows the other checks as plain text", () => {

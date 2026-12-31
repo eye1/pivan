@@ -35,6 +35,7 @@ import {
   userCockpitShown,
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
+import { resolveRepairCleanupDefaults } from "../../../store/selectors/uiPrefsSelectors";
 import {
   captureSessionLaunchFocus,
   userSessionCockpitActivated,
@@ -73,7 +74,12 @@ export function generateDefaultSessionName() {
   return `Pi ${piTabCounter}`;
 }
 
-function defaultsForFreshSession(defaults: AiSessionDefaults, identity?: PiSessionLaunchIdentity) {
+function defaultsForFreshSession(
+  defaults: AiSessionDefaults,
+  identity: PiSessionLaunchIdentity | undefined,
+  defaultGroup?: "repairCleanup",
+) {
+  if (defaultGroup === "repairCleanup") return resolveRepairCleanupDefaults(defaults);
   return isEpicAssistantRole(identity?.role) ? defaults.epic : defaults.planner;
 }
 
@@ -141,7 +147,11 @@ export function openOrdinaryPiSession(
       ? undefined
       : { role: "other" as const, epicId: shellContext?.epicId });
   let resumedIdentity = options?.launchIdentity;
-  const freshDefaults = defaultsForFreshSession(aiSessionDefaults, launchIdentity);
+  const freshDefaults = defaultsForFreshSession(
+    aiSessionDefaults,
+    launchIdentity,
+    options?.defaultGroup,
+  );
   let resumeDefaults = aiSessionDefaults.planner;
   let savedSettings: SavedSessionSettings | undefined;
   let resumedEntries: Awaited<ReturnType<typeof piRpcLoadSessionActivity>>["entries"] = [];

@@ -45,6 +45,21 @@
   display: none;
 }
 
+.manual-pi-session-dialog .kanban-start-override-picker-row .secondary-button:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-panel-strong));
+}
+
+.manual-pi-session-dialog .kanban-start-override-picker-row .secondary-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.manual-pi-session-dialog .kanban-start-override-picker-row .secondary-button:disabled {
+  background: var(--bg-panel-strong);
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 .worktree-removal-dialog,
 .drop-conflict-dialog {
   position: fixed;

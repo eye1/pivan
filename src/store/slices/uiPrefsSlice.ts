@@ -88,7 +88,7 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
   return { workspaceRoot: value.workspaceRoot, epicId: value.epicId };
 }
 
-export type AiSessionDefaultRole = "planner" | "implementation" | "epic";
+export type AiSessionDefaultRole = "planner" | "implementation" | "epic" | "repairCleanup";
 interface AiSessionDefaultPair {
   model: DefaultPiModel | null;
   thinking: DefaultPiThinkingLevel;
@@ -212,6 +212,7 @@ function loadAiSessionDefaults(): AiSessionDefaults {
     planner: decodeDefaultPair(value?.planner),
     implementation: decodeDefaultPair(value?.implementation),
     epic: decodeDefaultPair(value?.epic),
+    repairCleanup: decodeDefaultPair(value?.repairCleanup),
   };
 }
 

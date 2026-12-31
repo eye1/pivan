@@ -96,7 +96,7 @@ interface RepairLaunchPorts<Overrides> {
   currentWorkspace(): string | null | undefined;
   buildPrompt(): Promise<string>;
   close(): void;
-  start(options: PromptLaunch<Overrides>): void;
+  start(options: PromptLaunch<Overrides> & { defaultGroup: "repairCleanup" }): void;
 }
 
 export async function launchRepairSession<Overrides>(
@@ -120,5 +120,11 @@ export async function launchRepairSession<Overrides>(
     throw new Error("The repair workspace changed. Cancel and open repair again.");
   }
   ports.close();
-  ports.start({ overrides, label, sessionName: label, initialPrompt });
+  ports.start({
+    overrides,
+    label,
+    sessionName: label,
+    initialPrompt,
+    defaultGroup: "repairCleanup",
+  });
 }

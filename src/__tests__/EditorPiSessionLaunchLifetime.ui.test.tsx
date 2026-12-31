@@ -39,7 +39,9 @@ const dialogNames = [
   "localCheckRepairDialog",
 ] as const;
 
-function mountActions() {
+function mountActions(
+  openOverride?: Parameters<typeof useEditorPiSessionLaunchActions>[0]["openPiSession"],
+) {
   const store = createTestStore();
   const setPiTabs = vi.fn<Parameters<typeof useOpenPiSession>[0]["setPiTabs"]>();
   const hideKanbanBoard = vi.fn();
@@ -69,7 +71,7 @@ function mountActions() {
       ciMonitorLastSweepAt: null,
       ciMonitorLastError: null,
       hideKanbanBoard,
-      openPiSession: open,
+      openPiSession: openOverride ?? open,
       tabs,
     });
     return null;
@@ -243,6 +245,30 @@ describe("editor launch callback lifetime", () => {
     expect(store.getState().uiPrefs).toMatchObject({
       sidebarView: "pi-sessions",
       activeCockpitRailPanel: "session",
+    });
+  });
+
+  it("opens template repair directly with the repair defaults and workspace context", async () => {
+    const open = vi.fn<NonNullable<Parameters<typeof mountActions>[0]>>(() => "template-repair");
+    const { read, store } = mountActions(open);
+    const workspaceRoot = store.getState().workspace.summary!.root;
+    await act(async () => {
+      const started = read().actions.startTemplateRepair({
+        workspaceRoot,
+        sourceAvailable: false,
+        sourceCheckout: null,
+        entries: [],
+      });
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          defaultGroup: "repairCleanup",
+          shellContext: { templateRepairRoot: workspaceRoot },
+        }),
+      );
+      const options = open.mock.calls[0][0];
+      expect(options?.launchIdentity).toBeUndefined();
+      options?.onInitialPromptResult?.(true);
+      await expect(started).resolves.toBe(true);
     });
   });
 

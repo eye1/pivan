@@ -45,10 +45,12 @@ const chosenTask = { sessionId: "chosen", label: "Chosen task", cockpitSessionId
 const plannerModel = { provider: "fixture", id: "planner" };
 const workerModel = { provider: "fixture", id: "worker" };
 const epicModel = { provider: "fixture", id: "epic-assistant" };
+const repairModel = { provider: "fixture", id: "repair" };
 const roleDefaults = {
   planner: { model: plannerModel, thinking: "low" },
   implementation: { model: workerModel, thinking: "high" },
   epic: { model: epicModel, thinking: "medium" },
+  repairCleanup: { model: repairModel, thinking: "off" },
 };
 
 beforeEach(() => {
@@ -465,6 +467,67 @@ describe("ordinary session assembly", () => {
       { type: "set_thinking_level", level: "medium" },
     ]);
   });
+
+  it.each([
+    ["repair defaults", "repairCleanup", roleDefaults.repairCleanup, undefined, repairModel, "off"],
+    [
+      "unset repair defaults",
+      "repairCleanup",
+      { model: null, thinking: null },
+      undefined,
+      plannerModel,
+      "low",
+    ],
+    [
+      "inherited model",
+      "repairCleanup",
+      { model: null, thinking: "off" },
+      undefined,
+      plannerModel,
+      "off",
+    ],
+    [
+      "overridden model and inherited thinking",
+      "repairCleanup",
+      { model: repairModel, thinking: null },
+      { model: overrides.model },
+      overrides.model,
+      "low",
+    ],
+    [
+      "overridden thinking",
+      "repairCleanup",
+      roleDefaults.repairCleanup,
+      { thinkingLevel: "high" },
+      repairModel,
+      "high",
+    ],
+    ["plain session", undefined, roleDefaults.repairCleanup, undefined, plannerModel, "low"],
+  ] as const)(
+    "sends the effective model and thinking for %s",
+    async (_scenario, defaultGroup, repairCleanup, choices, expectedModel, level) => {
+      const { actions, lifetimes } = setup();
+      models.mockResolvedValue({ models: [plannerModel, repairModel, overrides.model] });
+      vi.mocked(rpc.piRpcGetAvailableThinkingLevels).mockResolvedValue({
+        levels: ["off", "low", "high"],
+      });
+      const sid = actions.open(
+        { defaultGroup, overrides: choices },
+        { aiSessionDefaults: { ...roleDefaults, repairCleanup } },
+      )!;
+      await vi.waitFor(() => expect(lifetimes.has(sid)).toBe(false));
+      expect(start.mock.calls[0]?.[2]?.displayType).toBe("other");
+      const requests = [...ack.mock.calls, ...response.mock.calls].map(([, json]) =>
+        JSON.parse(json),
+      );
+      expect(requests.filter(({ type }) => type === "set_model")).toEqual([
+        expect.objectContaining({ provider: expectedModel.provider, modelId: expectedModel.id }),
+      ]);
+      expect(requests.filter(({ type }) => type === "set_thinking_level")).toEqual([
+        expect.objectContaining({ level }),
+      ]);
+    },
+  );
 
   it.each(["plain", "epic", "picker", "selected"] as const)(
     "assembles only %s startup effects",

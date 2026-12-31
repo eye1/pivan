@@ -3,7 +3,7 @@ import { useModelChoices } from "../hooks/useModelChoices";
 import type { AvailableModel } from "../../../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
-import { formatPiModelLabel, piModelValue } from "../../../shared/piModel";
+import { formatPiModelLabel, piModelValue, type DefaultPiModel } from "../../../shared/piModel";
 import { getModelThinkingLevelPreview } from "../../../lib/piThinkingCapabilities";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 
@@ -20,6 +20,8 @@ export const PiSessionOverridesFieldset = forwardRef<
   PiSessionOverridesFieldsetHandle,
   {
     disabled?: boolean;
+    defaultModel?: DefaultPiModel | null;
+    defaultThinking?: string | null;
     legend?: string;
     modelPickerTitle?: string;
     thinkingPickerTitle?: string;
@@ -29,6 +31,8 @@ export const PiSessionOverridesFieldset = forwardRef<
 >(function PiSessionOverridesFieldset(
   {
     disabled,
+    defaultModel,
+    defaultThinking,
     legend = "Optional AI session overrides",
     modelPickerTitle = "Choose model",
     thinkingPickerTitle = "Choose thinking level",
@@ -104,6 +108,9 @@ export const PiSessionOverridesFieldset = forwardRef<
     .filter(Boolean)
     .join(" ");
 
+  const unsetModelLabel = defaultModel ? `Default: ${formatPiModelLabel(defaultModel)}` : null;
+  const unsetThinkingLabel = defaultThinking ? `Default: ${defaultThinking}` : null;
+
   return (
     <fieldset className={fieldsetClassName} disabled={disabled}>
       <legend>{legend}</legend>
@@ -115,10 +122,16 @@ export const PiSessionOverridesFieldset = forwardRef<
             className="secondary-button compact-button"
             onClick={() => setModelPickerOpen(true)}
             disabled={disabled}
-            aria-label="Choose model override"
+            aria-label={
+              !selectedModel && unsetModelLabel
+                ? `Choose model override · ${unsetModelLabel}`
+                : "Choose model override"
+            }
             aria-describedby={modelHelpId}
           >
-            {selectedModel ? formatPiModelLabel(selectedModel) : "Use Pi default/configured model"}
+            {selectedModel
+              ? formatPiModelLabel(selectedModel)
+              : (unsetModelLabel ?? "Use Pi default/configured model")}
           </button>
           {selectedModel ? (
             <button
@@ -146,10 +159,14 @@ export const PiSessionOverridesFieldset = forwardRef<
             className="secondary-button compact-button"
             onClick={() => setThinkingPickerOpen(true)}
             disabled={disabled || thinkingLevels.length === 0}
-            aria-label="Choose thinking override"
+            aria-label={
+              !thinkingChoice && unsetThinkingLabel
+                ? `Choose thinking override · ${unsetThinkingLabel}`
+                : "Choose thinking override"
+            }
             aria-describedby={thinkingHelpId}
           >
-            {thinkingChoice || "Use Pi default/configured thinking"}
+            {thinkingChoice || (unsetThinkingLabel ?? "Use Pi default/configured thinking")}
             {selectedModel && !thinkingPreview.exact ? " (unverified until launch)" : ""}
           </button>
           {thinkingChoice ? (
