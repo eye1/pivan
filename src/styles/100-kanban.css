@@ -731,7 +731,7 @@
 
 @container (min-width: 930px) {
   .kanban-task-results:has(> :nth-child(2)) {
-    grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1148,6 +1148,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  min-width: 0;
   margin: 0;
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--text-muted) 65%, var(--bg-panel-strong));
@@ -1180,7 +1181,14 @@
 
 .kanban-start-override-picker-row .compact-button:first-child {
   flex: 1 1 190px;
+  min-width: 0;
   text-align: left;
+}
+
+.kanban-start-override-model-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kanban-start-overrides small,

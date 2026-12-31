@@ -1,8 +1,12 @@
 import type { PiSessionActivityRange } from "../../../shared/piActivity";
 import type { PiResponseMeasurement } from "../../../shared/piResponseMeasurement";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
-import { validActivityRange, type PiSessionElapsed } from "../../../shared/piSessionStatus";
-import { timingBreakdown } from "./timingBreakdown";
+import {
+  formatSessionElapsedMs,
+  validActivityRange,
+  type PiSessionElapsed,
+} from "../../../shared/piSessionStatus";
+import { timingBreakdown, validTimingMs } from "./timingBreakdown";
 
 export interface TimingPresentationInput {
   timing?: PiSessionTiming | null;
@@ -40,7 +44,19 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
   const timing = input.timing?.observed === false ? null : input.timing;
   const totals = projectSessionTiming(timing, now);
   const range = input.activityRange;
-  const comparable = range
+  const liveMs =
+    (timing?.phase === "model" || timing?.phase === "tool") &&
+    validActivityRange(range) &&
+    range.stopMessageId === null &&
+    validTimingMs(now) &&
+    validTimingMs(timing.boundaryAt) &&
+    now >= range.endMs! &&
+    now >= timing.boundaryAt
+      ? now - range.startMs!
+      : null;
+  const elapsed =
+    liveMs === null ? input.elapsed : { ms: liveMs, label: formatSessionElapsedMs(liveMs) };
+  const comparableAtActivityEnd = range
     ? validActivityRange(range) &&
       Boolean(
         timing &&
@@ -50,16 +66,22 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
         input.elapsed?.ms === range.endMs! - range.startMs!,
       )
     : !timing?.phase || timing.phase === "idle";
-  const comparisonTotals = comparable ? projectSessionTiming(timing, range?.endMs ?? now) : null;
+  const comparable = liveMs !== null || comparableAtActivityEnd;
+  const comparisonTotals =
+    liveMs !== null
+      ? totals
+      : comparable
+        ? projectSessionTiming(timing, range?.endMs ?? now)
+        : null;
   return {
     input,
     sampledAt: now,
     key: timingPresentationKey(input),
     totals,
-    elapsed: input.elapsed,
+    elapsed,
     comparison: {
       available: comparable,
-      mismatch: comparable ? timingBreakdown(comparisonTotals, input.elapsed?.ms).mismatch : null,
+      mismatch: comparable ? timingBreakdown(comparisonTotals, elapsed?.ms).mismatch : null,
     },
   };
 }

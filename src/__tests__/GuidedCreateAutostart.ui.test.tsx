@@ -50,7 +50,7 @@ function setup(remembered = false, openTabs?: DisplayedPiSessionTab[]) {
 const autostart = { name: "Autostart implementation" };
 const planning = () => within(screen.getByRole("group", { name: "Planning session overrides" }));
 async function choosePlanner() {
-  const button = planning().getByRole("button", { name: "Choose model override" });
+  const button = planning().getByRole("button", { name: /Choose model override/ });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
   fireEvent.click(screen.getByText("fixture/planner"));
@@ -77,7 +77,7 @@ describe("guided Create launch choices", () => {
     const defaults = store.getState().uiPrefs.aiSessionDefaults;
     fireEvent.click(await screen.findByRole("button", autostart));
     await choosePlanner();
-    fireEvent.click(planning().getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(planning().getByRole("button", { name: /Choose thinking override/ }));
     fireEvent.click(screen.getByText("low"));
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
@@ -153,7 +153,7 @@ describe("guided Create launch choices", () => {
   it("Escape dismisses the planning picker before the parent dialog", async () => {
     const { onCancel } = setup();
     await choosePlanner();
-    fireEvent.click(planning().getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(planning().getByRole("button", { name: /Choose thinking override/ }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: /Filter Choose .* thinking/ }), {
       key: "Escape",
     });

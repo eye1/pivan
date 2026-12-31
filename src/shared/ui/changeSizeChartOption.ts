@@ -46,7 +46,8 @@ type ChartRow =
 export const CHANGE_SIZE_CHART_ROW_HEIGHT = 26;
 export const CHANGE_SIZE_CHART_COMPACT_ROW_HEIGHT = 39;
 export const CHANGE_SIZE_CHART_GRID_TOP = 4;
-const GRID_BOTTOM = 26;
+const AXIS_NUMBER_SPACE = 26;
+const AXIS_SPLITS = 4;
 const FONT_SIZE = 11;
 const DIVIDER_LABEL = "Not in total";
 
@@ -117,11 +118,29 @@ export function changeSizeChartRows(
     : headline;
 }
 
+function changeSizeChartAxis(
+  rows: readonly ChartRow[],
+  metric: ChangeSizeMetric,
+  plotWidth: number,
+) {
+  const largest = Math.max(
+    1,
+    ...rows.map((row) => (row.kind === "divider" ? 0 : Math.max(row.added, row.removed))),
+  );
+  const labelWidth = formatAmount(largest, metric).length * 6;
+  const labelInset = 12 + labelWidth;
+  const showAxisNumbers = plotWidth - 2 * labelInset >= AXIS_SPLITS * (labelWidth + 8);
+  return { largest, labelInset, showAxisNumbers, bottom: showAxisNumbers ? AXIS_NUMBER_SPACE : 0 };
+}
+
 export function changeSizeChartHeight(
-  rowCount: number,
+  rows: readonly ChartRow[],
+  metric: ChangeSizeMetric,
+  plotWidth: number,
   rowHeight = CHANGE_SIZE_CHART_ROW_HEIGHT,
 ): number {
-  return rowCount * rowHeight + CHANGE_SIZE_CHART_GRID_TOP + GRID_BOTTOM;
+  const { bottom } = changeSizeChartAxis(rows, metric, plotWidth);
+  return rows.length * rowHeight + CHANGE_SIZE_CHART_GRID_TOP + bottom;
 }
 
 function changeSizeTotalText(size: ChangeSizeBreakdown, metric: ChangeSizeMetric): string {
@@ -165,14 +184,11 @@ export function buildChangeSizeChartOption(
   theme: ChangeSizeChartTheme = DEFAULT_CHANGE_SIZE_CHART_THEME,
   plotWidth = Infinity,
 ): EChartsOption {
-  const largest = Math.max(
-    1,
-    ...rows.map((row) => (row.kind === "divider" ? 0 : Math.max(row.added, row.removed))),
+  const { largest, labelInset, showAxisNumbers, bottom } = changeSizeChartAxis(
+    rows,
+    metric,
+    plotWidth,
   );
-  const labelWidth = formatAmount(largest, metric).length * 6;
-  const labelInset = 12 + labelWidth;
-  const splitNumber = 4;
-  const showAxisNumbers = plotWidth - 2 * labelInset >= splitNumber * (labelWidth + 8);
   const value = (pick: (row: Amounts) => number) =>
     rows.map((row) => (row.kind === "divider" ? null : pick(row)));
   const barLabel = (sign: "+" | "−") => ({
@@ -191,7 +207,7 @@ export function buildChangeSizeChartOption(
       left: labelInset,
       right: labelInset,
       top: CHANGE_SIZE_CHART_GRID_TOP,
-      bottom: GRID_BOTTOM,
+      bottom,
       outerBoundsMode: "none",
     },
     tooltip: {
@@ -212,7 +228,7 @@ export function buildChangeSizeChartOption(
       type: "value",
       min: -largest,
       max: largest,
-      splitNumber,
+      splitNumber: AXIS_SPLITS,
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { lineStyle: { color: theme.grid, opacity: 0.6 } },
