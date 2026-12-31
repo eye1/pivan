@@ -85,4 +85,4 @@ Keep the note exact: Duty reads the heading alone. When reopening, save any want
 
 Before your round, wave or session ends, gather unbatched items from these entries, including any left by an interrupted round. Check for an existing batch task or live creator before delegating one task for the items not already covered. Confirm publication and link the batch in the source traces. If publication is blocked, report what still needs a task.
 
-The [session handling follow-up](../epic/assistant.md#have-merged-work-reviewed) handles findings and closes the reviewer. Ask the operator before reopening work they asked to have reviewed or changing the goal. A fresh worker makes the fix; if the code disproves a finding, the worker shows the evidence and stops. Review the fix again only if it is large or risky.
+The [session handling follow-up](../epic/assistant.md#have-merged-work-reviewed) handles findings. Ask the operator before reopening work they asked to have reviewed or changing the goal. A fresh worker makes the fix; if the code disproves a finding, the worker shows the evidence and stops. Review the fix again only if it is large or risky.

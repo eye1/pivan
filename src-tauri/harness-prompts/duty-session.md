@@ -57,4 +57,4 @@ A task created in the dialog while you are on duty is yours from its first plann
 
 ## End the round
 
-When there is nothing you can handle now, close the creators you have processed and briefly report what you did and what remains open. Ask nothing unless you need the operator. Do not wait for follow-up workers. Stay open for the next notice; only the operator closes this tab.
+When there is nothing you can handle now, briefly report what you did and what remains open. Ask nothing unless you need the operator. Do not wait for follow-up workers. Stay open for the next notice; only the operator closes this tab.

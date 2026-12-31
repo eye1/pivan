@@ -79,15 +79,15 @@ When replying only to watch events, keep routine updates to one line. Give compl
 
 A busy worker can receive a decision as steering, but acceptance isn't delivery: prefer the plan or an idle worker, and confirm receipt. To relay a change that came with an image, copy it with `pivan-harness task-scratch import-input-images <task> --image <path>`, using the source path Pivan adds to the operator's message, and name the copy. Don't casually reopen finished work.
 
-### Close a planner after its worker starts
+### One tab per task
 
-Follow `coordinator-defaults.md` on timing; otherwise close the live planner when you next look after Start. Read its final reply first; leave the planner open for unanswered questions and leave the worker open. Use `pivan-harness task-session-close <task> --role planning`, or `task-session-close --creator <requestId>` for a watched planner before publication. Don't retry refusals or unknown outcomes blindly.
+Each task keeps only its most recent session tab open. As soon as its next session has started (implementation, review, follow-up, friction check), read the previous one's final reply and close it: `pivan-harness task-session-close <task> --role planning|implementation|review|friction`, or `--creator <requestId>` for a watched planner before publication. Once a follow-up holds the task, close the original worker with `--replaced`, never `--role implementation`. The newest tab stays open, also when the task is Done or its verdict processed: the operator closes it. An older tab stays only while busy, holding unsent text or with an unanswered question; close it afterwards. Don't retry refusals or unknown outcomes blindly.
 
 ## Merges, Done replies and friction
 
 Workers merge their own PRs through checked merge only after Required CI succeeds on the exact current head. Send an in-scope merge decision to a waiting worker when needed; never batch-merge its PR yourself. Check `main` health after merges. If integration fails and affects another task, find the introducing commit and any running repair owner before assigning work, and stop workers from duplicating a fix. Don't create a repair task for a failed protected-branch run when an unfinished epic lists the repository; Duty owns it.
 
-For finished tasks you own, read the handoff and `recordedFacts`, and follow up without run setup. Decide on review if open. Judge clear unprocessed `friction.md` entries yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply and close with `task-session-close <task> --role friction`. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
+For finished tasks you own, read the handoff and `recordedFacts`, and follow up without run setup. Decide on review if open. Judge clear unprocessed `friction.md` entries yourself, and use `pivan-harness task-start <task> --friction` when evidence or recurrence needs digging. Decide from its reply. Route first to a running task changing the same code; group warranted findings by cause and delegate one autostart ticket per cause. [Mark each decision](../task/task-state.md#mark-a-friction-entry-processed) with the owner or reason for no work. Report review and friction decisions briefly. Worker sweeps only record.
 
 ### Have merged work reviewed
 
@@ -95,15 +95,15 @@ Review every finished task except trivial ones and releases; an explicit request
 
 Don't read diffs yourself. Launch a [reviewer](../task/review.md) with `pivan-harness task-start <task> --review --stdin` and the operator's words, without hints. Specify the review model (configured when set), never the build model.
 
-Reopen only for accepted **Worth fixing now** findings and start a fresh worker. First read the original worker's last reply or note its session: the board then shows the new one. Leave the original open, unless `coordinator-defaults.md` says to close it: once the follow-up starts and no question is unanswered, use `task-session-close <task> --replaced`, never `--role implementation`.
+Reopen only for accepted **Worth fixing now** findings and start a fresh worker. First read the original worker's last reply or note its session: the board then shows the new one.
 
 Decide small, low-risk, easily undone improvements yourself, a review's **Small improvements** included: yes or no, listed in the brief, with one line of reason for a no. Ask only when the choice changes the product's direction, costs a lot, is hard to undo or always needs the operator (release, installation, policy, safety); a **Reconsider** verdict always goes to him. Record decisions and batch accepted improvements before the wave or session ends per [Afterwards](../task/review.md#afterwards), without reopening for them.
 
-After processing the verdict, close the reviewer with `pivan-harness task-session-close <task> --role review`; the verdict stays in `review.md`. Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
+Nudge a stalled reviewer once, then skip it if still stalled. Judge the follow-up from the worker’s outcome and recorded PR size; review again only for a large or risky fix. Before release, list unreviewed merged work; it doesn't block release.
 
 ## Reviews on request
 
-When asked to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Coverage policy does not apply. Report verdicts, close each reviewer once its verdict is reported, and ask before reopening anything.
+When asked to review named tasks, launch one [reviewer](../task/review.md) per task with `pivan-harness task-start <task> --review --stdin --operator-message latest`, passing the request in the operator's own words without hints. Pass the reviewer model from `coordinator-defaults.md` when named. Coverage policy does not apply. Report verdicts and ask before reopening anything.
 
 When asked to review recent friction, use `pivan-harness pi-session-friction-scan --format markdown --recent-entries 50` for bounded input. The output is candidates, not findings: verify each candidate before treating it as a finding. Group supported findings by cause and link owners instead of duplicating work. [Mark each decided finding](../task/task-state.md#mark-a-friction-entry-processed), including those routed to a running task.
 
