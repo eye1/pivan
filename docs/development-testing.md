@@ -87,6 +87,8 @@ python3 scripts/collect_release_note_fragments.py --check
 
 ## Pre-push checks
 
+[`scripts/merge_checks.py`](../scripts/merge_checks.py) lists the whole-tree checks that need no compile and runs them in parallel. The hook passes it the pushed-path selection; [`.pivan/merge-checks`](../.pivan/merge-checks) runs all of them on a merged result before [`task-pr-merge`](cli/source.md#merged-result-check) merges a moved PR. Add such a check there; Clippy stays in the hook.
+
 With the hook enabled and commits ready to push, run `git push --dry-run origin HEAD:refs/heads/<feature-branch>` to run the guards without updating the remote; an up-to-date ref runs no checks.
 
 - Always on: code comments, ADR locations, harness layers, production file sizes, doc budgets, Markdown links (tracked files only) and Python lint.

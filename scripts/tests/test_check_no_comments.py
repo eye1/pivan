@@ -241,8 +241,9 @@ class PrePushHook(unittest.TestCase):
                    "python_locking", "python_test_separation", "locking_contract", "python_ast_paths",
                    "pre_push_ratchet_scope", "local_full_ci_applicability", "ci_path_classifier", "doc_test_inputs",
                    "check_script_test_enrollment", "check_doc_test_inputs", "doc_test_readers", "rust_source_syntax",
-                   "collect_release_note_fragments", "cargo_worktree", "nightly_macos_gate")
-        for path in (".githooks/pre-push", "scripts/cargo_worktree.sh", lint.CONFIG, lint.PIN_FILE, self.macos_test,
+                   "collect_release_note_fragments", "cargo_worktree", "nightly_macos_gate", "merge_checks")
+        for path in (".githooks/pre-push", ".pivan/merge-checks", "scripts/cargo_worktree.sh", lint.CONFIG,
+                     lint.PIN_FILE, self.macos_test,
                      *(f"scripts/{name}.py" for name in scripts)):
             destination = self.repo / path
             destination.parent.mkdir(parents=True, exist_ok=True)
