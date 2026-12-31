@@ -191,7 +191,14 @@ fn send(
         sequence: 0,
         route,
     });
-    if handle.write_stdin(&command.to_string()).is_err() {
+    let encoded = command.to_string();
+    // A delivery into a running turn leaves that turn's recovery as it is: new
+    // input there would discard the failure of the request already in flight.
+    let written = match behavior {
+        None => handle.write_input(&command, &encoded),
+        Some(_) => handle.write_stdin(&encoded),
+    };
+    if written.is_err() {
         handle.task_watch.retain_undelivered();
         return Err("Task session input could not be written. Watch events were retained; messages were not retried.".into());
     }
@@ -291,6 +298,9 @@ impl PiRpcSessionHandle {
                     && self.notification.sequence == delivery.sequence
                 {
                     self.notification.busy = false;
+                    if let Ok(mut recovery) = self.recovery.lock() {
+                        recovery.turn_refused();
+                    }
                 }
             }
             self.task_watch.retain_undelivered();
@@ -374,4 +384,4 @@ mod settlement_tests;
 
 #[cfg(test)]
 #[path = "delivery_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -171,7 +171,10 @@ availability does not count as restoration. Network.framework is weak-linked and
 availability-guarded; systems without NWPathMonitor retain system-wake reconciliation
 without connectivity-restored hints.
 
-An already-authorized run waits at authoritative `agent_settled` when its last
+Typed input authorizes a run, and so does a message Pivan delivers that starts a
+turn: a session event, app notice, or coordinator, Duty or operator message. A
+delivery into a running turn leaves that run's recovery unchanged. An
+already-authorized run waits at authoritative `agent_settled` when its last
 assistant failure is an unambiguous transport failure. That last failure decides:
 an earlier one of another kind does not end recovery. DNS, socket, connection,
 fetch, WebSocket error or idle timeout, premature stream and SSE header failures
