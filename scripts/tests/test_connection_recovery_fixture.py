@@ -46,6 +46,44 @@ def test_a_held_task_worker_turn_ends_with_the_recorded_codex_errors_and_hints(t
     assert [event["type"] for event in events].index("agent_settled") < len(events) - 3
 
 
+def test_only_the_first_delivery_after_the_marker_loses_its_connection(tmp_path):
+    root = tmp_path / "fixture"
+    driver.prepare(root)
+    (root / "connection-delivery").touch()
+    process = subprocess.Popen(
+        [sys.executable, "-u", str(DRIVER), "--mode", "rpc"],
+        env={**os.environ, "HOME": str(root / "home"), "PIVAN_WORKSPACE_ROOT": str(root / "workspace")},
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+    watchdog = threading.Timer(10, process.kill)
+    watchdog.start()
+
+    def turn(message):
+        process.stdin.write(json.dumps({"type": "prompt", "message": message, "id": "delivery"}) + "\n")
+        process.stdin.flush()
+        events = []
+        while not events or events[-1]["type"] != "agent_settled":
+            events.append(json.loads(process.stdout.readline()))
+        return events
+
+    try:
+        prompt = "[Pivan session delivery]\nWorker ended."
+        dropped = turn(prompt)
+        # The wake hints follow settlement and precede the next turn's events.
+        read = turn(prompt)
+        process.stdin.close()
+        assert process.wait(timeout=5) == 0
+    finally:
+        watchdog.cancel()
+        process.kill()
+    starts = [event["message"]["content"] for event in dropped if event["type"] == "message_start"]
+    assert starts == [prompt]
+    errors = [event["message"]["errorMessage"] for event in dropped if event["type"] == "message_end"
+              and "errorMessage" in event["message"]]
+    assert errors == list(driver.CONNECTION_FAILURES["openai"])
+    assert not [event for event in read if event["type"] == "message_end" and "errorMessage" in event["message"]]
+
+
 @pytest.mark.parametrize("auto_fail", [False, True])
 @pytest.mark.parametrize("scenario", ["connection-recovery", "connection-offline", "connection-healthy", "connection-stopped", "connection-question"])
 def test_raw_connection_scenarios_keep_identity_and_emit_only_fixture_hints(tmp_path, scenario, auto_fail):

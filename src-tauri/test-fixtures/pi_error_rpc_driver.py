@@ -192,6 +192,31 @@ def rpc():
         state["active"] = False
         emit({"type": "agent_settled"})
 
+    def drop_connection():
+        interrupted_run(*CONNECTION_FAILURES["openai"])
+        for _ in range(3):
+            emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
+
+    def reply(text):
+        attempt = assistant(text=text)
+        emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+        state["active"] = False
+        emit({"type": "agent_settled"})
+
+    def coordinate(command, task):
+        task = workspace / task
+        calls = (
+            [("session-epic", task.parent.name.split("-")[0]), ("task-subscribe", str(task))]
+            if command == "connection-watch"
+            else [("task-message", str(task), "--role", "implementation", "--stdin")]
+        )
+        results = [
+            subprocess.run(["pivan-harness", *call], cwd=workspace, input="Continue the delivery.\n",
+                           capture_output=True, text=True, timeout=60)
+            for call in calls
+        ]
+        reply("\n".join(result.stdout.strip() or result.stderr.strip() for result in results))
+
     def run(message):
         state["active"] = True
         if message == "queue-run":
@@ -203,6 +228,19 @@ def rpc():
         persist({"type": "message", "message": user})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if message.startswith("[Pivan session delivery]"):
+            emit({"type": "message_start", "message": user})
+            emit({"type": "message_end", "message": user})
+            marker = root / "connection-delivery"
+            if marker.exists():
+                marker.unlink()
+                drop_connection()
+            else:
+                reply("The fixture read the delivery.")
+            return
+        if message.startswith(("connection-watch ", "connection-tell ")):
+            coordinate(*message.split(" ", 1))
+            return
         if message in {
             "quick-reply-single", "Docker is running", "quick-replies", "quick-replies-backlog",
             "Shorten the section without removing examples", "Use different wording",
@@ -265,9 +303,7 @@ def rpc():
             while not (root / "release-connection-task-run").exists() and time.monotonic() < deadline:
                 if cancelled.wait(0.05):
                     return
-            interrupted_run(*CONNECTION_FAILURES["openai"])
-            for _ in range(3):
-                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
+            drop_connection()
             return
         if message in {"connection-recovery", "connection-offline", "connection-stopped", "connection-question", "connection-healthy"}:
             time.sleep(0.02)
