@@ -10,6 +10,7 @@ import {
   sessionDisconnected,
   toolUseStarted,
   turnAborted,
+  turnIdle,
   turnRunning,
   userInputSent,
 } from "../features/session-interaction/state/piRpcSlice";
@@ -39,13 +40,42 @@ function SessionStatus() {
   );
 }
 
-function Views({ session = true, indicators = false }) {
+function Views({ indicators = false }) {
   return (
     <>
-      {session && <SessionStatus />}
+      <div hidden={indicators}>
+        <SessionStatus />
+      </div>
       {indicators && <CockpitSessionTiming sessionId={sessionId} />}
     </>
   );
+}
+
+function observeVisibleTabs() {
+  const observers = new Map<Element, IntersectionObserverCallback>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      private node?: Element;
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(node: Element) {
+        this.node = node;
+        observers.set(node, this.callback);
+      }
+      disconnect() {
+        if (this.node) observers.delete(this.node);
+      }
+    },
+  );
+  return () =>
+    act(() => {
+      for (const [node, notify] of observers) {
+        notify(
+          [{ isIntersecting: !node.closest("[hidden]") } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      }
+    });
 }
 
 function startTurn() {
@@ -70,60 +100,78 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-it("uses one sample when Session opens first and Indicators joins a silent tool later", () => {
+it("samples the same live duration on each tab and catches up on return from a held donut", () => {
+  const refreshVisibility = observeVisibleTabs();
   const store = startTurn();
   const view = renderWithProviders(<Views />, { store });
+  refreshVisibility();
   expect(elapsed()).toBe("0s");
   advance(10000);
   expect(elapsed()).toBe("10s");
   act(() => store.dispatch(toolUseStarted({ sessionId, id: "tool", name: "bash", input: {} })));
   advance(3000);
-  view.rerender(<Views indicators />);
-  expect(elapsed()).toBe("13s");
-  expect(total()).toBe(elapsed());
-  expect(vi.getTimerCount()).toBe(1);
+  const show = (indicators: boolean) => {
+    view.rerender(<Views indicators={indicators} />);
+    refreshVisibility();
+  };
+  show(true);
+  const firstTotal = total();
+  expect(firstTotal).toBe("13s");
+  show(false);
+  expect(elapsed()).toBe(firstTotal);
+  show(true);
   fireEvent.focus(screen.getByText("Tool execute").parentElement!);
   advance(10000);
+  expect(total()).toBe(firstTotal);
+  expect(screen.getByRole("tooltip")).toBeVisible();
+  show(false);
   expect(elapsed()).toBe("23s");
-  expect(total()).toBe(elapsed());
-  expect(screen.getByRole("tooltip")).toHaveTextContent("13s");
-  view.rerender(<Views />);
   advance(10000);
   expect(elapsed()).toBe("33s");
-  view.unmount();
-  expect(vi.getTimerCount()).toBe(0);
+  act(() => store.dispatch(turnIdle(sessionId)));
+  const settled = elapsed();
+  expect(settled).toBeDefined();
+  show(true);
+  expect(total()).toBe(settled);
+  advance(10000);
+  expect(total()).toBe(settled);
 });
 
-it("uses the recorded span immediately after Esc and freezes during operator wait and disconnect", () => {
-  const store = startTurn();
-  advance(1000);
-  store.dispatch(toolUseStarted({ sessionId, id: "tool", name: "bash", input: {} }));
-  renderWithProviders(<Views indicators />, { store });
-  advance(10000);
-  expect(total()).toBe("11s");
-  act(() => store.dispatch(turnAborted(sessionId)));
-  expect(elapsed()).toBe("1s");
-  expect(total()).toBe(elapsed());
-  advance(4000);
-  act(() => store.dispatch(userInputSent({ sessionId, text: "Recorded before a new turn" })));
-  expect(elapsed()).toBe("15s");
-  expect(total()).toBe(elapsed());
-  advance(10000);
-  expect(total()).toBe("15s");
-  act(() => {
-    store.dispatch(turnRunning(sessionId));
-    store.dispatch(questionReceived({ sessionId, id: "ask", method: "confirm" }));
-  });
-  expect(total()).toBe("25s");
-  expect(total()).toBe(elapsed());
-  advance(10000);
-  expect(elapsed()).toBe("25s");
-  act(() => store.dispatch(sessionDisconnected(sessionId)));
-  expect(total()).toBe(elapsed());
-  advance(10000);
-  expect(total()).toBe("25s");
-  expect(vi.getTimerCount()).toBe(0);
-});
+it.each(["Session", "Indicators"] as const)(
+  "%s uses the recorded span after Esc and freezes during operator wait and disconnect",
+  (tab) => {
+    const store = startTurn();
+    advance(1000);
+    store.dispatch(toolUseStarted({ sessionId, id: "tool", name: "bash", input: {} }));
+    const indicators = tab === "Indicators";
+    const displayed = indicators ? total : elapsed;
+    renderWithProviders(
+      indicators ? <CockpitSessionTiming sessionId={sessionId} /> : <SessionStatus />,
+      { store },
+    );
+    advance(10000);
+    expect(displayed()).toBe("11s");
+    act(() => store.dispatch(turnAborted(sessionId)));
+    expect(displayed()).toBe("1s");
+    advance(4000);
+    act(() => store.dispatch(userInputSent({ sessionId, text: "Recorded before a new turn" })));
+    expect(displayed()).toBe("15s");
+    advance(10000);
+    expect(displayed()).toBe("15s");
+    act(() => {
+      store.dispatch(turnRunning(sessionId));
+      store.dispatch(questionReceived({ sessionId, id: "ask", method: "confirm" }));
+    });
+    expect(displayed()).toBe("25s");
+    advance(10000);
+    expect(displayed()).toBe("25s");
+    act(() => store.dispatch(sessionDisconnected(sessionId)));
+    advance(10000);
+    expect(displayed()).toBe("25s");
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);

@@ -17,8 +17,8 @@ export function PiHarnessSessionStatusBar({
 }: Omit<ComponentProps<typeof PiHarnessStatusBar>, "elapsed" | "elementRef"> & {
   sessionId: string;
 }) {
-  const { element, sample } = useTimingPresentation(sessionId);
-  return <PiHarnessStatusBar {...props} elementRef={element} elapsed={sample?.elapsed ?? null} />;
+  const { element, sample } = useTimingPresentation<HTMLDivElement>(sessionId);
+  return <PiHarnessStatusBar {...props} elementRef={element} elapsed={sample.elapsed} />;
 }
 
 export function PiHarnessStatusBar({

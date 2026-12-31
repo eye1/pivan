@@ -262,16 +262,15 @@ hot-path IO are added. Content chunks do not accumulate again within the same ph
   establish execution, even though Session's existing liveness projection may use them.
 
 Semantic boundaries settle the preceding known category once; Idle portions remain
-bounded pending facts until explicit completion, never a projected live delta. One
-visibility-aware sampler per session feeds Elapsed in Session and Total and the parts in
-Indicators; it dispatches nothing. Routine refreshes take place every 10 seconds while
-counting, independently of fact collection, checkpoints and the separate response-indicator
-clock. Parent/token updates retain the current deadline and latest inputs. Phase transitions,
-each completed LLM attempt (including calls inside an active run), confirmed tool completions,
-retries, terminal boundaries, recorded span changes when not counting, and identity replacements
-refresh immediately. A visible pointer/focus disclosure defers routine sampling until 10 seconds
-after dismissal unless another timing view is visible and unheld; semantic boundaries still update it.
-Hidden, offscreen and unfocused views do not drive a timer. Returning samples once without replaying ticks.
+bounded pending facts until explicit completion, never a projected live delta. Session's Elapsed
+and Indicators' Total and parts use the same calculation at the time sampled by each tab.
+Only the visible, focused tab drives a timer; opening or returning samples once without replaying
+ticks. Routine refreshes take place every 10 seconds while counting, independently of fact collection,
+checkpoints and the separate response-indicator clock. Parent/token updates retain the current deadline
+and latest inputs. Phase transitions, each completed LLM attempt (including calls inside an active run),
+confirmed tool completions, retries, terminal boundaries, recorded span changes when not counting, and
+identity replacements refresh immediately in the visible tab. Pointer or keyboard disclosure in the donut
+defers its routine refresh until 10 seconds after dismissal; semantic boundaries still update it.
 Hidden tabs continue known wall time without completing an open operator wait. Backwards/nonfinite clocks cannot create negative/NaN totals;
 backwards boundaries discard uncertain live coverage rather than recounting it.
 Disconnect discards pending Idle and settles/freeze-stops other extrapolation. Reconnect and actual saved-session path
@@ -340,8 +339,8 @@ operator waits only; a pending wait never grows the Idle value or slice.
 While Model work or Tool execute counts, Total runs from the first credible activity
 through the same sampled time as the live part, provided the activity range is complete,
 has no fixed message cutoff, and the sample does not go backwards. A single recorded
-activity is enough for this live span. Elapsed uses that same value. Using one clock keeps
-Unknown at the uncovered time during a silent segment. Otherwise both use the recorded
+activity is enough for this live span. Elapsed uses the same calculation. Sampling Total and
+its parts together keeps Unknown at the uncovered time during a silent segment. Otherwise both use the recorded
 activity span: operator wait, an unknown phase, settlement and disconnect do not extend it.
 Settlement without later recorded activity can return both to a smaller value than the last live sample.
 
@@ -396,7 +395,7 @@ known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
-cadence and disclosure continuity follow the [shared sampler](#current-connection-exclusive-timing-totals).
+cadence and disclosure continuity follow the [tab refresh rules](#current-connection-exclusive-timing-totals).
 Display retention does not shorten Total.
 
 ## Timing attribution and Indicators presentation
