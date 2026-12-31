@@ -26,7 +26,9 @@ You are already started: never run `task-start` to reauthorize yourself. Read `t
 
 Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/SKILL.md`, `task/task-state.md`, `task/kanban-stages.md`); read any file without usable current content at its advertised path.
 
-Read {{taskStatePath}}/checklist.md, {{taskStatePath}}/tech-spec.md if declared, the latest `trace.md` entries and the saved `kanban.json` controls; `task` → Task selection and activation owns the rest of resuming, including readiness. Follow AGENTS and `task` for action-specific reads (including `clean-code`, `bash-cli` and `gh-git`).
+Read `{{taskStatePath}}/checklist.md`, the latest entries in `{{taskStatePath}}/trace.md`, and the saved controls in `{{taskStatePath}}/kanban.json`. Use `{{taskStatePath}}/plan.md` for intent and rationale; read `{{taskStatePath}}/tech-spec.md` only if the checklist links it. Follow `task` → Task selection and activation for the execution packet and the rest of resuming, including readiness.
+
+Read `{{epicPath}}/epic.md` (epic policy) and `{{epicPath}}/repos.json` (repository and CI settings) by path; do not list the epic folder, which contains every task folder. Follow AGENTS and `task` for action-specific reads (including `clean-code`, `bash-cli` and `gh-git`).
 
 ## 3. Execute and persist
 

@@ -2,7 +2,7 @@ import type { EpicSummary, TaskSummary } from "../types";
 import type { PiRpcShellContext } from "../services/piRpc";
 import { isCanonicalTaskDirectory } from "./taskIdentity";
 
-function taskEpicPath(taskPath: string): string | null {
+export function taskEpicPath(taskPath: string): string | null {
   const match = taskPath.match(/^(.*\/epics\/E[0-9]{4}-[^/]+)\/T(?!0000)[0-9]{4}-[^/]+$/);
   return match?.[1] ?? null;
 }
