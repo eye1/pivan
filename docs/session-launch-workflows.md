@@ -30,8 +30,7 @@ all affected readers rather than treating a matrix row as the full contract.
 - `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` binds intake,
   epic launch and local Check/harness-sync repair gestures to the application
   workflows. The dialogs own submit state and cancellation; cancelling intake starts
-  nothing. For Remote CI Repair, app-level `EditorKanban` composes deterministic
-  owning-task publication with normal Kanban Start; see [repair ownership](monitoring-workflows.md#explicit-remote-ci-repair).
+  nothing.
 - `domain/shellModel.ts` owns tab merge/selection/close policy. Naming transactions
   live in `adapters/sessionNaming.ts`, retaining native mutation serialization and
   confirmed-name authority; no new display-name state is introduced.
@@ -274,7 +273,7 @@ Plain sessions, guided Create (foreground or delegated), and other side sessions
 such as template review and friction use **Planner**. All new epic assistants use
 **Epic assistant**, regardless of template or whether an epic is selected. Kanban
 workers use **Implementation** for manual and automatic Start, including assistant/Duty
-starts, successors and Remote CI Repair that creates and starts a task. An unset
+starts and successors. An unset
 field without a Planner fallback leaves Pi's choice in effect. See
 [Settings ownership](preferences-diagnostics.md#model-and-thinking-defaults) for persistence.
 
@@ -282,7 +281,7 @@ An explicitly requested launch model must be acknowledged by Pi and read back as
 active. A failed set or confirmation is retried once after a short pause. Until
 confirmation, the native session holds incoming work. If the retry fails, Pivan
 sends no prompt, closes the unprompted process and shows Pi's reason. Kanban Start
-and CI repair retain the failed startup record. See [delegated Create recovery](task-create-session.md#correlation-lifetime-and-recovery)
+retains the failed startup record. See [delegated Create recovery](task-create-session.md#correlation-lifetime-and-recovery)
 for the caller outcome. Saved-history restoration and in-place model changes are
 not launch choices.
 

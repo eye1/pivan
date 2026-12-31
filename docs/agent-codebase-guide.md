@@ -134,7 +134,7 @@ Do not maintain per-file inventories here; they drift. Use these durable routes.
 
 **Remote CI Repair**
 
-- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`; `EditorKanban` composes the explicit failed-job gesture with normal Kanban Start. Repair does not use the ordinary launch path, and the retained diagnostic prompt ID is not a launch contract. See the [owning-task contract](monitoring-workflows.md#explicit-remote-ci-repair).
+- The deterministic repair packet is built by `runtime/agent/remote_ci_repair_tasks.py` and `remote_ci_repair_packet.py` under `tools/pivan-harness/`, called only through `duty repair` (`src-tauri/src/duty/runs.rs`). See the [repair task contract](monitoring-workflows.md#remote-ci-repair-tasks).
 
 ## Guided Create and questionnaire source routing
 

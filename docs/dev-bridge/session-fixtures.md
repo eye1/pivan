@@ -304,12 +304,16 @@ and check that Review is absent. Remove `hold-review-verdict` to let the reviewe
 append through the source helper; Review should appear without a reload. Remove
 `hold-review-reply` when finished inspecting it so Duty can close the reviewer.
 
-For failed CI use `--rpc-fixture duty-failed-ci` on the
-[Repair fixture's](git-ci-fixtures.md#deterministic-owning-remote-ci-repair)
-prepared workspace (`task_created_rpc_driver.py --prepare`); `E9999` lists the
-repository and so owns its failed runs. Its provider runs on real time and `provider.json` beside the
+For failed CI use `--source-harness --rpc-fixture duty-failed-ci` on a workspace
+from `tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare
+<new-scratch-root>` (its `scenario/ws`). The launcher seeds it: `E9999` lists the
+repository and so owns its failed runs. The provider and Pi transport are
+synthetic; monitor, native app, helper, catalog checks, local-bare-origin
+publication and the task Start are real. It proves nothing about real GitHub or a
+model's judgement. The provider runs on real time and `provider.json` beside the
 scenario selects the runs: a new `nightly` ID with a current `nightlyAt` is
 repaired and started, a new `ci` ID with a current `ciAt` is declined. Remote CI
 picks a change up at its next check, at most three minutes later. Change the
 provider after the first round to exercise a later failed-run notice in the same
-Duty session.
+Duty session. To repair a declined run, send the Duty tab
+`Repair run <id> anyway`.
