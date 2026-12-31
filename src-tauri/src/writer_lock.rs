@@ -202,8 +202,9 @@ impl InheritedLease {
 pub(crate) fn inherited_lease(
     file: fs::File,
     resource: Resource,
+    wait: Duration,
 ) -> Result<Admission<InheritedLease>, String> {
-    Ok(match exclusive(&file, resource, Duration::ZERO)? {
+    Ok(match exclusive(&file, resource, wait)? {
         Admission::Held(()) => Admission::Held(InheritedLease(file)),
         Admission::Busy(resource) => Admission::Busy(resource),
     })
