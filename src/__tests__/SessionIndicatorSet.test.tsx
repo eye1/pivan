@@ -83,7 +83,7 @@ describe("SessionIndicatorSet", () => {
   it.each([
     ["Think: medium", "Change thinking for this session"],
     ["⟳7", "LLM turns: 7"],
-    ["Elapsed 9s", /activity span.*not measured work/],
+    ["Elapsed 9s", /to now while work is timed/],
   ])("SessionIndicatorSet wording: explains %s", (label, tooltip) => {
     render(<SessionIndicatorSet {...FULL_SET} />);
     expect(screen.getByText(label)).toHaveAttribute(
