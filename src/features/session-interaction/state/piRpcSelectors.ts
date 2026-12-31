@@ -24,12 +24,12 @@ export function selectPiResponseMeasurementForSession(state: RootState, sessionI
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
 }
 
-export function selectTimingPresentationInput(
-  state: RootState,
-  id: string,
-): TimingPresentationInput {
-  const session = state.piRpc.sessions[id];
-  return {
+export const selectTimingPresentationInput = createSelector(
+  [
+    (state: RootState, id: string) => state.piRpc.sessions[id],
+    (_state: RootState, id: string) => id,
+  ],
+  (session, id): TimingPresentationInput => ({
     activityRange: session?.activityRange,
     timing: session?.sessionTiming ?? null,
     measurement: session?.responseMeasurement?.measurement,
@@ -48,8 +48,8 @@ export function selectTimingPresentationInput(
         .map(([id]) => id)
         .sort(),
     ]),
-  };
-}
+  }),
+);
 
 export const selectPiToolExecutionForSession = createSelector(
   [
