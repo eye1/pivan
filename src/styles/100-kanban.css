@@ -1187,7 +1187,14 @@
   white-space: nowrap;
 }
 
-.kanban-start-overrides small,
+.kanban-start-override-picker-row[title] {
+  cursor: not-allowed;
+}
+
+.kanban-start-override-picker-row[title] > button:disabled {
+  pointer-events: none;
+}
+
 .kanban-start-override-note,
 .kanban-start-override-warning {
   color: var(--text-muted);
