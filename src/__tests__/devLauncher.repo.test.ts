@@ -48,8 +48,14 @@ function fixture(useAlias = false) {
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
   const inventoryPath = resolve(bundle, "claude-code-resource.json");
   const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+  const lock = JSON.parse(readFileSync(resolve(bundle, "package-lock.json"), "utf8"));
+  const extensionVersion = lock.packages[`node_modules/${inventory.package}`].version;
   for (const path of Object.keys(inventory.sha256)) {
-    const bytes = Buffer.from(`Synthetic extension fixture: ${path}\n`);
+    const bytes = Buffer.from(
+      path === "package.json"
+        ? JSON.stringify({ version: extensionVersion })
+        : `Synthetic extension fixture: ${path}\n`,
+    );
     const target = resolve(root, "extension-fixture", path);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
@@ -111,6 +117,19 @@ if [ "$1" = install ] || [ "$1" = ci ]; then
   fi
   if [ "$1" = install ]; then
     echo '{}' > "$3/package-lock.json"
+  else
+    "$TEST_REAL_NODE" --input-type=module - <<'JS'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const { packages } = JSON.parse(readFileSync('package-lock.json'));
+for (const [path, { version }] of Object.entries(packages)) {
+  if (!path) continue;
+  mkdirSync(path, { recursive: true });
+  const manifest = join(path, 'package.json');
+  const metadata = existsSync(manifest) ? JSON.parse(readFileSync(manifest)) : {};
+  writeFileSync(manifest, JSON.stringify({ ...metadata, version }));
+}
+JS
   fi
   exit 0
 fi
@@ -317,6 +336,52 @@ describe.each([false, true])("shared bundled Pi preparation (alias=%s)", (useAli
     const result = prepare();
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(cli, "utf8")).toBe(`${version}\n`);
+    expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
+    expect(inputs()).toEqual(before);
+  });
+
+  it.each(["wrong version", "missing directory"])(
+    "reinstalls a locked package with %s",
+    (drift) => {
+      const { root, bundle, prepare, inputs } = fixture(useAlias);
+      const before = inputs();
+      const packagePath = "node_modules/@isaacs/nonrecursive-glob-match";
+      const dir = resolve(bundle, packagePath);
+      const manifest = resolve(dir, "package.json");
+      const cold = prepare();
+      expect(cold.status, cold.stderr).toBe(0);
+      if (drift === "wrong version") writeFileSync(manifest, JSON.stringify({ version: "1.1.9" }));
+      else rmSync(dir, { recursive: true });
+
+      const repaired = prepare();
+      expect(repaired.status, repaired.stderr).toBe(0);
+      expect(repaired.stdout).toContain("Bundled Pi CLI ready:");
+      expect(JSON.parse(readFileSync(manifest, "utf8")).version).toBe(
+        JSON.parse(before[1]).packages[packagePath].version,
+      );
+      const warm = prepare();
+      expect(warm.status, warm.stderr).toBe(0);
+      expect(warm.stdout).toContain("already prepared");
+      expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\nci\n");
+      expect(inputs()).toEqual(before);
+    },
+  );
+
+  it("keeps a warm bundle when an optional locked package is absent", () => {
+    const { root, bundle, prepare, inputs } = fixture(useAlias);
+    const path = "node_modules/@isaacs/nonrecursive-glob-match";
+    const lockPath = resolve(bundle, "package-lock.json");
+    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+    lock.packages[path].optional = true;
+    writeFileSync(lockPath, JSON.stringify(lock));
+    const before = inputs();
+    const cold = prepare();
+    expect(cold.status, cold.stderr).toBe(0);
+    rmSync(resolve(bundle, path), { recursive: true });
+
+    const warm = prepare();
+    expect(warm.status, warm.stderr).toBe(0);
+    expect(warm.stdout).toContain("already prepared");
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
     expect(inputs()).toEqual(before);
   });

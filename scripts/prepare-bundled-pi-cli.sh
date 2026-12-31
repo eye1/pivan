@@ -21,11 +21,20 @@ if ! command -v npm >/dev/null 2>&1; then
 fi
 
 parser_assets_ready() {
-  node --input-type=module - "$BUNDLE_DIR" <<'JS'
-import { readFileSync } from 'node:fs';
+  node --input-type=module - "$BUNDLE_DIR" "${1:-}" <<'JS'
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const bundle = process.argv[2];
+const [bundle, lock] = process.argv.slice(2);
+if (lock) {
+  const { packages } = JSON.parse(readFileSync(lock));
+  for (const [path, { version, optional }] of Object.entries(packages)) {
+    if (!path) continue;
+    const dir = join(bundle, path);
+    if (optional === true && !existsSync(dir)) continue;
+    if (JSON.parse(readFileSync(join(dir, 'package.json'))).version !== version) process.exit(1);
+  }
+}
 const root = join(bundle, 'node_modules');
 const expected = JSON.parse(readFileSync(join(bundle, 'package.json'))).dependencies;
 for (const name of ['web-tree-sitter', 'tree-sitter-bash']) {
@@ -73,7 +82,7 @@ else
   fi
 fi
 
-if [ "$needs_install" -eq 0 ] && ! { parser_assets_ready && claude_code_assets_ready; } >/dev/null 2>&1; then
+if [ "$needs_install" -eq 0 ] && ! { parser_assets_ready "$PACKAGE_LOCK" && claude_code_assets_ready; } >/dev/null 2>&1; then
   needs_install=1
 fi
 
