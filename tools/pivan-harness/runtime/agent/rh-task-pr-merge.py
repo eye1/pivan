@@ -16,7 +16,9 @@ def main(argv=None):
         prog="pivan-harness task-pr-merge", allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Merge one PR after checking its exact head and required hosted CI, confirm the merge\n"
-                    "with GitHub, then fast-forward the primary checkout's base branch.\n\n"
+                    "with GitHub, then fast-forward the primary checkout's base branch.\n"
+                    "If the base moved past the head, first run the repository's .pivan/merge-checks\n"
+                    "on the merged result; a finding or conflict refuses the merge.\n\n"
                     "  pivan-harness task-pr-merge --repo \"$PIVAN_SOURCE_WORKTREE\" --pr 123 \\\n"
                     "      --head <full-sha> --squash\n\n"
                     "Prints JSON. Exit 0 merged and synced (or sync skipped); 1 not merged (inspect the\n"
