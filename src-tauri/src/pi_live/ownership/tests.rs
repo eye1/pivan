@@ -1,6 +1,11 @@
 use super::*;
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::process::Stdio;
 use std::sync::Barrier;
+use std::time::Duration;
 
 #[test]
 fn aliases_and_tasks_refuse_without_touching_transcript_then_release() {
@@ -29,6 +34,47 @@ fn aliases_and_tasks_refuse_without_touching_transcript_then_release() {
     drop(owner);
     other.transcript(&alias).unwrap();
     other.task(tmp.path()).unwrap();
+}
+
+#[test]
+fn reopen_succeeds_while_a_starting_process_still_holds_the_released_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("locks");
+    let path = tmp.path().join("session.jsonl");
+    let owner = Ownership::acquire(&root, "owner").unwrap();
+    owner.transcript(&path).unwrap();
+    let (mut test_end, child_end) = UnixStream::pair().unwrap();
+    let limit = Some(Duration::from_secs(5));
+    test_end.set_read_timeout(limit).unwrap();
+    child_end.set_read_timeout(limit).unwrap();
+    let fd = child_end.as_raw_fd();
+    let mut command = Command::new("/usr/bin/true");
+    unsafe {
+        command.pre_exec(move || {
+            let mut byte = 0u8;
+            let pointer = std::ptr::from_mut(&mut byte);
+            if libc::write(fd, pointer.cast(), 1) == 1 && libc::read(fd, pointer.cast(), 1) == 1 {
+                return Ok(());
+            }
+            Err(std::io::Error::last_os_error())
+        });
+    }
+    let starting = std::thread::spawn(move || {
+        let status = command.status();
+        drop(child_end);
+        status
+    });
+    test_end.read_exact(&mut [0]).unwrap();
+    drop(owner);
+    let exec = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        test_end.write_all(&[0]).unwrap();
+    });
+    let reopened = Ownership::acquire(&root, "reopened").unwrap();
+    let admission = reopened.transcript(&path);
+    exec.join().unwrap();
+    assert!(starting.join().unwrap().unwrap().success());
+    admission.unwrap();
 }
 
 #[test]
