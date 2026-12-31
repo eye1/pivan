@@ -206,7 +206,7 @@
   flex: 0 0 auto;
 }
 
-.new-pi-session-mode-dialog > .modal-help-text {
+.new-pi-session-mode-dialog > .modal-help-text:not(.manual-pi-session-overrides-help) {
   display: none;
 }
 
