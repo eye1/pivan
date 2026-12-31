@@ -97,10 +97,11 @@ it.each(["checklist edit", "harness reminder"])("restarts on a %s", async (reset
 });
 
 it("uses the tick's time even when a compound shell command finishes later", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
   const worker = fixture();
   writeFileSync(worker.checklist, "updated while the command was running");
   const tickedAt = Number(lstatSync(worker.checklist, { bigint: true }).ctimeNs / 1_000_000n);
-  vi.spyOn(Date, "now").mockReturnValue(tickedAt + 5000);
+  clock.mockReturnValue(tickedAt + 5000);
   probe.mockResolvedValue({ stdout: "", stderr: "" });
   await worker.result();
   worker.turns(15);
