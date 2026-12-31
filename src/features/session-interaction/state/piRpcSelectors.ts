@@ -24,10 +24,6 @@ export function selectPiResponseMeasurementForSession(state: RootState, sessionI
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
 }
 
-export function selectPiSessionTimingForSession(state: RootState, sessionId: string | null) {
-  return sessionId ? (state.piRpc.sessions[sessionId]?.sessionTiming ?? null) : null;
-}
-
 export function selectTimingPresentationInput(
   state: RootState,
   id: string,
@@ -35,7 +31,7 @@ export function selectTimingPresentationInput(
   const session = state.piRpc.sessions[id];
   return {
     activityRange: session?.activityRange,
-    timing: selectPiSessionTimingForSession(state, id),
+    timing: session?.sessionTiming ?? null,
     measurement: session?.responseMeasurement?.measurement,
     identity: JSON.stringify([
       id,

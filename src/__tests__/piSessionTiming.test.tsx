@@ -34,7 +34,7 @@ import {
   activityLoaded,
   responseMeasurementReceived,
 } from "../features/session-interaction/state/piRpcSlice";
-import { selectPiSessionTimingForSession } from "../features/session-interaction/state/piRpcSelectors";
+import { selectTimingPresentationInput } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 import { TIMING_DISPLAY_MIN_MS } from "../features/cockpit/domain/timingDisplay";
 import { formatSessionElapsedMs } from "../shared/piSessionStatus";
@@ -55,13 +55,14 @@ function session() {
   const store = createTestStore();
   store.dispatch(sessionConnecting("a"));
   store.dispatch(sessionConnected("a"));
+  const timing = () => selectTimingPresentationInput(store.getState(), "a").timing;
   return {
     store,
     at: (time: number) => {
       now = time;
     },
-    timing: () => selectPiSessionTimingForSession(store.getState(), "a"),
-    totals: () => projectSessionTiming(selectPiSessionTimingForSession(store.getState(), "a"), now),
+    timing,
+    totals: () => projectSessionTiming(timing(), now),
   };
 }
 
@@ -469,7 +470,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(sessionConnected("b"));
     at(7000);
     store.dispatch(turnRunning("b"));
-    expect(selectPiSessionTimingForSession(store.getState(), "b")?.totals.idle).toBe(0);
+    expect(selectTimingPresentationInput(store.getState(), "b").timing?.totals.idle).toBe(0);
     store.dispatch(turnRunning("a"));
     expect(totals()?.idle).toBe(5000);
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/one" }));
@@ -546,8 +547,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnRunning("b"));
     store.dispatch(responsePhaseChanged({ sessionId: "b", phase: "started" }));
     expect(timing()?.phase).toBe("model");
-    expect(selectPiSessionTimingForSession(store.getState(), "b")?.phase).toBe("model");
-    expect(selectPiSessionTimingForSession(store.getState(), null)).toBeNull();
+    expect(selectTimingPresentationInput(store.getState(), "b").timing?.phase).toBe("model");
     expect(
       piRpcSlice.reducer(undefined, sessionConnecting("history")).sessions.history.sessionTiming,
     ).toBeUndefined();
