@@ -64,7 +64,7 @@ Report source, worktree and CI facts, and whether any task-owned processes are k
    pivan-harness task-finalize <task-path> --close-authorized [--judgment "<concise completion judgment>"] [--next-action "<what remains>"]
    ```
 
-   To cancel with explicit close authority, use `pivan-harness task-finalize <task-path> --cancel --close-authorized --judgment "<why>"` when capabilities include `cancel`. Leave the checklist status to the command. Cancellation withdraws work, not delivery; it does not unblock dependents or advance a successor. If the capability is missing, report it; do not hand-edit a terminal status.
+   To cancel with explicit close authority, use `pivan-harness task-finalize <task-path> --cancel --close-authorized --judgment "<why>"` when capabilities include `cancel`. Leave the checklist and Kanban close to the finalizer; do not move the card into Cancelled. Cancellation does not unblock dependents or advance a successor. Report any scheduled cleanup exposure or unknowns the command prints; these are informational. If the capability is missing, report it; do not hand-edit a terminal status.
 
    For a Kanban task, when `--capabilities` advertises `nextAction`, pass what genuinely remains: `--next-action "Nothing remains."` or the specific obligation the operator accepted as unfinished. Omit the option for non-Kanban tasks. For later corrections, use `kanban-transition --bookkeeping`.
 

@@ -95,6 +95,19 @@ def test_merge_pending_marks_only_pending_feature_requests(phase, expected):
         assert target == Transition("Coding", "Runner merge pending", "running")
 
 
+@pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Done", "Cancelled"])
+def test_only_finalizer_moves_a_task_into_cancelled(lane):
+    metadata = record(lane)
+    fields = {"lane": "Cancelled", "substate": "Cancelled", "run_state": "idle"}
+    if lane == "Cancelled":
+        assert apply(metadata, None, **fields).lane == "Cancelled"
+    else:
+        before = deepcopy(metadata)
+        with pytest.raises(TransitionRefusal, match="task-finalize <task> --cancel"):
+            apply(metadata, None, **fields)
+        assert metadata == before
+
+
 def test_same_lane_stage_preserves_independent_safeguards():
     metadata = record("QA")
     before = deepcopy(metadata)

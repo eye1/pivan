@@ -27,10 +27,9 @@ ERRORS = (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError
 
 
 class Budget:
-    def __init__(self, retention, app_pid=None, parent_stream=None):
+    def __init__(self, retention, app_pid=None, parent_stream=None, *, deadline=None):
         self.retention, self.app_pid, self.parent_stream = retention, app_pid, parent_stream
-        self.deadline = None
-        self.candidate_deadline = None
+        self.deadline = self.candidate_deadline = deadline
         self.contexts = {}
         self.plans = {}
 
@@ -131,7 +130,7 @@ def repository(budget, name, root):
     return primary, origin[0], provider, [path_identity(primary), str(common), path_identity(common)]
 
 
-def catalog(root, retention, cache=None):
+def catalog(root, retention):
     from task_retention_worktrees import PlanningClaims
     claims = getattr(retention, "claims", None)
     if claims is None:

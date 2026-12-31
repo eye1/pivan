@@ -448,6 +448,7 @@ checked boxes, PR state or worker success. To withdraw work, use
 Cancellation writes checklist and Kanban Cancelled, syncs summaries and releases the lock.
 It does not unblock dependents, acknowledge a successor or enroll PR monitoring;
 `--cancel` cannot be combined with `--resolve-closure` or `--pr-json`.
+After recording cancellation, `--cancel` reports uncommitted files and commits not found on live origin branches in worktrees due for removal. It also reports open PRs backed by origin branches due for deletion. Each observed risk shows when that resource becomes eligible under the [configured retention periods](../task-scratch.md#current-closure-policy). This is a bounded, read-only advisory, not a deletion promise: unavailable checks say `unknown`, and no advisory result changes cancellation or its exit code. For the task's planned resource rows, see [retention inspection](../task-scratch.md#bounds-reports-and-inspection).
 Neither close mode converts one terminal outcome to the other. It preserves original observations.
 On a Kanban close it clears `ownerSession`. For an active dispatcher state it retains the prior scheduler once in `historicalExecutionEvidence`
 and sets only `scheduler.runState` to `idle`; other scheduler states are unchanged.

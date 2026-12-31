@@ -167,7 +167,10 @@ Serial and cancellable: 30 s local planning, rotating 64-live-origin window, 240
 ```bash
 # Read-only: no clocks, journals, config/ref writes or cleanup.
 pivan-harness task-retention inspect
+pivan-harness task-retention inspect --task epics/E0005-example/T0123-example
 ```
+
+`--task` takes one exact canonical task directory in the selected workspace. It shows every row attributed to that task by the existing discovery pass, without the workspace report's display limit. It does not change planning bounds, eligibility or safeguards; an absent row does not prove a resource is absent.
 
 Only app `retention.sweep` cleans; no CLI apply, arbitrary delete paths or clock overrides. [App operations](app-operations.md#wire-contract-v1) owns wire shape/parent settlement. Legacy clock fields stay readable but not authoritative; existing schema-v1 records are not rewritten. Exact started/residual and `originBranchEffects` journals and the latest 200 reports distinguish deleted, retained, skipped, failed, cancelled and already absent, with fixed `nextSweepSeconds: 3600`. Corrupt, unavailable or over-bound ledgers are preserved for reconciliation.
 

@@ -338,6 +338,8 @@ def resolve_transition(metadata: dict[str, Any], request: TransitionRequest,
     previous_lane = metadata["currentLane"]
     if request.phase in OPERATIONAL_PHASES:
         transition = Transition(previous_lane, transition.substate, transition.run_state)
+    if transition is not None and transition.lane == "Cancelled" and previous_lane != "Cancelled":
+        raise TransitionRefusal("Use pivan-harness task-finalize <task> --cancel --close-authorized to record cancellation and its close time.")
     at = canonical_timestamp(request.timestamp)
     if request.bookkeeping:
         if (request.lane is not None and request.lane != previous_lane) or (
