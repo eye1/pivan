@@ -41,10 +41,11 @@ export type ProtectedContext = {
   cwd: string;
   literals?: Record<string, string>;
   observeFilesystem?: boolean;
+  homes?: string[];
 };
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 function homes(context: ProtectedContext): string[] {
-  if (!context.home) return [];
+  if (context.homes || !context.home) return context.homes || [];
   const literal = posix.normalize(context.home);
   if (context.observeFilesystem === false) return [literal];
   try {
@@ -53,12 +54,14 @@ function homes(context: ProtectedContext): string[] {
     return [literal];
   }
 }
+export const withHomes = (context: ProtectedContext) => ({ ...context, homes: homes(context) });
 const fold = (path: string) => path.toLowerCase();
 function protectedLabel(path: string, context: ProtectedContext): string | undefined {
-  const normalized = posix.normalize(path);
+  const normalized = posix.normalize(path),
+    folded = fold(normalized);
   for (const home of homes(context))
     for (const suffix of protectedHomeSuffixes)
-      if (within(fold(normalized), fold(`${home}/${suffix}`))) return `home/${suffix}`;
+      if (within(folded, fold(`${home}/${suffix}`))) return `home/${suffix}`;
   if (/^\/Volumes\/[^/]+(?:\/|$)/.test(normalized)) return "external volume";
   const user = normalized.match(/^\/Users\/[^/]+/);
   if (user && !homes(context).some((home) => within(fold(home), fold(user[0]))))
