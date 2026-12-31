@@ -6,6 +6,8 @@ SHA = re.compile(r"[0-9a-f]{40}")
 MERGE_STATES = ("BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UNKNOWN", "UNSTABLE")
 CONFIRMED = {"merged", "already-merged"}
 SYNCED = {"updated", "already-current", "skipped-by-option"}
+BLOCKING_RESULTS = {"failed", "conflict"}
+OUTPUT_LIMIT = 4000
 
 
 class Refusal(RuntimeError):
@@ -108,6 +110,25 @@ def fetch_receipt(lines):
     if len(receipt) != 4 or receipt[3] != "FETCH_HEAD" or not SHA.fullmatch(receipt[2]):
         raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
     return receipt[2]
+
+
+def entry_status(code):
+    if code == 0:
+        return "passed"
+    return "incomplete" if code == 3 or code < 0 or code in (126, 127) else "failed"
+
+
+def not_run_lines(stdout, entry, code):
+    lines = [line[:400] for line in stdout.splitlines() if line.strip()] if code == 3 else []
+    return lines[:20] or [f"{entry} did not run completely (status {code})"]
+
+
+def merged_result_refusal(check, base):
+    subject = f"the merged result with {base} {check['base'][:12]}"
+    problem = (f"{subject} has merge conflicts in" if check["status"] == "conflict"
+               else f"{subject} fails its checks")
+    return (f"{problem}; no merge was requested.\n{check['output']}\nNext: sync with the base "
+            "(pivan-harness task-base-sync <task>), fix, push, wait for CI, then merge the new head.")
 
 
 def recorded_ci(evidence):
