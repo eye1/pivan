@@ -1974,6 +1974,10 @@
   cursor: not-allowed;
 }
 
+.pi-input-textarea[data-ended]:disabled {
+  opacity: 1;
+}
+
 .pi-input-textarea::placeholder {
   color: var(--text-muted);
 }

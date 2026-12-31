@@ -41,6 +41,7 @@ describe("saved display types", () => {
           path: "/h/review.jsonl",
           role: "reviewer",
           status: "running",
+          ended: false,
           taskPath: "/task",
           runId: null,
         },

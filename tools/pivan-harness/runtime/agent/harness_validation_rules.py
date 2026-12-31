@@ -94,7 +94,7 @@ def created_at_diagnostics(latest, content, is_valid_created_at):
         return [
             f"{latest}: missing **Created at:** metadata for root non-cancelled task checklist; "
             "add `**Created at:** YYYY-MM-DDTHH:MM:SSZ` under the status metadata "
-            "or mark the task `❌ Cancelled` when it is intentionally cancelled"
+            "or use `task-finalize --cancel` when cancellation is authorized"
         ]
 
     created_at = created_at_match.group(1).strip()

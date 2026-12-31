@@ -12,7 +12,7 @@ def status(text):
     values = re.findall(STATUS, text, re.M)
     if len(values) != 1:
         raise ValueError("lifecycle conflict: ambiguous checklist status; repair canonical status through its owner")
-    return values[0]
+    return values[0].strip()
 
 
 def fact(text):
@@ -47,8 +47,7 @@ def record(text, closure=None):
 
 
 def closing(text, new_text):
-    if status(text) in TERMINAL:
-        fact(text)
+    if status(text) in TERMINAL and fact(text) is not None:
         return new_text
     return record(new_text)
 

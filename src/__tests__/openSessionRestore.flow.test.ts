@@ -302,6 +302,7 @@ describe("restoring remembered sessions on app launch", () => {
       path: live.path,
       role: "other",
       status: "idle",
+      ended: false,
       taskPath: null,
       runId: null,
     };

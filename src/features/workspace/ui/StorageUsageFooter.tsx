@@ -38,10 +38,14 @@ const REASONS: Record<string, string> = {
 };
 
 function formatAllocated(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${units[index]}`;
+  const units = ["B", "kB", "MB", "GB", "TB", "PB"];
+  let index = 0;
+  let scale = 1;
+  while (index < units.length - 1 && bytes >= scale * 1000) {
+    index += 1;
+    scale *= 1000;
+  }
+  return `${(bytes / scale).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${units[index]}`;
 }
 
 export function StorageUsageFooter() {

@@ -23,17 +23,20 @@ def test_prior_completion(text, expected):
     assert rules.prior_completion(text.encode() if text else None) == expected
 
 
-@pytest.mark.parametrize("source,closed", [
-    pytest.param("## Status: 🟡 In progress\n", "## Status: ✅ Done\n", id="heading"),
-    pytest.param("**Status:** 🟡 In progress\n", "**Status:** ✅ Done\n", id="legacy"),
-    pytest.param("# Unsupported\n", None, id="missing-status"),
+@pytest.mark.parametrize("source,cancel,closed", [
+    pytest.param("## Status: 🟡 In progress\n", False, "## Status: ✅ Done\n", id="heading"),
+    pytest.param("**Status:** 🟡 In progress\n", False, "**Status:** ✅ Done\n", id="legacy"),
+    pytest.param("## Status: 🟡 In progress\n", True, "## Status: ❌ Cancelled\n", id="cancel"),
+    pytest.param("## Status: ✅ Done\n", True, None, id="no-cancel-done"),
+    pytest.param("## Status: ❌ Cancelled\n", False, None, id="no-complete-cancelled"),
+    pytest.param("# Unsupported\n", False, None, id="missing-status"),
 ])
-def test_checklist_status(source, closed):
+def test_checklist_status(source, cancel, closed):
     if closed is None:
         with pytest.raises(rules.FinalizeError):
-            rules.checklist_done_status(source, "checklist.md")
+            rules.checklist_terminal_status(source, "checklist.md", cancel=cancel)
     else:
-        assert rules.checklist_done_status(source, "checklist.md") == closed
+        assert rules.checklist_terminal_status(source, "checklist.md", cancel=cancel) == closed
 
 
 @pytest.mark.parametrize("suffix,spacing", [
@@ -47,7 +50,7 @@ def test_checklist_status(source, closed):
 @pytest.mark.parametrize("judgment,normalized", [(None, ""), ("Accepted   despite\n  pending work", " Judgment: Accepted despite pending work")])
 def test_attribution_preserves_notes_bytes_and_placement(suffix, spacing, judgment, normalized):
     original = "## Status: 🟡 In progress\n\n### Phase 1 — Fixture" + suffix
-    closed = rules.checklist_done_status(original, "checklist.md")
+    closed = rules.checklist_terminal_status(original, "checklist.md")
     stamped = rules.checklist_attribution(original, closed, "tester", judgment)
     assert stamped == f"{closed}{spacing}Task completion accepted by tester.{normalized}\n"
     assert stamped.count("## Notes\n") == 1

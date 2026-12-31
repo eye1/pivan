@@ -59,6 +59,7 @@ import { PiHarnessTranscript } from "./PiHarnessTranscript";
 import { MessageLikesContext } from "./MessageLikeButton";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiHarnessInputBar } from "./PiHarnessInputBar";
+import { endedSessionNotice } from "../domain/endedSessionNotice";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
 import { PiHarnessStatusBar } from "./PiHarnessStatusBar";
 import { PiAuthDialog } from "./PiAuthDialog";
@@ -320,6 +321,8 @@ export function PiHarnessPanel({
   );
   const error = sessionState?.connectionErrorSeen ? null : (sessionState?.error ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const endedNotice =
+    status === "ended" ? endedSessionNotice(workspaceSummary, inspectionSessionPath) : undefined;
   const workspaceRoot = workspaceSummary?.root ?? null;
   const cockpitTaskArtifacts = useAppSelector((s: RootState) =>
     cockpitSessionId === undefined || cockpitSessionId === null
@@ -713,7 +716,7 @@ export function PiHarnessPanel({
         acRef={acRef}
         inputText={inputText}
         isConnected={isConnected}
-        ended={status === "ended"}
+        endedNotice={endedNotice}
         isRunning={isRunning}
         isCompacting={isCompacting}
         showAutocomplete={showAutocomplete}

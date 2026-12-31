@@ -125,7 +125,7 @@ def test_done_bookkeeping_rejects_redirected_components(completion_task, redirec
 
 def test_race_after_lifecycle_write_is_reported_as_partial(completion_task, monkeypatch):
     _, task = completion_task
-    write = mod.set_checklist_done
+    write = mod.set_checklist_closed
     concurrent = None
 
     def race(path, **kwargs):
@@ -138,7 +138,7 @@ def test_race_after_lifecycle_write_is_reported_as_partial(completion_task, monk
         concurrent = target.read_bytes()
         return changed
 
-    monkeypatch.setattr(mod, "set_checklist_done", race)
+    monkeypatch.setattr(mod, "set_checklist_closed", race)
     result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
     assert result.outcome == "finalized-partial" and result.lifecycle_persisted
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()

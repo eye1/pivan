@@ -835,7 +835,7 @@ function screenshots(now: number): TaskScreenshot[] {
 
 function storage(now: number): StorageUsageSnapshot {
   const category = (gb: number) => ({
-    allocatedBytes: Math.round(gb * 1024 ** 3),
+    allocatedBytes: Math.round(gb * 1000 ** 3),
     status: "complete" as const,
     issues: 0,
     observedAt: now,
