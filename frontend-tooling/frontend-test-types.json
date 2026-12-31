@@ -640,8 +640,8 @@
     "src/__tests__/schedulerObservations.test.ts": 13145,
     "src/__tests__/serviceInvokeWrappers.test.ts": 23297,
     "src/__tests__/sessionRestore.test.ts": {
-      "bytes": 15447,
-      "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history A duty session is never remembered for restore on launch."
+      "bytes": 16201,
+      "reason": "Prove a finished session keeps its task identity across reopen without transferring it to a switched history A duty session is never remembered for restore on launch. An ended tab never overrides the other tab of the same history, in either tab order."
     },
     "src/__tests__/sessionShellLifetime.test.ts": 4747,
     "src/__tests__/sessionTimingService.test.ts": 1046,

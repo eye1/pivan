@@ -7,7 +7,9 @@ import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import {
   sessionConnecting,
   sessionConnected,
+  sessionPathUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
+import { endedSessionNotice } from "../features/session-interaction/domain/endedSessionNotice";
 import { sessionStatusEvents } from "../features/session-interaction/state/panelSessionStatus";
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
 import { renderWithProviders } from "./test-utils";
@@ -53,6 +55,7 @@ it("offers Resume once a failed worker is reported gone, with its tab still open
   store.dispatch(workspaceLoaded(makePivanWorkspaceWithTasks([task])));
   store.dispatch(sessionConnecting("worker"));
   store.dispatch(sessionConnected("worker"));
+  store.dispatch(sessionPathUpdated({ sessionId: "worker", sessionPath: "/fixture/worker.jsonl" }));
   store.dispatch(
     piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "worker", label: "dead-worker" }),
   );
@@ -84,4 +87,13 @@ it("offers Resume once a failed worker is reported gone, with its tab still open
   expect(await screen.findByRole("button", { name: "Resume task" })).toBeEnabled();
   fireEvent.click(within(screen.getByTestId("kanban-card")).getByText("Details"));
   expect(screen.getByRole("button", { name: "Resume task run" })).toBeEnabled();
+  const notice = () =>
+    endedSessionNotice(store.getState().workspace.summary, "/fixture/worker.jsonl");
+  expect(notice()).toBe("Session ended. Use Resume task.");
+  act(() => {
+    store.dispatch(
+      workspaceLoaded(makePivanWorkspaceWithTasks([{ ...task, statusText: "✅ Done" }])),
+    );
+  });
+  expect(notice()).toBe("Session ended. Use Resume existing session.");
 });

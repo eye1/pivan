@@ -27,6 +27,16 @@ describe("open Resume session identity", () => {
     },
   );
 
+  it("does not reserve a history whose only open tab has ended", () => {
+    const tabs = [
+      { sessionId: "old", resumeSessionPath: "/one.jsonl" },
+      { sessionId: "new", resumeSessionPath: "/one.jsonl" },
+    ];
+    const ended = { activeSessionPath: "/one.jsonl", ended: true };
+    expect(openResumeSessionPaths(tabs.slice(0, 1), { old: ended }).size).toBe(0);
+    expect([...openResumeSessionPaths(tabs, { old: ended })]).toEqual(["/one.jsonl"]);
+  });
+
   it("preserves a pending target through registration but prefers current history after a switch", () => {
     const tabs = mergePiSessionTabs(
       [{ sessionId: "rpc", cockpitSessionId: 1 }],

@@ -1,10 +1,10 @@
 # Clarification questions
 
-When clarification is needed, put any background, findings, comparisons, trade-offs, recommendation or stop orientation in Markdown above one fenced `json` decision block. Then stop and wait. Link files for review from the prose, prompt or option description. Ask only when needed. The format does not change ask, stop, continue, approval or confirmation rules.
+Ask only when needed. Put background, findings, comparisons, trade-offs, recommendations or stop orientation in Markdown above one fenced `json` decision block. Then stop and wait. Link review files from the prose, prompt or option description. Ask, stop, continue, approval and confirmation rules still apply.
 
 ## Quick replies
 
-Use `pivan-replies` for one question in prose with two to four obvious answers. End replies that invite a typed choice with these buttons; ask and stop rules still apply. Explain choices above. Label each with its decision in about one to four words, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target (“Delete branch”). Labels cannot start with `/`. Buttons send only their label as plain text; typing still works.
+End every reply that invites a typed choice with `pivan-replies` buttons. Use one to four: one to confirm a single action (“Docker is running” after starting Docker), two or more for one question in prose with obvious answers. Explain above. Label the action or result in about one to four words, not “Yes” or “Option 2”. For hard-to-undo actions, name the action and target (“Delete branch”). No `/` prefix. Buttons send only their label as plain text; typing still works.
 
 ```json
 {"type": "pivan-replies", "replies": ["Shorten intro", "Remove intro"]}
@@ -14,7 +14,7 @@ Use `pivan-replies` for one question in prose with two to four obvious answers. 
 
 Use `pivan-questionnaire` for several questions, multi-select, a free-text field, options that need explaining, or any flow that prescribes a questionnaire. Never use both types in one reply. For a questionnaire, omit the Markdown preamble when a brief standalone question needs no extra context. Give the form a brief requirement-summary title and use concrete options plus Other for free text. A single clarification using this form is an ordinary questionnaire, not a confirmation.
 
-When the operator needs to run a Terminal command, state the action in ordinary chat, give the exact command in a standalone fenced code block, and say what to report back. If a separate decision is needed, offer quick replies or a questionnaire as above for the decision, not for the command or its steps.
+For a Terminal command the operator must run, state the action in chat, give the exact command in its own fenced code block, and say what to report back. One button may confirm they ran it; never put the command or its steps in a button or form. Use quick replies or a questionnaire for a separate decision.
 
 Keep the block brief and scannable, with one short, direct decision prompt per question. When there is no Markdown preamble above, let the title or first prompt briefly name the task or session and why the answer blocks progress, so a reader arriving from other work can orient; this anchor is not repeated background. When Markdown above already provides that context, do not repeat the prose inside a prompt or option description. Use short, specific option labels; omit repeated background and implementation/runbook paragraphs. Add a one-line description only for a distinguishing consequence, never multi-line analysis. Keep necessary scope, safety and uncertainty clear in plain language (above when context is needed), never hidden for brevity.
 

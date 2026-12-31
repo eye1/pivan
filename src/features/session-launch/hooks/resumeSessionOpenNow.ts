@@ -2,11 +2,7 @@ import type { RootState } from "../../../store/store";
 import { resumePathForTab } from "../domain/resumeAvailability";
 import { mergePiSessionTabs, type PiSessionTabInfo } from "../domain/shellModel";
 
-export function findResumeSessionOpenNow(
-  state: RootState,
-  localTabs: readonly PiSessionTabInfo[],
-  path: string,
-): string | undefined {
+function tabsOpenNow(state: RootState, localTabs: readonly PiSessionTabInfo[], path: string) {
   const registered = state.harness.piRpcSessionIds.flatMap((cockpitSessionId) => {
     const sessionId = state.harness.piRpcSessionIdByCockpitId[cockpitSessionId];
     return sessionId ? [{ sessionId, cockpitSessionId }] : [];
@@ -15,9 +11,18 @@ export function findResumeSessionOpenNow(
     (tab) =>
       tab.cockpitSessionId === null || state.harness.piRpcSessionIds.includes(tab.cockpitSessionId),
   );
-  return mergePiSessionTabs(registered, local).find(
+  return mergePiSessionTabs(registered, local).filter(
     (tab) => resumePathForTab(tab, state.piRpc.sessions[tab.sessionId]?.activeSessionPath) === path,
-  )?.sessionId;
+  );
+}
+
+export function findResumeSessionOpenNow(
+  state: RootState,
+  localTabs: readonly PiSessionTabInfo[],
+  path: string,
+): string | undefined {
+  const open = tabsOpenNow(state, localTabs, path);
+  return (open.find((tab) => !state.piRpc.sessions[tab.sessionId]?.ended) ?? open[0])?.sessionId;
 }
 
 export function isResumeSessionOpenNow(
@@ -25,5 +30,7 @@ export function isResumeSessionOpenNow(
   localTabs: readonly PiSessionTabInfo[],
   path: string,
 ): boolean {
-  return findResumeSessionOpenNow(state, localTabs, path) !== undefined;
+  return tabsOpenNow(state, localTabs, path).some(
+    (tab) => !state.piRpc.sessions[tab.sessionId]?.ended,
+  );
 }

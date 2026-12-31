@@ -192,9 +192,15 @@ def rpc():
         persist({"type": "message", "message": user})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
-        if message in {"quick-replies", "quick-replies-backlog", "Shorten the section without removing examples", "Use different wording"}:
+        if message in {
+            "quick-reply-single", "Docker is running", "quick-replies", "quick-replies-backlog",
+            "Shorten the section without removing examples", "Use different wording",
+        }:
             text = "The fixture received the reply."
-            if message.startswith("quick-replies"):
+            if message == "quick-reply-single":
+                block = {"type": "pivan-replies", "replies": ["Docker is running"]}
+                text = f"Start Docker and tell me when it’s running.\n\n```json\n{json.dumps(block)}\n```"
+            elif message.startswith("quick-replies"):
                 block = {"type": "pivan-replies", "replies": [
                     "Shorten the section without removing examples",
                     "Remove the section and its examples",

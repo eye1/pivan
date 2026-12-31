@@ -83,11 +83,11 @@ def incomplete_rows(items):
 
 def human_bytes(value):
     size = float(value)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
+    for unit in ("B", "kB", "MB", "GB"):
+        if size < 1000:
             return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{value} B"
+        size /= 1000
+    return f"{size:.1f} TB"
 
 
 def age(seconds):

@@ -9,6 +9,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { shallowEqual } from "react-redux";
 import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { EmptyState } from "../../../sharedComponents";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
@@ -23,6 +24,7 @@ import {
   type PiSessionTabView,
 } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
+import { endedTabsContinuedElsewhere } from "../domain/resumeAvailability";
 import type { PinnedResumeState, PinnedSession } from "../domain/pinnedSessions";
 import { useOpenSessionPins, usePinnedSessionGroups } from "../hooks/usePinnedSessions";
 import { SessionPinButton } from "./SessionPinButton";
@@ -62,6 +64,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   showLatest,
   draft,
   questionnaireDrafts,
+  continuesElsewhere,
   actions,
 }: {
   tab: PiSessionTabView;
@@ -73,6 +76,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
   showLatest?: number;
   draft: string;
   questionnaireDrafts: QuestionnaireDraftsByInstance;
+  continuesElsewhere: boolean;
   actions: HarnessActions;
 }) {
   const id = tab.sessionId;
@@ -107,6 +111,7 @@ const PiSessionHarness = memo(function PiSessionHarness({
         retainTranscript={retainTranscript}
         transcriptDocked={transcriptDocked}
         copyAssistantReply={copyAssistantReply}
+        continuesElsewhere={continuesElsewhere}
       />
     </div>
   );
@@ -173,6 +178,11 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
     setRecent({ active: effectiveActivePiSessionId, previous });
   }
 
+  const continuedTabs = useAppSelector(
+    (state) => endedTabsContinuedElsewhere(tabs, state.piRpc.sessions),
+    shallowEqual,
+  );
+
   const stableHarnessOrder = useMemo(
     () =>
       [...tabs].sort((a, b) =>
@@ -199,6 +209,7 @@ export const PiSessionHarnessStack = memo(function PiSessionHarnessStack({
             }
             draft={inputDraftsBySessionId[tab.sessionId] ?? ""}
             questionnaireDrafts={questionnaireDraftsBySessionId[tab.sessionId] ?? EMPTY_DRAFTS}
+            continuesElsewhere={continuedTabs.includes(tab.sessionId)}
             actions={actions}
           />
         );

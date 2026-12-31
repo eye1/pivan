@@ -310,6 +310,7 @@ describe("AI session panel presentation and mounted lifetimes", () => {
     const tab = openSessions().getByRole("tab", { selected: true });
     const statusText = () => document.querySelector(".pi-session.active .pi-status-text");
     const failure = actions.sessionError({ sessionId: sid, message: "failure" });
+    const endedNotice = "Session ended. Use Resume existing session.";
     for (const [action, label, placeholder] of [
       [null, "connecting", "Connecting..."],
       [failure, "error", "Connecting..."],
@@ -317,8 +318,8 @@ describe("AI session panel presentation and mounted lifetimes", () => {
       [actions.turnRunning(sid), "running", "Enter to queue · Option+Enter to steer"],
       [actions.turnIdle(sid), "idle", "Type a message for pi..."],
       [failure, "error", "Type a message for pi..."],
-      [actions.sessionDisconnected(sid), "ended", "Session ended"],
-      [failure, "ended", "Session ended"],
+      [actions.sessionDisconnected(sid), "ended", endedNotice],
+      [failure, "ended", endedNotice],
       [actions.sessionConnecting(sid), "connecting", "Connecting..."],
     ] as const) {
       if (action) act(() => store.dispatch(action));
@@ -328,6 +329,47 @@ describe("AI session panel presentation and mounted lifetimes", () => {
       if (label === "ended")
         expect(document.querySelector(".pi-error-banner")).toHaveTextContent("failure");
     }
+  });
+
+  it("says an ended conversation continues in another tab only while that tab holds it", async () => {
+    const { store } = renderPiSessionPanel();
+    registerRows(store, [taskRow]);
+    const ended = taskRow.rpcSessionId;
+    const actions = piRpcSlice.actions;
+    const sessionPath = "/fixture/worker.jsonl";
+    const open = (sessionId: string) => {
+      store.dispatch(actions.sessionConnecting(sessionId));
+      store.dispatch(actions.sessionPathUpdated({ sessionId, sessionPath }));
+      store.dispatch(actions.sessionConnected(sessionId));
+    };
+    act(() => open(ended));
+    const textarea = await waitForActivePiTextarea();
+    act(() => {
+      store.dispatch(actions.sessionDisconnected(ended));
+    });
+    const wayBack = "Session ended. Use Resume existing session.";
+    const elsewhere = "Session ended. It continues in another tab.";
+    expect(textarea).toHaveAttribute("placeholder", wayBack);
+
+    act(() => {
+      open("resumed");
+      store.dispatch(
+        piRpcSessionRegistered({ cockpitSessionId: 99, rpcSessionId: "resumed", label: "Resumed" }),
+      );
+    });
+    expect(textarea).toHaveAttribute("placeholder", elsewhere);
+
+    act(() => {
+      store.dispatch(actions.sessionDisconnected("resumed"));
+    });
+    expect(textarea).toHaveAttribute("placeholder", wayBack);
+
+    act(() => open("resumed"));
+    expect(textarea).toHaveAttribute("placeholder", elsewhere);
+    act(() => {
+      store.dispatch(harnessSlice.actions.piRpcSessionUnregistered(99));
+    });
+    expect(textarea).toHaveAttribute("placeholder", wayBack);
   });
 
   it("disables the composer while selected history is restoring", async () => {
