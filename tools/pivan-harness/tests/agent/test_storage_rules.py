@@ -120,12 +120,22 @@ def test_summary_gain_top_and_counts(pin, expected_gain):
     assert "shared" not in scratch["candidates"][0]
 
 
-def test_render_marks_lower_bounds():
-    item = summary_row("/out", 2048, complete=False)
+@pytest.mark.parametrize("allocated_bytes, size", [
+    (0, "0 B"),
+    (999, "999 B"),
+    (1_000, "1.0 kB"),
+    (1_000_000, "1.0 MB"),
+    (40_000_000_000, "40.0 GB"),
+    (37 * 1024 ** 3, "39.7 GB"),
+    (1_000_000_000_000, "1.0 TB"),
+])
+def test_render_uses_decimal_units_and_marks_lower_bounds(allocated_bytes, size):
+    item = summary_row("/out", allocated_bytes, complete=False)
     categories = report.summarize([item], 1, ["otherScratch"], {"otherScratch": "Other scratches"})
-    result = report.render({"generatedAt": "timestamp", "elapsedSeconds": 0.1, "gainBytes": 2048,
+    result = report.render({"generatedAt": "timestamp", "elapsedSeconds": 0.1, "gainBytes": allocated_bytes,
                             "categories": categories, "closedUntrackedWorktrees": [], "incomplete": [item],
                             "notes": [], "allocatedBytesNote": "allocated", "excluded": "excluded"})
-    assert "Other scratches: 2.0 KB in 1 items, 1 candidates, gain 2.0 KB (lower bound)" in result
-    assert "2.0 KB+" in result
+    assert f"Potential gain: {size} " in result
+    assert f"Other scratches: {size} in 1 items, 1 candidates, gain {size} (lower bound)" in result
+    assert f"{size}+" in result
     assert "Incomplete measurements: 1 (sizes marked + are lower bounds)" in result

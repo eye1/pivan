@@ -142,7 +142,8 @@ virtualization the actual remaining height. Canonical row order is **Main repos*
 scratches**, **Other scratches**, **System temp (Pivan)**. Repos, worktrees and temp
 are app-wide; other rows are workspace-scoped. Sort measured bytes descending,
 including partial/retained/stale values; unknown follows zero and ties use canonical
-order. Bars scale linearly to the largest reading, not capacity; unknown is dashed.
+order. Sizes use decimal units (1 GB = 1,000,000,000 B), as in macOS Storage.
+Bars scale linearly to the largest reading, not capacity; unknown is dashed.
 Accessible diagnostics carry quality and reasons without visible quality/age labels
 or timestamp history. Pane interaction never starts scans.
 

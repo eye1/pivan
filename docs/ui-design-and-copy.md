@@ -11,7 +11,7 @@ checking the rendered result and its contrast) are in the bundled
 Read it first; this page adds only what is specific to Pivan.
 
 For example, an illustrative storage summary might show **Worktrees** and
-**29.3 GiB · Estimated**, with the optional tooltip “Estimated disk usage across
+**29.3 GB · Estimated**, with the optional tooltip “Estimated disk usage across
 configured worktrees.” Keep app-wide versus workspace scope visible wherever that
 changes interpretation. Expanded details should add useful existing specifics, not
 repeat allocated-block, reclaimability and sample-age explanations verbatim; deeper
