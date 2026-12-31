@@ -15,7 +15,8 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../features/git/state/gitSelectors";
-import { refreshActiveTab } from "../features/editor/commands";
+import { openFile, refreshActiveTab } from "../features/editor/commands";
+import { joinPath } from "../parsers/path-helpers";
 import { tabMarkdownModeChanged } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
@@ -45,6 +46,7 @@ import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { BackgroundTaskStartsIndicator } from "../features/kanban/ui/BackgroundTaskStartsIndicator";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
+import { openTaskByPath } from "../features/workspace/state/selectionThunks";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import {
   selectRemoteCiMonitorInFlight,
@@ -350,6 +352,13 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               snapshot={remoteCiMonitorSnapshot}
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
+              onOpenRepairTask={(taskPath) => {
+                hideKanbanBoard();
+                void dispatch(openTaskByPath({ taskPath }));
+                void dispatch(
+                  openFile({ path: joinPath(taskPath, "checklist.md"), source: "task-artifact" }),
+                );
+              }}
             />
             <BackgroundTaskStartsIndicator />
             <KeepAwakeButton />

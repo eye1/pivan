@@ -10,7 +10,7 @@ import tempfile
 
 import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
-from remote_ci_repair_rules import is_declined, is_retryable_refusal
+from remote_ci_repair_rules import is_declined, is_retryable_refusal, repair_slug
 import remote_ci_protected_repair as protected
 from task_stub_files import runtime_root
 from task_stub_publication import TaskStubPublication
@@ -214,7 +214,8 @@ def create_protected(workspace, epic_path, selection, *, query=None):
         try:
             packet_facts = {**facts, **destination}
             packet = RepairPacket(packet_facts, bind)
-            result = publisher.publish_with_retries(Path(destination["epicPath"]), "remote-ci-repair-" + key[:12],
+            result = publisher.publish_with_retries(Path(destination["epicPath"]),
+                repair_slug(facts["workflowName"], facts["runId"]),
                 f"Repair Remote CI run {facts['runId']} attempt {facts['attempt']}", 1,
                 classification={"workType": "fix", "area": "ci"}, allow_pending=True, repair_packet=packet)
             record["result"] = result

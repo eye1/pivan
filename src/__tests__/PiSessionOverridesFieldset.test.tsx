@@ -120,6 +120,7 @@ describe("shared pre-launch thinking preferences", () => {
     const ref = createRef<PiSessionOverridesFieldsetHandle>();
     render(<PiSessionOverridesFieldset ref={ref} defaultThinking="medium" />);
     expect(thinkingButton()).toHaveAccessibleDescription("Choose a model to change thinking.");
+    expect(thinkingButton().parentElement?.title).toMatch(/Choose a model/);
     await selectModel();
     selectHigh();
     await selectModel("other");

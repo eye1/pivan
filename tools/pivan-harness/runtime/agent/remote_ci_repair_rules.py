@@ -1,5 +1,15 @@
+import re
+
 PROTECTED_REPAIR_SCOPE = "protected-run-v2"
 DECLINE_REASON_LIMIT = 120
+REPAIR_SLUG_LIMIT = 48
+
+
+def repair_slug(workflow_name, run_id):
+    prefix, suffix = "repair-", f"-{run_id}"
+    width = REPAIR_SLUG_LIMIT - len(prefix) - len(suffix)
+    name = re.sub(r"[^a-z0-9]+", "-", workflow_name.lower()).strip("-")
+    return prefix + (name[:width].rstrip("-") or "workflow") + suffix
 
 
 def is_retryable_refusal(record):

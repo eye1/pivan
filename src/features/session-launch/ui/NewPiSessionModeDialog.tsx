@@ -502,11 +502,6 @@ export function NewPiSessionModeDialog({
             className="manual-pi-session-overrides"
           />
         )}
-        {mode === "create-task" && (
-          <p className="modal-help-text manual-pi-session-overrides-help">
-            Overrides apply only to this clarification session, not the eventual task ticket.
-          </p>
-        )}
 
         {modeValidationErrors.length > 0 ? (
           <ul className="modal-error-list" role="alert">

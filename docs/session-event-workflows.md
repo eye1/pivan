@@ -294,7 +294,7 @@ pivan-harness duty repair <run-id>
 pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>"
 ```
 
-`list` returns `toStart`, open finished items with live sessions and idle-notice `recordedFacts`, open `failedRuns` with unstarted repairs, live epic creators with briefs, and Duty's live `planners` with transcripts. `repair` [creates or finds](app-operations.md#remote-ci-repair-operations) the epic's one task for the run without starting it and reports whether it already existed. Allow minutes; after an unknown result, check `list`. Repeating `repair` is safe. A declined run stays out of `list`; Duty repairs it only on operator request and while it is still the current failure. `decline` saves the reason in the [repair records](app-operations.md#remote-ci-repair-operations) for Remote CI to show on the run. Duty commands need matching app and runtime versions.
+`list` returns `toStart`, open finished items with live sessions and idle-notice `recordedFacts`, open `failedRuns` with unstarted repairs, live epic creators with briefs, and Duty's live `planners` with transcripts. `repair` [creates or finds](app-operations.md#remote-ci-repair-operations) the epic's one task for the run without starting it and reports whether it already existed. Allow minutes; after an unknown result, check `list`. Repeating `repair` is safe. A declined run stays out of `list`; Duty repairs it only on operator request and while it is still the current failure. `decline` saves the reason. See [what Remote CI shows at the run](monitoring-workflows.md#duty-and-failed-runs). Duty commands need matching app and runtime versions.
 
 ## Quiet watches
 

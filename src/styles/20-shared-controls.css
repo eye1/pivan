@@ -200,13 +200,12 @@
 .new-pi-session-mode-dialog > .filterable-single-select-field,
 .new-pi-session-mode-dialog > .new-pi-session-name-field,
 .new-pi-session-mode-dialog > .kanban-start-overrides,
-.new-pi-session-mode-dialog > .manual-pi-session-overrides-help,
 .new-pi-session-mode-dialog > .modal-error,
 .new-pi-session-mode-dialog > .modal-error-list {
   flex: 0 0 auto;
 }
 
-.new-pi-session-mode-dialog > .modal-help-text:not(.manual-pi-session-overrides-help) {
+.new-pi-session-mode-dialog > .modal-help-text {
   display: none;
 }
 
