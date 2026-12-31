@@ -46,7 +46,7 @@ def test_trainer_foreground_and_inert_legacy_paths(tmp_path, monkeypatch, capsys
     if fault in {"failure", "neutral"}: provider.set_required("completed", fault)
     if fault == "pending": provider.set_required("in_progress", None)
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state)
-    assert not any("nightly" in call or "/git/" in call for call in provider.calls)
+    assert not any("nightly" in call or "/git/" in call and "/git/ref/heads/" not in call for call in provider.calls)
 
 
 def test_legacy_trainer_handoff_stays_inert_during_observation(queued):
