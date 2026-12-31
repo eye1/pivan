@@ -61,7 +61,6 @@ fn identity_reset_clears_old_final_and_call_fences() {
         let snapshot = m.measurements.snapshot(epoch * 100 + 5);
         assert_eq!(snapshot.call_statistics.summary.completed, 1);
         assert_eq!(snapshot.call_statistics.summary.calls, 1);
-        assert_eq!(snapshot.model_output.subtype, None);
         if epoch == 0 {
             m.reset_identity();
         }
@@ -164,11 +163,8 @@ fn excludes_active_tools_and_compaction_and_ignores_uncorrelated_final() {
 }
 
 #[test]
-fn native_first_output_and_typed_stream_observations_use_raw_receipts() {
-    for (kind, subtype) in [
-        ("text", OutputSubtype::Text),
-        ("toolcall", OutputSubtype::Arguments),
-    ] {
+fn native_first_output_uses_raw_receipts() {
+    for kind in ["text", "toolcall"] {
         let mut m = ReceiptMeasurements::new(20);
         m.observe(&json!({"type":"turn_start"}), 100);
         m.observe(
@@ -179,25 +175,21 @@ fn native_first_output_and_typed_stream_observations_use_raw_receipts() {
         let thinking = m
             .observe(&update("thinking_delta", 0, "visible thinking"), 500)
             .unwrap();
-        assert_eq!(thinking.model_output.subtype, Some(OutputSubtype::Thinking));
         assert_eq!(thinking.first_ms, None);
         m.observe(&update("thinking_end", 0, ""), 1000);
         let start = m
             .observe(&update(&format!("{kind}_start"), 1, ""), 1500)
             .unwrap();
         assert_eq!(start.first_ms, None);
-        assert_eq!(start.model_output.subtype, None);
         let first = m
             .observe(&update(&format!("{kind}_delta"), 1, "first"), 2500)
             .unwrap();
         assert_eq!(first.first_ms, Some(2400));
         assert_eq!(first.phase, Phase::Streaming);
-        assert_eq!(first.model_output.subtype, Some(subtype));
         let end = m
             .observe(&update(&format!("{kind}_end"), 1, ""), 3000)
             .unwrap();
         assert_eq!(end.first_ms, Some(2400));
-        assert_eq!(end.model_output.subtype, None);
         let final_event = json!({"type":"message_end","message":{"role":"assistant","timestamp":42,"stopReason":"stop"}});
         let done = m.observe(&final_event, 4000).unwrap();
         assert_eq!(done.call_statistics.summary.answer.first_ms_sum, 2400.0);
@@ -246,7 +238,7 @@ fn finishing_before_a_stream_receipt_does_not_record_duration() {
 }
 
 #[test]
-fn foreign_update_disarms_stream_attribution_without_moving_first_output() {
+fn foreign_update_does_not_move_first_output() {
     let mut m = ReceiptMeasurements::new(62);
     m.observe(&json!({"type":"turn_start"}), 10);
     m.observe(
@@ -257,5 +249,4 @@ fn foreign_update_disarms_stream_attribution_without_moving_first_output() {
     m.observe(&json!({"type":"message_update","message":{"timestamp":99},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"foreign"}}), 13);
     let result = m.observe(&json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"first observed"}}), 14).unwrap();
     assert_eq!(result.first_ms, Some(4));
-    assert_eq!(result.model_output.subtype, None);
 }

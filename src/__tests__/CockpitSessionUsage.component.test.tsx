@@ -126,7 +126,7 @@ it("keeps comparable mismatch floors and the note slot session-owned across Indi
         sessionId,
         sessionPath,
         generation: 1,
-        totals: { wait: id === 1 ? 160000 : 159999, stream: 0, tool: 0, idle: 0 },
+        totals: { model: id === 1 ? 160000 : 159999, tool: 0, idle: 0 },
         pendingIdle: null,
       }),
     );
@@ -154,7 +154,7 @@ it("keeps comparable mismatch floors and the note slot session-owned across Indi
         sessionId: "rpc-1",
         sessionPath: "/saved-1",
         generation: 1,
-        totals: { wait: 160000, stream: 0, tool: 0, idle: 0 },
+        totals: { model: 160000, tool: 0, idle: 0 },
         pendingIdle: null,
       }),
     ),

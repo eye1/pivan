@@ -5,13 +5,7 @@ import type { PiSessionTiming } from "../shared/piSessionTiming";
 
 afterEach(cleanup);
 const timing: PiSessionTiming = {
-  totals: {
-    wait: 20000,
-    stream: 40000,
-    tool: 10000,
-    idle: 15000,
-    split: { thinking: 10000, text: 15000, arguments: 5000 },
-  },
+  totals: { model: 60000, tool: 10000, idle: 15000 },
   phase: null,
   boundaryAt: 0,
   modelPhase: null,
@@ -25,21 +19,21 @@ it("pauses live Cockpit timing while blurred and immediately catches up on focus
   try {
     const { unmount } = render(
       <CockpitCallStatistics
-        timing={{ ...timing, phase: "wait", boundaryAt: Date.now() }}
+        timing={{ ...timing, phase: "model", boundaryAt: Date.now() }}
         elapsed={{ ms: 100000, label: "1m 40s" }}
       />,
     );
-    const wait = () =>
-      within(screen.getByLabelText("Timing breakdown")).getByText("Model wait").nextElementSibling;
-    const before = wait()?.textContent;
+    const model = () =>
+      within(screen.getByLabelText("Timing breakdown")).getByText("Model work").nextElementSibling;
+    const before = model()?.textContent;
     expect(before).toMatch(/\d+s/);
     focus.mockReturnValue(false);
     act(() => window.dispatchEvent(new Event("blur")));
     act(() => vi.advanceTimersByTime(20_000));
-    expect(wait()?.textContent).toBe(before);
+    expect(model()?.textContent).toBe(before);
     focus.mockReturnValue(true);
     act(() => window.dispatchEvent(new Event("focus")));
-    expect(wait()?.textContent).not.toBe(before);
+    expect(model()?.textContent).not.toBe(before);
     unmount();
   } finally {
     focus.mockRestore();
@@ -47,7 +41,7 @@ it("pauses live Cockpit timing while blurred and immediately catches up on focus
   }
 });
 
-it("renders one corrected timing chart between metrics and context", () => {
+it("renders one timing chart between metrics and context", () => {
   render(<CockpitCallStatistics timing={timing} elapsed={{ ms: 100000, label: "1m 40s" }} />);
   const originalRegion = screen.getByLabelText("Timing breakdown");
   const original = within(originalRegion);
@@ -55,11 +49,10 @@ it("renders one corrected timing chart between metrics and context", () => {
   expect(layout.children).toHaveLength(4);
   expect(layout.children[1]).toBe(originalRegion);
   expect(layout.children[2]).toBe(screen.getByLabelText("Context composition"));
-  expect(original.getByText("Model wait").nextElementSibling?.textContent).toBe("30s");
-  expect(original.getByText("Model stream").nextElementSibling?.textContent).toBe("30s");
+  expect(original.getByText("Model work").nextElementSibling?.textContent).toBe("1m 00s");
   expect(original.getByText("Operator wait").closest("dl")).not.toHaveTextContent("%");
-  fireEvent.focus(original.getByText("Model wait").parentElement!);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("30s (30.0%)");
+  fireEvent.focus(original.getByText("Model work").parentElement!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("1m 00s (60.0%)");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).toBeNull();
   expect(document.querySelector("[aria-live]")).toBeNull();

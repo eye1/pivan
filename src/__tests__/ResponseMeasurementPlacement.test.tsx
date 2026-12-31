@@ -252,7 +252,7 @@ it("removes Indicators live signals while retaining cost and Total", () => {
   );
   expect(
     container.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-  ).toHaveLength(10);
+  ).toHaveLength(9);
   expect(container.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
   expect(container.querySelector(".cockpit-context-composition dl")?.textContent).toBe(
     "Unavailable—",

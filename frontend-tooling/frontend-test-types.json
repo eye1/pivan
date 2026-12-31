@@ -495,11 +495,11 @@
       "reason": "The Claude Code snapshot fixture carries the web search switch."
     },
     "src/__tests__/monitoringStory.test.tsx": 7792,
-    "src/__tests__/piResponseMeasurement.test.tsx": 16278,
+    "src/__tests__/piResponseMeasurement.test.tsx": 15414,
     "src/__tests__/piSessionCompactions.test.tsx": 4504,
     "src/__tests__/piSessionOperatorMessages.test.tsx": 4402,
     "src/__tests__/piSessionTiming.test.tsx": {
-      "bytes": 25959,
+      "bytes": 23680,
       "reason": "Keep the frozen idle display scenario visible as the display minimum changes."
     },
     "src/__tests__/piSessionUsage.test.tsx": 4308,

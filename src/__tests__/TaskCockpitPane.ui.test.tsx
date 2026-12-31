@@ -307,13 +307,13 @@ it("withholds sampled timing until its display boundaries, even after a failed t
     );
     expect(statistics).not.toHaveTextContent("Executing");
     expect(store.getState().piRpc.sessions[cockpitRpcId].sessionTiming).toMatchObject({
-      phase: "wait",
+      phase: "model",
       totals: { tool: 1250 },
     });
     act(() => vi.advanceTimersByTime(9999));
-    expect(statistics).not.toHaveTextContent(/Tool execute|Model wait/);
+    expect(statistics).not.toHaveTextContent(/Tool execute|Model work/);
     act(() => vi.advanceTimersByTime(1));
-    expect(statistics).toHaveTextContent("Model wait10s");
+    expect(statistics).toHaveTextContent("Model work10s");
     expect(store.getState().piRpc.sessions[cockpitRpcId].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
