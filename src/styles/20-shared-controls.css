@@ -42,10 +42,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
-.manual-pi-session-dialog .kanban-start-overrides small {
-  display: none;
-}
-
 .kanban-start-override-picker-row .secondary-button:not(:disabled) {
   border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-panel-strong));
 }
