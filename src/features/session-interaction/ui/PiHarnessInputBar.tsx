@@ -209,6 +209,7 @@ export function PiHarnessInputBar({
           ref={inputRef}
           className="pi-input-textarea"
           placeholder={placeholder}
+          data-ended={endedNotice ? true : undefined}
           value={inputText}
           onChange={(e) => onInputChange(e.target.value)}
           onSelect={onSelect}
