@@ -16,14 +16,14 @@ import task_scratch_hygiene
 from atomic_write import write_atomic
 from llm_turn_session import count_assistant_turns
 from kanban_schema_runtime import validate as validate_kanban
-from task_closure import fact
+from task_closure import closing, fact
 from task_completion_policy import (
     FinalizeError,
     apply_kanban_close,
     busy_enrollment_lock,
     busy_enrollment_payload,
     checklist_attribution,
-    checklist_done_status,
+    checklist_terminal_status,
     close_evidence_note,
     kanban_close_recorded,
     next_action_refusal,
@@ -151,34 +151,33 @@ def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
     return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
 
 
-def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | None = None,
-                       expected: bytes | None = None) -> bool:
+def set_checklist_closed(path: Path, *, actor: str | None = None, judgment: str | None = None,
+                         expected: bytes | None = None, cancel: bool = False) -> bool:
     before = task_completion.read_regular(path) if expected is None else expected
     text = before.decode("utf-8")
-    new_text = checklist_done_status(text, str(path))
-    from task_closure import closing
-    new_text = closing(text, new_text)
-    return task_completion.replace(path, before, checklist_attribution(text, new_text, actor, judgment))
+    new_text = checklist_terminal_status(text, str(path), cancel=cancel)
+    attributed = checklist_attribution(text, new_text, actor, judgment, cancel=cancel)
+    return task_completion.replace(path, before, closing(text, attributed))
 
 
-def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None,
-                    expected: bytes | None = None, closed_at: str | None = None,
-                    record_close: bool = True, next_action: str | None = None) -> bool:
+def set_kanban_closed(path: Path, *, actor: str = "caller", judgment: str | None = None,
+                      expected: bytes | None = None, closed_at: str | None = None,
+                      next_action: str | None = None, lane: str = "Done") -> bool:
     before = task_completion.read_regular(path) if expected is None else expected
     metadata = parse_kanban_close(before.decode("utf-8"), str(path))
-    note = close_evidence_note(actor, judgment)
-    already_recorded = kanban_close_recorded(metadata, closed_at)
+    note = close_evidence_note(actor, judgment, cancel=lane == "Cancelled")
+    already_recorded = kanban_close_recorded(metadata, closed_at, lane=lane)
     if already_recorded and next_action is not None:
         return False
     now = None
-    if record_close and not already_recorded:
+    if not already_recorded:
         now = closed_at or (
             datetime.now(timezone.utc)
             .replace(microsecond=0)
             .isoformat()
             .replace("+00:00", "Z")
         )
-    new_text = apply_kanban_close(metadata, note, now, task_completion.ACTIVE_DISPATCHER_STATES, next_action)
+    new_text = apply_kanban_close(metadata, note, now, task_completion.ACTIVE_DISPATCHER_STATES, next_action, lane=lane)
     return task_completion.replace(path, before, new_text)
 
 
@@ -395,6 +394,7 @@ def finalize(
     next_action: str | None = None,
     resolve_closure: bool = False,
     recovery_justification: str | None = None,
+    cancel: bool = False,
 ) -> FinalizeResult:
     result = FinalizeResult(outcome="failed")
     session_path = None
@@ -402,6 +402,9 @@ def finalize(
         result.outcome = "needs-operator"
         result.blockers.append("close authorization flag was not provided")
         result.next_action = "Supply the operator or authorized session's lifecycle judgment with --close-authorized."
+        return result
+    if cancel and resolve_closure:
+        result.blockers.append("--cancel cannot be used with --resolve-closure.")
         return result
     if next_action is not None:
         refusal = next_action_refusal(next_action, resolve_closure, ctx.kanban_path is not None)
@@ -411,12 +414,19 @@ def finalize(
     try:
         with kanban_writer(ctx.task_dir, wait=COMMAND):
             with ExitStack() as stack:
-                prior, prior_actor, prior_judgment = prior_completion(task_completion.read_regular(ctx.checklist_path))
+                initial_checklist = task_completion.read_regular(ctx.checklist_path)
+                cancel = cancel or (not resolve_closure and prior_completion(initial_checklist, cancel=True)[0])
+                lane = "Cancelled" if cancel else "Done"
+                prior, prior_actor, prior_judgment = prior_completion(initial_checklist, cancel=cancel)
                 result.lifecycle_preexisting = result.lifecycle_persisted = prior
                 result.accepted_by = prior_actor
                 if prior:
                     result.pending_tail = "close-tail ownership/representation"
                 before, identity = stack.enter_context(task_completion.completion_snapshot(ctx.task_dir, ctx.workspace, wait=COMMAND))
+                if before["checklist.md"] != initial_checklist:
+                    raise FinalizeError("Checklist changed during close admission; inspect the current lifecycle before retrying.")
+                if cancel and pr_json is not None:
+                    raise FinalizeError("Cancellation cannot enroll PR monitoring with --pr-json.")
                 actor = current_owner or resolve_current_owner(ctx, result)
                 if not prior:
                     result.accepted_by = actor
@@ -436,9 +446,14 @@ def finalize(
                     validate_kanban(metadata, profile="active")
                     session_path = recorded_session_path(metadata)
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                checklist_text = before["checklist.md"].decode("utf-8")
+                if not resolve_closure:
+                    checklist_terminal_status(checklist_text, str(ctx.checklist_path), cancel=cancel)
+                    if ctx.kanban_path is not None and metadata["currentLane"] in {"Done", "Cancelled"} - {lane}:
+                        raise FinalizeError(f"Cannot replace terminal Kanban lane {metadata['currentLane']} with {lane}.")
+                closure = fact(checklist_text) if prior and not resolve_closure else None
                 if next_action is not None:
-                    closure = fact(before["checklist.md"].decode("utf-8")) if prior else None
-                    if (kanban_close_recorded(metadata, closure[0] if closure else None)
+                    if (kanban_close_recorded(metadata, closure[0] if closure else None, lane=lane)
                             and metadata.get("handoffNextAction") != next_action):
                         result.outcome = "blocked"
                         result.pending_tail = None
@@ -476,7 +491,8 @@ def finalize(
                     result.completed_tails.append("closure resolution")
                     result.next_action = "Historical closure fact resolved only; commit the owner evidence before retention. No close tails or cleanup executed."
                     return result
-                if set_checklist_done(ctx.checklist_path, actor=actor, judgment=judgment, expected=before["checklist.md"]):
+                if set_checklist_closed(ctx.checklist_path, actor=actor, judgment=judgment,
+                                        expected=before["checklist.md"], cancel=cancel):
                     result.lifecycle_written = True
                     result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
                 result.lifecycle_persisted = True
@@ -486,11 +502,12 @@ def finalize(
                 before["checklist.md"] = task_completion.read_regular(ctx.checklist_path)
                 task_completion.unchanged(ctx.task_dir, before, identity=identity)
                 closure = fact(before["checklist.md"].decode("utf-8"))
-                if ctx.kanban_path is not None and set_kanban_done(
+                if closure is None:
+                    raise FinalizeError("Closure fields missing after checklist write; inspect before recovering tails.")
+                if ctx.kanban_path is not None and set_kanban_closed(
                         ctx.kanban_path, actor=prior_actor if prior else actor,
                         judgment=prior_judgment if prior else judgment, expected=before["kanban.json"],
-                        closed_at=closure[0] if closure else None, record_close=closure is not None,
-                        next_action=next_action):
+                        closed_at=closure[0], next_action=next_action, lane=lane):
                     result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
                 result.completed_tails.append("kanban")
                 closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
@@ -505,27 +522,29 @@ def finalize(
             elif task_completion.read_regular(ctx.task_dir / "kanban.json") is not None:
                 raise ValueError("Kanban appeared during close tail; lock release refused.")
 
-        result.pending_tail = "PR measurement backstop"
-        backstop_change_size(ctx, result, recheck=recheck_close)
-        backstop_ci_time(ctx, result, recheck=recheck_close)
-        result.pending_tail = "remote-CI enrollment"
-        recheck_close()
-        if not register_base_remote_ci(ctx, pr_json, result):
-            if not result.next_action:
-                result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
-            return result
-        result.completed_tails.append("remote-CI enrollment")
-        result.pending_tail = "dependent summaries/unblock"
+        if not cancel:
+            result.pending_tail = "PR measurement backstop"
+            backstop_change_size(ctx, result, recheck=recheck_close)
+            backstop_ci_time(ctx, result, recheck=recheck_close)
+            result.pending_tail = "remote-CI enrollment"
+            recheck_close()
+            if not register_base_remote_ci(ctx, pr_json, result):
+                if not result.next_action:
+                    result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
+                return result
+            result.completed_tails.append("remote-CI enrollment")
+        result.pending_tail = "INDEX sync" if cancel else "dependent summaries/unblock"
         with task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND), task_completion.index_lock(
                 ctx.workspace, task=ctx.task_dir, purpose="task-finalize"):
             recheck_close()
-            if not unblock_dependents(ctx, result):
-                result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
-                return result
-            result.completed_tails.append("dependent summaries/unblock")
-            result.pending_tail = "INDEX sync"
+            if not cancel:
+                if not unblock_dependents(ctx, result):
+                    result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
+                    return result
+                result.completed_tails.append("dependent summaries/unblock")
+                result.pending_tail = "INDEX sync"
             if not run_index_row_sync(ctx, result):
-                result.next_action = "Completion persisted; repair INDEX.md sync. Lock retained."
+                result.next_action = "Closure persisted; repair INDEX.md sync. Lock retained."
                 return result
             result.completed_tails.append("INDEX sync")
         result.pending_tail = "lock release"
@@ -533,7 +552,7 @@ def finalize(
             recheck_close()
             remove_lock(ctx, result)
             result.completed_tails.append("lock release")
-            for variable, helper, complete in COMPLETION_ACKNOWLEDGMENTS:
+            for variable, helper, complete in (() if cancel else COMPLETION_ACKNOWLEDGMENTS):
                 if not os.environ.get(variable):
                     continue
                 result.pending_tail = helper + " acknowledgment"
@@ -546,21 +565,22 @@ def finalize(
                     return result
             result.pending_tail = None
             result.outcome = "finalized"
-            result.next_action = "Lifecycle completion persisted. Independent worker, delivery, monitoring and retention obligations are unchanged."
+            result.next_action = ("Cancellation persisted. Dependents, successors and PR monitoring were not changed."
+                                  if cancel else "Lifecycle completion persisted. Independent worker, delivery, monitoring and retention obligations are unchanged.")
     except (OSError, ValueError, KeyError, TypeError, FinalizeError) as error:
         if isinstance(error, task_completion.PersistedWriteError) and error.path == ctx.checklist_path:
             result.lifecycle_persisted = True
             result.lifecycle_written = True
         result.outcome = refusal_outcome(result.lifecycle_persisted, "failed")
         result.blockers.append(str(error))
-        result.next_action = ("Completion persisted with a partial tail; reconcile the reported effect without rewriting the lifecycle."
-                              if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no completion was persisted.")
+        result.next_action = ("Closure persisted with a partial tail; reconcile the reported effect without rewriting the lifecycle."
+                              if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no closure was persisted.")
     finally:
         if result.outcome in {"finalized", "finalized-partial"}:
             result.llm_turns = count_assistant_turns(session_path)
         if result.lifecycle_persisted and result.pending_tail is not None and result.outcome != "finalized":
             result.next_action = recovery_next_action(
                 result.next_action, result.pending_tail, str(ctx.task_dir), resolve_closure,
-                str(pr_json) if pr_json is not None else None, next_action,
+                str(pr_json) if pr_json is not None else None, next_action, cancel=cancel,
             )
     return result

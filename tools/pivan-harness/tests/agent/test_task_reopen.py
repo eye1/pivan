@@ -359,7 +359,7 @@ def test_partial_replay_never_overwrites_concurrent_board_edit(task, capsys, mon
 def test_reclose_at_same_second_records_new_done_transition(task, capsys):
     assert invoke(task, capsys, *ARGS)[0] == 0
     path = task / "kanban.json"
-    assert finalize.set_kanban_done(path, closed_at=AT)
+    assert finalize.set_kanban_closed(path, closed_at=AT)
     result = json.loads(path.read_bytes())
     assert [event["toLane"] for event in result["transitions"]] == ["Done", "Coding", "Done"]
-    assert not finalize.set_kanban_done(path, closed_at=AT)
+    assert not finalize.set_kanban_closed(path, closed_at=AT)

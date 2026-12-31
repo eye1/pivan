@@ -50,14 +50,14 @@ def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
         path = tmp_path / 'checklist.md'
         content = f'## Status: 🟡 In progress\n{metadata}## Phases\n- [-] Removed\n'
         path.write_text(content)
-        assert finalizer.set_checklist_done(path)
+        assert finalizer.set_checklist_closed(path)
         from task_closure import fact
         closed = path.read_text()
         at, identity = fact(closed)
         expected = content.replace('🟡 In progress', '✅ Done').replace(
             '## Status: ✅ Done\n', f'## Status: ✅ Done\n**Closed at:** {at}\n**Closure ID:** {identity}\n')
         assert closed == expected
-        assert not finalizer.set_checklist_done(path)
+        assert not finalizer.set_checklist_closed(path)
         assert path.read_text() == closed
 
 

@@ -7,7 +7,7 @@ import pytest
 
 import task_completion
 import task_finalize
-from harness_kit import HARNESS_ROOT, cli, isolated_env, snapshot as snapshot
+from harness_kit import HARNESS_ROOT, build_task, cli, isolated_env, snapshot as snapshot
 from task_closure import fact
 from test_rh_task_finalize import make_workspace
 
@@ -84,6 +84,43 @@ def test_public_completion_creates_verified_notes(completion_task):
     repeated = public_finalize(workspace, task, "--close-authorized", "--judgment", "Different judgment")
     assert repeated.returncode == 0, repeated.stdout + repeated.stderr
     assert snapshot(task) == closed
+
+
+def test_public_cancel_records_closure_without_completing_work(completion_task):
+    workspace, task = completion_task
+    checklist = task / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("[x] Fixture", "[ ] Fixture"))
+    dependent = task.parent / "T0998-dependent"
+    build_task(dependent, status="🔴 Blocked", items=((" ", "Dependent work."),))
+    blocked = dependent / "checklist.md"
+    blocked.write_text(blocked.read_text().replace("## Status: 🔴 Blocked\n",
+                        "## Status: 🔴 Blocked\n\nBlocked by: E9999/T0999 — prerequisite\n"))
+    saved_dependent = blocked.read_bytes()
+    board = task / "kanban.json"
+    before = json.loads(board.read_text())
+    before["successor"] = str(dependent.relative_to(workspace))
+    board.write_text(json.dumps(before))
+
+    args = ("--cancel", "--judgment", "Work withdrawn.", "--next-action", "Nothing remains.")
+    unauthorized = public_finalize(workspace, task, *args)
+    assert unauthorized.returncode == 2
+    assert (task / ".lock").exists() and fact(checklist.read_text()) is None
+
+    result = public_finalize(workspace, task, "--close-authorized", *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("## Status: ❌ Cancelled" in checklist.read_text()
+            and "[ ] Fixture work complete." in checklist.read_text())
+    assert "Task cancellation accepted by tester. Judgment: Work withdrawn." in checklist.read_text()
+    saved = json.loads(board.read_text())
+    assert (saved["currentLane"], saved["substate"]) == ("Cancelled", "Cancelled")
+    assert saved["scheduler"] == before["scheduler"]
+    assert saved["successor"] == before["successor"]
+    assert saved["handoffNextAction"] == "Nothing remains."
+    assert saved["transitions"][-1]["at"] == fact(checklist.read_text())[0]
+    assert blocked.read_bytes() == saved_dependent
+    row = next(line for line in (task.parent / "INDEX.md").read_text().splitlines() if "T0999" in line)
+    assert "❌ Cancelled" in row
+    assert not (task / ".lock").exists()
 
 
 @pytest.mark.parametrize("copied_package,worker", [(False, None), (True, "failed")])
@@ -167,7 +204,7 @@ def test_public_finalize_next_action_retry(completion_task):
 def test_public_finalize_next_action_recovers_missing_kanban_tail(completion_task):
     workspace, task = completion_task
     checklist = task / "checklist.md"
-    assert task_finalize.set_checklist_done(checklist, actor="first caller", judgment="Original close judgment.")
+    assert task_finalize.set_checklist_closed(checklist, actor="first caller", judgment="Original close judgment.")
     before = checklist.read_bytes()
     closed_at, _ = fact(before.decode("utf-8"))
     action = "Reconcile the remaining accepted obligation."

@@ -25,14 +25,9 @@ finalizer does not use this diagnostic. Frontend handoff records do not classify
 require PR sentences or selectors. Bounded foreground CI observation and checked
 merge do not assess terminal reports; head, check and protection gates still apply.
 
-Finalization records one actual closure instant and identity in checklist metadata
-(`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
-Repeated close or tail recovery preserves this fact. [Reopen a Done task](cli/task.md#reopen-a-done-task)
-removes it so the next close records a new one. Kanban projects the same instant,
-so asynchronous persistence cannot create a second
-closure clock. Legacy already-terminal completion never stamps a fabricated current
-date; [explicit evidence-backed resolution](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution)
-is separate and inspection remains read-only.
+The [finalizer command contract](cli/task.md#attributed-task-completion) owns Done and
+Cancelled closure timestamps, repeat behavior and explicit historical recovery.
+Retention inspection remains read-only.
 
 Finalization serializes cooperating writers, checks canonical identity and snapshots,
 and atomically replaces each owned file. It is not a multi-file transaction:
