@@ -303,8 +303,8 @@ Three different facts are easy to confuse; keep them apart in code and copy:
 Leases taken by the [shared adapters](#managed-git-mutation-locking) for these:
 
 - **Worker identity:** `pi-worker-ownership/<digest>` for the RPC id, canonical
-  transcript path and inode, and task. A busy key is waited on for up to one
-  second, then refused as a live or not-yet-reaped worker: any process start
+  transcript path and inode, and task. A busy key gets up to 250 ms before
+  Pivan refuses it as held by a live or not-yet-reaped worker: any process start
   briefly copies held descriptors, so a released key can look busy until the
   child execs. A failed multi-key attempt keeps earlier keys and adds none. The
   file must still be the named regular file after locking.
@@ -349,11 +349,12 @@ not an I/O error, and a missing, replaced or unsafe input is neither.
   reclaiming resources; retry later. Maintenance single-flight is a separate
   exclusive flock on `scratch.noindex/.pivan-maintenance`, taken under admission.
 - **Storage changes:** pin and share each ancestor, then exclusively lock the
-  measured root or container, all immediately. Keep the same-owner writable,
-  same-device and identity checks, advance the stamp by at least 1 ns and `fsync`,
-  and hold through the effect. Scanner samples take short shared holds; contention
-  is `filesystem-changed`, a lock error `io-error`. A refused change has no stamp
-  and no deletion. The derived scan cache writer refuses immediately as
+  measured root or container. Native root admission waits up to 250 ms;
+  ancestor and recursive inventory admissions remain immediate. Keep the
+  same-owner writable, same-device and identity checks, advance the stamp by at
+  least 1 ns and `fsync`, and hold through the effect. Scanner samples take short
+  shared holds; contention is `filesystem-changed`, a lock error `io-error`.
+  A refused change has no stamp and no deletion. The derived scan cache writer refuses immediately as
   `cache-writer-busy`.
 - **Worktree removal:** the admission, the coordination files in the Git common
   directory (`pivan-primary-sync.lock`, `pivan-release-packaging.lock`, then Git

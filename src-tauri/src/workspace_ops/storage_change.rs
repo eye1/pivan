@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime};
 use crate::writer_lock::{self, Resource};
 mod inventory;
 
+const STORAGE_ROOT_WAIT: Duration = Duration::from_millis(250);
+
 pub(crate) fn remove_storage_entry(path: &Path, directory: bool) -> std::io::Result<()> {
     #[cfg(test)]
     if let Some(effect) = DELETE_EFFECT.get() {
@@ -94,7 +96,12 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
                 "Deletion observation requires writable same-owner root",
             ));
         }
-        writer_lock::exclusive(&file, Resource::StorageRoot, Duration::ZERO)
+        let wait = if expected.is_some() {
+            Duration::ZERO
+        } else {
+            STORAGE_ROOT_WAIT
+        };
+        writer_lock::exclusive(&file, Resource::StorageRoot, wait)
             .and_then(writer_lock::Admission::held)
             .map_err(std::io::Error::other)?;
         let current = pin(root)?.metadata()?;
@@ -111,7 +118,7 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
         if pin(parent)?.metadata()?.dev() != before.dev() {
             return Err(std::io::Error::other("Deletion observation device changed"));
         }
-        let advanced = before
+        let advanced = current
             .modified()?
             .checked_add(Duration::from_nanos(1))
             .ok_or_else(|| std::io::Error::other("Storage notification timestamp bound"))?;
