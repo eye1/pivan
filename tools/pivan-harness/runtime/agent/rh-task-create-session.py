@@ -14,6 +14,10 @@ string refs must match the live catalog. No ticket is published.
 for each stated choice. When asked, Yes sets autostartImplementation true;
 otherwise omit it or send false. App default omits planningOverrides.model.
 
+With Autostart, once an open Duty session has the ticket, a caller that is not an
+epic assistant stops receiving its reports (task-subscribe keeps them). It cannot
+pass answers on to the ticket's sessions.
+
 
 If a ref from Other is rejected, ask for a listed ref instead of guessing.
 For epicId, use an existing epic ID (E0005) or exact folder name (E0005-pivan).

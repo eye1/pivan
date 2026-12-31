@@ -2,6 +2,7 @@ use super::*;
 use crate::pi_rpc_ops::task_watch::coordinator::StartWatch;
 use crate::task_start::CoordinatorAuthority;
 use pivan_domain::task_authority::StartRequest;
+use std::collections::BTreeSet;
 
 const PLANNER: &str = "/planner.jsonl";
 const NEXT: &str = "epics/E0001-demo/T0002-next";
@@ -172,4 +173,207 @@ fn a_task_to_start_brings_its_chain_so_duty_can_approve_it() {
     watch.authorize(&request).unwrap();
     request.snapshot[1].task_path = other.to_str().unwrap().into();
     assert!(watch.authorize(&request).is_err());
+}
+
+const CALLER: &str = "/caller.jsonl";
+
+fn delegated(world: &mut World, caller: &str, autostart: bool) {
+    world.duty();
+    let folder = packet(world, NEXT, "**Task creation state:** finalized");
+    let since = duty::on_since(&world.name).unwrap();
+    store::update(&world.store(), &world.name, |w| {
+        w.delegate(PLANNER.into(), caller.into(), "a".repeat(32), true)
+    })
+    .unwrap();
+    launch_choice(world, PLANNER, autostart.then_some(since + 1));
+    publish(world, &folder, PLANNER);
+    for sid in ["caller", "worker", "reviewer"] {
+        world.session(sid, false);
+    }
+    for sid in ["worker", "reviewer"] {
+        world.on(sid, |handle| {
+            handle.task_path = Some(folder.to_str().unwrap().into())
+        });
+    }
+    world.on("reviewer", |handle| {
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Reviewer)
+    });
+}
+
+fn hand_to_duty(world: &World) {
+    store::update(&world.store(), &world.name, |w| {
+        w.subscribe(NEXT, "/duty.jsonl")
+    })
+    .unwrap();
+}
+
+fn subscribe(world: &World, subscriber: &str) {
+    store::update(&world.store(), &world.name, |w| {
+        w.subscribe(NEXT, subscriber)
+    })
+    .unwrap();
+}
+
+fn heard(world: &World, source: &str) -> BTreeSet<&'static str> {
+    use pivan_domain::pi_live::task_watch::turn::Input;
+    let pid = world.on(source, |handle| {
+        for event in [
+            json!({"type":"agent_start"}),
+            json!({"type":"message_end","message":{"role":"assistant","content":"Report"}}),
+        ] {
+            handle.task_watch.turn.observe(&event, Input::Direct);
+        }
+        handle.child_pid
+    });
+    crate::pi_rpc_ops::task_watch::route_idle(
+        &world.state.0,
+        source,
+        pid,
+        pivan_application::pi_live::Settlement::Stop,
+    )
+    .unwrap();
+    let mut told = BTreeSet::new();
+    for sid in ["caller", "duty"] {
+        let transcript = format!("/{sid}.jsonl");
+        if let Some(handle) = world.handles().get_mut(sid) {
+            for queued in std::mem::take(&mut handle.task_watch.queued) {
+                if matches!(queued, Queued::Event(_)) {
+                    told.insert(sid);
+                }
+            }
+        }
+        store::update(&world.store(), &world.name, |w| {
+            let pending = w.pending(&transcript).to_vec();
+            if !pending.is_empty() {
+                told.insert(sid);
+                w.acknowledge(&transcript, &pending);
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+    told
+}
+
+fn planner_on_published_task(world: &mut World) {
+    world.session("planner", false);
+    let folder = world.workspace.join(NEXT);
+    world.on("planner", |handle| {
+        handle.task_path = Some(folder.to_str().unwrap().into())
+    });
+}
+
+#[test]
+fn only_duty_hears_of_an_autostart_ticket_while_it_has_it() {
+    let _env = env_guard();
+    let mut world = World::new();
+    delegated(&mut world, CALLER, true);
+    planner_on_published_task(&mut world);
+    assert_eq!(heard(&world, "planner"), BTreeSet::from(["caller"]));
+
+    hand_to_duty(&world);
+    for source in ["planner", "worker", "reviewer"] {
+        assert_eq!(heard(&world, source), BTreeSet::from(["duty"]), "{source}");
+    }
+    world.switch(false);
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
+    world.handles().remove("caller");
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
+
+    world.handles().remove("duty");
+    assert!(heard(&world, "worker").contains("caller"));
+}
+
+#[test]
+fn a_report_already_waiting_for_the_creating_session_stays_when_duty_takes_over() {
+    let _env = env_guard();
+    let mut world = World::new();
+    delegated(&mut world, CALLER, true);
+    world.handles().remove("caller");
+    let pid = world.on("worker", |handle| {
+        use pivan_domain::pi_live::task_watch::turn::Input;
+        handle
+            .task_watch
+            .turn
+            .observe(&json!({"type":"agent_start"}), Input::Direct);
+        handle.child_pid
+    });
+    crate::pi_rpc_ops::task_watch::route_idle(
+        &world.state.0,
+        "worker",
+        pid,
+        pivan_application::pi_live::Settlement::Stop,
+    )
+    .unwrap();
+    hand_to_duty(&world);
+    let waiting =
+        || store::read(&world.store(), &world.name, |w| w.pending(CALLER).to_vec()).unwrap();
+    assert_eq!(waiting().len(), 1);
+    let id = waiting()[0].id.clone();
+    let reviewer = world.on("reviewer", |handle| {
+        use pivan_domain::pi_live::task_watch::turn::Input;
+        handle
+            .task_watch
+            .turn
+            .observe(&json!({"type":"agent_start"}), Input::Direct);
+        handle.child_pid
+    });
+    crate::pi_rpc_ops::task_watch::route_idle(
+        &world.state.0,
+        "reviewer",
+        reviewer,
+        pivan_application::pi_live::Settlement::Stop,
+    )
+    .unwrap();
+    assert_eq!(
+        waiting().iter().map(|event| &event.id).collect::<Vec<_>>(),
+        [&id]
+    );
+}
+
+#[test]
+fn a_ticket_without_autostart_reports_to_both() {
+    let _env = env_guard();
+    let mut world = World::new();
+    delegated(&mut world, CALLER, false);
+    hand_to_duty(&world);
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+}
+
+#[test]
+fn a_session_that_subscribed_itself_keeps_its_reports() {
+    let _env = env_guard();
+    let mut world = World::new();
+    delegated(&mut world, CALLER, true);
+    subscribe(&world, CALLER);
+    hand_to_duty(&world);
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+}
+
+#[test]
+fn an_epic_assistant_keeps_its_reports_with_its_tab_open_or_closed() {
+    let _env = env_guard();
+    let mut world = World::new();
+    let _home = crate::test_support::HomeGuard::set(&world.workspace);
+    let transcript = world.workspace.join("assistant.jsonl");
+    let header = json!({"type":"session", "id":"assistant", "cwd":world.workspace});
+    fs::write(&transcript, format!("{header}\n")).unwrap();
+    let transcript = transcript.to_str().unwrap().to_owned();
+    let mut grouping = crate::pi_session_grouping::LiveGrouping::default();
+    grouping.display_type(Some(PiSessionDisplayType::Epic));
+    grouping.observe(&world.name, &transcript).unwrap();
+    delegated(&mut world, &transcript, true);
+    world.on("caller", |handle| {
+        handle.task_watch.binding.as_mut().unwrap().transcript = transcript.clone();
+        handle.task_watch.display_type = Some(PiSessionDisplayType::Epic);
+    });
+    hand_to_duty(&world);
+    assert_eq!(heard(&world, "worker"), BTreeSet::from(["caller", "duty"]));
+
+    world.handles().remove("caller");
+    heard(&world, "worker");
+    let pending = store::read(&world.store(), &world.name, |w| {
+        w.pending(&transcript).len()
+    });
+    assert_eq!(pending.unwrap(), 1);
 }

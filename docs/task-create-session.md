@@ -194,6 +194,10 @@ Keep that choice when reconciling the request. The caller can receive planning q
 before a task exists. An [epic assistant](session-event-workflows.md#epic-assistant-authority)
 can [message the live creator by request ID](session-event-workflows.md#watch-a-task-and-message-its-session). Confirmed publication and task assignment replace the temporary
 link with the task watch; the same settlement is not sent through both routes.
+With Autostart, a caller that is not an epic assistant
+[stops receiving reports](session-event-workflows.md#quiet-watches)
+once Duty has the ticket. The app-owned guidance tells it so, that it cannot pass
+answers on, and to leave later steps to Duty.
 
 App-owned common GUI context applies to ordinary/epic, task worker, harness/CI
 repair and workspace analysis sessions. The explicit standard guided-create launch contract,

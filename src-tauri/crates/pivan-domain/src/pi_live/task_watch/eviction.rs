@@ -250,6 +250,7 @@ impl<'a, F: Facts> Edit<'a, F> {
     pub fn subscribe(&mut self, task: &str, subscriber: &str) -> Result<(), String> {
         self.protected.tasks.insert(task.into());
         self.protected.live.insert(subscriber.into());
+        self.watches.request_watch(task, subscriber);
         if !self.watches.contains(task, subscriber) {
             if let Err(limit) = self.watches.check_watch_capacity(subscriber) {
                 self.make_room(limit);
