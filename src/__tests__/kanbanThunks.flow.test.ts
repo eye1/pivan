@@ -48,8 +48,10 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   sessionConnecting,
   sessionConnected,
+  sessionDisconnected,
   sessionPathUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
+import { selectSessionPaths } from "../features/session-launch/hooks/usePinnedSessions";
 import {
   cockpitRailPanelSet,
   aiSessionDefaultChanged,
@@ -192,6 +194,8 @@ function task(overrides: Partial<TaskSummary> = {}) {
   });
 }
 
+const resumedRpcId = expect.stringMatching(/^kanban-task-workflow-1-resume-2-[0-9a-f]{8}$/);
+const startedRpcId = () => vi.mocked(piRpcStartSession).mock.calls.at(-1)![0];
 const persistedFiles = new Map<string, string>();
 function latestKanbanCreateContent() {
   return persistedFiles.get(`${task().path}/kanban.json`) ?? "";
@@ -1078,15 +1082,49 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       expect(piRpcSendInput).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         "Continue from where you left off.",
       );
       expect(store.getState().uiPrefs.sidebarView).toBe("project");
     });
 
+    it("keeps one live worker when resumed again with the ended tab still open", async () => {
+      vi.mocked(piRpcStartSession).mockResolvedValueOnce(12).mockResolvedValueOnce(13);
+      persistedFiles.set(`${task().path}/kanban.json`, JSON.stringify(metadata()));
+      const store = createTestStore();
+      const resume = () =>
+        (store.dispatch as AppDispatch)(
+          resumeKanbanSchedulerDispatcher({ task: task({ kanban: latestKanbanMetadata() }) }),
+        ).unwrap();
+      const traceability = () => {
+        const state = store.getState();
+        return deriveKanbanSessionTraceability(
+          task({ kanban: latestKanbanMetadata() }),
+          selectActivePiRpcCockpitSessionIds(state),
+          { localSessionPath: latestKanbanMetadata().scheduler!.piSessionPath },
+          state.harness.piRpcSessionIdByCockpitId,
+          selectSessionPaths(state),
+        );
+      };
+      const endWorker = (cockpitSessionId: number) =>
+        store.dispatch(
+          sessionDisconnected(store.getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId]),
+        );
+
+      await resume();
+      endWorker(12);
+      expect(traceability().resumeAvailable).toBe(true);
+      await resume();
+
+      expect(traceability()).toMatchObject({ liveLinkedSession: true, resumeAvailable: false });
+      expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([13]);
+      endWorker(13);
+      expect(traceability().resumeAvailable).toBe(true);
+    });
+
     it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
       vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
-        sessionId: "kanban-task-workflow-1-resume-2",
+        sessionId: resumedRpcId,
         command: "get_state",
         data: {
           model: { provider: "fixture", id: "saved" },
@@ -1102,7 +1140,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       ).unwrap();
 
       expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         JSON.stringify({ type: "set_session_name", name: "Pi 12" }),
         ["set_session_name"],
       );
@@ -1119,7 +1157,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
       const context = store.getState().harness.piRpcSessionContextByCockpitId[12];
       expect(context).toMatchObject({
-        rpcSessionId: "kanban-task-workflow-1-resume-2",
+        rpcSessionId: resumedRpcId,
         runId: "workflow-1",
         taskId: "T0207",
         taskSlug: "kanban-cockpit-open-resume-fixes",
@@ -1147,7 +1185,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       ).unwrap();
 
       expect(piRpcStartSession).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         undefined,
         expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
       );
@@ -1160,7 +1198,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
       const state = store.getState();
       expect(state.harness.sessionStatuses[12]).toBeUndefined();
-      expect(state.piRpc.sessions["kanban-task-workflow-1-resume-2"]).toMatchObject({
+      expect(state.piRpc.sessions[startedRpcId()]).toMatchObject({
         isConnected: true,
         isRunning: false,
       });
@@ -1187,7 +1225,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(state.uiPrefs.cockpitVisible).toBe(true);
       expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
       expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-      const piState = state.piRpc.sessions["kanban-task-workflow-1-resume-2"];
+      const piState = state.piRpc.sessions[startedRpcId()];
       expect(
         piState?.activityLog.filter(
           (entry: { type: string; text?: string }) =>
@@ -1264,7 +1302,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       const output = JSON.parse(writes[0][1]);
       expect(output.scheduler.runState).toBe("running");
       expect(piRpcSendInput).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         "Continue from where you left off.",
       );
       expect(
@@ -1280,7 +1318,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       ).unwrap();
 
       expect(piRpcStartSession).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         undefined,
         expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
       );
@@ -1294,13 +1332,13 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       );
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
-      expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
+      expect(sessionId).toEqual(resumedRpcId);
       expect(message).toBe("Continue from where you left off.");
       const switchReadyCallOrder = vi.mocked(piRpcStartSession).mock.invocationCallOrder;
       const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
       expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
 
-      const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
+      const piState = store.getState().piRpc.sessions[startedRpcId()];
       expect(
         piState?.activityLog.filter(
           (entry: { type: string; text?: string }) =>
@@ -1334,7 +1372,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       await dispatched;
 
       expect(piRpcSendInput).toHaveBeenCalledWith(
-        "kanban-task-workflow-1-resume-2",
+        resumedRpcId,
         "Continue from where you left off.",
       );
     });
