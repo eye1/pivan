@@ -23,6 +23,7 @@ const fact = (overrides: Partial<SessionRestoreTabFact> = {}): SessionRestoreTab
   path: "/h/one.jsonl",
   role: "other",
   status: "idle",
+  ended: false,
   taskPath: null,
   runId: null,
   ...overrides,
@@ -42,6 +43,22 @@ const reconcile = (
 ) => reconcileRememberedSessions({ facts, stored, observed: new Set(observed) });
 
 describe("remembered session derivation", () => {
+  it.each(["ended tab first", "live tab first"])(
+    "remembers the live tab of a conversation, %s",
+    (order) => {
+      const ended = fact({ sessionId: "old", status: "error", ended: true });
+      const live = fact({ sessionId: "new", status: "running" });
+      const facts = order === "ended tab first" ? [ended, live] : [live, ended];
+      expect(reconcile(facts).entries).toMatchObject([{ sessionId: "new", status: "running" }]);
+    },
+  );
+
+  it("remembers an ended tab as before when it is the only one", () => {
+    const ended = fact({ status: "error", ended: true });
+    expect(reconcile([ended]).entries).toMatchObject([{ sessionId: ended.sessionId }]);
+    expect(reconcile([ended]).entries[0].status).toBe("idle");
+  });
+
   it("derives kind and status", () => {
     const { entries } = reconcile([
       fact({ status: "running" }),

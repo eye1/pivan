@@ -36,6 +36,7 @@ export interface SessionRestoreTabFact {
   path: string | null;
   role: PiSessionLaunchIdentity["role"];
   status: string;
+  ended: boolean;
   taskPath: string | null;
   runId: string | null;
 }
@@ -79,10 +80,11 @@ export function reconcileRememberedSessions(input: {
   const storedByPath = new Map(input.stored.map((entry) => [entry.path, entry]));
   const storedBySession = new Map(input.stored.map((entry) => [entry.sessionId, entry]));
   const current = new Map<string, RememberedSession>();
+  const notEndedPaths = new Set(input.facts.filter((f) => !f.ended).map((f) => f.path));
   for (const fact of input.facts) {
     const before = fact.path ? storedByPath.get(fact.path) : storedBySession.get(fact.sessionId);
     const path = fact.path ?? before?.path;
-    if (!path || current.has(path)) continue;
+    if (!path || current.has(path) || (fact.ended && notEndedPaths.has(path))) continue;
     const { taskPath, runId } = fact.taskPath && fact.runId ? fact : (before ?? fact);
     current.set(path, {
       sessionId: fact.sessionId,

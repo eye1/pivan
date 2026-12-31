@@ -9,10 +9,11 @@ export function resumePathForTab(
 
 export function openResumeSessionPaths(
   tabs: readonly Pick<PiSessionTabInfo, "sessionId" | "resumeSessionPath">[],
-  sessions: Readonly<Record<string, { activeSessionPath?: string | null }>>,
+  sessions: Readonly<Record<string, { activeSessionPath?: string | null; ended?: boolean }>>,
 ): ReadonlySet<string> {
   const paths = new Set<string>();
   for (const tab of tabs) {
+    if (sessions[tab.sessionId]?.ended) continue;
     const path = resumePathForTab(tab, sessions[tab.sessionId]?.activeSessionPath);
     if (path) paths.add(path);
   }

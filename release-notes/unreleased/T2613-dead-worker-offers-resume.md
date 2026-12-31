@@ -4,4 +4,4 @@ category: Fixed
 release_note_required: true
 ---
 
-- T2613 — A worker that has died now says **ended** and its card offers **Resume task** straight away, without closing its tab first. Resuming again with the ended tab still open no longer offers Resume for the running worker.
+- T2613 — A worker that has died now says **ended** and its card offers **Resume task** straight away, without closing its tab first. Its message box names the way back, **Resume existing session** offers its conversation, and with the ended tab left open a second Resume or a Pivan restart still follows the running worker.

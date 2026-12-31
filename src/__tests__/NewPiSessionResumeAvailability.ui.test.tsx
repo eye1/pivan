@@ -63,7 +63,6 @@ function Harness() {
 function openHistory(store: ReturnType<typeof createTestStore>, sid: string, path?: string) {
   store.dispatch(sessionConnecting(sid));
   if (path) store.dispatch(sessionPathUpdated({ sessionId: sid, sessionPath: path }));
-  store.dispatch(sessionDisconnected(sid));
   store.dispatch(
     piRpcSessionRegistered({
       cockpitSessionId: sid === "first" ? 1 : 2,
@@ -255,7 +254,7 @@ describe("New AI Session Resume open-file availability", () => {
     );
   });
 
-  it("retains disconnected background rows with an accessible reason and leaves same-label files eligible", async () => {
+  it("retains open background rows with an accessible reason and leaves same-label files eligible", async () => {
     const store = makeStore();
     openHistory(store, "first", histories[0].path);
     store.dispatch(sessionConnecting("stale"));
@@ -280,6 +279,25 @@ describe("New AI Session Resume open-file availability", () => {
     await waitFor(() =>
       expect(mocks.start).toHaveBeenCalledWith(
         expect.objectContaining({ mode: "resume", resumeSession: histories[1] }),
+      ),
+    );
+  });
+
+  it("offers a history whose only open tab has ended", async () => {
+    const store = makeStore();
+    openHistory(store, "first", histories[0].path);
+    const { rows, start } = await setup(store);
+    expect(rows()[0]).toBeDisabled();
+    act(() => {
+      store.dispatch(sessionDisconnected("first"));
+    });
+    expect(rows()[0]).toBeEnabled();
+    expect(screen.queryByText("Already open")).toBeNull();
+    fireEvent.click(rows()[0]);
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(mocks.start).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "resume", resumeSession: histories[0] }),
       ),
     );
   });
