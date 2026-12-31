@@ -1,6 +1,9 @@
 import { posix } from "node:path";
 
 export type Word = { value?: string; raw: string; glob: boolean };
+export type WorkBudget = { left: number };
+export const workBudget = (): WorkBudget => ({ left: 1 << 16 });
+export const workCost = (text: string) => text.length + 16;
 
 function constructEnd(raw: string, i: number): number {
   if (raw[i] === "\\") return i + 1;
@@ -56,17 +59,19 @@ function alternatives(raw: string, group: BraceGroup, limit: number): string[] |
   return count <= limit ? Array.from({ length: count }, item) : undefined;
 }
 
-export function expandBraces(raw: string, limit: number): { words: string[]; capped?: boolean } {
+export function expandBraces(raw: string, budget: WorkBudget) {
   const first = firstBraceGroup(raw);
   if (!first) return { words: [raw] };
   const words: string[] = [];
   const add = (text: string, depth: number): boolean => {
+    budget.left -= workCost(text);
+    if (budget.left < 0) return false;
     const group = firstBraceGroup(text);
     if (!group) {
       if (text) words.push(text);
-      return words.length <= limit;
+      return true;
     }
-    const parts = depth < 16 && alternatives(text, group, limit);
+    const parts = depth < 16 && alternatives(text, group, budget.left);
     return (
       !!parts &&
       parts.every((part) =>
@@ -110,34 +115,20 @@ function readParameterExpansion(raw: string, start: number) {
     const expansion = raw.slice(start + 1).match(/^([A-Za-z_][A-Za-z_0-9]*)/);
     return { expansion, length: (expansion?.[0].length || 0) + 1 };
   }
-  let end = start + 2;
-  let depth = 1;
-  for (; end < raw.length && depth; end++) {
-    if (raw[end] === "{" && raw[end - 1] === "$") depth++;
-    if (raw[end] === "}") depth--;
-  }
-  const expansion = depth
-    ? null
-    : raw.slice(start + 2, end - 1).match(/^([A-Za-z_][A-Za-z_0-9]*)(?:(:?[-=?+]|%%?|##?)(.*))?$/s);
-  return { expansion, length: end - start };
+  const end = constructEnd(raw, start);
+  const expansion =
+    end < raw.length
+      ? raw.slice(start + 2, end).match(/^([A-Za-z_][A-Za-z_0-9]*)(?::-(.*))?$/s)
+      : null;
+  return { expansion, length: end + 1 - start };
 }
 
 function parameterValue(
-  [, name, operator, argument]: RegExpMatchArray,
+  [, name, fallback]: RegExpMatchArray,
   literals: Record<string, string>,
 ): string | undefined {
   const bound = Object.prototype.hasOwnProperty.call(literals, name) ? literals[name] : undefined;
-  if (operator === undefined) return bound;
-  const other = () => word(argument, literals).value;
-  if (operator === ":-") return bound || other();
-  if (bound === undefined) return undefined;
-  if (operator === ":=") return bound || other();
-  if (operator.endsWith("+")) return operator === ":+" && !bound ? "" : other();
-  if (/[-=?]$/.test(operator)) return bound;
-  const cut = other();
-  if (cut === undefined || /[*?[]/.test(cut)) return undefined;
-  if (operator[0] === "#") return bound.startsWith(cut) ? bound.slice(cut.length) : bound;
-  return bound.endsWith(cut) ? bound.slice(0, bound.length - cut.length) : bound;
+  return bound || (fallback === undefined ? bound : word(fallback, literals).value);
 }
 
 function tildeValue(name: string | undefined, literals: Record<string, string>) {

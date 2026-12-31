@@ -172,8 +172,10 @@ values are data, not paths. Tilde matters only at the start of a path word. Shel
 substitutions within otherwise data-bearing words are still checked.
 
 `toolBoundaryWords.ts` resolves words as Bash would, before these roles apply.
-A `for` loop over a written-out list checks its body per item. Brace and loop
-work is capped; above the brace cap a word counts as a wildcard.
+A `for` loop over a written-out list checks its body per item. Brace results and
+loop passes share one work limit per command, counted by text length. Past it, a
+brace word counts as a wildcard and a loop body is checked once, with the loop
+variable unknown.
 
 Heredoc/herestring bodies are shell data, not file operands. Text passed to an
 interpreter on standard input is still checked, so write such text with the write
@@ -185,16 +187,17 @@ to eight nested shells. A protected literal inside an interpreter heredoc still
 denies; arbitrary non-shell programs are not executed or semantically interpreted.
 
 Baseline resolves quoting (including `$'…'`), brace lists and ranges, leading
-`~`, `~+` or `~name`, HOME, a known `$PWD` and literal Pivan variables, with
-their default, alternative and fixed-text trimming operators. A wildcard before
-`..` is also checked as a folder name. Other unresolved operands allow unless
-their text reveals a protected target. No command is executed to discover
-bindings. Baseline allowance never grants strict permission.
+`~`, `~+` or `~name`, HOME, a known `$PWD` and literal Pivan variables, including
+`${NAME:-default}`. A wildcard before `..` is also checked as a folder name.
+Other unresolved operands allow unless their text reveals a protected target. No
+command is executed to discover bindings. Baseline allowance never grants strict
+permission.
 
 Known limits: `[ … ]` and `[[ … ]]` tests, arrays, `eval`, command output used as a
 path, lists piped to another program, wildcard list items used through a loop
-variable, commands the parser cannot read (plain-text search only) or splits
-differently from Bash, and other users' homes or volumes in different letter case.
+variable, variable operators other than `:-`, commands the parser cannot read
+(plain-text search only) or splits differently from Bash, and other users' homes
+or volumes in different letter case.
 
 These are check-time observations. Files, parents, executables and config can race;
 hard links and indirect utility/runtime reads are not exhaustively confined. The

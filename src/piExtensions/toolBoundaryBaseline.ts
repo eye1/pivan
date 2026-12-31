@@ -6,10 +6,11 @@ import {
   literalFallback,
   observeProtectedPath,
   scanProtectedLiterals,
+  withHomes,
   type BoundaryDecision,
   type ProtectedContext,
 } from "./toolBoundaryProtected.ts";
-import { expandBraces, word } from "./toolBoundaryWords.ts";
+import { expandBraces, word, workBudget, workCost } from "./toolBoundaryWords.ts";
 
 const wordTypes = new Set([
   "word",
@@ -89,21 +90,20 @@ export async function decideBaselineBash(
   parserRoot?: string,
   recursion = 0,
   cwdKnown = true,
+  budget = workBudget(),
 ): Promise<BoundaryDecision> {
   if (recursion > 8) return literalFallback(command, context, "nested-shell-limit");
   const parsed = await parseShell(command, parserRoot);
   if (parsed.outcome !== "parsed") return literalFallback(command, context, parsed.reasonCode);
+  context = withHomes(context);
   let result: BoundaryDecision = { action: "allow" };
   const save = (value: BoundaryDecision) => {
     if (value.action === "block" || (value.fallback && result.action === "allow")) result = value;
   };
   const scoped = (state: State) => ({ ...context, cwd: state.cwd, literals: state.literals });
-  let braceWordsLeft = 1024,
-    loopPassesLeft = 64;
   const expand = (node: ShellNode, state: State): ShellNode[] => {
-    const { words, capped } = expandBraces(node.text, braceWordsLeft);
+    const { words, capped } = expandBraces(node.text, budget);
     if (capped) save(scanProtectedLiterals(node.text, scoped(state)));
-    if (words.length > 1) braceWordsLeft -= words.length;
     return words.map((text) => ({ ...node, text }));
   };
   const operand = (node: ShellNode, state: State, traversal = false) => {
@@ -146,6 +146,7 @@ export async function decideBaselineBash(
               parserRoot,
               recursion + 1,
               local.cwdKnown,
+              budget,
             ),
       );
       return { index: i };
@@ -408,8 +409,10 @@ export async function decideBaselineBash(
       .map((n) => word(n.text, state.literals).value);
     const runs: (string | undefined)[] = values.filter((value) => value !== undefined);
     if (runs.length < values.length) runs.push(undefined);
-    if (!name || !body || !runs.length || runs.length > loopPassesLeft) return false;
-    loopPassesLeft -= runs.length;
+    if (!name || !body || !runs.length) return false;
+    const cost = runs.length * workCost(body.text);
+    if (cost * 2 > budget.left) return false;
+    budget.left -= cost;
     for (const child of node.children) if (child.named && child !== body) await walk(child, state);
     for (const value of runs) {
       if (value === undefined) delete state.literals[name];
