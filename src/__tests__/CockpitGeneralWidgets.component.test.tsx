@@ -5,6 +5,9 @@ import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { MIN_LARGEST_FILE_READ_BYTES } from "../features/cockpit/domain/fileReadCutoff";
 import { expectedSizeLabel, qualifyingResultBytes } from "./factories/cockpitIndicatorCutoffs";
+import { activityLoaded } from "../features/session-interaction/state/piRpcSlice";
+import { createTestStore } from "./factories/store";
+import { renderWithProviders } from "./test-utils";
 
 function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
   return {
@@ -54,7 +57,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     fireEvent.click(within(list).getByTitle("Open /ws/docs/file.md"));
     expect(open).toHaveBeenCalledWith("/ws/docs/file.md");
   });
-  it("projects complete session Total on the sampled cadence, preserving Unknown and real overcoverage", () => {
+  it("updates the settled Total immediately while preserving Unknown and real overcoverage", () => {
     vi.useFakeTimers();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(60_000_000);
@@ -62,16 +65,18 @@ describe("CockpitGeneralWidgets complete file list", () => {
       { type: "user-input", text: "tail", ts: 47_318_803 },
       { type: "text", delta: "last", ts: 54_627_787 },
     ];
+    const sessionId = "authored";
+    const activityRange = {
+      sessionId,
+      stopMessageId: null,
+      complete: true,
+      startMs: 1000,
+      endMs: 54_627_787,
+      activityCount: 2400,
+    };
     const props = {
+      sessionId,
       piRpcActivityLog: activity,
-      activityRange: {
-        sessionId: "authored",
-        stopMessageId: null,
-        complete: true,
-        startMs: 1000,
-        endMs: 54_627_787,
-        activityCount: 2400,
-      },
       piSessionStatusSnapshot: {
         status: "idle" as const,
         currentModel: null,
@@ -84,16 +89,32 @@ describe("CockpitGeneralWidgets complete file list", () => {
       workspaceRoot: "/ws",
       onOpenReadFile: vi.fn(),
       onInspectTool: vi.fn(),
-      timing: {
-        totals: { model: 600_000, tool: 0, idle: 0 },
-        observed: true,
-        phase: null,
-        boundaryAt: 0,
-        modelPhase: null,
-        pendingIdle: null,
-      },
     };
-    const view = render(<CockpitGeneralWidgets {...props} />);
+    const store = createTestStore({
+      piRpc: {
+        sessions: {
+          [sessionId]: {
+            sessionId,
+            isConnected: true,
+            isRunning: false,
+            error: null,
+            activeQuestion: null,
+            status: "idle",
+            activityLog: activity,
+            activityRange,
+            sessionTiming: {
+              totals: { model: 600_000, tool: 0, idle: 0 },
+              observed: true,
+              phase: null,
+              boundaryAt: 0,
+              modelPhase: null,
+              pendingIdle: null,
+            },
+          },
+        },
+      },
+    });
+    renderWithProviders(<CockpitGeneralWidgets {...props} />, { store });
     const originalRegion = screen.getByLabelText("Timing breakdown");
     const original = within(originalRegion);
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
@@ -101,18 +122,21 @@ describe("CockpitGeneralWidgets complete file list", () => {
     expect(original.getByText("Model work").nextElementSibling?.textContent).toBe("10m 00s");
     const note = originalRegion.querySelector(".cockpit-timing-note");
     expect(note).toBeEmptyDOMElement();
-    view.rerender(
-      <CockpitGeneralWidgets {...props} activityRange={{ ...props.activityRange, endMs: 2000 }} />,
+    act(() =>
+      store.dispatch(
+        activityLoaded({
+          sessionId,
+          entries: activity,
+          activityRange: { ...activityRange, endMs: 2000 },
+        }),
+      ),
     );
-    act(() => vi.advanceTimersByTime(9999));
-    expect(note).toBeEmptyDOMElement();
-    expect(original.getByText("Total").nextElementSibling?.textContent).toBe("15h 10m");
-    act(() => vi.advanceTimersByTime(1));
     expect(note).toHaveTextContent("9m 59s (59900.0%)");
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("1s");
     expect(screen.queryByText("Unknown")).toBeNull();
-    view.rerender(<CockpitGeneralWidgets {...props} activityRange={undefined} />);
-    act(() => vi.advanceTimersByTime(10000));
+    act(() =>
+      store.dispatch(activityLoaded({ sessionId, entries: activity, activityRange: null })),
+    );
     expect(original.getByText("Total").nextElementSibling?.textContent).toBe("—");
     expect(note).toBeEmptyDOMElement();
     expect(original.getByText("Model work").nextElementSibling?.textContent).toBe("10m 00s");

@@ -230,11 +230,7 @@ export function TaskCockpitPane() {
     inspectionActivityGeneration,
     activityAvailable,
     piRpcActivityLog,
-    activityRange,
     piSessionStatusSnapshot,
-    timing,
-    timingIdentity,
-    timingBoundary,
     responseMeasurement,
     isLivePiRpcRunning,
   } = useAppSelector(selectCockpitActivity, shallowEqual);
@@ -380,12 +376,9 @@ export function TaskCockpitPane() {
         contextComposition={contextComposition}
         piRpcActivityLog={piRpcActivityLog}
         activityAvailable={activityAvailable}
-        activityRange={activityRange}
+        sessionId={livePiRpcSessionId}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
-        timing={timing}
-        timingIdentity={timingIdentity}
-        timingBoundary={timingBoundary}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}

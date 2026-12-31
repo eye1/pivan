@@ -26,7 +26,6 @@ import {
 
 import { formatError, formatRelativeTime } from "../../../lib/format";
 import { createCompactionRequestTracker } from "../../../shared/pi";
-import { deriveSessionRangeElapsed } from "../../../shared/piSessionStatus";
 import { usePiActivityHydration } from "../hooks/usePiActivityHydration";
 import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHistory";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
@@ -61,7 +60,7 @@ import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiHarnessInputBar } from "./PiHarnessInputBar";
 import { endedSessionNotice } from "../domain/endedSessionNotice";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
-import { PiHarnessStatusBar } from "./PiHarnessStatusBar";
+import { PiHarnessSessionStatusBar } from "./PiHarnessStatusBar";
 import { PiAuthDialog } from "./PiAuthDialog";
 
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
@@ -316,7 +315,6 @@ export function PiHarnessPanel({
   const transcriptStatus = useAppSelector((s) =>
     showTranscript ? (s.piRpc.sessions[sessionId]?.status ?? "disconnected") : "disconnected",
   );
-  const sessionElapsed = deriveSessionRangeElapsed(sessionState?.activityRange);
   const promptHistoryEntries = useMemo(
     () => derivePromptHistoryEntriesFromActivityLog(activityLog),
     [activityLog],
@@ -693,7 +691,8 @@ export function PiHarnessPanel({
 
   const controls = isActive && (
     <>
-      <PiHarnessStatusBar
+      <PiHarnessSessionStatusBar
+        sessionId={sessionId}
         status={status}
         waitingForModel={isActive && sessionStatusSnapshot.waitingForModel}
         connectionRecovery={sessionStatusSnapshot.connectionRecovery}
@@ -705,7 +704,6 @@ export function PiHarnessPanel({
         contextPct={contextPct}
         turnCount={turnCount}
         sessionCost={sessionCost}
-        elapsed={sessionElapsed}
         measurement={responseMeasurement}
         execution={execution}
         onOpenModelPicker={() => isConnected && modelPicker.open()}

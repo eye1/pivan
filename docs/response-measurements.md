@@ -262,15 +262,16 @@ hot-path IO are added. Content chunks do not accumulate again within the same ph
   establish execution, even though Session's existing liveness projection may use them.
 
 Semantic boundaries settle the preceding known category once; Idle portions remain
-bounded pending facts until explicit completion, never a projected live delta. A local
-visibility-aware timing-only sampler projects other current live phases; it dispatches nothing.
-Routine presentation refreshes have a 10-second minimum interval, independent of
-fact collection, checkpoints and the separate Session response indicator clock. Parent/token
-updates retain a leading deadline and latest trailing inputs. Phase transitions, each completed
-LLM attempt (including calls inside an active run), confirmed tool completions, retries,
-terminal boundaries and identity replacement refresh immediately. Active pointer/focus disclosure
-defers routine sampling until 10 seconds after dismissal; semantic boundaries still update it.
-Hidden/offscreen views suspend timers and catch up once on return, without replaying ticks.
+bounded pending facts until explicit completion, never a projected live delta. One
+visibility-aware sampler per session feeds Elapsed in Session and Total and the parts in
+Indicators; it dispatches nothing. Routine refreshes take place every 10 seconds while
+counting, independently of fact collection, checkpoints and the separate response-indicator
+clock. Parent/token updates retain the current deadline and latest inputs. Phase transitions,
+each completed LLM attempt (including calls inside an active run), confirmed tool completions,
+retries, terminal boundaries, recorded span changes when not counting, and identity replacements
+refresh immediately. A visible pointer/focus disclosure defers routine sampling until 10 seconds
+after dismissal unless another timing view is visible and unheld; semantic boundaries still update it.
+Hidden, offscreen and unfocused views do not drive a timer. Returning samples once without replaying ticks.
 Hidden tabs continue known wall time without completing an open operator wait. Backwards/nonfinite clocks cannot create negative/NaN totals;
 backwards boundaries discard uncertain live coverage rather than recounting it.
 Disconnect discards pending Idle and settles/freeze-stops other extrapolation. Reconnect and actual saved-session path
@@ -282,10 +283,8 @@ error discards pending Idle and is unmeasured until credible new facts.
 
 ## Activity range and saved timing
 
-Session Elapsed uses the complete applicable first-to-last credible activity span,
-independent of the bounded restored display history. The timing donut uses that span
-as its baseline; its [live Total](#timing-donut-presentation) can run ahead of Elapsed.
-Native history computes
+Session Elapsed and the timing donut's Total show the same [sampled activity span](#timing-donut-presentation),
+independent of the bounded restored display history. Native history computes
 its additive range before the <=400-entry tail in the existing read pass, respecting the
 selected branch and inclusive cutoff. Original wall-clock provenance excludes physical
 line-number fallbacks. Invalid/reversed or ambiguous ranges and legacy missing companions
@@ -341,10 +340,10 @@ operator waits only; a pending wait never grows the Idle value or slice.
 While Model work or Tool execute counts, Total runs from the first credible activity
 through the same sampled time as the live part, provided the activity range is complete,
 has no fixed message cutoff, and the sample does not go backwards. A single recorded
-activity is enough for this live Total. Using one clock keeps Unknown at the uncovered
-time during a silent segment. Otherwise Total uses the recorded activity span: operator
-wait, an unknown phase, settlement and disconnect do not extend it. Settlement without
-later recorded activity can return Total to a smaller value than the last live sample.
+activity is enough for this live span. Elapsed uses that same value. Using one clock keeps
+Unknown at the uncovered time during a silent segment. Otherwise both use the recorded
+activity span: operator wait, an unknown phase, settlement and disconnect do not extend it.
+Settlement without later recorded activity can return both to a smaller value than the last live sample.
 
 Each actual positive arc offers its category, duration and normalized percentage on hover;
 the corresponding focusable legend row offers the same disclosure and category meaning.
@@ -367,8 +366,7 @@ phase boundary and no later than the sample time, with a complete valid range ag
 with Total. If the end predates the phase boundary, the accessible chart description
 marks comparison unavailable rather than inferring historical coverage. With a fixed
 cutoff, live slices may still project beyond it; only the warning compares at the
-cutoff. Frozen legacy direct consumers without range provenance retain their existing
-comparison. The UI does not write the sampled time to the activity range or adjust
+cutoff. The UI does not write the sampled time to the activity range or adjust
 measurements to fit the chart.
 Both `abs(model + tool + idle + unknown - total) >= 60_000` milliseconds AND
 `abs(model + tool + idle + unknown - total) / total > 0.02` must hold before display
@@ -398,13 +396,13 @@ known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
-cadence and disclosure continuity follow the visibility-aware sampler above. Display retention does not shorten Total.
+cadence and disclosure continuity follow the [shared sampler](#current-connection-exclusive-timing-totals).
+Display retention does not shorten Total.
 
 ## Timing attribution and Indicators presentation
 
 Indicators shows one timing donut alongside metrics and context composition. Its legend
 shows durations; normalized percentages remain in accessible hover/focus tooltips.
-An active disclosure pauses routine presentation refreshes, not acquisition.
 
 Execution > active question > model work precedence remains session-owned.
 Numeric snapshots recover once, with no open clock/reset/offline backfill,

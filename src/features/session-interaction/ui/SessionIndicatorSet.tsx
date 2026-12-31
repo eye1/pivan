@@ -97,7 +97,7 @@ export function SessionIndicatorSet({
       {elapsed ? (
         <span
           className="cockpit-general-session-status-value"
-          title="Complete applicable session activity span, from first to last credible activity; not measured work."
+          title="Time since the first session activity, up to the last activity or to now while work is timed."
         >
           Elapsed {elapsed.label}
         </span>

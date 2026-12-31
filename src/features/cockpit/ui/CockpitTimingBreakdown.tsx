@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { formatSessionElapsedMs, type PiSessionElapsed } from "../../../shared/piSessionStatus";
-import { validTimingMs, type TimingComponents } from "../domain/timingBreakdown";
+import { validTimingMs, type TimingComponents } from "../../../shared/piTimingBreakdown";
 import { timingDisplay, TIMING_DISPLAY_MIN_MS } from "../domain/timingDisplay";
 
 const components = [
@@ -34,6 +34,7 @@ const chartBasis =
   "Slices show relative shares of known categories plus the derived Unknown remainder. Categories below 2 seconds are omitted; remaining durations are normalized to their displayed sum, not reported Total.";
 
 export function CockpitTimingBreakdown({
+  elementRef,
   totals,
   elapsed,
   comparison,
@@ -41,6 +42,7 @@ export function CockpitTimingBreakdown({
   onInteractionChange,
   legendPercentages = true,
 }: {
+  elementRef?: Ref<HTMLElement>;
   legendPercentages?: boolean;
   totals: TimingComponents | null;
   elapsed?: PiSessionElapsed | null;
@@ -154,7 +156,7 @@ export function CockpitTimingBreakdown({
     return { x: 50 + radius * Math.cos(angle), y: 50 + radius * Math.sin(angle) };
   };
   return (
-    <section className="cockpit-timing" aria-label="Timing breakdown">
+    <section ref={elementRef} className="cockpit-timing" aria-label="Timing breakdown">
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
