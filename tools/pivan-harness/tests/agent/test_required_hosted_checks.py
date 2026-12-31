@@ -145,7 +145,8 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     calls = []
     actual_run = merge_io.run
     def foreground(args, cwd, **kwargs):
-        if args[0] != "gh": return actual_run(args, cwd, **kwargs)
+        if args[0] != "gh":
+            return actual_run([str(fixture.remote) if "fetch" in args and arg == "origin" else arg for arg in args], cwd, **kwargs)
         if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
         calls.append(args)
         response = current
