@@ -17,7 +17,7 @@ CONNECTION_FAILURES = {
         "connection lost before a response (getaddrinfo ENOTFOUND api.anthropic.com)",
         "stream ended before message_stop (relay failure: read ECONNRESET, capture incomplete, native retries denied 2)",
     ),
-    "openai": ("OpenAI request failed: fetch failed", "OpenAI stream closed: read ECONNRESET"),
+    "openai": ("WebSocket error", "fetch failed: getaddrinfo ENOTFOUND chatgpt.com"),
 }
 
 
@@ -181,6 +181,17 @@ def rpc():
         state["active"] = False
         emit({"type": "agent_settled"})
 
+    def interrupted_run(first, final):
+        time.sleep(0.02)
+        assistant(first)
+        emit({"type": "auto_retry_start", "errorMessage": first, "attempt": 1, "maxAttempts": 3, "delayMs": 2000})
+        time.sleep(0.02)
+        attempt = assistant(final)
+        emit({"type": "auto_retry_end", "success": False, "finalError": final})
+        emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+        state["active"] = False
+        emit({"type": "agent_settled"})
+
     def run(message):
         state["active"] = True
         if message == "queue-run":
@@ -247,16 +258,16 @@ def rpc():
             emit({"type": "agent_settled"})
             return
         if message == "connection-lookup" and lookup_provider in CONNECTION_FAILURES:
-            first, final = CONNECTION_FAILURES[lookup_provider]
-            time.sleep(0.02)
-            assistant(first)
-            emit({"type": "auto_retry_start", "errorMessage": first, "attempt": 1, "maxAttempts": 3, "delayMs": 2000})
-            time.sleep(0.02)
-            attempt = assistant(final)
-            emit({"type": "auto_retry_end", "success": False, "finalError": final})
-            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
-            state["active"] = False
-            emit({"type": "agent_settled"})
+            interrupted_run(*CONNECTION_FAILURES[lookup_provider])
+            return
+        if "Pivan Kanban task-run session" in message and (root / "connection-task-run").exists():
+            deadline = time.monotonic() + 300
+            while not (root / "release-connection-task-run").exists() and time.monotonic() < deadline:
+                if cancelled.wait(0.05):
+                    return
+            interrupted_run(*CONNECTION_FAILURES["openai"])
+            for _ in range(3):
+                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
             return
         if message in {"connection-recovery", "connection-offline", "connection-stopped", "connection-question", "connection-healthy"}:
             time.sleep(0.02)

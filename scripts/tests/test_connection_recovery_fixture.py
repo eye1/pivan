@@ -15,6 +15,37 @@ driver = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(driver)
 
 
+def test_a_held_task_worker_turn_ends_with_the_recorded_codex_errors_and_hints(tmp_path):
+    root = tmp_path / "fixture"
+    driver.prepare(root)
+    (root / "connection-task-run").touch()
+    (root / "release-connection-task-run").touch()
+    process = subprocess.Popen(
+        [sys.executable, "-u", str(DRIVER), "--mode", "rpc"],
+        env={**os.environ, "HOME": str(root / "home"), "PIVAN_WORKSPACE_ROOT": str(root / "workspace")},
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+    watchdog = threading.Timer(10, process.kill)
+    watchdog.start()
+    try:
+        prompt = "You are the single Pivan Kanban task-run session for T0001."
+        process.stdin.write(json.dumps({"type": "prompt", "message": prompt, "id": "start"}) + "\n")
+        process.stdin.flush()
+        events = []
+        for line in process.stdout:
+            events.append(json.loads(line))
+            if [event.get("code") for event in events].count(0) == 3:
+                break
+        process.stdin.close()
+        assert process.wait(timeout=5) == 0
+    finally:
+        watchdog.cancel()
+        process.kill()
+    errors = [event["message"]["errorMessage"] for event in events if event["type"] == "message_end"]
+    assert errors == list(driver.CONNECTION_FAILURES["openai"])
+    assert [event["type"] for event in events].index("agent_settled") < len(events) - 3
+
+
 @pytest.mark.parametrize("auto_fail", [False, True])
 @pytest.mark.parametrize("scenario", ["connection-recovery", "connection-offline", "connection-healthy", "connection-stopped", "connection-question"])
 def test_raw_connection_scenarios_keep_identity_and_emit_only_fixture_hints(tmp_path, scenario, auto_fail):

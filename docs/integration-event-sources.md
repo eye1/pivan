@@ -171,10 +171,12 @@ availability does not count as restoration. Network.framework is weak-linked and
 availability-guarded; systems without NWPathMonitor retain system-wake reconciliation
 without connectivity-restored hints.
 
-An already-authorized run waits after an unambiguous current assistant transport
-failure and authoritative `agent_settled`. DNS, socket, connection, fetch, premature
-stream and SSE header failures qualify across providers; relay retry-count wording
-is not permission denial. HTTP errors, auth/quota/configuration/policy failures,
+An already-authorized run waits at authoritative `agent_settled` when its last
+assistant failure is an unambiguous transport failure. That last failure decides:
+an earlier one of another kind does not end recovery. DNS, socket, connection,
+fetch, WebSocket error or idle timeout, premature stream and SSE header failures
+qualify across providers; relay retry-count wording is not permission denial.
+Server WebSocket close codes, HTTP errors, auth/quota/configuration/policy failures,
 stderr, tool/command timeouts, completed work and Pi retry-in-progress do not qualify.
 
 Waiting has no time or attempt limit. Wake, path restoration or a successful
@@ -194,10 +196,12 @@ feed events. A cached DNS answer is a hint, not proof the provider can be reache
 
 Before every write, a correlated complete inactive `get_state` and the same native
 handle, exclusive leases, generation, history and model must still match. Task
-sessions also need the original native channel, same Running run, In progress
-checklist, clear Stop/Pause and no selected human gates. Manual input, Stop, closure,
-identity/configuration changes, questions, queued input and non-transient failures
-invalidate pending recovery. Recovery reads never displace frontend attachment.
+sessions also need the original native channel and the same run with `runState`
+`running`, whatever its working substate, outside the Done and Cancelled lanes,
+with an In progress checklist, clear Stop/Pause and no selected human gates. Manual
+input, Stop, closure, identity/configuration changes, questions, queued input and
+non-transient failures invalidate pending recovery. Recovery reads never displace
+frontend attachment.
 
 The uniquely correlated **Automatic connection recovery** prompt uses the same
 process, history and model; it does not replay the original prompt or tools, record
