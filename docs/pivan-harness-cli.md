@@ -109,7 +109,7 @@ Use `pivan-harness <command> --help` for options.
 | `task-create-name` | Set the temporary slug for the current guided Create tab. |
 | `duty` | List [Duty work](session-event-workflows.md#duty) or decide on a failed run. |
 | `models` | List the live GUI model catalog as JSON (read-only). |
-| `task-finalize` | Persist attributed task completion and reconcile its close tail. |
+| `task-finalize` | Record a task as Done or Cancelled and reconcile its close tail. |
 | `task-reopen` | Reopen a Done task with follow-up work without starting a worker. |
 
 **Task state and validation**

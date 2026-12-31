@@ -6,6 +6,7 @@ import re
 import shlex
 
 DONE_STATUS = "✅ Done"
+CANCELLED_STATUS = "❌ Cancelled"
 BLOCKED_STATUS = "🔴 Blocked"
 NOT_STARTED_STATUS = "🟡 Not started"
 BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$")
@@ -15,6 +16,7 @@ CAPABILITY = {
     "version": 1,
     "judgment": "caller-attributed",
     "nextAction": "caller-supplied",
+    "cancel": True,
     "evidenceAdmission": False,
     "workerOutcomeMutation": False,
 }
@@ -35,28 +37,34 @@ def task_ref(epic_slug: str, task_id: str) -> str:
     return f"{epic_ref(epic_slug)}/{task_id}"
 
 
-def prior_completion(checklist: bytes | None) -> tuple[bool, str | None, str | None]:
+def prior_completion(checklist: bytes | None, *, cancel: bool = False) -> tuple[bool, str | None, str | None]:
     text = (checklist or b"").decode("utf-8")
-    done = bool(re.search(r"^(?:## Status:|\*\*Status:\*\*)\s+✅ Done\s*$", text, re.MULTILINE))
-    if not done:
+    terminal = CANCELLED_STATUS if cancel else DONE_STATUS
+    if not re.search(r"^(?:## Status:|\*\*Status:\*\*)\s+" + terminal + r"\s*$", text, re.MULTILINE):
         return False, None, None
-    attributions = re.findall(r"^Task completion accepted by (.+?)\.(?: Judgment: (.*))?$", text, re.MULTILINE)
+    kind = "cancellation" if cancel else "completion"
+    attributions = re.findall(rf"^Task {kind} accepted by (.+?)\.(?: Judgment: (.*))?$", text, re.MULTILINE)
     actor, judgment = attributions[-1] if attributions else ("prior lifecycle (attribution unavailable)", None)
     return True, actor, judgment
 
 
-def checklist_done_status(text: str, path: str) -> str:
-    new_text, status_count = re.subn(r"^## Status:\s+.+$", f"## Status: {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
-    if status_count == 0:
-        new_text, status_count = re.subn(r"^\*\*Status:\*\*\s+.+$", f"**Status:** {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
-    if status_count == 0:
+def checklist_terminal_status(text: str, path: str, *, cancel: bool = False) -> str:
+    terminal = CANCELLED_STATUS if cancel else DONE_STATUS
+    match = re.search(r"^(## Status:|\*\*Status:\*\*)[ \t]+(.+)$", text, re.MULTILINE)
+    if match is None:
         raise FinalizeError(f"missing Status line in {path}")
-    return new_text
+    status = match[2].strip()
+    if status == terminal:
+        return text
+    if status in {DONE_STATUS, CANCELLED_STATUS}:
+        raise FinalizeError(f"Cannot replace terminal checklist status {status} with {terminal}.")
+    return text[:match.start()] + f"{match[1]} {terminal}" + text[match.end():]
 
 
-def checklist_attribution(text: str, new_text: str, actor: str | None, judgment: str | None) -> str:
+def checklist_attribution(text: str, new_text: str, actor: str | None, judgment: str | None, *, cancel: bool = False) -> str:
     if new_text != text and actor:
-        attribution = f"Task completion accepted by {actor}."
+        kind = "cancellation" if cancel else "completion"
+        attribution = f"Task {kind} accepted by {actor}."
         if judgment:
             attribution += " Judgment: " + " ".join(judgment.split())
         if not re.search(r"^##[ \t]+Notes?\b", new_text, re.MULTILINE | re.IGNORECASE):
@@ -94,13 +102,13 @@ def _event_instant(item):
         return None
 
 
-def kanban_close_recorded(metadata, closed_at=None):
-    if metadata.get("currentLane") != "Done":
+def kanban_close_recorded(metadata, closed_at=None, *, lane="Done"):
+    if metadata.get("currentLane") != lane:
         return False
     transitions = metadata["transitions"]
     closes = [
         (index, item) for index, item in enumerate(transitions) if isinstance(item, dict)
-        and item.get("reason") == KANBAN_CLOSE_REASON and item.get("toLane") == "Done"
+        and item.get("reason") == KANBAN_CLOSE_REASON and item.get("toLane") == lane
     ]
     if closed_at is not None:
         return any(item.get("at") == closed_at for _, item in closes)
@@ -111,26 +119,27 @@ def kanban_close_recorded(metadata, closed_at=None):
     if latest_close is None:
         return False
     for index, item in enumerate(transitions):
-        if isinstance(item, dict) and item.get("toLane") not in (None, "Done"):
+        if isinstance(item, dict) and item.get("toLane") not in (None, lane):
             at = _event_instant(item)
             if (at is None and index > close_index) or (at is not None and at > latest_close):
                 return False
     return True
 
 
-def close_evidence_note(actor: str, judgment: str | None) -> str:
-    note = f"Task completion accepted by {actor}; independent worker, validation and delivery observations are unchanged."
+def close_evidence_note(actor: str, judgment: str | None, *, cancel: bool = False) -> str:
+    kind = "cancellation" if cancel else "completion"
+    note = f"Task {kind} accepted by {actor}; independent worker, validation and delivery observations are unchanged."
     return append_evidence_note(note, "Judgment: " + " ".join(judgment.split())) if judgment else note
 
 
 def apply_kanban_close(metadata: dict, note: str, now: str | None, active_states: tuple[str, ...],
-                       next_action: str | None = None) -> str:
+                       next_action: str | None = None, *, lane: str = "Done") -> str:
     if now is not None:
         from_lane = metadata.get("currentLane")
         transition = {
             "at": now,
             "fromLane": from_lane if isinstance(from_lane, str) else None,
-            "toLane": "Done",
+            "toLane": lane,
             "reason": KANBAN_CLOSE_REASON,
             "evidence": note,
         }
@@ -141,8 +150,8 @@ def apply_kanban_close(metadata: dict, note: str, now: str | None, active_states
         metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
     if next_action is not None:
         metadata["handoffNextAction"] = next_action
-    metadata["currentLane"] = "Done"
-    metadata["substate"] = "Complete"
+    metadata["currentLane"] = lane
+    metadata["substate"] = "Cancelled" if lane == "Cancelled" else "Complete"
     settle_kanban_run(metadata, active_states)
     return json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
 
@@ -279,10 +288,13 @@ def refusal_outcome(lifecycle_persisted: bool, otherwise: str) -> str:
 
 
 def recovery_next_action(next_action: str | None, pending_tail: str | None, task_dir: str,
-                         resolve_closure: bool, pr_json: str | None, next_action_text: str | None) -> str:
+                         resolve_closure: bool, pr_json: str | None, next_action_text: str | None,
+                         *, cancel: bool = False) -> str:
     recovery = f"pivan-harness task-finalize {shlex.quote(task_dir)} --close-authorized"
     if resolve_closure:
         recovery += " --resolve-closure"
+    if cancel:
+        recovery += " --cancel"
     if pr_json is not None:
         recovery += f" --pr-json {shlex.quote(pr_json)}"
     if next_action_text is not None:

@@ -85,7 +85,7 @@ describe("storage footer facts", () => {
     const temp = categoryDefinition(tempLabel);
     expect(displayedLabels()).toEqual([tempLabel, ...labels]);
     expect(temp.closest(".storage-usage-row")).toHaveAttribute("title", tempScope);
-    expect(temp).toHaveAttribute("aria-label", `${tempLabel}: 8 KiB, ${tempScope}`);
+    expect(temp).toHaveAttribute("aria-label", `${tempLabel}: 8.2 kB, ${tempScope}`);
     expect(temp.querySelector<HTMLElement>(".storage-usage-fill")!.style.width).toBe("100%");
     expect(
       categoryDefinition("Main repos").querySelector<HTMLElement>(".storage-usage-fill")!.style
@@ -123,7 +123,7 @@ describe("storage footer facts", () => {
     after.categories[4] = { observedAt: 1, allocatedBytes: 0, status: "complete", issues: 0 };
     act(() => receive(store, after as StorageUsageSnapshot));
     expect(categoryDefinition(labels[4])).toHaveTextContent("0 B");
-    expect(categoryDefinition(labels[5])).toHaveTextContent("16 KiB");
+    expect(categoryDefinition(labels[5])).toHaveTextContent("16.4 kB");
     expect(displayedLabels()[0]).toBe(labels[5]);
     expect(
       categoryDefinition(labels[5]).querySelector<HTMLElement>(".storage-usage-fill")!.style.width,
@@ -215,7 +215,7 @@ describe("storage footer facts", () => {
         labels[3],
         tempLabel,
       ]);
-      const values = ["1 KiB", "4 KiB", "2 KiB", "0 B", "512 B", "256 B"];
+      const values = ["1 kB", "4.1 kB", "2 kB", "0 B", "512 B", "256 B"];
       for (const [index, label] of labels.entries()) {
         const definition = categoryDefinition(label);
         const diagnostic =
@@ -413,21 +413,21 @@ describe("storage footer facts", () => {
   it("sorts numeric bytes across units and qualities without losing category associations", () => {
     const store = storeWithRoot();
     const value = snapshot();
-    value.categories = [
-      { observedAt: 1, allocatedBytes: 24.8 * 1024 ** 3, status: "complete", issues: 0 },
-      { observedAt: 1, allocatedBytes: 102.1 * 1024 ** 3, status: "complete", issues: 0 },
-      { observedAt: 1, allocatedBytes: 126.4 * 1024 ** 2, status: "complete", issues: 0 },
-      { observedAt: 1, allocatedBytes: 458.5 * 1024 ** 2, status: "complete", issues: 0 },
-      { observedAt: 1, allocatedBytes: 48.2 * 1024 ** 3, status: "complete", issues: 0 },
-      { observedAt: 1, allocatedBytes: 38.7 * 1024 ** 3, status: "partial", issues: 1 },
-    ];
-    value.categories.forEach((row, index) => {
-      row.allocatedBytes = Math.round(row.allocatedBytes!);
-      row.observedAt = 1000;
-      if ([0, 1, 4].includes(index)) row.retained = true;
-    });
-    value.categories[3].stale = true;
-    value.categories[5].reasons = ["entry-budget"];
+    const cases = [
+      [24_800_000_000, "24.8 GB", "Retained"],
+      [1_000_000_000_000, "1 TB", "Retained"],
+      [1_000, "1 kB", ""],
+      [1_000_000, "1 MB", "Stale"],
+      [40_000_000_000, "40 GB", "Retained"],
+      [37 * 1024 ** 3, "39.7 GB", "Partial, Entry limit"],
+    ] as const;
+    value.categories = cases.map(([allocatedBytes], index) => ({
+      ...value.categories[index],
+      allocatedBytes,
+      retained: [0, 1, 4].includes(index),
+      stale: index === 3,
+      ...(index === 5 && { status: "partial", reasons: ["entry-budget"] }),
+    })) as StorageUsageSnapshot["categories"];
     receive(store, value);
     renderWithProviders(<StorageUsageFooter />, { store });
     expect(displayedLabels()).toEqual([
@@ -446,23 +446,16 @@ describe("storage footer facts", () => {
       expect(
         parseFloat(definition.querySelector<HTMLElement>(".storage-usage-fill")!.style.width),
       ).toBeCloseTo(expectedWidth);
-      expect(definition.getAttribute("aria-label")).toMatch(new RegExp(`^${label}: `));
+      const [, size, quality] = cases[index];
+      expect(within(definition).getByText(size)).toBeInTheDocument();
+      expect(definition).toHaveAttribute(
+        "aria-label",
+        quality ? `${label}: ${size}, ${quality}` : `${label}: ${size}`,
+      );
       expect(definition.querySelector(".storage-usage-track")).not.toHaveClass(
         "storage-usage-unknown",
       );
     }
-    expect(categoryDefinition("Main repos")).toHaveAttribute(
-      "aria-label",
-      "Main repos: 24.8 GiB, Retained",
-    );
-    expect(categoryDefinition("Artifacts")).toHaveAttribute(
-      "aria-label",
-      "Artifacts: 458.5 MiB, Stale",
-    );
-    expect(categoryDefinition("Other scratches")).toHaveAttribute(
-      "aria-label",
-      "Other scratches: 38.7 GiB, Partial, Entry limit",
-    );
     expect(read).not.toHaveBeenCalled();
   });
   it("uses underlying bytes before rounded text, stable ties, and reprojects facts without mutation or navigation", () => {
@@ -489,8 +482,8 @@ describe("storage footer facts", () => {
       labels[5],
       tempLabel,
     ]);
-    expect(within(categoryDefinition("Main repos")).getByText("1 KiB")).toBeInTheDocument();
-    expect(within(categoryDefinition("Worktrees")).getByText("1 KiB")).toBeInTheDocument();
+    expect(within(categoryDefinition("Main repos")).getByText("1 kB")).toBeInTheDocument();
+    expect(within(categoryDefinition("Worktrees")).getByText("1 kB")).toBeInTheDocument();
     expect(store.getState()).toBe(before);
     expect(JSON.stringify(before)).toBe(serialized);
     expect(value.categories).toBe(tuple);
@@ -579,7 +572,7 @@ describe("storage footer facts", () => {
     renderWithProviders(<StorageUsageFooter />, { store });
     expect(
       screen.getByLabelText(
-        "Worktrees: 4 KiB, Partial, Estimated coverage in progress, Verifying coverage, Coverage changed; reading incomplete, Scratch proof changed, Resource limit",
+        "Worktrees: 4.1 kB, Partial, Estimated coverage in progress, Verifying coverage, Coverage changed; reading incomplete, Scratch proof changed, Resource limit",
       ),
     ).toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
@@ -624,7 +617,7 @@ describe("storage footer facts", () => {
     const value = snapshot();
     value.categories[0] = {
       observedAt: 1,
-      allocatedBytes: 1024 ** 4,
+      allocatedBytes: 1024 ** 5,
       status: "complete",
       issues: 0,
     };
@@ -637,10 +630,10 @@ describe("storage footer facts", () => {
     };
     receive(store, value);
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    expect(screen.getByText("1 TiB")).toBeInTheDocument();
-    expect(screen.getByText("1 KiB").parentElement).toHaveAttribute(
+    expect(screen.getByText("1.1 PB")).toBeInTheDocument();
+    expect(screen.getByText("1 kB").parentElement).toHaveAttribute(
       "aria-label",
-      "Disposable scratches: 1 KiB, Partial",
+      "Disposable scratches: 1 kB, Partial",
     );
     expect(categoryDefinition("Other scratches")).toHaveTextContent("Not measured");
     expect(
@@ -650,10 +643,10 @@ describe("storage footer facts", () => {
     act(() => receive(store, null, "Transport unavailable"));
     expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
     expect(screen.queryByText("Stale")).not.toBeInTheDocument();
-    expect(screen.getByText("1 TiB")).toBeInTheDocument();
+    expect(screen.getByText("1.1 PB")).toBeInTheDocument();
     expect(categoryDefinition("Main repos")).toHaveAttribute(
       "aria-label",
-      "Main repos: 1 TiB, Stale",
+      "Main repos: 1.1 PB, Stale",
     );
     expect(store.getState().workspace.storageUsage.error).toBe("Transport unavailable");
     expect(store.getState().workspace.storageUsage.snapshot).toBe(value);
@@ -741,8 +734,8 @@ describe("storage footer facts", () => {
       "storage-usage-unknown",
     );
     expect(screen.getAllByText("Not measured")).toHaveLength(3);
-    const retained = screen.getByText("4 KiB").parentElement!;
-    expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
+    const retained = screen.getByText("4.1 kB").parentElement!;
+    expect(retained).toHaveAttribute("aria-label", "Main repos: 4.1 kB, Retained, Time limit");
     expect(store.getState().workspace.storageUsage.snapshot?.categories[0].observedAt).toBe(1000);
     expect(view.container.querySelectorAll("time")).toHaveLength(0);
     expect(view.container.textContent).not.toMatch(/\d{1,2}:\d{2}|\d{2}\/\d{2}\/\d{4}/);

@@ -443,14 +443,19 @@ Use `--stdin` only when installed `trace append --help` exposes it; follow the [
 `task-finalize --capabilities` reports supported attributed lifecycle semantics.
 `task-finalize <task> --close-authorized [--judgment <explanation>] [--next-action <text>]`
 records the operator/authorized session's acceptance without certifying evidence,
-checked boxes, PR state or worker success. It preserves original observations.
+checked boxes, PR state or worker success. To withdraw work, use
+`task-finalize <task> --cancel --close-authorized --judgment "<why>"` (`"cancel": true` in capabilities).
+Cancellation writes checklist and Kanban Cancelled, syncs summaries and releases the lock.
+It does not unblock dependents, acknowledge a successor or enroll PR monitoring;
+`--cancel` cannot be combined with `--resolve-closure` or `--pr-json`.
+Neither close mode converts one terminal outcome to the other. It preserves original observations.
 On a Kanban close it clears `ownerSession`. For an active dispatcher state it retains the prior scheduler once in `historicalExecutionEvidence`
 and sets only `scheduler.runState` to `idle`; other scheduler states are unchanged.
 New checklist attribution goes in the final Notes section, which is created if absent;
-existing Notes content and already-Done recovery remain unchanged.
+existing Notes content and prior attribution remain unchanged.
 
 The capability `"nextAction": "caller-supplied"` advertises `--next-action`. It writes
-nonblank text verbatim to `handoffNextAction` in the same Kanban write as the Done move,
+nonblank text verbatim to `handoffNextAction` in the same Kanban write as the terminal move,
 including recovery of a missing Kanban close. Omit the option to preserve the saved
 next action. Once the Kanban close is recorded, repeating the saved text leaves the
 close unchanged and can still recover pending tails. Different text refuses before
@@ -465,11 +470,11 @@ Finalized and partial summaries (including already-Done recovery and successful 
 After the `RESULT:` block, an In-progress Kanban task gets the advisory [checklist progress reminder](../kanban-workflows.md#checklist-progress-reminders),
 read before lifecycle is written; it never gates completion or changes the exit code.
 
-The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
-including non-Kanban tasks. Repeated close or tail recovery preserves it;
-[reopening](#reopen-a-done-task) removes it so the next close records a new fact.
-Kanban projects the same instant. Legacy already-terminal
-close never fabricates a current timestamp. Explicit
+The checklist owner records `Closed at` / `Closure ID` for Done and Cancelled,
+including non-Kanban tasks. A normal finalization of an already-terminal task
+without a closure fact records the current time, not a guessed historical time.
+Repeated close or tail recovery preserves the existing fact; [reopening](#reopen-a-done-task)
+removes it so the next close records a new one. Kanban projects the same instant. Explicit
 `task-finalize <task> --close-authorized --resolve-closure` records only a provable
 committed historical owner instant, preserving original attribution, status, board,
 locks and tails; no cleanup, summary update or native acknowledgment occurs. Missing,
@@ -487,7 +492,7 @@ payload/replay sizes before publication. Actual reads stop at cap plus one senti
 and refuse excess before parse; larger histories never manufacture completion authority.
 See [record budgets and matching adoption](../task-successors.md#encoded-record-budgets).
 
-For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](../task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds selected current reported trees or exact executable-member groups and their retained purposes, not an enclosing directory, blanket waiver or persistent bit. Group selectors/snapshots bind the complete current membership, identities, placement and observed build/provenance; unrelated positive misplacement still refuses. Prior accepted Done/tail recovery and `--resolve-closure` skip hygiene; closure clocks and independent gates are unchanged.
+For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](../task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds selected current reported trees or exact executable-member groups and their retained purposes, not an enclosing directory, blanket waiver or persistent bit. Group selectors/snapshots bind the complete current membership, identities, placement and observed build/provenance; unrelated positive misplacement still refuses. Already-terminal tail recovery and `--resolve-closure` skip hygiene.
 
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
 and concurrent changes. The completion owner retains exact primary/main Git-root,
@@ -502,8 +507,9 @@ reports persisted lifecycle plus a named unresolved independent effect. Pre-writ
 representation/ownership failures report no completion. Inspect partial effects before
 retry; preserve worktrees and actual failure history. Done grants no merge/start/cleanup.
 
-Already-Done recovery uses the same explicit `task-finalize <exact-task> --close-authorized`
-operation after the reported refusal is resolved under current controls/ownership.
+Terminal recovery uses the same finalization command after the reported refusal is resolved
+under current controls and ownership. An already-Cancelled checklist stays Cancelled,
+including when `--cancel` is omitted during recovery.
 It retains original acceptance and reports `Lifecycle preexisting`, newly written
 lifecycle, completed tails and the pending/refused tail separately. Typed remote-CI
 lock busy retains `finalized-partial`/exit 2 and prints the exact recovery command,

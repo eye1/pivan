@@ -32,7 +32,7 @@ def finish(task, **kwargs):
 def test_observer_old_snapshot_survives_close_and_recovery(completion_task, already_done, next_action):
     _, task = completion_task
     if already_done:
-        mod.set_checklist_done(task / "checklist.md", actor="original", judgment="Original acceptance.")
+        mod.set_checklist_closed(task / "checklist.md", actor="original", judgment="Original acceptance.")
     path = task / "kanban.json"
     starting = metadata(task)
     starting["scheduler"]["runState"] = "running"
@@ -70,7 +70,7 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
 def test_two_writer_commit_is_serialized_without_lost_observation(completion_task, monkeypatch, already_done, boundary):
     _, task = completion_task
     if already_done:
-        mod.set_checklist_done(task / "checklist.md", actor="original")
+        mod.set_checklist_closed(task / "checklist.md", actor="original")
     path = task / "kanban.json"
     original = path.read_text()
     observed = json.loads(original)
@@ -93,12 +93,12 @@ def test_two_writer_commit_is_serialized_without_lost_observation(completion_tas
             worker.start()
             assert attempting.wait(5)
     if boundary == "after-checklist":
-        write = mod.set_checklist_done
+        write = mod.set_checklist_closed
         def race(path, **kwargs):
             changed = write(path, **kwargs)
             contend()
             return changed
-        monkeypatch.setattr(mod, "set_checklist_done", race)
+        monkeypatch.setattr(mod, "set_checklist_closed", race)
     else:
         replace = mod.task_completion.os.replace
         def race(source, destination, **kwargs):
@@ -145,7 +145,7 @@ def test_observer_does_not_rebase_control_or_lifecycle_conflicts(completion_task
 
 def test_already_done_failure_reports_prior_judgment_and_recovery_command(completion_task):
     workspace, task = completion_task
-    mod.set_checklist_done(task / "checklist.md", actor="original", judgment="Keep original judgment.")
+    mod.set_checklist_closed(task / "checklist.md", actor="original", judgment="Keep original judgment.")
     (task / ".lock").write_text('{"owner":"foreign"}')
     original = (task / "checklist.md").read_bytes()
     result = public_finalize(workspace, task, "--close-authorized")
@@ -162,7 +162,7 @@ def test_already_done_failure_reports_prior_judgment_and_recovery_command(comple
     ("Done", "Incomplete", True), ("Done", "Complete", False)])
 def test_completion_warning_is_lock_independent(completion_task, locked, lane, substate, mismatch):
     _, task = completion_task
-    mod.set_checklist_done(task / "checklist.md", actor="original")
+    mod.set_checklist_closed(task / "checklist.md", actor="original")
     if not locked:
         (task / ".lock").unlink()
     path = task / "kanban.json"
@@ -191,7 +191,7 @@ def test_observer_before_close_is_included_in_initial_snapshot(completion_task):
 @pytest.mark.parametrize("fault", ["schema", "oversized", "symlink"])
 def test_prior_lifecycle_survives_early_representation_refusal(completion_task, fault):
     _, task = completion_task
-    mod.set_checklist_done(task / "checklist.md", actor="original")
+    mod.set_checklist_closed(task / "checklist.md", actor="original")
     path = task / "kanban.json"
     if fault == "schema":
         path.write_text('{"schemaVersion":999}')
@@ -251,11 +251,11 @@ def test_enrollment_recovery_command_retains_original_pr_metadata(completion_tas
 
 def test_noncooperating_checklist_change_at_setter_refuses(completion_task, monkeypatch):
     _, task = completion_task
-    write = mod.set_checklist_done
+    write = mod.set_checklist_closed
     def race(path, **kwargs):
         path.write_text(path.read_text() + "\nConcurrent intent\n")
         return write(path, **kwargs)
-    monkeypatch.setattr(mod, "set_checklist_done", race)
+    monkeypatch.setattr(mod, "set_checklist_closed", race)
     result = finish(task)
     assert result.outcome == "failed" and not result.lifecycle_persisted
     assert "Concurrent intent" in (task / "checklist.md").read_text()
