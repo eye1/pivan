@@ -45,6 +45,7 @@ import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { BackgroundTaskStartsIndicator } from "../features/kanban/ui/BackgroundTaskStartsIndicator";
 import { WorkspaceCiIndicator } from "../features/monitoring/ui/WorkspaceCiIndicator";
+import { openTaskByPath } from "../features/workspace/state/selectionThunks";
 import { selectWorkspaceCiMonitorRecord } from "../features/monitoring/state/ciMonitorSelectors";
 import {
   selectRemoteCiMonitorInFlight,
@@ -350,6 +351,10 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
               snapshot={remoteCiMonitorSnapshot}
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
+              onOpenRepairTask={(taskPath) => {
+                void dispatch(openTaskByPath({ taskPath }));
+                handleCockpitOpen();
+              }}
             />
             <BackgroundTaskStartsIndicator />
             <KeepAwakeButton />

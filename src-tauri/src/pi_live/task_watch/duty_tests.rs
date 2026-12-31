@@ -410,11 +410,14 @@ import json, sys
 from pathlib import Path
 request = json.load(sys.stdin)
 workspace = Path.cwd()
+task = workspace / "epics/E0001-demo/T0002-repair"
 effects = []
 if request["operation"] == "remote-ci.run-facts":
     query = json.loads(request["payload"]["query"])
+    owner = {"taskPath": str(task), "open": True} if task.is_dir() else None
     result = {"epics": {epic: {"repositories": ["example/source"]} for epic in query["epics"]},
-              "runs": [{**run, "repair": None, "declined": "One-off"} for run in query["runs"]]}
+              "runs": [{**run, "repair": owner, "declined": None if owner else "One-off"}
+                       for run in query["runs"]]}
 elif request["operation"] == "remote-ci.repair-inspect":
     epics = [{"path": str(workspace / "epics/E0001-demo"), "label": "E0001-demo"}]
     result = {"runId": 100, "attempt": 1, "headSha": "a" * 40, "scope": "protected-run-v2",
@@ -423,7 +426,6 @@ elif request["operation"] == "remote-ci.repair-inspect":
               "failures": [{"jobId": 7, "name": "tests", "jobUrl": "canonical", "conclusion": "failure"}]}
 else:
     assert request["operation"] == "remote-ci.repair-create", request["operation"]
-    task = workspace / "epics/E0001-demo/T0002-repair"
     task.mkdir()
     (task / "checklist.md").write_text("## Status: \U0001F7E1 Not started\n")
     result = {"key": "a" * 64, "taskPath": str(task), "publication": {"state": "published"},
@@ -445,6 +447,10 @@ fn a_declined_run_is_no_open_work_but_a_requested_repair_takes_it() {
     install_declined_run_fixture(&world);
     crate::duty::runs::test_support::remember(&world.name, vec![failed_run(100)]);
     assert!(runs::items(&world.name, EPIC).0.is_empty());
+    assert_eq!(
+        json!(runs::decisions(&world.name).unwrap()),
+        json!([{"repository": "example/source", "runId": 100, "attempt": 1, "reason": "One-off"}]),
+    );
 
     let decide =
         |run_id, action| decide_run(world.app.handle(), &world.state.0, "duty", run_id, action);
@@ -456,6 +462,10 @@ fn a_declined_run_is_no_open_work_but_a_requested_repair_takes_it() {
     let task = world.workspace.join("epics/E0001-demo/T0002-repair");
     assert_eq!(receipt["task"], task.to_str().unwrap());
     assert!(world.watches("duty", "epics/E0001-demo/T0002-repair"));
+    assert_eq!(
+        json!(runs::decisions(&world.name).unwrap()),
+        json!([{"repository": "example/source", "runId": 100, "attempt": 1, "repairTaskPath": task}]),
+    );
 }
 
 #[test]

@@ -158,7 +158,10 @@ pub(crate) struct Decision {
     repository: String,
     run_id: u64,
     attempt: u64,
-    reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repair_task_path: Option<String>,
 }
 
 pub(crate) fn decisions(workspace: &str) -> Result<Vec<Decision>, String> {
@@ -170,8 +173,11 @@ pub(crate) fn decisions(workspace: &str) -> Result<Vec<Decision>, String> {
         .runs
         .into_iter()
         .filter_map(|fact| {
-            Some(Decision {
-                reason: fact.declined?,
+            let repair_task_path = fact.repair.and_then(|owner| owner.task_path);
+            let reason = fact.declined;
+            (repair_task_path.is_some() || reason.is_some()).then_some(Decision {
+                reason,
+                repair_task_path,
                 repository: fact.repository,
                 run_id: fact.run_id,
                 attempt: fact.attempt,
