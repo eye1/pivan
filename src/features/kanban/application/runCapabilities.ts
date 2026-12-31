@@ -17,7 +17,6 @@ export type KanbanStartRequest = {
   sessionOverrides?: KanbanStartSessionOverrides | null;
   navigation?: KanbanStartNavigationOptions;
   successorRequestId?: string;
-  repairStartKey?: string;
   taskStartClaim?: TaskStartClaim;
 };
 export type SideSessionInput = { task: KanbanTask; claim: TaskStartClaim } & (
@@ -90,7 +89,6 @@ export type KanbanRunCapabilities = {
         displayType?: import("../../../shared/piSessionIdentity").PiSessionDisplayType;
         sessionContext?: ShellContext;
         successorRequestId?: string;
-        repairStartKey?: string;
         taskStartClaim?: TaskStartClaim;
         holdForModel?: boolean;
       },

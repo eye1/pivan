@@ -182,8 +182,8 @@ Pivan has no embedded terminal and no debugger.
 
 ## Toolbar indicators
 
-- **Remote CI.** The state of CI on your protected branches. A failed run offers [**Repair**](monitoring-workflows.md#explicit-remote-ci-repair), which creates and starts a task to fix it in the epic you choose.
-- **Background task starts.** A spinner and [count of task starts](user-guide.md#starting-a-task-and-following-it) in progress, including CI repairs.
+- **Remote CI.** The state of CI on your protected branches. [Duty](monitoring-workflows.md#duty-and-failed-runs) starts a repair task for a failed run or shows why none is needed.
+- **Background task starts.** A spinner and [count of task starts](user-guide.md#starting-a-task-and-following-it) in progress.
 - **Local checks.** The result of a periodic check of the workspace's own files. When it needs attention, clicking it opens a session to diagnose it.
 - **Memory.** Optional; the app's memory use.
 - **Keep Mac awake.** Use the sun beside the memory indicator to [keep the Mac awake while sessions work](preferences-diagnostics.md#keep-mac-awake-while-sessions-run). A filled center shows that Pivan is currently holding it awake. On AC power the hold also covers a closed lid, with [known limits](preferences-diagnostics.md#keep-mac-awake-while-sessions-run); if the Mac will not sleep, restart it.

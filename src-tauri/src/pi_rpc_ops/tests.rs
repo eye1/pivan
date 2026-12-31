@@ -572,17 +572,12 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
         session_id: "caller".into(),
         request_id: "claim".into(),
     };
-    let repair_error = "Repair Start cannot carry another origin; no authority fallback";
     let creator_error = "Creator request cannot carry task Start/Resume authority";
-    for (repair, creator, task_start, successor, shell, file, expected) in [
-        (true, false, true, false, false, false, repair_error),
-        (true, false, false, true, false, false, repair_error),
-        (true, true, false, false, false, false, repair_error),
-        (true, true, true, true, true, true, repair_error),
-        (false, true, true, false, false, false, creator_error),
-        (false, true, false, true, false, false, creator_error),
-        (false, true, false, false, true, false, creator_error),
-        (false, true, false, false, false, true, creator_error),
+    for (task_start, successor, shell, file) in [
+        (true, false, false, false),
+        (false, true, false, false),
+        (false, false, true, false),
+        (false, false, false, true),
     ] {
         let error = spawn_rpc_session(
             "refused",
@@ -596,8 +591,7 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
                 duty_epic_id: None,
                 hold_for_model: false,
                 authority: LaunchOriginInput {
-                    repair_start_key: repair.then_some("repair"),
-                    creator_claim: creator.then_some(&claim),
+                    creator_claim: Some(&claim),
                     task_start_claim: task_start.then_some(&claim),
                     successor_request_id: successor.then_some("successor"),
                 },
@@ -608,7 +602,7 @@ fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning()
             1,
         )
         .unwrap_err();
-        assert_eq!(error, expected);
+        assert_eq!(error, creator_error);
         assert!(!support.exists());
         assert!(!workspace.join("scratch.noindex").exists());
         assert!(state.0.lock().unwrap().is_empty());
@@ -629,14 +623,6 @@ fn launch_origin_resolves_once_with_task_start_claim_precedence() {
         matches!(LaunchOriginInput { creator_claim: Some(&claim), ..Default::default() }.resolve(false, false),
         Ok(LaunchOrigin::Creator(found)) if std::ptr::eq(found, &claim))
     );
-    assert!(matches!(
-        LaunchOriginInput {
-            repair_start_key: Some("repair"),
-            ..Default::default()
-        }
-        .resolve(true, true),
-        Ok(LaunchOrigin::Repair("repair"))
-    ));
     assert!(matches!(
         LaunchOriginInput {
             successor_request_id: Some("successor"),

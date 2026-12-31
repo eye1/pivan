@@ -95,7 +95,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     }
     if matches!(
         origin,
-        LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_) | LaunchOrigin::Repair(_)
+        LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_)
     ) {
         let task = task_path(shell_context.as_ref()).ok_or("Missing successor task context")?;
         if !role.is_side_session() {
@@ -731,19 +731,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 session_file_path.ok_or("Missing successor session identity")?,
                 || spawn(None),
             )?,
-            LaunchOrigin::Repair(key) => {
-                if current_workspace_root()? != *workspace_root {
-                    return Err("repair workspace changed before native Start".into());
-                }
-                crate::task_start::begin_repair(
-                    workspace_root,
-                    key,
-                    task.ok_or("Missing repair task context")?,
-                    session_id,
-                    session_file_path.ok_or("Missing repair session identity")?,
-                )?;
-                spawn(None)?
-            }
             LaunchOrigin::Ordinary => spawn(None)?,
         };
 

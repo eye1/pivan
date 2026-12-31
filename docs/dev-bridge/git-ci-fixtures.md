@@ -31,11 +31,8 @@ actual helper processes and native validation, including original-data preservat
 
 With `provider-main-state=mixed-verdicts`, inspect failed Nightly beside passed CI,
 scroll through passing neighbors and compare every row/link with exact Copy using
-`protected-report-smoke`. The marked helper also supplies read-only synthetic
-queries to the actual fresh Repair inspector. Exercise **inspection, Cancel and
-Escape only**; this fixture explicitly refuses repair publication/Start. Preserve
-original missing/mixed-job failures; never weaken the independent attempt/job proof
-to pass smoke. Actual HTTP latency remains a separate source-bound measurement,
+`protected-report-smoke`. This fixture has no repair provider and refuses repair
+inspection and publication. Actual HTTP latency remains a separate source-bound measurement,
 not this injected-provider app proof. No live fallback or installed effect.
 
 Use a fresh disposable fixture/instance/port triple with ordinary managed launch
@@ -129,7 +126,7 @@ latest-execution test above owns the ordered provider verdict transitions. Pair 
 with deterministic injected monotonic scheduler tests and an actual unseeded Scheduler
 capture showing 180s start spacing; do not add needless live nine-minute sleeps.
 Synthetic executable gh/curl measurements remain separate from this injected native
-fixture and from real GitHub latency. No real repair publication/Start is exercised.
+fixture and from real GitHub latency. No real repair publication is exercised.
 
 **`provider-main-state=historical` / `historical-rerun`** on the
 current-report/incremental fixture: earlier-revision failed run80 is recovered
@@ -162,73 +159,6 @@ provider state and no explicit errors should hide the widget; exercise an advers
 state to inspect the complete report. Source helper/native
 fixtures and fake-clock regressions separately prove observation and clock cleanup
 boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
-
-## Deterministic owning Remote CI Repair
-
-Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
-It requires the same exact disposable marker as the guided creator and substitutes only
-provider query/Pi transport. It seeds a receipt-less protected scheduled failure
-beside passed push CI on the same main SHA, with a separate repository observation
-reference containing no failed-run receipt. Actual monitor/store/native/helper/catalog
-verification, local-bare-origin canonical publication, exact native Start commitment,
-normal dispatcher/positive prompt acknowledgment and refusal remain real. No live
-provider/worker, historical lifecycle rewrite, receipt adoption or disposal is input.
-
-```bash
-pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category disposable --create
-pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category evidence --create
-python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$PIVAN_TASK_SCRATCH/disposable/repair-smoke"
-env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
-  --scratch "$PIVAN_TASK_SCRATCH" --task-path "$PIVAN_TASK_PATH" \
-  --workspace "$PIVAN_TASK_SCRATCH/disposable/repair-smoke/scenario/ws" \
-  --instance repairsmoke --port 15545 --hmr-port 16545 --bridge-port 18545 \
-  --source-harness --rpc-fixture remote-ci-repair
-python3 scripts/smoke_remote_ci_repair.py "$PIVAN_TASK_SCRATCH/disposable/repair-smoke" \
-  --evidence "$PIVAN_TASK_SCRATCH/evidence/repair-smoke" --bridge-port 18545 --no-jobs
-env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
-  --run-dir "$PIVAN_TASK_SCRATCH/disposable/repairsmoke"
-```
-
-Run once without `--no-jobs` and once with it, using a fresh fixture, instance and
-ports for each run. The script opens the Remote CI report, asserts report-only
-Copy, then opens the exact failed nightly Repair dialog and confirms the report
-closes. It checks single/multiple/zero verified candidates with Done owners and an
-excluded active unrelated epic, Cancel/no mutation, and the distinct no-owner,
-missing exact-base (`release/x` versus failed `main`), missing setup and unavailable
-verification states with creation disabled; the reasons sit behind a closed disclosure
-that the script opens, while a verified owner shows none. It selects a fixture model and
-thinking level, captures the dialog at default and minimum supported width, and
-confirms the explicitly chosen second epic and overrides reach normal Start and
-positive prompt ACK. A duplicate gesture choosing a
-different epic retains the same owner without another worker. Stale/higher-attempt
-and recovered-after-observation inputs refuse rather than manufacture new failure
-or Start authority. The default scenario's complete emitted packets retain duplicate-label job IDs and the
-aggregate failure. The `--no-jobs` mode first contrasts ordinary job inspection,
-provider-unavailable and genuine page/job-bound refusals with no allocations, then
-exercises explicit no-job diagnosis, unavailable cause/exact run link, normal owning
-packet/publication/Start and retained duplicates with no invented jobs. Changed newer
-running and provider-success attempts refuse stale effects; the original selected
-attempt/history stays frozen. Native/unit negatives additionally cover publication-to-
-Start races, incomplete/contradictory evidence and current Stop/Pause/identity controls. The fixture owns both completed owning epic catalogs/canonical INDEX tables;
-only its local bare origin is mutated to exercise routing/setup changes. Cheap
-`test_remote_ci_protected_fixture.py` crosses actual monitor/catalog/publication into
-that same second-epic seed before native smoke.
-
-Bounded bridge evidence, real Git/private-record/scheduler identities and unique
-captures are retained. The unrelated observation-reference packet/controls/history
-must remain byte-identical and receipt-less. Local Check has no visible badge when
-there is no reportable result; its independent unchanged owner/connected tests remain
-separate. Inspection focuses the dialog; nested picker Escape closes only the
-picker. Both Cancel and the final handoff return focus to the indicator without
-reopening the report. The script waits for background settlement and checks that
-a retained duplicate appears in the app-wide failure dialog. The `--no-jobs` run, with no verified owner, opens the reasons disclosure,
-scrolls its long list and checks that the action row stays in place. Cancellation
-before normal dispatch retains publication without a fallback worker. `--verify-only`
-observes the retained same fixture without replaying effects.
-Inspect the captures for overlap and clipping and record local smoke evidence; source fixtures prove neither real
-GitHub/Pi behavior, trusted native input nor installed adoption. Separate disposable
-resource fixtures prove owning receipts/categories/closure and nonexclusive reuse
-refusal without live resource deletion.
 
 ## Scheduler presentation smoke
 

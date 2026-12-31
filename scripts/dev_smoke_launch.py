@@ -934,7 +934,7 @@ def relaunch_admitted(args, root: Path, run: Path, previous: dict, evidence_root
             require_saved_path(run / "core/package.json")
             require_saved_path(fixture.parent.parent / "provider.json")
         except ValueError as error:
-            raise ValueError(f"remote-ci-repair cannot relaunch without its original fixture seed: {error}") from error
+            raise ValueError(f"{args.rpc_fixture} cannot relaunch without its original fixture seed: {error}") from error
     ports = relaunch_ports(previous.get("ports"))
     env, rpc_driver = prepare_environment(args, fixture, run, ports)
     harness = source_harness_probe(env) if args.source_harness else None

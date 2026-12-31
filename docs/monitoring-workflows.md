@@ -24,11 +24,7 @@ Application capabilities expose clocks, subscription/start/stop and facts, not
 Redux/React/native implementation. Monitoring never changes task selection,
 lifecycle, worker outcome, Stop/Pause, launch consent or checked-merge admission.
 Repair builders remain bounded presentation inputs consumed by session-launch;
-remote snapshots do not invoke them. For the explicit Repair gesture, the monitoring
-domain checks evidence completeness; the dialog owns inspection generation, focus and
-submit-once mechanics. The launch workflow sequences publication, fresh workspace/task
-lookup and authorized Start behind ports; app composition binds the job store, mount
-lifetime and normal Kanban dispatcher.
+remote snapshots do not invoke them.
 
 The local Check widget presents one concise, path-free failure explanation in its
 details, accessibility text and Copy. Raw snapshots and bounded repair-session
@@ -155,7 +151,7 @@ not a repository-wide scan of retired workflow history. Fresh eligible Actions
 evidence contradicting omission refuses and stays visible; empty runs or API
 refusal never infer no-CI. Separate external required-check/
 status reporting is intentionally retired from normal polling, not from merge,
-Repair or explicit hosted safety. No monitor receipt authorizes those actions.
+repair or explicit hosted safety. No monitor receipt authorizes those actions.
 
 ## Persistence and bounded work
 
@@ -224,7 +220,7 @@ admission. `curl -q --config -` sends credentials only through stdin to fixed
 `api.github.com` URLs, never argv/files/diagnostics. Ambient curl config, redirects
 and retries remain disabled; missing support refuses. Scalar reads retain `gh api`.
 Normal polling does not reconstruct required checks/statuses.
-Independent merge/Repair/explicit hosted readers
+Independent merge/repair/explicit hosted readers
 retain fresh complete proof. Source measurements and fixtures are not an
 installed latency guarantee.
 
@@ -323,8 +319,7 @@ Kanban/Cockpit Details view explains that observations may include pre-existing 
 not executions launched by the task, and labels receipt times **Observed at**.
 It groups observations and exposes their raw receipts. Historical success, Done,
 merged, empty requests and enrollment alone are not proof of CI for the delivered
-revision. Historical records have no Repair affordance; exact failed protected-run
-actions belong to the current report, without inventing historical provenance.
+revision. Historical records have no repair action and gain no invented provenance.
 
 ## Equivalent post-merge enrollment
 
@@ -428,42 +423,20 @@ adverse/unknown fields; no render-time or historical recovery migration occurs.
 
 ## Duty and failed runs
 
-A [duty session](session-event-workflows.md#duty) may create and start the
-[Repair](#explicit-remote-ci-repair) task for a failed run, or record that none
-is needed. The report then shows `No repair needed: <reason>` below that run's
-link and Repair button, also in Copy. It appears when the decision is recorded,
-without waiting for the next check, and lasts until a newer attempt or a repair
-task replaces it. Repair stays enabled.
+Failed protected-branch runs go to [Duty](session-event-workflows.md#duty). It
+creates and starts the [repair task](#remote-ci-repair-tasks) for a run, or records
+that none is needed. The report then shows `No repair needed: <reason>` below that
+run's link, also in Copy. It appears when the decision is recorded, without waiting
+for the next check, and lasts until a newer attempt or a repair task replaces it.
+Tell Duty to repair a declined run anyway while it is still the current failure.
+The report itself offers no repair action. A failure from before Duty's cut-off, or
+in a repository that no unfinished epic lists, needs an ordinary task.
 
-## Explicit Remote CI Repair
+## Remote CI repair tasks
 
-Repair is an explicit ordinary owning task, not a branch-monitor effect. It is
-offered as an adjacent Repair action on each exact failed protected-run link,
-in place of receipt-bound Task Details/feature repair. Passed/pending/unavailable
-links get none; parent/job entries positively bound to one run lead to its whole-run
-owner. Preserve each link's verdict/order/href and complete report Copy; repair
-status never enters copied report data. No action occurs on hover, focus, polling,
-Copy or dismissal. Clicking **Repair** closes the report and opens a centered dialog
-naming the workflow and repository/base. Select a verified owning epic, optionally
-choose the repair worker's model and thinking, then **Create and start repair** or
-**Cancel**. Destination diagnostics appear only when no epic is verified; then one next-step line
-and a closed disclosure list the reasons, which scrolls within the dialog without moving the actions. The
-shared pickers keep their default/auth/uncertainty semantics; choices reset on a
-fresh inspection and never change global settings. They remain live GUI intent,
-forwarded only to normal Kanban Start before its initial prompt, not part of the
-inspection token, publication payload or deterministic repair key. Escape closes
-an open model/thinking picker first. Escape or Cancel before the final gesture
-publishes and starts nothing. **Create and start repair** closes the dialog immediately
-and returns focus to the Remote CI indicator without reopening the report. The
-[toolbar tracks the repair](user-guide.md#starting-a-task-and-following-it) from creation
-through startup; Repair for the same run is disabled until it settles. Unconfirmed
-outcomes show their task or request identity and next step in an app-wide dialog.
-The dialog can be closed but cannot retry. Canonical Done owners are admissible without
-reopening them during inspection; unrelated active epics are not options. Exact failed branch selects
-the saved base, including slash-containing branches, never a default-main fallback.
-Single verified catalog candidate may preselect; multiple/zero never default to an
-arbitrary epic. Matching incomplete/ambiguous setup and unavailable verification are
-separate nonselectable diagnostics, shown only when no owner is verified; a verified owner shows none. No catalog write.
+A repair is an explicit ordinary owning task, not a branch-monitor effect. Only
+`duty repair` creates one. It inspects the exact run and publishes a Not started task
+without a worker; Duty then uses the ordinary task Start.
 
 Native/helper inspection freshly binds selected workspace/directory, provider numeric
 repository/workflow/event/ref/head/run/current positive attempt, actual protection
@@ -473,31 +446,23 @@ No original task/receipt is required or fabricated. PR/feature/unprotected, stal
 recovered, ambiguous, partial or incompatible input refuses before affected effects.
 A complete empty job inventory on an adverse run is distinct from unavailable
 inventory: an explicit bounded no-job run failure (cause unavailable) can form the
-ordinary owning task. The dialog names the failed attempt, links exact run
-diagnostics and offers the same explicit epic/Create and start/Cancel controls. No
-startup cause, job identity, passing result or rerun authority is invented. Newer
-running/provider-success attempts get current-state/refresh refusals without replacing
-the selected failure; inspection-only errors state that no task or worker was created.
-Chosen eligible epic/catalog/declared clone and exact-base saved-CI setup are revalidated
-before allocation; the full inspected destination directory/catalog/base/clone snapshot
-must agree. Destination substitution refuses.
+ordinary owning task. No startup cause, job identity, passing result or rerun
+authority is invented. Newer running/provider-success attempts get current-state
+refusals without replacing the selected failure. The duty session's epic must be a
+verified owner; its catalog/declared clone and exact-base saved-CI setup are
+revalidated before allocation, and the full inspected destination
+directory/catalog/base/clone snapshot must agree. Exact failed branch selects the
+saved base, including slash-containing branches, never a default-main fallback.
+Destination substitution refuses. No catalog write.
 
 Canonical complete packets/validators and new ordinary controls/resources are reused.
 `protected-run-v2` keys exclude epic and original-task association; same attempt
-coalesces across clicks and parent/job entries, with immutable sorted failure facts.
+coalesces across repeated requests, with immutable sorted failure facts.
 Old job/run-v1 identities stay unchanged. Cross-original/epic legacy, incompatible,
 unknown and higher-attempt overlaps conservatively refuse a new owner rather than
 adopt/broaden consent or infer settlement. Partial/uncertain publication reconciles
-the exact retained attempt, never blindly reserves/pushes again.
-
-The final gesture consumes live-only native intent once under existing worker,
-resource, directory/readiness and actual owning-task Stop/Pause/current controls.
-Fresh protected failure and chosen epic/catalog/clone are checked again before exact
-scheduler/RPC/session commitment and normal spawn. Only positive prompt acknowledgment
-promotes In progress. A workspace change, editor teardown or recovery after
-publication can retain the task without pretending Start happened. Legacy feature/task-bound payloads and
-Start keys refuse new effects. Lost/rejected/uncertain Start retains exact identities;
-commitment is neither confirmation nor restart replay.
+the exact retained attempt, never blindly reserves/pushes again. Legacy
+feature/task-bound payloads refuse new effects.
 
 The repair owns source/scratch/PR/CI and normal completion; no historical task is
 reopened, presumed causal or made the new resource owner. Whole-run urgency grants no emergency permissions.
@@ -511,7 +476,7 @@ scheduled workflow, after the correction is on the affected branch, the worker m
 same-workflow run on that fixed branch and must prove its relevant coverage succeeded and the warning
 cleared. Cancellation, arbitrary reruns, release/deploy, installed patch/restart, historical migration
 or cleanup do not follow.
-See [typed repair operations](app-operations.md#deterministic-owning-remote-ci-repair).
+See [typed repair operations](app-operations.md#remote-ci-repair-operations).
 
 ## Remote failure notifications
 
