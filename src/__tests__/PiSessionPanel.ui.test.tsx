@@ -323,7 +323,6 @@ describe("AI session panel presentation and mounted lifetimes", () => {
     ] as const) {
       if (action) act(() => store.dispatch(action));
       expect(tab).toHaveAccessibleName(new RegExp(label + "$"));
-      // The status bar shows the stored "connected" where the row says "idle".
       if (label !== "idle") expect(statusText()).toHaveTextContent(label);
       expect(textarea).toHaveAttribute("placeholder", placeholder);
       if (label === "ended")

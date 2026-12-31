@@ -89,7 +89,6 @@ function samePiSessionStatusSnapshot(
   );
 }
 
-/** The word a session's row and status bar show; the stored status is unchanged. */
 export function piSessionStatusWord(
   session: { ended?: boolean; status?: string } | null | undefined,
 ) {

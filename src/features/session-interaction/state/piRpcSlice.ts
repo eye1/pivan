@@ -91,7 +91,6 @@ export type PiRpcSessionState = ContextFacts &
     connectionGeneration?: number;
     toolBoundaryGuard?: PiToolBoundaryGuardState;
     isConnected: boolean;
-    /** Its process is gone: set by the disconnect event, cleared by a new connection. */
     ended?: boolean;
     isRestoringSession?: boolean;
     isRunning: boolean;
