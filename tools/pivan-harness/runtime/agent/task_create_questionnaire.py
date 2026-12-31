@@ -14,11 +14,11 @@ def model_options(models):
     return options
 
 
-def build_questionnaire(models, omitted=(), *, duty_on=None):
+def build_questionnaire(models, omitted=()):
     questions = [] if PLANNING_MODEL in omitted else [
         {"id": "planningModel", "label": "Planning model", "prompt": "Model for the planning session?",
          "options": model_options(models), "allowOther": True}]
-    if duty_on is not False and AUTOSTART not in omitted:
+    if AUTOSTART not in omitted:
         questions.append({"id": "autostart", "label": "Autostart implementation",
                           "prompt": "May the assistant or Duty start the task after checking the plan?",
                           "options": YES_NO, "allowOther": False})

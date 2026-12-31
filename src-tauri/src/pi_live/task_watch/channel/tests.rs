@@ -92,17 +92,13 @@ fn set_grant(state: &RpcGlobalState) {
 }
 
 #[test]
-fn lists_this_conversations_watches_and_whether_duty_is_on_here() {
+fn lists_this_conversations_watches() {
     let _env = crate::test_support::env_guard();
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().canonicalize().unwrap();
     let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &workspace);
     let world = crate::test_support::task_world::TaskWorld::new(&workspace);
     world.task("E0001-demo", "T0001-one", "🟡 In progress");
-    let other = tempfile::tempdir().unwrap();
-    let other_path = other.path().canonicalize().unwrap();
-    crate::test_support::task_world::TaskWorld::new(&other_path).epic("E0003-other");
-    crate::duty::open_workspace(other_path.to_str().unwrap()).unwrap();
     let binding = Binding {
         workspace: workspace.to_str().unwrap().into(),
         transcript: "/caller.jsonl".into(),
@@ -139,11 +135,9 @@ fn lists_this_conversations_watches_and_whether_duty_is_on_here() {
             .unwrap()
             .0
     };
-    assert_eq!(list()["dutyOn"], false);
-    crate::duty::open_workspace(&binding.workspace).unwrap();
     assert_eq!(
         list(),
-        json!({"status":"ok", "dutyOn":true, "subscriptions":[
+        json!({"status":"ok", "subscriptions":[
             {"task":task,"stale":false,"creator":false},
             {"task":stale,"stale":true,"creator":false},
             {"creatorRequestId":request,"creator":true}
@@ -153,10 +147,8 @@ fn lists_this_conversations_watches_and_whether_duty_is_on_here() {
         w.bind_creator("/creator", task, "published")
     })
     .unwrap();
-    crate::duty::set_enabled(Some(&binding.workspace), false).unwrap();
     let updated = list();
     assert_eq!(updated["subscriptions"].as_array().unwrap().len(), 2);
-    assert_eq!(updated["dutyOn"], false);
 }
 
 #[test]

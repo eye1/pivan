@@ -60,7 +60,7 @@ fn duty_lists_only_current_unowned_finalized_autostart_and_watches_it() {
     let mut world = World::new();
     world.duty();
     let folder = packet(&world, TASK, "**Task creation state:** finalized");
-    let current = duty::on_since(&world.name).unwrap();
+    let current = duty::cutoff(&world.name);
     launch_choice(&world, PLANNER, Some(current + 1));
     let off = packet(&world, NEXT, "**Task creation state:** finalized");
     launch_choice(&world, "/opt-out", None);
@@ -135,7 +135,7 @@ fn a_task_to_start_brings_its_chain_so_duty_can_approve_it() {
     let mut world = World::new();
     world.duty();
     world.originate("duty");
-    let current = duty::on_since(&world.name).unwrap();
+    let current = duty::cutoff(&world.name);
     let root = packet(&world, TASK, "**Task creation state:** finalized");
     let member = packet(
         &world,
@@ -180,7 +180,7 @@ const CALLER: &str = "/caller.jsonl";
 fn delegated(world: &mut World, caller: &str, autostart: bool) {
     world.duty();
     let folder = packet(world, NEXT, "**Task creation state:** finalized");
-    let since = duty::on_since(&world.name).unwrap();
+    let since = duty::cutoff(&world.name);
     store::update(&world.store(), &world.name, |w| {
         w.delegate(PLANNER.into(), caller.into(), "a".repeat(32), true)
     })
@@ -293,9 +293,6 @@ fn only_duty_hears_of_an_autostart_ticket_while_it_has_it() {
     for source in ["planner", "worker", "reviewer"] {
         assert_eq!(heard(&world, source), BTreeSet::from(["duty"]), "{source}");
     }
-    world.switch(false);
-    assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
-    assert_eq!(duty_coordinator(&world), "/duty.jsonl");
     world.handles().remove("caller");
     assert_eq!(heard(&world, "worker"), BTreeSet::from(["duty"]));
 

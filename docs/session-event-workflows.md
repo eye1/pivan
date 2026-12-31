@@ -149,7 +149,7 @@ pivan-harness task-message epics/E0005-pivan/T0123-example --role implementation
 pivan-harness task-unsubscribe epics/E0005-pivan/T0123-example
 ```
 
-A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. `dutyOn` says whether Duty is on in this workspace, independent of the calling conversation’s watches. Older apps need an upgrade.
+A watch belongs to the calling conversation and targets a task in the same workspace, not a particular worker. It survives app restarts, reopening the same conversation and replacement workers. A new, forked or cloned conversation does not inherit watches. `task-subscriptions` marks task watches with `creator: false` and reports missing task paths as `stale` while the watches are still saved. A watched delegated creator appears with `creator: true` and its `creatorRequestId` until publication binds the watch to the task. This entry describes the saved watch, not whether the creator is live. Creators launched with `--no-subscribe` are not listed. Older apps need an upgrade.
 
 See [retention](#watch-retention) and [quiet watches](#quiet-watches).
 
@@ -266,9 +266,9 @@ Native gives each confirmed conversation one grant ID and records it with that c
 
 ## Duty
 
-A duty session is an [epic assistant](#epic-assistant-authority) of its epic that Pivan starts itself, with the same rights and limits. What differs is what Pivan hands it, its **Duty** badge and decision header, and how it starts. It picks up eligible Autostart and finished tasks that no other live epic assistant watches, and failed CI runs on protected branches. **Duty** is one setting in App Settings → AI sessions, on by default. Only the operator can change it. Switched off, nothing new arrives and none starts; an open duty session carries on with the tasks it watches.
+A duty session is an [epic assistant](#epic-assistant-authority) of its epic that Pivan starts itself, with the same rights and limits. What differs is what Pivan hands it, its **Duty** badge and decision header, and how it starts. It picks up eligible Autostart and finished tasks that no other live epic assistant watches, and failed CI runs on protected branches.
 
-**Cut-off.** A workspace gets one when it first opens with Duty on and keeps it across restarts; older finishes, failures and Autostart choices are not picked up. Turning Duty off forgets every cut-off, so turning it on again starts fresh. Both are saved in `duty.json` in Pivan’s app support folder. A missing file means on. An unreadable one means off: Settings says why and the file is left as it is. Where a cut-off cannot be saved, Duty is off.
+**Cut-off.** Each workspace has one, fixed when the app first opens it and kept across restarts; older finishes, failures and Autostart choices are not picked up. It is saved in `duty.json` in Pivan’s app support folder. With no usable saved value (a missing, damaged or unreadable file) the cut-off is now: it holds until the app quits and is saved if the folder allows, so nothing old arrives. Each Mac keeps its own cut-offs and runs its own Duty, without coordination.
 
 **Open work** is computed when needed, never queued. A task item is a task in any epic that is Done, was closed after the cut-off, still lacks a [`Review decided` entry](../src-tauri/harness-skills/.agents/skills/task/review.md#afterwards) since its last reopening or has [unprocessed friction](../src-tauri/harness-skills/.agents/skills/task/task-state.md#mark-a-friction-entry-processed), and is not watched by a live epic assistant other than the one on duty.
 
@@ -282,7 +282,7 @@ A duty session is an [epic assistant](#epic-assistant-authority) of its epic tha
 
 **Starting.** A dialog creation Duty [looks after](guided-publication-events.md#looked-after-by) starts or notifies it at launch. Task changes and creator settlement or close can reveal new eligible tasks. A finished task, a newly failed run or attempt, an epic assistant closing or leaving its conversation, a watch ending, and app start or workspace selection make the app look again. If the app cannot read the run facts, the next check tries again. A run left open does not start a session at the next check. With items and no duty session for the epic it starts one in the background, with the Epic assistant model and thinking defaults; a live one gets one notice per new item. A failed launch warns and waits for the next of those. At most one session per epic is on duty. It stays open and idles between rounds until the operator closes its tab; Stop ends only the current response.
 
-**Coming back.** [Session restore](session-launch-workflows.md#reopening-open-sessions-on-launch), Resume and a pinned entry put the same conversation back on duty when its epic has no other, also while Duty is off, and open work reaches it as a notice. A fresh one is launched only after restore has finished. A duty conversation that is not on duty, and any fork, clone or new conversation, gets nothing handed to it; a saved duty conversation keeps an epic assistant's rights.
+**Coming back.** [Session restore](session-launch-workflows.md#reopening-open-sessions-on-launch), Resume and a pinned entry put the same conversation back on duty when its epic has no other, and open work reaches it as a notice. A fresh one is launched only after restore has finished. A duty conversation that is not on duty, and any fork, clone or new conversation, gets nothing handed to it; a saved duty conversation keeps an epic assistant's rights.
 
 A worker's start prompt and trace name the duty session or epic assistant that started it, by the ID in its decision header. A Resume keeps the prompt; only the trace names the assistant. Operator starts and app-started chain successors name no one.
 
@@ -296,7 +296,7 @@ pivan-harness duty decline <run-id> --reason "<one line, at most 120 characters>
 
 ## Quiet watches
 
-A session that delegated an Autostart ticket, and is not an epic assistant, cannot act on its reports. While an open Duty session watches that ticket, only Duty receives them, also after Duty is switched off. The delegator's watch stays saved and listed: once that Duty tab closes or stops watching, the next report reaches it again. Reports already waiting for it are still delivered.
+A session that delegated an Autostart ticket, and is not an epic assistant, cannot act on its reports. While an open Duty session watches that ticket, only Duty receives them. The delegator's watch stays saved and listed: once that Duty tab closes or stops watching, the next report reaches it again. Reports already waiting for it are still delivered.
 
 `task-subscribe`, or a `task-start` that subscribes the caller, is an explicit choice and keeps every report. So does a ticket published before Pivan recorded this choice.
 

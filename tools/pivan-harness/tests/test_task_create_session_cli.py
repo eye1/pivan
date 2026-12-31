@@ -170,17 +170,11 @@ def test_questionnaire_falls_back_to_planning_default(monkeypatch, capsys):
     assert row["options"] == [{"value": "app-default", "label": "App default"}]
 
 
-@pytest.mark.parametrize("duty_on", [False, True])
-def test_skipping_planning_does_not_discover_models(monkeypatch, capsys, duty_on):
+def test_skipping_planning_does_not_discover_models(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [str(MODULE), "--questionnaire", "--omit", "planning-model"])
     monkeypatch.setattr(creator, "discover", lambda **_: pytest.fail("model discovery for an omitted choice"))
-    monkeypatch.setattr(creator, "duty_setting", lambda: duty_on)
     assert creator.main() == 0
-    result = capsys.readouterr()
-    if duty_on:
-        assert [row["id"] for row in json.loads(result.out)["questions"]] == ["autostart"]
-    else:
-        assert not result.out and "No launch questions remain" in result.err
+    assert [row["id"] for row in json.loads(capsys.readouterr().out)["questions"]] == ["autostart"]
 
 
 @pytest.mark.parametrize("known", [True, False])

@@ -118,6 +118,7 @@ it.each([
 ] as const)(
   "records %s in %s only if applicable (error: %s)",
   async (toolName, directory, isError, mode) => {
+    vi.spyOn(Date, "now").mockReturnValue(0);
     const worker = fixture();
     probe.mockResolvedValue({ stdout: "", stderr: "" });
     const path = join(worker[directory], "file.txt");

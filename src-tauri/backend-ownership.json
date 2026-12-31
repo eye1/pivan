@@ -4,7 +4,7 @@
     {
       "capability": "duty",
       "layer": "outer",
-      "role": "The operator-set Duty setting and its cut-offs, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
+      "role": "Duty's per-workspace cut-offs, open-work reading, one-per-epic launch slots and reconsideration triggers; the live session permission stays with pi-live.",
       "units": [
         "src/duty"
       ]
@@ -572,7 +572,7 @@
       "pi_rpc_ops": "Delegate the daily cost read and hourly start to the native owner that reads transcripts.",
       "workspace_ops": "Resolve the selected workspace and stop its cost update after a switch."
     },
-    "src/transport/duty_switch.rs": {
+    "src/transport/duty_requests.rs": {
       "workspace_ops": "Require the caller's workspace to still be selected."
     },
     "src/managed_git_tools.rs": {
@@ -791,7 +791,7 @@
       "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
     },
     "outer:pi-live": {
-      "outer:duty": "Read the Duty switch, open work and the one-per-epic slot for the live duty session's permission.",
+      "outer:duty": "Read the Duty cut-off, open work and the one-per-epic slot for the live duty session's permission.",
       "outer:keep-awake": "Publish typed live work and terminal observations without exposing the registry or permitting sleep, notification or session effects in the stream callback.",
       "outer:needs-you": "A live session channel supplies one validated notification target and reason; delivery grants no session or task authority.",
       "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",

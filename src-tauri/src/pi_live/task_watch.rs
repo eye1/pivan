@@ -386,9 +386,11 @@ pub(super) fn start<R: Runtime>(startup: &mut NativeStartup<'_, R>, transcript: 
         .as_ref()
         .filter(|_| !resumed)
         .map(|lease| duty::Work {
-            items: crate::duty::on_since(&lease.workspace).map_or_else(Vec::new, |since| {
-                crate::duty::work::open_items(Path::new(&lease.workspace), &lease.epic, since)
-            }),
+            items: crate::duty::work::open_items(
+                Path::new(&lease.workspace),
+                &lease.epic,
+                crate::duty::cutoff(&lease.workspace),
+            ),
             runs: crate::duty::runs::items_or_report(&lease.workspace, &lease.epic),
         });
     let emitter = EventLoopEmitter::new(
