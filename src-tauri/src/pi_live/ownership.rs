@@ -7,6 +7,9 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const STARTING_PROCESS_COPY_WAIT: Duration = Duration::from_secs(1);
 
 pub(crate) struct Ownership {
     root: PathBuf,
@@ -87,7 +90,8 @@ impl Ownership {
                     )
                 })
                 .map_err(|_e| "Cannot verify native ownership; start refused")?;
-            let lease = match inherited_lease(file, Resource::Worker)? {
+            let admission = inherited_lease(file, Resource::Worker, STARTING_PROCESS_COPY_WAIT)?;
+            let lease = match admission {
                 Admission::Held(lease) => lease,
                 busy @ Admission::Busy(_) => return busy.held().map(|_| ()),
             };

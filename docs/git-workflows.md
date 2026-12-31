@@ -303,9 +303,11 @@ Three different facts are easy to confuse; keep them apart in code and copy:
 Leases taken by the [shared adapters](#managed-git-mutation-locking) for these:
 
 - **Worker identity:** `pi-worker-ownership/<digest>` for the RPC id, canonical
-  transcript path and inode, and task, each taken immediately or refused as a
-  live or not-yet-reaped worker. A failed multi-key attempt keeps earlier keys
-  and adds none. The file must still be the named regular file after locking.
+  transcript path and inode, and task. A busy key is waited on for up to one
+  second, then refused as a live or not-yet-reaped worker: any process start
+  briefly copies held descriptors, so a released key can look busy until the
+  child execs. A failed multi-key attempt keeps earlier keys and adds none. The
+  file must still be the named regular file after locking.
 - **Inherited leases** (`InheritedLease`) are passed to the Pi child and its
   task-start helpers. They never unlock explicitly: closing the parent's handle
   leaves the child's open file description holding the lock, so exclusion and

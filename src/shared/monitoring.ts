@@ -60,7 +60,8 @@ export type RemoteCiRunDecision = {
   repository: string;
   runId: number;
   attempt: number;
-  reason: string;
+  reason?: string;
+  repairTaskPath?: string;
 };
 
 export type ProtectedBranchCi = {

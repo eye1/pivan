@@ -172,6 +172,16 @@ describe("full bridge keyboard commands", () => {
         bubbles: true,
       }),
     );
+    for (const event of ["mouseover", "mouseout"]) {
+      const listener = vi.fn();
+      document.body.addEventListener(event, listener, { once: true });
+      expect(await command({ ...payload, event })).toMatchObject({ ok: true, event });
+      expect(listener).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ type: event, target, bubbles: true, isTrusted: false }),
+      );
+      expect(listener.mock.calls[0][0]).toBeInstanceOf(MouseEvent);
+      expect(listener.mock.calls[0][0].constructor).toBe(MouseEvent);
+    }
   });
 
   it("sends bounded synthetic mouse movement relative to the selected element", async () => {

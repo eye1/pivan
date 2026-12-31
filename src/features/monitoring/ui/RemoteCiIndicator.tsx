@@ -16,10 +16,12 @@ export function RemoteCiIndicator({
   snapshot,
   inFlight,
   lastError,
+  onOpenRepairTask,
 }: {
   snapshot: RemoteCiMonitorSnapshot | null;
   inFlight: boolean;
   lastError: string | null;
+  onOpenRepairTask?: (taskPath: string) => void;
 }) {
   const [now, setNow] = useState(Date.now);
   const decisions = useRemoteCiDecisions(snapshot);
@@ -69,13 +71,33 @@ export function RemoteCiIndicator({
                 </span>
                 <span className="remote-ci-run-links">
                   {row.runLinks.length
-                    ? row.runLinks.map(({ label, url, declined }) => (
+                    ? row.runLinks.map(({ label, url, declined, repair }) => (
                         <span className="remote-ci-run-entry" key={`${label}:${url}`}>
                           <a href={url} target="_blank" rel="noopener noreferrer">
                             {label}
                           </a>
-                          {declined && (
-                            <span className="remote-ci-declined">No repair needed: {declined}</span>
+                          {repair ? (
+                            <span className="remote-ci-run-decision">
+                              Repair:{" "}
+                              {onOpenRepairTask ? (
+                                <button
+                                  type="button"
+                                  role="link"
+                                  className="remote-ci-task-link"
+                                  onClick={() => onOpenRepairTask(repair.taskPath)}
+                                >
+                                  {repair.taskId}
+                                </button>
+                              ) : (
+                                repair.taskId
+                              )}
+                            </span>
+                          ) : (
+                            declined && (
+                              <span className="remote-ci-run-decision">
+                                No repair needed: {declined}
+                              </span>
+                            )
                           )}
                         </span>
                       ))

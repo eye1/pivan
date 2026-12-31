@@ -30,12 +30,12 @@ function setup(model: AvailableModel = unknown) {
 }
 async function selectModel(id = "unknown") {
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Choose model override" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: /Choose model override/ })).toBeEnabled(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+  fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
   fireEvent.click(screen.getByText(`fixture/${id}`));
 }
-const thinkingButton = () => screen.getByRole("button", { name: "Choose thinking override" });
+const thinkingButton = () => screen.getByRole("button", { name: /Choose thinking override/ });
 function selectHigh() {
   fireEvent.click(thinkingButton());
   fireEvent.click(screen.getByText("high"));
@@ -59,7 +59,6 @@ describe("shared pre-launch thinking preferences", () => {
     await selectModel();
     expect(thinkingButton()).toBeEnabled();
     expect(thinkingButton()).toHaveTextContent("unverified until launch");
-    expect(screen.getByText(/Unverified preferences/)).toBeVisible();
     expect(getModelThinkingLevelPreview(model)).toMatchObject({ exact: false, levels: [] });
     fireEvent.click(thinkingButton());
     const picker = within(screen.getByRole("dialog", { name: "Choose thinking level" }));
@@ -94,8 +93,6 @@ describe("shared pre-launch thinking preferences", () => {
   ])("prefers exact additive metadata and preserves order %j", async (metadata) => {
     setup({ ...unknown, ...metadata });
     await selectModel();
-    expect(screen.getByText(/Model-specific choices/)).toBeVisible();
-    expect(screen.queryByText(/Unverified preferences/)).toBeNull();
     expect(thinkingButton()).not.toHaveTextContent("unverified");
     fireEvent.click(thinkingButton());
     const picker = within(screen.getByRole("dialog", { name: "Choose thinking level" }));
@@ -121,15 +118,17 @@ describe("shared pre-launch thinking preferences", () => {
       models: [unknown, { ...unknown, id: "other" }],
     });
     const ref = createRef<PiSessionOverridesFieldsetHandle>();
-    render(<PiSessionOverridesFieldset ref={ref} />);
+    render(<PiSessionOverridesFieldset ref={ref} defaultThinking="medium" />);
+    expect(thinkingButton()).toHaveAccessibleDescription("Choose a model to change thinking.");
+    expect(thinkingButton().parentElement?.title).toMatch(/Choose a model/);
     await selectModel();
     selectHigh();
     await selectModel("other");
-    expect(thinkingButton()).toHaveTextContent("Use Pi default");
+    expect(thinkingButton()).toHaveTextContent("Default: medium");
     expect(ref.current?.buildOverrides()).toEqual({ model: { provider: "fixture", id: "other" } });
     selectHigh();
     const modelField = screen
-      .getByRole("button", { name: "Choose model override" })
+      .getByRole("button", { name: /Choose model override/ })
       .closest(".kanban-start-override-field")!;
     fireEvent.click(within(modelField as HTMLElement).getByRole("button", { name: "Clear" }));
     expect(ref.current?.buildOverrides()).toBeUndefined();

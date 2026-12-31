@@ -26,7 +26,11 @@ import {
   guidedCreateAutostartChosen,
   newSessionEpicChosen,
 } from "../../../store/slices/uiPrefsSlice";
-import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
+import {
+  defaultsForFreshSession,
+  selectAiSessionDefaults,
+  selectNewSessionEpicId,
+} from "../../../store/selectors/uiPrefsSelectors";
 import type { PiResumeEpicFilter } from "../../../types/piRpc";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
@@ -112,6 +116,10 @@ export function NewPiSessionModeDialog({
     workspace ? state.uiPrefs.guidedCreateAutostart : false,
   );
   const [mode, setMode] = useState<NewPiSessionMode>("epic-assistant");
+  const defaults = defaultsForFreshSession(
+    useAppSelector(selectAiSessionDefaults),
+    mode === "epic-assistant" ? { role: "epic" } : undefined,
+  );
   const [assistantWithoutEpic, setAssistantWithoutEpic] = useState(false);
   const [sessionName, setSessionName] = useState("");
   const canNameSession = mode === "epic-assistant" || mode === "plain";
@@ -473,31 +481,26 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {mode === "resume" ? null : (
-          <>
-            <PiSessionOverridesFieldset
-              ref={overridesRef}
-              disabled={starting}
-              legend={
-                mode === "create-task"
-                  ? "Planning session overrides"
-                  : "Optional AI session overrides"
-              }
-              onPickerOpenChange={setPlanningPickerOpen}
-              modelPickerTitle={
-                mode === "create-task" ? "Choose Create task model" : "Choose session model"
-              }
-              thinkingPickerTitle={
-                mode === "create-task" ? "Choose Create task thinking" : "Choose session thinking"
-              }
-              className="manual-pi-session-overrides"
-            />
-            <p className="modal-help-text manual-pi-session-overrides-help">
-              {mode === "create-task"
-                ? "Overrides apply only to this clarification session, not the eventual task ticket."
-                : "No override is selected by default; App Settings defaults still apply when unset."}
-            </p>
-          </>
+        {mode !== "resume" && (
+          <PiSessionOverridesFieldset
+            ref={overridesRef}
+            disabled={starting}
+            defaultModel={defaults.model}
+            defaultThinking={defaults.thinking}
+            legend={
+              mode === "create-task"
+                ? "Planning session overrides"
+                : "Optional AI session overrides"
+            }
+            onPickerOpenChange={setPlanningPickerOpen}
+            modelPickerTitle={
+              mode === "create-task" ? "Choose Create task model" : "Choose session model"
+            }
+            thinkingPickerTitle={
+              mode === "create-task" ? "Choose Create task thinking" : "Choose session thinking"
+            }
+            className="manual-pi-session-overrides"
+          />
         )}
 
         {modeValidationErrors.length > 0 ? (

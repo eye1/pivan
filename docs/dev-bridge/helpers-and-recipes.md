@@ -133,7 +133,7 @@ that drop. Inspect captures and record the input-layer limits separately.
 
 ## Synthetic chart hover
 
-For a chart without a dedicated probe, `raw '{"type":"pointer-selector","selector":".change-size-chart svg","event":"mousemove","x":100,"y":17}'` sends a synthetic mouse movement at bounded coordinates relative to the selected element. Assert and inspect the resulting tooltip separately. This does not move the OS pointer or prove trusted input.
+For a chart without a dedicated probe, `raw '{"type":"pointer-selector","selector":".change-size-chart svg","event":"mousemove","x":100,"y":17}'` sends a synthetic mouse movement at bounded coordinates relative to the selected element. For React mouse enter and leave, use `mouseover` and `mouseout` without coordinates. Assert and inspect the resulting tooltip separately. This does not move the OS pointer or prove trusted input.
 
 ## Kanban analytics chart probe
 

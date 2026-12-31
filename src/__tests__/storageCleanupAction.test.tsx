@@ -133,13 +133,13 @@ describe("Storage wrench", () => {
     expect(open).not.toHaveBeenCalled();
     act(() => store.dispatch(storageUsageReceived({ root: workspaceRoot, snapshot, error: null })));
     expect(wrench).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Choose session model" })).getByText(
         "fixture/model",
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose thinking override/ }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Choose session thinking" })).getByText("high"),
     );
@@ -172,7 +172,7 @@ describe("Storage wrench", () => {
     fireEvent.click(cancel());
     expect(read).not.toHaveBeenCalled();
     fireEvent.click(wrench);
-    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choose model override/ }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Choose session model" })).getByText(
         "fixture/model",
@@ -182,8 +182,8 @@ describe("Storage wrench", () => {
     fireEvent.click(start());
     fireEvent.click(cancel());
     fireEvent.click(wrench);
-    expect(screen.getByRole("button", { name: "Choose model override" })).toHaveTextContent(
-      "Use Pi default/configured model",
+    expect(screen.getByRole("button", { name: /Choose model override/ })).toHaveTextContent(
+      "Default: Pi chooses",
     );
     await finish();
     expect(open).not.toHaveBeenCalled();

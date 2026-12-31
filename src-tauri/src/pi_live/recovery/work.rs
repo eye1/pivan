@@ -19,6 +19,10 @@ impl LiveRecovery {
         self.publish_work(true);
     }
 
+    pub(crate) fn turn_refused(&mut self) {
+        self.running = false;
+    }
+
     pub(super) fn work_command(&mut self, value: &Value) {
         if self.work_signal.is_some() {
             self.work.command(value);

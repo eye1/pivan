@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { approveTaskChain, taskChainSnapshot, type ChainNode } from "../../../services/taskStart";
 import { revokeTaskSuccessor } from "../../../services/taskSuccessor";
 import { formatError } from "../../../lib/format";
+import { useAppSelector } from "../../../store/hooks";
 import type { TaskSummary } from "../../../types";
 import type {
   KanbanStartHitlGates,
@@ -57,6 +58,7 @@ export function StartTaskConfirmationDialog({
   const savedApprovalLabels = APPROVAL_OPTIONS.filter(({ key }) => savedApprovals[key]).map(
     ({ label }) => label,
   );
+  const defaults = useAppSelector((state) => state.uiPrefs.aiSessionDefaults.implementation);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
   const [chain, setChain] = useState<ChainNode[] | null>(null);
   const [approveChain, setApproveChain] = useState(true);
@@ -167,6 +169,8 @@ export function StartTaskConfirmationDialog({
         <PiSessionOverridesFieldset
           ref={overridesRef}
           disabled={saving}
+          defaultModel={defaults.model}
+          defaultThinking={defaults.thinking}
           legend="Optional AI session overrides"
           modelPickerTitle="Choose Kanban Start Model"
           thinkingPickerTitle="Choose Kanban Start Thinking"

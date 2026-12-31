@@ -50,15 +50,26 @@ function pointerSelector({
 }: Extract<DevBridgeCommand, { type: "pointer-selector" }>): DevBridgeResult {
   if (!import.meta.env.DEV) return fail("pointer-selector requires development mode");
   if (
-    !["pointerover", "pointerout", "pointerdown", "pointerup", "mousemove", "mousedown"].includes(
-      event,
-    )
+    ![
+      "pointerover",
+      "pointerout",
+      "pointerdown",
+      "pointerup",
+      "mousemove",
+      "mousedown",
+      "mouseover",
+      "mouseout",
+    ].includes(event)
   ) {
     return fail("pointer-selector requires a supported pointer or mouse event");
   }
   if (!selector) return fail("pointer-selector requires selector");
   const target = selectorTarget(selector);
   if (!target) return fail("pointer-selector target not found", { selector });
+  if (event === "mouseover" || event === "mouseout") {
+    target.dispatchEvent(new MouseEvent(event, { bubbles: true, cancelable: true }));
+    return { ok: true, selector, event };
+  }
   if (event === "mousemove" || event === "mousedown") {
     const rect = target.getBoundingClientRect();
     if (
