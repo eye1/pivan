@@ -46,6 +46,17 @@ impl PiRpcSessionHandle {
         }
         Ok(())
     }
+
+    pub(super) fn write_input(&mut self, value: &JsonValue, encoded: &str) -> Result<(), String> {
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.command(value);
+        }
+        self.write_stdin(encoded).inspect_err(|_| {
+            if let Ok(mut recovery) = self.recovery.lock() {
+                recovery.work_write_failed(value);
+            }
+        })
+    }
 }
 
 struct NativeCommand<'a> {
@@ -80,9 +91,6 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
     }
     fn write(&mut self) -> Result<(), String> {
         let encoded = commands::encode(self.json, &self.value)?;
-        if let Ok(mut recovery) = self.handle.recovery.lock() {
-            recovery.command(&self.value);
-        }
         if let Some(kind) = self
             .value
             .get("type")
@@ -93,10 +101,6 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
                 .chat_files
                 .begin_reset(kind, self.value.get("id").cloned());
         }
-        self.handle.write_stdin(&encoded).inspect_err(|_| {
-            if let Ok(mut recovery) = self.handle.recovery.lock() {
-                recovery.work_write_failed(&self.value);
-            }
-        })
+        self.handle.write_input(&self.value, &encoded)
     }
 }

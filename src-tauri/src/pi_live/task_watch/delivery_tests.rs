@@ -38,6 +38,19 @@ fn capture_prompts(run: impl FnOnce(&mut PiRpcSessionHandle)) -> Vec<Value> {
         .collect()
 }
 
+pub(in super::super::super) fn deliver_for_test(
+    handle: &mut PiRpcSessionHandle,
+    item: Queued,
+) -> Result<(), String> {
+    handle.task_watch.binding = Some(super::super::Binding {
+        workspace: "/fixture".into(),
+        transcript: "/fixture/history.jsonl".into(),
+        store: "/unused".into(),
+    });
+    assert!(handle.task_watch.enqueue(item));
+    flush(handle)
+}
+
 fn coordinator_message() -> Queued {
     Queued::Message {
         sender: "caller-42".into(),
@@ -53,6 +66,80 @@ fn watch_event() -> Queued {
         super::super::Role::Implementation,
         "Watched reply",
     )))
+}
+
+fn connection_drop(handle: &mut PiRpcSessionHandle) -> bool {
+    let after_input = u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+        + 1;
+    let mut live = handle.recovery.lock().unwrap();
+    for event in [
+        json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"WebSocket error","timestamp":after_input}}),
+        json!({"type":"agent_settled"}),
+    ] {
+        live.observe_with_measurement(event, 100, None);
+    }
+    live.connection.interrupted()
+}
+
+#[test]
+fn every_delivery_that_starts_a_turn_is_covered_by_connection_recovery() {
+    let notice = Queued::Notice("Worker ended".into());
+    for item in [watch_event(), coordinator_message(), notice] {
+        capture_prompts(|handle| {
+            assert!(handle.task_watch.enqueue(item));
+            flush(handle).unwrap();
+            assert!(connection_drop(handle));
+        });
+    }
+}
+
+#[test]
+fn a_refused_delivery_leaves_no_active_turn_behind() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "target".into(), 1);
+    capture_prompts(|handle| {
+        assert!(handle.task_watch.enqueue(coordinator_message()));
+        flush(handle).unwrap();
+        let id = handle.task_watch.delivery.as_ref().unwrap().id.clone();
+        let mut refused = json!({"type":"response","command":"prompt","id":id,"success":false});
+        handle.observe_task_watch(&emitter, &mut refused);
+        let live = handle.recovery.lock().unwrap();
+        assert_eq!(live.selection_obstruction(), None);
+    });
+}
+
+#[test]
+fn a_delivery_into_a_running_turn_keeps_the_failure_already_seen() {
+    let after_input = |handle: &mut PiRpcSessionHandle, item: Queued| {
+        handle.send_prompt("operator work", &[]).unwrap();
+        std::thread::sleep(Duration::from_millis(2));
+        let at = u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
+        )
+        .unwrap();
+        handle.recovery.lock().unwrap().observe_with_measurement(
+            json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"WebSocket error","timestamp":at}}),
+            100,
+            None,
+        );
+        assert!(handle.task_watch.enqueue(item));
+        flush(handle).unwrap();
+        let mut live = handle.recovery.lock().unwrap();
+        live.observe_with_measurement(json!({"type":"agent_settled"}), 100, None);
+        assert!(live.connection.interrupted());
+    };
+    for item in [watch_event(), coordinator_message()] {
+        capture_prompts(|handle| after_input(handle, item));
+    }
 }
 
 #[test]

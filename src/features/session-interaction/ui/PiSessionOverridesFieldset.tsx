@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { useModelChoices } from "../hooks/useModelChoices";
 import type { AvailableModel } from "../../../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
@@ -66,8 +66,6 @@ export const PiSessionOverridesFieldset = forwardRef<
     }
   }, [disabled]);
 
-  const thinkingHelpId = useId();
-
   const selectedModel = useMemo(
     () =>
       modelChoice
@@ -111,6 +109,7 @@ export const PiSessionOverridesFieldset = forwardRef<
   const thinkingLabel =
     (thinkingChoice || unsetThinkingLabel) +
     (selectedModel && !thinkingPreview.exact ? " (unverified until launch)" : "");
+  const thinkingDisabledReason = selectedModel ? undefined : "Choose a model to change thinking.";
 
   return (
     <fieldset className={fieldsetClassName} disabled={disabled}>
@@ -145,14 +144,14 @@ export const PiSessionOverridesFieldset = forwardRef<
       </div>
       <div className="kanban-start-override-field">
         <span className="kanban-start-override-label">Thinking</span>
-        <span className="kanban-start-override-picker-row">
+        <span className="kanban-start-override-picker-row" title={thinkingDisabledReason}>
           <button
             type="button"
             className="secondary-button compact-button"
             onClick={() => setThinkingPickerOpen(true)}
             disabled={disabled || thinkingLevels.length === 0}
             aria-label={`Choose thinking override · ${thinkingLabel}`}
-            aria-describedby={selectedModel ? undefined : thinkingHelpId}
+            aria-description={thinkingDisabledReason}
           >
             {thinkingLabel}
           </button>
@@ -167,9 +166,6 @@ export const PiSessionOverridesFieldset = forwardRef<
             </button>
           ) : null}
         </span>
-        {!selectedModel ? (
-          <small id={thinkingHelpId}>Choose a model to change thinking.</small>
-        ) : null}
       </div>
       {loadingChoices ? (
         <p className="kanban-start-override-note" role="status">

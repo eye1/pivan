@@ -286,15 +286,16 @@ Duplicate names use existing workflow file/ID or attempt context only as needed,
 never trigger disclosure or a repeated verdict. Failed links come first, then meaningful
 name and stable semantic identity; each run link occupies its own visual line within
 the branch report, never side by side. Report-row ordering is unchanged. Copy includes
-the same complete labels and full URLs without row/link cutoffs.
+the same complete labels and full URLs without row/link cutoffs. The only task
+reference is the current run's [repair detail](#duty-and-failed-runs).
 
 Unknown eligibility alone is not membership: zero-reference historical repositories
 never appear. A known qualifying last-good association may show Unavailable. Unknown
 global coverage makes concise status Unavailable without inventing an identity. A
 relevant scope without discovered protection has an absent branch/time/link, not an
 invented main. Exact no-CI and all excluded contexts remain absent. Empty is neutral.
-No diagnostic/provenance/eligibility/discovery/attempt/poll prose, task identities,
-historical trees, hidden historical DOM/ARIA, arbitrary row cutoffs or collapsed
+No diagnostic/provenance/eligibility/discovery/attempt/poll prose, historical task
+identities or trees, hidden historical DOM/ARIA, arbitrary row cutoffs or collapsed
 identity lists belong anywhere in the widget or Copy. Durable evidence and existing
 non-widget diagnostics/history consumers remain unchanged; no replacement diagnostic
 screen is introduced.
@@ -425,9 +426,10 @@ adverse/unknown fields; no render-time or historical recovery migration occurs.
 
 Failed protected-branch runs go to [Duty](session-event-workflows.md#duty). It
 creates and starts the [repair task](#remote-ci-repair-tasks) for a run, or records
-that none is needed. The report then shows `No repair needed: <reason>` below that
-run's link, also in Copy. It appears when the decision is recorded, without waiting
-for the next check, and lasts until a newer attempt or a repair task replaces it.
+that none is needed. Below the failed run, the report shows `Repair: T####` (the
+ID opens the task) or `No repair needed: <reason>`. Copy includes the same text.
+Decisions appear without waiting for the next check. A repair still owns later
+failed attempts of the same run; a decline applies only to its attempt.
 Tell Duty to repair a declined run anyway while it is still the current failure.
 The report itself offers no repair action. A failure from before Duty's cut-off, or
 in a repository that no unfinished epic lists, needs an ordinary task.
@@ -436,7 +438,10 @@ in a repository that no unfinished epic lists, needs an ordinary task.
 
 A repair is an explicit ordinary owning task, not a branch-monitor effect. Only
 `duty repair` creates one. It inspects the exact run and publishes a Not started task
-without a worker; Duty then uses the ordinary task Start.
+without a worker; Duty then uses the ordinary task Start. New task slugs look like
+`repair-nightly-macos-157511`: the normalized workflow name (or `workflow` if
+empty) plus the run ID. The workflow part is shortened to keep the slug within
+48 characters. Existing task names do not change.
 
 Native/helper inspection freshly binds selected workspace/directory, provider numeric
 repository/workflow/event/ref/head/run/current positive attempt, actual protection

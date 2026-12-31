@@ -57,6 +57,8 @@ mod store;
 
 pub(super) use channel::attach;
 pub(super) use delivery::schedule;
+#[cfg(test)]
+pub(super) use delivery::tests::deliver_for_test;
 use delivery::Delivery;
 
 type Sessions = Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>;
