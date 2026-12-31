@@ -1,5 +1,6 @@
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useAppSelector } from "../../../store/hooks";
+import { selectRepairCleanupDefaults } from "../../../store/selectors/uiPrefsSelectors";
 import {
   readStorageCategory,
   STORAGE_CATEGORY_LABELS,
@@ -51,10 +52,12 @@ function formatAllocated(bytes: number): string {
 export function StorageUsageFooter() {
   const root = useAppSelector((state) => state.workspace.summary?.root);
   const facts = useAppSelector((state) => state.workspace.storageUsage);
+  const defaults = useAppSelector(selectRepairCleanupDefaults);
   const cleanup = useStorageCleanupAction();
   const confirmation = cleanup.confirmation ? (
     <ManualPiSessionDialog
       key={cleanup.confirmation.id}
+      defaults={defaults}
       title={STORAGE_CLEANUP_TITLE}
       description="The session finds cleanup candidates and waits. It removes only items you name later."
       onCancel={cleanup.confirmation.dismiss}

@@ -11,6 +11,7 @@ import {
   selectRestoreOpenSessions,
   selectShowKanbanStartApprovalOptions,
   selectAiSessionDefaults,
+  resolveRepairCleanupDefaults,
 } from "../../../store/selectors/uiPrefsSelectors";
 import { getPivanWorktreeRootInfo, resetWorkspaceAndRestart } from "../../../services/workspace";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
@@ -38,6 +39,7 @@ const aiSessionDefaultLabel = {
   planner: "Planner",
   implementation: "Implementation",
   epic: "Epic assistant",
+  repairCleanup: "Repair & cleanup",
 };
 
 type DefaultsPicker = { role: AiSessionDefaultRole } & (
@@ -55,7 +57,7 @@ export function AppSettingsModal({
   const restoreOpenSessions = useAppSelector(selectRestoreOpenSessions);
   const showKanbanStartApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
   const defaults = useAppSelector(selectAiSessionDefaults);
-  const { planner, implementation, epic } = defaults;
+  const { planner, implementation, epic, repairCleanup } = defaults;
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
   const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
@@ -86,7 +88,7 @@ export function AppSettingsModal({
     return () => {
       pickerIntent.current += 1;
     };
-  }, [planner.model, implementation.model, epic.model, whenReady]);
+  }, [planner.model, implementation.model, epic.model, repairCleanup.model, whenReady]);
   const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(() => {
@@ -139,7 +141,8 @@ export function AppSettingsModal({
       setPicker({ kind: "model", role });
       return;
     }
-    const { model } = defaults[role];
+    const { model } =
+      role === "repairCleanup" ? resolveRepairCleanupDefaults(defaults) : defaults[role];
     setPicker({ kind: "thinking-loading", role });
     void chooseDefaultThinking(
       { model, modelLabel: model ? formatPiModelLabel(model) : "Use Pi default" },

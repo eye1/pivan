@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { selectRepairCleanupDefaults } from "../store/selectors/uiPrefsSelectors";
 import {
   selectActiveTab,
   selectActiveTabId,
@@ -60,6 +61,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
   const { showAbout, setShowAbout } = useEditorAbout();
   const [showScheduler, setShowScheduler] = useState(false);
   const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
+  const repairDefaults = useAppSelector(selectRepairCleanupDefaults);
   const showAppSettings = appSettingsSection != null;
   const { openPiSession, canOpenPiSession, tabs: piSessionTabs } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
@@ -445,6 +447,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
       ) : null}
       {piSessionLaunchActions.harnessSyncRepairDialog.open ? (
         <ManualPiSessionDialog
+          defaults={repairDefaults}
           title="Start harness sync repair AI session"
           description="Start a guided AI session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
           startLabel="Start repair session"
@@ -455,6 +458,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
       ) : null}
       {piSessionLaunchActions.localCheckRepairDialog.open ? (
         <ManualPiSessionDialog
+          defaults={repairDefaults}
           title="Start local harness Check repair AI session"
           description="Start a guided AI session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
           startLabel="Start repair session"

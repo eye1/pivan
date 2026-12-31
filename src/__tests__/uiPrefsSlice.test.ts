@@ -359,11 +359,11 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
   });
 });
 
-describe("AI session defaults storage", () => {
+describe("AI defaults", () => {
   const model = { provider: "openai", id: "gpt-5" };
   const unset = { model: null, thinking: null };
 
-  it("falls back per invalid field in a saved record", () => {
+  it("decodes partial defaults", () => {
     storage["pivan.ai-session-defaults"] = JSON.stringify({
       planner: { model: {}, thinking: "off" },
       implementation: { model, thinking: 1 },
@@ -372,6 +372,7 @@ describe("AI session defaults storage", () => {
       planner: { model: null, thinking: "off" },
       implementation: { model, thinking: null },
       epic: unset,
+      repairCleanup: unset,
     });
   });
 });

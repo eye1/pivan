@@ -1,4 +1,6 @@
+import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
+import type { AiSessionDefaults } from "../slices/uiPrefsSlice";
 import type { WorkspaceSummary } from "../../types";
 
 export const selectClaudeCodeSubscription = (s: RootState) => s.uiPrefs.claudeCode;
@@ -40,5 +42,17 @@ export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
 export const selectSidebarHidden = (s: RootState) => s.uiPrefs.sidebarHidden;
 export const selectCockpitVisible = (s: RootState) => s.uiPrefs.cockpitVisible;
 export const selectAiSessionDefaults = (s: RootState) => s.uiPrefs.aiSessionDefaults;
+
+export function resolveRepairCleanupDefaults({ repairCleanup, planner }: AiSessionDefaults) {
+  return {
+    model: repairCleanup.model ?? planner.model,
+    thinking: repairCleanup.thinking ?? planner.thinking,
+  };
+}
+
+export const selectRepairCleanupDefaults = createSelector(
+  selectAiSessionDefaults,
+  resolveRepairCleanupDefaults,
+);
 export const selectShowKanbanStartApprovalOptions = (s: RootState) =>
   s.uiPrefs.showKanbanStartApprovalOptions;
