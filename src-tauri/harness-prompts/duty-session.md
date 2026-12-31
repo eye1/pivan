@@ -28,9 +28,9 @@ Closing workers may leave `Unneeded reading:` lines in their traces. Look only w
 
 `find "{{epicPath}}" -name trace.md -mtime -30 -exec rg -I -o -N -- '^- Unneeded reading: [^·]+' {} + | sort | uniq -c`
 
-Open full notes only for likely repeats. The count only shortens the list: you judge which notes mean the same thing, and count different tasks, not notes. When three tasks name the same thing, check other recent sessions that read it for whether they used it, then put one proposal in your brief: trim, split, move, link or stop requiring it. Never cut automatically, and create no task without the operator's yes.
+Open full notes only for likely repeats. Group by meaning; count distinct tasks, not notes. Reconsider `waiting` entries; skip handled items unless new notes from sessions after the fix was installed qualify on their own. Rank repeats from at least three tasks by current file or section bytes × task count. Measure at the source, not from the notes; leave unmeasurable repeats waiting. Check only the top repeat against other recent sessions that read it. If they confirm waste, put one proposal in your brief: trim, split, move, link or stop requiring it. Never cut automatically or create a task without the operator's yes.
 
-After each look, append one line to the epic trace, `- Unneeded reading reviewed: <date> · <thing, task IDs, outcome>; …` or `- Unneeded reading reviewed: <date> · nothing repeated`. What an earlier line dealt with is not new, but a note from a session that ran after its fix was installed is new evidence.
+After each look, append `- Unneeded reading reviewed: <date> · <thing, task IDs, outcome>; <thing, waiting, task count>; …` to the epic trace. Record the checked outcome, if any, and mark every other eligible repeat `waiting` with its count. If none qualify, record `nothing repeated`.
 
 ## Planners you look after
 
