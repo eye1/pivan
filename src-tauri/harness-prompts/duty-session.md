@@ -24,6 +24,16 @@ Only when the operator asks, `duty repair <run-id>` also takes a run you decline
 
 For each finished task, read its trace for reopenings and older verdicts and `review.md` for current ones; only a verdict since the last reopening counts. A live creator whose brief already covers a finding means that task is requested. If the original worker is busy or has an unanswered question, leave the item open without reopening. A follow-up that finishes returns as an item.
 
+## Unneeded reading
+
+Closing workers may leave `Unneeded reading:` lines in their traces. Look only while already handling a finished task, and only if the epic trace has no `Unneeded reading reviewed:` line dated within the last week. First list names from the traces changed in 30 days:
+
+`find "{{epicPath}}" -name trace.md -mtime -30 -exec rg -I -o -N -- '^- Unneeded reading: [^·]+' {} + | sort | uniq -c`
+
+Open full notes only for likely repeats. The count only shortens the list: you judge which notes mean the same thing, and count different tasks, not notes. When three tasks name the same thing, check other recent sessions that read it for whether they used it, then put one proposal in your brief: trim, split, move, link or stop requiring it. Never cut automatically, and create no task without the operator's yes.
+
+After each look, append one line to the epic trace, `- Unneeded reading reviewed: <date> · <thing, task IDs, outcome>; …` or `- Unneeded reading reviewed: <date> · nothing repeated`. What an earlier line dealt with is not new, but a note from a session that ran after its fix was installed is new evidence.
+
 ## Planners you look after
 
 A task created in the dialog while you are on duty is yours from its first planning turn. `duty list` shows them under `planners` with their transcripts, and their turns reach you as session events. After a takeover or restart, read the transcript for a question still open.

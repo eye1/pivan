@@ -17,10 +17,8 @@ const size: ChangeSize = {
   schemaVersion: 1,
   baseCommit: "a".repeat(40),
   mergeCommit: "b".repeat(40),
-  rulesSource: "default",
-  rulesVersion: "1",
-  fallback: { used: true, reason: "rules script: timed out" },
-  truncated: true,
+  fallback: { used: false, reason: null },
+  truncated: false,
   totals: { headline: counts, all: counts },
   categories: [
     {
@@ -31,8 +29,6 @@ const size: ChangeSize = {
       languages: [{ ...counts, language: "TypeScript" }],
     },
   ],
-  renameCount: 1,
-  binaryFiles: 2,
 };
 
 const mixedSize: ChangeSize = {
@@ -178,12 +174,23 @@ describe("change-size view", () => {
     expect(chart.resize).toHaveBeenCalledBefore(chart.getZr().refreshImmediately);
   });
 
-  it.each(["Characters", "Lines"])("keeps every note visible in %s", (view) => {
-    render(<View size={size} />);
+  it("renders no footnote row for a complete measurement without fallback", () => {
+    const { container } = render(<View size={size} />);
+    expect(screen.getByRole("img")).toBeVisible();
+    expect(container.querySelector(".change-size-note")).toBeNull();
+  });
+
+  it.each(["Characters", "Lines"])("keeps both warnings visible in %s", (view) => {
+    const uncertain = {
+      ...size,
+      fallback: { used: true, reason: "rules script: timed out" },
+      truncated: true,
+    };
+    render(<View size={uncertain} />);
     fireEvent.click(screen.getByRole("button", { name: view }));
     expect(
       screen.getByText(
-        "Default rules · fell back to defaults: rules script: timed out · Very large change: figures are incomplete. · 1 renamed, counted once. · 2 binary, files only.",
+        "Default rules · fell back to defaults: rules script: timed out · Very large change: figures are incomplete.",
       ),
     ).toBeVisible();
   });

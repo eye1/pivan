@@ -405,14 +405,10 @@ it.each([
       schemaVersion: 1,
       baseCommit: "a".repeat(40),
       mergeCommit: "b".repeat(40),
-      rulesSource: "default",
-      rulesVersion: "1",
       fallback: { used: false, reason: null },
       truncated: false,
       totals: { headline, all: { ...headline, files: 9, linesAdded: 9888 } },
       categories: [],
-      renameCount: 0,
-      binaryFiles: 0,
     };
     expect(recordedChangeSizeSummaryParts(size, "lines")).toEqual({
       files,
