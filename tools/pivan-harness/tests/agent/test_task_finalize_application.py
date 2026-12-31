@@ -20,10 +20,12 @@ LOCKED_PREFLIGHT = (
 )
 EXIT = ("-index", "-task", "-kanban")
 RECHECK = ("unchanged-lifecycle-lock", "read-closed-kanban")
-CLOSED = LOCKED_PREFLIGHT + (
+LIFECYCLE_WRITES = LOCKED_PREFLIGHT + (
     "write-checklist", "read-closed-checklist", "unchanged-closed", "write-kanban", "read-closed-kanban",
-) + EXIT + ("backstop", "ci-time") + RECHECK + ("remote",)
+) + EXIT
+CLOSED = LIFECYCLE_WRITES + ("backstop", "ci-time") + RECHECK + ("remote",)
 SUMMARY = CLOSED + ("+task", "+index") + RECHECK + ("dependents",)
+CANCEL_SUMMARY = LIFECYCLE_WRITES + ("+task", "+index") + RECHECK + ("index-sync",)
 SUMMARY_EXIT = ("-index", "-task")
 
 
@@ -31,6 +33,10 @@ SUMMARY_EXIT = ("-index", "-task")
     pytest.param(None, {"next_action": "  Preserve this wording.\n"},
                  SUMMARY + ("index-sync",) + SUMMARY_EXIT + ("+kanban", "+task") + RECHECK
                  + ("release", "successor", "start", "-task", "-kanban"), "finalized", None, id="close"),
+    pytest.param(None, {"cancel": True}, CANCEL_SUMMARY + SUMMARY_EXIT + ("+kanban", "+task") + RECHECK
+                 + ("release", "-task", "-kanban"), "finalized", None, id="cancel-with-native-channels"),
+    pytest.param("index-sync", {"cancel": True}, CANCEL_SUMMARY + SUMMARY_EXIT,
+                 "finalized-partial", "INDEX sync", id="cancel-index-refusal"),
     pytest.param(None, {"dry_run": True}, LOCKED_PREFLIGHT + EXIT,
                  "finalized", "lifecycle", id="dry-run"),
     pytest.param("remote", {}, CLOSED, "finalized-partial", "remote-CI enrollment", id="enrollment-refusal"),
@@ -42,9 +48,13 @@ SUMMARY_EXIT = ("-index", "-task")
 def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options, expected, outcome, tail):
     seen = []
     original_checklist = b"## Status: In progress\n"
-    closed_checklist = b"## Status: \xe2\x9c\x85 Done\n**Closed at:** 2026-01-10T12:00:00Z\n**Closure ID:** aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    cancelling = options.get("cancel", False)
+    status = "❌ Cancelled" if cancelling else "✅ Done"
+    lane = "Cancelled" if cancelling else "Done"
+    closed_checklist = (f"## Status: {status}\n**Closed at:** 2026-01-10T12:00:00Z\n"
+                        "**Closure ID:** aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n").encode()
     original_board = b'{"currentLane":"Coding"}'
-    closed_board = b'{"currentLane":"Done"}'
+    closed_board = ('{"currentLane":"' + lane + '"}').encode()
     before = {"checklist.md": original_checklist, "kanban.json": original_board, ".lock": b"tester"}
     files = {context.checklist_path: original_checklist, context.kanban_path: original_board}
     identity = (1, 2)
@@ -84,15 +94,16 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
         assert snapshot["kanban.json"] == original_board
         seen.append("unchanged-original" if snapshot["checklist.md"] == original_checklist else "unchanged-closed")
 
-    def write_checklist(path, *, actor, judgment, expected):
+    def write_checklist(path, *, actor, judgment, expected, cancel):
         assert path == context.checklist_path and actor == "tester" and expected == original_checklist
+        assert cancel is cancelling
         files[path] = closed_checklist
         seen.append("write-checklist")
         return True
 
-    def write_kanban(path, *, actor, judgment, expected, closed_at, record_close, next_action):
+    def write_kanban(path, *, actor, judgment, expected, closed_at, next_action, lane):
         assert path == context.kanban_path and actor == "tester" and expected == original_board
-        assert closed_at == "2026-01-10T12:00:00Z" and record_close
+        assert closed_at == "2026-01-10T12:00:00Z" and lane == ("Cancelled" if cancelling else "Done")
         assert next_action == options.get("next_action")
         files[path] = closed_board
         seen.append("write-kanban")
@@ -110,7 +121,7 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
     for name, effect in {
         "resolve_current_owner": reply("owner", "tester"), "verify_lock_owner": reply("lock-owner", True),
         "verify_checklist": reply("verify", True), "validate_kanban": reply("schema"),
-        "set_checklist_done": write_checklist, "set_kanban_done": write_kanban,
+        "set_checklist_closed": write_checklist, "set_kanban_closed": write_kanban,
         "backstop_change_size": reply("backstop"), "backstop_ci_time": reply("ci-time"),
         "register_base_remote_ci": reply("remote", stop != "remote"),
         "unblock_dependents": reply("dependents", stop != "dependents"),
@@ -132,6 +143,7 @@ def test_finalize_requests_effects_in_order(monkeypatch, context, stop, options,
     assert result.llm_turns is None
     if stop:
         assert "Prior acceptance is retained" in result.next_action
+        assert ("--cancel" in result.next_action) is cancelling
 
 
 def test_enrollment_preserves_generic_child_failure(monkeypatch, context):

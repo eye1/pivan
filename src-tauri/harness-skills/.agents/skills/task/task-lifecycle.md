@@ -48,7 +48,7 @@ The lock must exist and be owned by `git config user.name`, unless the operator 
 
 ## Close judgment and independent obligations
 
-You need actual close authority from the operator or run contract; a selected close HITL gate still needs approval. Tests, merged PRs, a succeeded worker or a verifier supply no authority. Apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion).
+You need actual close authority from the operator or run contract; a selected close HITL gate still needs approval. Tests, merged PRs, a succeeded worker or a verifier supply no authority. For Done, apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion).
 
 Record actual validation, failures, release-note decisions, monitoring and pending work. A real blocker leaves the task unfinished with its next action. Done changes no Stop/Pause, approvals or worker facts and grants no merge, deploy, start or cleanup.
 
@@ -64,11 +64,13 @@ Report source, worktree and CI facts, and whether any task-owned processes are k
    pivan-harness task-finalize <task-path> --close-authorized [--judgment "<concise completion judgment>"] [--next-action "<what remains>"]
    ```
 
+   To cancel with explicit close authority, use `pivan-harness task-finalize <task-path> --cancel --close-authorized --judgment "<why>"` when capabilities include `cancel`. Leave the checklist status to the command. Cancellation withdraws work, not delivery; it does not unblock dependents or advance a successor. If the capability is missing, report it; do not hand-edit a terminal status.
+
    For a Kanban task, when `--capabilities` advertises `nextAction`, pass what genuinely remains: `--next-action "Nothing remains."` or the specific obligation the operator accepted as unfinished. Omit the option for non-Kanban tasks. For later corrections, use `kanban-transition --bookkeeping`.
 
    `--close-authorized` states your actual authority; it does not bypass a selected close gate. `--judgment` is optional text. The finalizer runs a read-only scratch hygiene check; warnings don't block, but a proven large misplacement refuses until reviewed (`pivan-harness task-scratch hygiene <task> --json` explains).
 
 3. Report the result:
-   - `RESULT: finalized` — Done is recorded; state separately any unfinished delivery and adverse facts.
+   - `RESULT: finalized` — Done or Cancelled is recorded; state separately any unfinished delivery and adverse facts.
    - `RESULT: finalized-partial` — some state persisted but a later write, sync or tail failed. Inspect the files and printed effects, keep locks and resources as found, and do not claim rollback or retry blindly.
    - Refusal or error — name the requested action, the concrete problem and the supported next step. Never force-delete a foreign lock, pre-mark Done or erase evidence to get success.

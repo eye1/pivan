@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
@@ -64,13 +64,13 @@ def test_audited_async_patterns_expire_at_actual_instant(workspace, pattern):
 def test_non_kanban_owner_records_once_and_reclose_replaces_identity(workspace):
     root, task, _ = workspace
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    finalizer.set_checklist_done(task / "checklist.md", actor="fixture", judgment="accepted")
+    finalizer.set_checklist_closed(task / "checklist.md", actor="fixture", judgment="accepted")
     text = (task / "checklist.md").read_text()
     assert "**Closed at:**" in text and "**Closure ID:**" in text, HISTORICAL["non-kanban"]
-    assert not finalizer.set_checklist_done(task / "checklist.md", actor="other")
+    assert not finalizer.set_checklist_closed(task / "checklist.md", actor="other")
     assert (task / "checklist.md").read_text() == text
     (task / "checklist.md").write_text(text.replace("✅ Done", "🟡 In progress"))
-    finalizer.set_checklist_done(task / "checklist.md", actor="fixture")
+    finalizer.set_checklist_closed(task / "checklist.md", actor="fixture")
     assert (task / "checklist.md").read_text().split("**Closure ID:**")[1] != text.split("**Closure ID:**")[1]
 
 
@@ -224,29 +224,47 @@ def test_inspection_is_read_only_for_all_inputs_refs_and_ledger(workspace):
     assert not (root / "scratch.noindex/.pivan-maintenance").exists()
 
 
-@pytest.mark.parametrize("kanban", [False, True])
-def test_public_undated_legacy_close_never_mints_a_clock(tmp_path, kanban):
-    import os
-    import subprocess
+@pytest.mark.parametrize("status,kanban,close_flags", [
+    ("✅ Done", False, ()),
+    ("✅ Done", True, ()),
+    ("❌ Cancelled", True, ("--cancel",)),
+])
+def test_public_undated_terminal_close_records_once(tmp_path, status, kanban, close_flags):
     from fixtures.task_completion_workspace import make_workspace
+    from harness_kit import cli, isolated_env
+    from task_closure import fact, remove
+    from task_retention_policy import instant
     root = tmp_path / "undated legacy"
     root.mkdir()
-    task = make_workspace(root, status="✅ Done", kanban=kanban)
+    task = make_workspace(root, status=status, kanban=kanban)
     path = task / "checklist.md"
-    before = path.read_bytes()
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
-    args = [sys.executable, str(AGENT.parents[1] / "tests/fixtures/fixture_git_cli.py"), str(AGENT.parents[1]), "--workspace", str(root),
-            "task-finalize", str(task), "--close-authorized"]
-    for _ in range(2):
-        result = subprocess.run(args, env=env, cwd=root, capture_output=True, text=True, timeout=30)
+    before = path.read_text()
+    earliest = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def close(*flags):
+        result = cli(AGENT.parents[1] / "tests/fixtures/fixture_git_cli.py", AGENT.parents[1], "--workspace", root,
+                     "task-finalize", task, "--close-authorized", *flags, env=isolated_env(), cwd=root, timeout=30)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert path.read_bytes() == before
-        if kanban:
-            data = json.loads((task / "kanban.json").read_text())
-            assert data["currentLane"] == "Done" and data["substate"] == "Complete"
-            assert data["transitions"] == [], "tail recovery cannot manufacture a dated actual close"
-        else:
-            assert not (task / "kanban.json").exists()
+
+    close(*close_flags)
+    after = path.read_text()
+    at, _ = fact(after)
+    assert earliest <= instant(at) <= datetime.now(timezone.utc)
+    assert remove(after) == before
+    board = task / "kanban.json"
+    if kanban:
+        expected = ("Done", "Complete") if status == "✅ Done" else ("Cancelled", "Cancelled")
+        data = json.loads(board.read_text())
+        assert (data["currentLane"], data["substate"]) == expected
+        (event,) = data["transitions"]
+        assert (event["at"], event["toLane"]) == (at, expected[0])
+    else:
+        assert not board.exists()
+    board_before_retry = board.read_bytes() if kanban else None
+    close()
+    assert path.read_text() == after
+    if kanban:
+        assert board.read_bytes() == board_before_retry
 
 
 def test_nonkanban_missing_date_resolution_never_fabricates_now(workspace):
@@ -258,7 +276,6 @@ def test_nonkanban_missing_date_resolution_never_fabricates_now(workspace):
     path.write_text("## Status: ✅ Done\nTask completion accepted by original.\n")
     commit(root, "historical non-Kanban undated close")
     text = path.read_text()
-    assert not finalizer.set_checklist_done(path, actor="recovery")
     with pytest.raises(ValueError):
         resolve_legacy(root, task, text, None)
     assert path.read_text() == text
@@ -395,7 +412,7 @@ def test_real_owner_reopen_reclose_gets_new_seven_days(workspace, monkeypatch):
         def now(cls, tz=timezone.utc):
             return NOW
     monkeypatch.setattr(task_closure, "datetime", Clock)
-    finalizer.set_checklist_done(task / "checklist.md", actor="fixture")
+    finalizer.set_checklist_closed(task / "checklist.md", actor="fixture")
     commit(root, "genuine owned reclose")
     assert task_closure.fact((task / "checklist.md").read_text())[0] == retention.iso(NOW)
     assert retention.sweep(root, now=NOW + timedelta(days=7, microseconds=-1))["counts"]["retained"] == 1
