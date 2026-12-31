@@ -23,7 +23,8 @@ def physical_identity(resource, proof):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
+def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, tasks=None, on_row=None,
+            selected_task=None, deadline=None):
     from task_retention_progress import planning, RUN, PLANNING_SECONDS
     rows, records = [], {}
     tasks = list(retention.canonical_tasks(root)) if tasks is None else tasks
@@ -34,14 +35,14 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
         progress.data["catalogTasks"] = len(tasks)
         progress.stage("worktree-inventory")
     from task_retention_discovery import Inventory
-    with planning(time.monotonic() + PLANNING_SECONDS):
+    with planning(deadline if deadline is not None else time.monotonic() + PLANNING_SECONDS):
         inventory = Inventory(root, tasks, ledger, cancelled=lambda: retention.cancelled(app_pid, parent_stream))
     rows.extend(inventory.failures)
-    for task in tasks:
+    for task in tasks if selected_task is None else (selected_task,):
         if retention.cancelled(app_pid, parent_stream):
             break
         key = str(task.relative_to(root))
-        deadline = time.monotonic() + PLANNING_SECONDS
+        task_deadline = deadline if deadline is not None else time.monotonic() + PLANNING_SECONDS
         try:
             resources = inventory.associated(task)
             if not resources:
@@ -49,12 +50,12 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
             progress = RUN.get()
             if progress:
                 progress.stage("worktree-planning", key)
-            with planning(deadline):
+            with planning(task_deadline):
                 checklist, _, _ = claims.state(root, task, now)
             proofs = []
             for resource in resources:
                 try:
-                    with planning(deadline):
+                    with planning(task_deadline):
                         proofs.append(worktrees.inspect(root, task, resource, claims, scheduled=True))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     proofs.append(None)

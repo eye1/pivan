@@ -38,6 +38,30 @@ def print_summary(result: FinalizeResult) -> None:
         print(llm_turn_session.render(result.llm_turns))
 
 
+def print_cancellation_risks(ctx) -> None:
+    print("Scheduled cleanup advisory (read-only; actual removal is decided by the scheduler):")
+    showed_risk = False
+    try:
+        from task_cancel_advisory import DETAIL_LIMIT, cancellation_risks
+        for kind, resource, eligible_at, details in cancellation_risks(ctx.workspace, ctx.task_dir):
+            if details == []:
+                continue
+            showed_risk = True
+            label = f"{kind} — {resource}" if resource else kind
+            timing = f"eligible from {eligible_at}" if eligible_at else "eligibility time unknown"
+            print(f"- {label} ({timing}):{' unknown' if details is None else ''}")
+            if details:
+                for item in details[:DETAIL_LIMIT]:
+                    print(f"  {item}")
+                if len(details) > DETAIL_LIMIT:
+                    print("  Additional entries not shown.")
+    except Exception:
+        print("- Cleanup exposure unknown: inspection could not complete.")
+    else:
+        if not showed_risk:
+            print("- No at-risk worktree changes, commits or open PRs found.")
+
+
 def exit_code(outcome: str) -> int:
     return {
         "finalized": 0,
@@ -57,8 +81,11 @@ and release the task lock. Use --cancel to record Cancelled instead of Done.
 
 --close-authorized is required for either outcome. Existing terminal outcomes and
 close times are preserved. Cancellation does not unblock tasks, acknowledge
-successors or enroll PR monitoring. Done certifies no test/PR/worker result;
-neither outcome grants merge, start, deploy or cleanup authority.
+successors or enroll PR monitoring. After recording cancellation, --cancel reports
+worktree changes, commits and open PRs at risk under scheduled cleanup, with their
+eligibility times. Unavailable checks are reported as unknown, not as close gates.
+Done certifies no test/PR/worker result; neither outcome grants merge, start,
+deploy or cleanup authority.
 
 Outcome (JSON/text) and exit code:
   finalized 0 | finalized-partial 2 (lifecycle saved; reconcile only the named tail)
@@ -105,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)
+    if args.cancel and not args.dry_run and result.lifecycle_persisted and result.outcome in {"finalized", "finalized-partial"}:
+        print_cancellation_risks(ctx)
     for line in reminder:
         print(line)
     return exit_code(result.outcome)

@@ -101,12 +101,21 @@ def test_public_cancel_records_closure_without_completing_work(completion_task):
     before["successor"] = str(dependent.relative_to(workspace))
     board.write_text(json.dumps(before))
 
+    original = snapshot(task)
+    bypass = cli(FIXTURE_CLI, HARNESS_ROOT, "--workspace", workspace, "kanban-transition", task,
+                 "--lane", "Cancelled", "--substate", "Cancelled", "--run-state", "idle",
+                 "--next-action", "Nothing remains.", "--evidence", "Work withdrawn.", cwd=workspace)
+    assert bypass.returncode != 0 and snapshot(task) == original
+
     args = ("--cancel", "--judgment", "Work withdrawn.", "--next-action", "Nothing remains.")
     unauthorized = public_finalize(workspace, task, *args)
     assert unauthorized.returncode == 2
     assert (task / ".lock").exists() and fact(checklist.read_text()) is None
 
-    result = public_finalize(workspace, task, "--close-authorized", *args)
+    result = public_finalize(workspace, task, "--close-authorized", *args, env={
+        "HOME": str(workspace), "PIVAN_REPOSITORIES_ROOT": str(workspace / "repositories"),
+        "PIVAN_WORKTREE_ROOT": str(workspace / "worktrees"),
+    })
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("## Status: ❌ Cancelled" in checklist.read_text()
             and "[ ] Fixture work complete." in checklist.read_text())

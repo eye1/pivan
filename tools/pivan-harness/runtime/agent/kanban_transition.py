@@ -27,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "Stages: implementation, validation, delivery (aliases: coding, qa, review-pr).\n"
                     "Operational states keep the stage: needs-operator, blocked, ci-failed,\n"
                     "validation-failed, runner-merge-pending, done (done is not lifecycle close).\n"
+                    "To cancel, use pivan-harness task-finalize <task> --cancel --close-authorized.\n"
                     "A lane move grants no start, merge or close authority.")
     parser.add_argument("path", type=resolve_arg, help="task directory or its kanban.json")
     parser.add_argument("--bookkeeping", action="store_true", help="descriptive reaffirmation, including agreeing already-Done/Complete tasks; preserve scheduler/attribution; no execution controls")

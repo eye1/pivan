@@ -436,12 +436,18 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     persist(fd, ledger)
 
 
-def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None, policy=None):
+def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None, policy=None,
+          exact_task=None):
     from task_cleanup_configuration import load
     policy = load() if policy is None else policy
     if not isinstance(policy, Policy):
         raise ValueError("Validated cleanup policy snapshot required")
     root = Path(root).absolute()
+    if exact_task is not None:
+        if apply:
+            raise ValueError("exact task filtering is read-only")
+        task_workspace(exact_task, root)
+        exact_task = str(Path(exact_task).absolute().relative_to(root))
     now = now or datetime.now(timezone.utc)
     import task_retention_branches as branches
     retention = SimpleNamespace(**globals(), policy=policy)
@@ -461,7 +467,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 physical, _ = scheduled.inspect(root, now, ledger, retention, tasks=tasks)
                 remote = branches.inspect(root, now, ledger, retention, budget)
                 selected = physical + rows + remote
-                return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False, policy)
+                if smoke_scope is not None:
+                    selected = [row for row in selected if smoke_scope.admits_row(row)]
+                if exact_task is not None:
+                    selected = [row for row in selected if row.get("task") == exact_task]
+                return report(root, selected, now, False, policy, limit=None if exact_task is not None else REPORT_LIMIT)
         with maintenance(root) as fd, ExitStack() as stack:
             ledger = read_ledger(root)
             from task_retention_progress import Progress
@@ -588,15 +598,16 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
         return {**report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply, policy), "deferred": True}
 
 
-def report(root, rows, now, applied, policy=None):
+def report(root, rows, now, applied, policy=None, *, limit=REPORT_LIMIT):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
     next_seconds = 3600
-    failures = [row for row in rows if row["state"] == "failed"][:REPORT_LIMIT]
-    remaining = REPORT_LIMIT - len(failures)
+    limit = len(rows) if limit is None else limit
+    failures = [row for row in rows if row["state"] == "failed"][:limit]
+    remaining = limit - len(failures)
     other = [row for row in rows if row["state"] != "failed"][-remaining:] if remaining else []
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
             "nextSweepSeconds": next_seconds,
             "effectivePolicy": policy.as_dict() if policy is not None else None,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
-            "items": failures + other, "omitted": max(0, len(rows) - REPORT_LIMIT),
+            "items": failures + other, "omitted": max(0, len(rows) - limit),
             "eligibility": "current canonical status/Closed at plus captured effectivePolicy periods; independent scratch categories; concrete target safeguards on apply"}

@@ -5,8 +5,10 @@ from datetime import timedelta
 import pytest
 
 import scratch_filesystem as safety
-from harness_kit import build_task, write_raw
+from harness_kit import HARNESS_ROOT, build_task, cli, isolated_env, write_raw
 from retention_workspace import NOW, git, proven_close, retention, terminal_task
+from retention_worktree_fixture import resources as resources
+from retention_workspace import workspace as workspace
 
 def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypatch):
     import task_retention_scheduled as scheduled
@@ -72,6 +74,43 @@ def test_inspection_neither_persists_grace_nor_deletes(workspace):
     assert result["counts"]["skipped"] == 1
     assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert (scratch / "evidence.log").exists()
+
+
+def test_exact_inspection_keeps_all_selected_rows_before_display_limit(workspace, monkeypatch):
+    import task_retention_branches as branches
+    import task_retention_scheduled as scheduled
+
+    root, task, scratch = workspace
+    key = str(task.relative_to(root))
+    selected = [{"task": key, "state": "retained", "target": f"entry-{i}"} for i in range(retention.REPORT_LIMIT + 1)]
+    unrelated = [{"task": "epics/E9999-other/T0001-same-number", "state": "retained"}] * retention.REPORT_LIMIT
+    monkeypatch.setattr(scheduled, "inspect", lambda *a, **kw: (selected[:1], {}))
+    monkeypatch.setattr(retention, "inspect", lambda *a, **kw: (selected[1:] + unrelated, {}))
+    monkeypatch.setattr(branches, "inspect", lambda *a, **kw: [])
+
+    assert retention.sweep(root, now=NOW)["items"] == unrelated
+    result = retention.sweep(root, now=NOW, exact_task=task)
+    assert not result["applied"] and result["omitted"] == 0
+    assert result["items"] == selected and result["counts"]["retained"] == len(selected)
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
+    assert (scratch / "evidence.log").exists()
+
+
+def test_public_inspection_selects_exact_canonical_task(resources):
+    root, task, scratch, primary, worktree, _ = resources
+    other = build_task(task.parent / "T0002-other", status="🟡 In progress")
+    write_raw(scratch.parent / "T0002" / "other.txt", "outside requested task")
+    entry = HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"
+    env = isolated_env({"PIVAN_REPOSITORIES_ROOT": str(primary.parent), "PIVAN_WORKTREE_ROOT": str(worktree.parents[1])})
+    args = (entry, HARNESS_ROOT, "--workspace", root, "task-retention", "inspect", "--task")
+    result = cli(*args, task.relative_to(root), cwd=root, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    rows = result.json["items"]
+    assert {row["task"] for row in rows} == {str(task.relative_to(root))}
+    assert {row.get("resource", "scratch") for row in rows} == {"worktree", "scratch"}
+    invalid = cli(*args, other / "checklist.md", cwd=root, env=env)
+    assert invalid.returncode != 0 and invalid.json["state"] == "failed"
+    assert worktree.is_dir() and (scratch / "evidence.log").is_file()
 
 
 def test_closure_then_expiry_preserves_durable_documents_and_branches(workspace):

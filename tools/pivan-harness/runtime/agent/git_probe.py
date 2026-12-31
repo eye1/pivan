@@ -2,7 +2,8 @@ import os
 import subprocess
 
 
-def run_git_probe(root, *args, env=None, timeout=None, text=False):
+def run_git_probe(root, *args, env=None, timeout=None, text=False, stdin=None):
+    input_args = {"input": stdin} if stdin is not None else {}
     return subprocess.run(
         ["git", "-C", str(root), *args],
         env=env,
@@ -10,6 +11,7 @@ def run_git_probe(root, *args, env=None, timeout=None, text=False):
         text=text,
         capture_output=True,
         check=False,
+        **input_args,
     )
 
 

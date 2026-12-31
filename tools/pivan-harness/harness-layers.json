@@ -370,6 +370,7 @@
       "role": "Retention planning and execution for worktrees, branches, orphans and scheduled runs; source worktree lifecycle; manual settlement; scratch closure and hygiene.",
       "modules": [
         "task_retention",
+        "task_cancel_advisory",
         "task_retention_worktrees",
         "task_retention_branches",
         "task_retention_discovery",
