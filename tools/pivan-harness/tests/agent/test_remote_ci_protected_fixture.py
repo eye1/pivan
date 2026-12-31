@@ -56,8 +56,8 @@ def test_receiptless_fixture_observation_and_canonical_publication_without_worke
     if no_jobs:
         assert inspected["runFailure"]["kind"] == "no-jobs" and inspected["runFailure"]["cause"] is None
         assert json.loads(inspected["selection"])["runFailure"] == inspected["runFailure"]
-    created = app("remote-ci.repair-create", {"epicPath": str(second), "selection": inspected["selection"], "action": "create-and-start"})
-    assert created["publication"]["state"] == "published" and created["start"]["state"] == "authorized", created
+    created = app("remote-ci.repair-create", {"epicPath": str(second), "selection": inspected["selection"]})
+    assert created["publication"]["state"] == "published" and created["start"]["state"] == "not-requested", created
     assert {path.name: path.read_bytes() for path in original.iterdir()} == before
     assert not (root / "implementation.jsonl").exists()
     packet = Path(created["taskPath"])

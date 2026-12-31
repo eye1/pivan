@@ -409,21 +409,6 @@ impl Channel {
     }
 
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
-        self.check_continuation(task, rpc, |metadata| {
-            metadata.get("substate").and_then(Value::as_str) == Some("Running")
-                && !matches!(
-                    metadata.get("currentLane").and_then(Value::as_str),
-                    Some("Done" | "Cancelled")
-                )
-        })
-    }
-
-    fn check_continuation(
-        &self,
-        task: &str,
-        rpc: &str,
-        eligible: impl FnOnce(&Value) -> bool,
-    ) -> Result<(), String> {
         if self.flags.invalidated
             || self.delegation_only
             || !self.flags.worker_started
@@ -445,7 +430,10 @@ impl Channel {
                 .pointer("/scheduler/runState")
                 .and_then(Value::as_str)
                 != Some("running")
-            || !eligible(&metadata)
+            || matches!(
+                metadata.get("currentLane").and_then(Value::as_str),
+                Some("Done" | "Cancelled")
+            )
             || metadata
                 .get("hitlGates")
                 .and_then(Value::as_object)
@@ -521,70 +509,8 @@ fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {
     Ok(())
 }
 #[cfg(test)]
-#[path = "task_start/repair_tests.rs"]
-mod repair_tests;
-#[cfg(test)]
 #[path = "task_start_tests.rs"]
 mod tests;
-
-static REPAIR_INTENTS: std::sync::Mutex<BTreeMap<String, (PathBuf, String)>> =
-    std::sync::Mutex::new(BTreeMap::new());
-
-pub(crate) fn capture_repair(workspace: &Path, result: &Value) -> Result<(), String> {
-    let key = result
-        .get("key")
-        .and_then(Value::as_str)
-        .filter(|key| key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or("Invalid repair publication key")?;
-    let target = result
-        .get("taskPath")
-        .and_then(Value::as_str)
-        .ok_or("Missing published repair target")?;
-    if result.pointer("/publication/state").and_then(Value::as_str) != Some("published")
-        || result.pointer("/start/state").and_then(Value::as_str) != Some("authorized")
-        || Path::new(target).parent().and_then(Path::parent)
-            != Some(workspace.join("epics").as_path())
-    {
-        return Err("Repair intent is not bound to a published selected-workspace task".into());
-    }
-    let mut intents = REPAIR_INTENTS.lock().map_err(|error| error.to_string())?;
-    if intents.len() >= 64 || intents.contains_key(key) {
-        return Err(
-            "Repair intent unavailable/already captured; inspect retained task before normal Start"
-                .into(),
-        );
-    }
-    intents.insert(key.into(), (workspace.into(), target.into()));
-    Ok(())
-}
-
-pub(crate) fn begin_repair(
-    workspace: &Path,
-    key: &str,
-    target: &str,
-    rpc: &str,
-    session: &str,
-) -> Result<(), String> {
-    let intent = REPAIR_INTENTS.lock().map_err(|error| error.to_string())?.remove(key)
-        .ok_or("No live native repair gesture; retained records never authorize replay. Inspect the task/session and use normal recovery.")?;
-    if intent != (workspace.to_path_buf(), target.to_string()) {
-        return Err("Repair gesture target/workspace changed; no authority fallback".into());
-    }
-    let binding = json!({"key":key,"taskPath":target,"rpcSessionId":rpc,"sessionPath":session});
-    let result = crate::app_operations::call(
-        workspace,
-        crate::app_operations::Operation::BeginRemoteCiRepair(&binding),
-    )?;
-    if result.get("taskPath").and_then(Value::as_str) != Some(target)
-        || result.get("rpcSessionId").and_then(Value::as_str) != Some(rpc)
-        || result.get("sessionPath").and_then(Value::as_str) != Some(session)
-    {
-        return Err(
-            "repair Start commitment response changed; inspect exact session, never replay".into(),
-        );
-    }
-    Ok(())
-}
 
 pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
     let path = Path::new(target).join("kanban.json");

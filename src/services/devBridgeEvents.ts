@@ -32,7 +32,14 @@ export type DevBridgeCommand = RequestFields &
         type: "pointer-selector";
         selector: string;
         event:
-          "pointerover" | "pointerout" | "pointerdown" | "pointerup" | "mousemove" | "mousedown";
+          | "pointerover"
+          | "pointerout"
+          | "pointerdown"
+          | "pointerup"
+          | "mousemove"
+          | "mousedown"
+          | "mouseover"
+          | "mouseout";
         x?: number;
         y?: number;
       }

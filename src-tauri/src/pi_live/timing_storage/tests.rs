@@ -14,61 +14,20 @@ fn fixture(root: &Path, name: &str) -> (recovery::Shared, String) {
     owner.observe(serde_json::json!({"type":"response","command":"get_state","success":true,"data":{"sessionFile":path}}), 200);
     (Arc::new(Mutex::new(owner)), path.to_str().unwrap().into())
 }
-fn totals(wait: f64) -> TimingTotals {
+fn totals(model: f64) -> TimingTotals {
     TimingTotals {
         idle: 0.0,
-        wait,
-        stream: 30.0,
+        model,
         tool: 40.0,
-        split: None,
     }
 }
-fn input(read: &TimingRead, wait: f64) -> TimingWrite {
+fn input(read: &TimingRead, model: f64) -> TimingWrite {
     TimingWrite {
         lease: read.lease.clone(),
         revision: read.revision,
-        totals: totals(wait),
+        totals: totals(model),
     }
 }
-#[test]
-fn fine_split_round_trips_once_and_rejects_corrupt_or_shrinking_split() {
-    use pivan_domain::frontend_recovery::StreamSplit;
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("timing");
-    let (owner, path) = fixture(temp.path(), "split");
-    let first = read(owner.clone(), &root, &path).unwrap();
-    write(owner.clone(), &root, &path, input(&first, 20.0)).unwrap();
-    let target = root.join(
-        Identity::read(Path::new(&path), temp.path())
-            .unwrap()
-            .filename(),
-    );
-    let restored = read(owner.clone(), &root, &path).unwrap();
-    assert!(restored.totals.as_ref().unwrap().split.is_none());
-    let mut update = input(&restored, 20.0);
-    update.totals.split = Some(StreamSplit {
-        thinking: 10.0,
-        text: 10.0,
-        arguments: 5.0,
-    });
-    write(owner.clone(), &root, &path, update).unwrap();
-    let (restarted, _) = fixture(temp.path(), "split");
-    let snapshot = read(restarted.clone(), &root, &path).unwrap();
-    assert_eq!(snapshot.totals.unwrap().split.unwrap().thinking, 10.0);
-    let current = read(restarted.clone(), &root, &path).unwrap();
-    let bytes = fs::read(&target).unwrap();
-    for thinking in [5.0, 40.0, f64::NAN] {
-        let mut update = input(&current, 20.0);
-        update.totals.split = Some(StreamSplit {
-            thinking,
-            text: 10.0,
-            arguments: 5.0,
-        });
-        assert!(write(restarted.clone(), &root, &path, update).is_err());
-        assert_eq!(fs::read(&target).unwrap(), bytes);
-    }
-}
-
 #[test]
 fn restart_identity_atomic_snapshot_and_revision_fencing() {
     let temp = tempfile::tempdir().unwrap();

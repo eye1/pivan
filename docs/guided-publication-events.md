@@ -131,7 +131,7 @@ Authorized starts share ordinary dispatcher, saved gates, startup exclusion, con
 
 A task created in the New AI Session dialog is looked after from its first planning turn by the chosen live assistant, otherwise by the epic's [Duty](session-event-workflows.md#duty). It applies with Autostart on or off and to every ticket of that creator. Delegated creations ([`task-create-session`](task-create-session.md)) keep their delegator instead.
 
-When the selected epic has open epic assistants, Create offers **Looked after by**. Choose a specific assistant, including an open Duty conversation, or leave automatic Duty pickup selected. The choice is not remembered. Native launch confirms the selected conversation is still a live assistant for that epic in the workspace; if not, it warns and falls back to automatic Duty pickup.
+When the selected epic has an open epic assistant other than Duty, Create offers **Looked after by**. Choose that assistant, or leave automatic Duty pickup selected. The choice is not remembered. Native launch confirms the selected conversation is still a live assistant for that epic in the workspace; if not, it warns and falls back to automatic Duty pickup.
 
 The record lives in the app-owned session watch store and survives restarts. Automatic pickup belongs to Duty for the epic, not to one Duty conversation. Workspace files cannot grant it.
 

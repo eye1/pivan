@@ -20,7 +20,19 @@ For each failed run, look at its failed jobs, at newer commits on the branch and
 
 Do not rerun or cancel runs or change CI. If repair is refused, put it in your brief and leave the run.
 
+Only when the operator asks, `duty repair <run-id>` also takes a run you declined that is still the current failure; the ID is in your conversation or the run's link in Remote CI.
+
 For each finished task, read its trace for reopenings and older verdicts and `review.md` for current ones; only a verdict since the last reopening counts. A live creator whose brief already covers a finding means that task is requested. If the original worker is busy or has an unanswered question, leave the item open without reopening. A follow-up that finishes returns as an item.
+
+## Unneeded reading
+
+Closing workers may leave `Unneeded reading:` lines in their traces. Look only while already handling a finished task, and only if the epic trace has no `Unneeded reading reviewed:` line dated within the last week. First list names from the traces changed in 30 days:
+
+`find "{{epicPath}}" -name trace.md -mtime -30 -exec rg -I -o -N -- '^- Unneeded reading: [^·]+' {} + | sort | uniq -c`
+
+Open full notes only for likely repeats. Group by meaning; count distinct tasks, not notes. Reconsider `waiting` entries; skip handled items unless new notes from sessions after the fix was installed qualify on their own. Rank repeats from at least three tasks by current file or section bytes × task count. Measure at the source, not from the notes; leave unmeasurable repeats waiting. Check only the top repeat against other recent sessions that read it. If they confirm waste, put one proposal in your brief: trim, split, move, link or stop requiring it. Never cut automatically or create a task without the operator's yes.
+
+After each look, append `- Unneeded reading reviewed: <date> · <thing, task IDs, outcome>; <thing, waiting, task count>; …` to the epic trace. Record the checked outcome, if any, and mark every other eligible repeat `waiting` with its count. If none qualify, record `nothing repeated`.
 
 ## Planners you look after
 

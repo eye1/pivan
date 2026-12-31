@@ -5,8 +5,8 @@ import type { AiSessionDefaultRole, AiSessionDefaults } from "../../../store/sli
 
 const roles = ["planner", "implementation", "epic", "repairCleanup"] as const;
 const descriptions: Record<AiSessionDefaultRole, string> = {
-  planner: "Plain sessions, Create task and other side sessions, such as reviews.",
-  implementation: "Kanban task workers, including automatic starts.",
+  planner: "Plain sessions and Create task.",
+  implementation: "Kanban workers (including automatic starts), task reviews and friction checks.",
   epic: "New epic assistants, with any template.",
   repairCleanup:
     "Storage cleanup, harness sync repair, Local Check repair and workspace template repair.",

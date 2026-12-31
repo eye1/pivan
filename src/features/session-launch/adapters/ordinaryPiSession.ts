@@ -35,7 +35,7 @@ import {
   userCockpitShown,
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
-import { resolveRepairCleanupDefaults } from "../../../store/selectors/uiPrefsSelectors";
+import { defaultsForFreshSession } from "../../../store/selectors/uiPrefsSelectors";
 import {
   captureSessionLaunchFocus,
   userSessionCockpitActivated,
@@ -55,7 +55,6 @@ import { formatError } from "../../../lib/format";
 import { resumedLaunchIdentity, type PiSessionTabInfo } from "../domain/shellModel";
 import type { PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import {
-  isEpicAssistantRole,
   isPiSessionDisplayType,
   validatedResumeGrouping,
   type PiSessionLaunchIdentity,
@@ -72,15 +71,6 @@ let piTabCounter = 0;
 export function generateDefaultSessionName() {
   piTabCounter += 1;
   return `Pi ${piTabCounter}`;
-}
-
-function defaultsForFreshSession(
-  defaults: AiSessionDefaults,
-  identity: PiSessionLaunchIdentity | undefined,
-  defaultGroup?: "repairCleanup",
-) {
-  if (defaultGroup === "repairCleanup") return resolveRepairCleanupDefaults(defaults);
-  return isEpicAssistantRole(identity?.role) ? defaults.epic : defaults.planner;
 }
 
 function identityStartOptions(identity?: PiSessionLaunchIdentity): {

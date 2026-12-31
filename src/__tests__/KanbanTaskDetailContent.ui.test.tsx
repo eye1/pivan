@@ -421,12 +421,8 @@ it("shows one framed combined change size in task results, not per PR", () => {
     schemaVersion: 1,
     baseCommit: "a".repeat(40),
     mergeCommit: "b".repeat(40),
-    rulesSource: "default",
-    rulesVersion: "1",
     fallback: { used: false, reason: null },
     truncated: true,
-    renameCount: 1,
-    binaryFiles: 0,
     totals: { headline: counts, all: { ...counts, files: 4, linesAdded: 3200, charsAdded: 32000 } },
     categories: [
       {

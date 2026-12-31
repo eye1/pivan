@@ -13,6 +13,45 @@ fn failure(live: &mut SessionRecovery) {
 fn settled(live: &mut SessionRecovery) {
     live.observe(&json!({"type":"agent_settled"}));
 }
+fn settled_series(errors: &[&str]) -> SessionRecovery {
+    let mut live = SessionRecovery::default();
+    input(&mut live);
+    let mut timestamp = live.input_at.unwrap();
+    for error in errors {
+        timestamp += 1;
+        live.observe(&json!({"type":"message_end", "message":{"role":"assistant", "stopReason":"error", "errorMessage":error, "timestamp":timestamp}}));
+    }
+    settled(&mut live);
+    live.policy.signal(false);
+    live
+}
+
+#[test]
+fn the_last_error_before_settlement_decides_a_recorded_series() {
+    let lookup = "fetch failed: getaddrinfo ENOTFOUND chatgpt.com";
+    let closed = "WebSocket closed 1012";
+    for series in [
+        &["WebSocket error", lookup, lookup, lookup][..],
+        &[lookup, lookup, lookup, lookup],
+        &[closed, lookup],
+        &[lookup, closed, lookup],
+    ] {
+        let mut live = settled_series(series);
+        let generation = live.policy.reserve_read(1, true).expect("waits");
+        assert!(live.policy.consume(generation, true), "{series:?}");
+        live.policy.signal(false);
+        assert!(live.policy.reserve_read(2, true).is_none(), "{series:?}");
+    }
+    for last in [
+        "Provided authentication token is expired.",
+        "You have hit your ChatGPT usage limit (plus plan).",
+        "invalid configuration",
+        "Blocked by policy violation",
+    ] {
+        let mut live = settled_series(&["WebSocket error", lookup, last]);
+        assert!(live.policy.reserve_read(1, true).is_none(), "{last}");
+    }
+}
 
 #[test]
 fn raw_provider_failure_settlement_and_fresh_signal_admit_one_automatic_continuation() {

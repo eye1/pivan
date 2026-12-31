@@ -20,8 +20,6 @@ const size: ChangeSize = {
   schemaVersion: 1,
   baseCommit: "a".repeat(40),
   mergeCommit: "b".repeat(40),
-  rulesSource: "default",
-  rulesVersion: "default-1",
   fallback: { used: false, reason: null },
   truncated: false,
   totals: {
@@ -54,12 +52,11 @@ const size: ChangeSize = {
       languages: [{ ...counts(1, [400, 0], [7000, 0]), language: "JSON" }],
     },
   ],
-  renameCount: 0,
-  binaryFiles: 0,
 };
 
 type Series = { name: string; data: Array<number | null>; markLine?: unknown };
 type Option = {
+  grid: { top: number; bottom: number };
   series: Series[];
   yAxis: { data: string[]; inverse: boolean };
   xAxis: { min: number; max: number; axisLabel: { show: boolean } };
@@ -75,9 +72,9 @@ function option(metric: "characters" | "lines", value: ChangeSize = size) {
 
 describe("change-size chart option", () => {
   it.each([
-    [146, false],
-    [360, true],
-  ])("sets axis numbers at %i px to %s", (width, visible) => {
+    [146, false, 0],
+    [360, true, 26],
+  ])("uses the space for axis numbers at %i px only when visible (%s)", (width, visible, space) => {
     const rows = changeSizeChartRows(size, "characters");
     const chart = buildChangeSizeChartOption(
       rows,
@@ -86,6 +83,11 @@ describe("change-size chart option", () => {
       width,
     ) as unknown as Option;
     expect(chart.xAxis.axisLabel.show).toBe(visible);
+    expect(chart.grid.bottom).toBe(space);
+    const testRowHeight = 32;
+    expect(changeSizeChartHeight(rows, "characters", width, testRowHeight)).toBe(
+      rows.length * testRowHeight + chart.grid.top + space,
+    );
   });
 
   it.each([
@@ -202,12 +204,11 @@ describe("change-size chart option", () => {
     expect(label).toContain("Total · 3 files · +2.5k / −1.0k chars.");
   });
 
-  it("states totals, height and an accessible summary per metric", () => {
+  it("states totals and an accessible summary per metric", () => {
     const lines = changeSizeChartRows(size, "lines");
     expect(changeSizeChartLabel("Change size for PR #7", size, "lines", lines)).toContain(
       "Total · 3 files · +60 / −20 lines.",
     );
-    expect(changeSizeChartHeight(4)).toBeGreaterThan(changeSizeChartHeight(1));
     const rows = changeSizeChartRows(size, "characters");
     expect(changeSizeChartLabel("Change size for PR #7", size, "characters", rows)).toBe(
       "Change size for PR #7, chars added and removed by category: Production code (2) +2.0k −1.0k; Tests · TypeScript (1) +500 −0; Not in total:; Lockfiles / generated · JSON (1) +7.0k −0. Total · 3 files · +2.5k / −1.0k chars.",

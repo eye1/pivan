@@ -32,7 +32,7 @@ Startup setup asks for three things, in this order:
 2. **Readiness.** Pivan checks what it needs, such as Git and access to your Git host. Each failed check has a **Copy fix** action with the command to run. You can continue past warnings; blockers have to be fixed.
 3. **A model provider.** Use **Open Pi login** and sign in to the provider you want to use. You can change the provider later by typing `/login` in any session.
 
-In **App Settings → AI sessions**, set a **Model** and **Thinking level** for **Planner** (plain sessions, Create task and other side sessions), **Implementation** (Kanban workers), **Epic assistant** (any template), and **Repair & cleanup** (storage cleanup and repairs for harness sync, Local Check and the workspace template). **Same as Planner** inherits that field; **Use Pi default** lets Pi choose. These settings don't change open sessions; start dialogs still let you override them.
+In **App Settings → AI sessions**, set a **Model** and **Thinking level** for **Planner** (plain sessions and Create task), **Implementation** (Kanban workers, task reviews and friction checks), **Epic assistant** (any template), and **Repair & cleanup** (storage cleanup and repairs for harness sync, Local Check and the workspace template). **Same as Planner** inherits that field; **Use Pi default** lets Pi choose. These settings don't change open sessions; start dialogs still let you override them.
 
 ## Finding your way around
 
@@ -100,7 +100,7 @@ Take these seriously. This is the cheapest point to correct a misunderstanding.
 
 When the questions are answered, the session writes the task: a plan, a checklist and, when the change needs a technical contract, a technical specification. A card appears in the **Intake** column of the board. Read the plan before you start the task. If it is wrong, say so in the same session and it will be revised.
 
-**Looked after by** defaults to Duty. If the epic has an open assistant, you can choose it instead. Whoever it is follows the planning from the start: it answers the planner's settled and ordinary questions, leaves the rest to you in its brief, and closes the planning tab when done. You can always answer in the Create tab yourself: what you are typing there is never replaced, and your answer wins. If theirs is waiting on your unsent input, the tab says so and lets you use theirs instead.
+**Looked after by** defaults to Duty. If an epic assistant other than Duty is open, you can choose it instead. Whoever it is follows the planning from the start: it answers the planner's settled and ordinary questions, leaves the rest to you in its brief, and closes the planning tab when done. You can always answer in the Create tab yourself: what you are typing there is never replaced, and your answer wins. If theirs is waiting on your unsent input, the tab says so and lets you use theirs instead.
 
 **Autostart implementation** lets the chosen assistant or Duty check the plan and start the task. Leave it off to read the plan before you start.
 
@@ -119,7 +119,7 @@ What the dialog offers:
 - **Approval options.** To choose where a run stops and waits for you, turn on **Show approval options at task start** in App Settings → Kanban. The choices start unchecked on tasks without saved approvals. When the setting is off, the dialog lists any saved approvals without letting you edit them; they still apply.
 - **Stay in Kanban.** Keeps you on the board. Untick it to open the Cockpit when the session starts, unless you switch tabs or views first.
 
-While task starts are in progress in this workspace, the editor toolbar shows a spinner and a count. Hover over it or focus it to see which tasks are starting or which CI repairs are being created. It disappears when the starts finish.
+While task starts are in progress in this workspace, the editor toolbar shows a spinner and a count. Hover over it or focus it to see which tasks are starting. It disappears when the starts finish.
 
 The session appears in **AI Sessions** either way. If the launch fails, a dialog shows the reason wherever you are in Pivan. Choose **Close**, or **Open Start again** if the task can still start. Reopening won't launch anything until you confirm again.
 
@@ -189,7 +189,7 @@ For **Epic assistant** and **Plain session**, fill in **Name (optional)** to cho
 
 ### Let Duty pick up what nobody coordinates
 
-An epic assistant follows up on finished tasks it watches, even without a Coordinator template: it decides whether to review the work and handles recorded friction. **Duty** covers the rest: if no live epic assistant watches the task, Pivan starts a session for that epic, marked **Duty** in AI Sessions. It is an epic assistant with the same rights, so it can start, resume and message tasks and pass on your decisions. It stays open for later work until you close it, and the same conversation comes back after a restart or Resume. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. What it asks you or decides for you goes on one page per epic, in the Duty tab's **Brief** tab. Its sidebar row and that tab show how many questions wait for you; select the number on the row to open the brief. Only work finished or failed after Pivan first opened the workspace counts.
+An epic assistant follows up on finished tasks it watches, even without a Coordinator template: it decides whether to review the work and handles recorded friction. **Duty** covers the rest: if no live epic assistant watches the task, Pivan starts a session for that epic, marked **Duty** in AI Sessions. It is an epic assistant with the same rights, so it can start, resume and message tasks and pass on your decisions. It stays open for later work until you close it, and the same conversation comes back after a restart or Resume. It also picks up a failed CI run on a protected branch: it starts one repair task, or says why none is needed, which Remote CI shows at that run. Remote CI itself has no repair button; to repair a declined run that is still failing, tell Duty in its tab. What it asks you or decides for you goes on one page per epic, in the Duty tab's **Brief** tab. Its sidebar row and that tab show how many questions wait for you; select the number on the row to open the brief. Only work finished or failed after Pivan first opened the workspace counts.
 
 Each Mac runs its own Duty and they do not coordinate: two Macs, or two people, on one shared workspace can both handle the same finished task and create two repair tasks for one failed run. [How Duty works](session-event-workflows.md#duty).
 
@@ -215,7 +215,7 @@ Pivan shows cost. It does not cap it.
 | A session ended and the task is not done        | Choose **Resume task** on the card, or ⌘⇧N → **Resume existing session**                               |
 | A session is going the wrong way                | Press Escape, then tell it what you want instead                                                       |
 | A card shows **CI failed**                      | Resume the task the same way and ask the session to fix it                                             |
-| The CI indicator in the toolbar shows a failure | Open it and choose **Repair** on the failed run. That creates and starts a task to fix the main branch |
+| The CI indicator in the toolbar shows a failure | [Duty](#let-duty-pick-up-what-nobody-coordinates) picks up the failed run: it starts a repair task or writes on the run why none is needed. To repair a declined run anyway, tell Duty in its tab. For a failure older than Duty, or in a repository only finished epics list, create a task |
 | The local checks indicator needs attention      | Click it. It opens a session that diagnoses the workspace                                              |
 | A session refuses to read a folder              | That is the tool boundary guard. See [Features](features.md#tool-boundary-guard)                       |
 

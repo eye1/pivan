@@ -25,8 +25,5 @@ export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
   const measurement = session.responseMeasurement.measurement;
   measurement.phase = "idle";
-  if (measurement.modelOutput) measurement.modelOutput.subtype = null;
-  if (measurement.outputActive !== undefined) measurement.outputActive = false;
-  if (measurement.outputElapsedMs !== undefined) measurement.outputElapsedMs = 0;
   measurement.firstMs = null;
 }

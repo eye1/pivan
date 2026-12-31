@@ -216,7 +216,6 @@ fn real_native_admission_refuses_worker_origins_before_prepare_but_not_ordinary_
         (LaunchOrigin::Ordinary, Some("task-worker")),
         (LaunchOrigin::TaskStart(&claim), None),
         (LaunchOrigin::Successor("successor"), None),
-        (LaunchOrigin::Repair("repair"), None),
     ] {
         let error = pi_live::start(&mut startup(origin, role)).unwrap_err();
         let rejection: Value =

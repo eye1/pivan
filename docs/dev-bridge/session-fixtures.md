@@ -38,19 +38,21 @@ frontend paths, not injected measurements or provider requests. Gates are files 
 `release-measurement-<gate>`; gate delays are controlled receipt evidence, not
 provider timing.
 
-| Send                               | Gates (in order)                    | Expect                                                                                                                                               |
-| ---------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `measurement`                      | `wait`, `stream`, `tools`, `retry`  | Wait before output, First freezes, Executing during the confirmed tool, then the classified retry label. Calls update across attempts.               |
-| `measurement-text`                 | `text-first`, `text-end`            | Wait grows before text; First freezes after the first delta. Later thinking and arguments have their own stream attribution without resetting First. |
-| `measurement-short`                | none                                | A short start/delta/end burst counts as one call, with no pending status signal after settlement.                                                    |
-| `measurement-interrupt`, then Stop | optionally `interrupt-second` first | Cancellation clears active labels and does not record a completed call.                                                                              |
+For an offline model picker, link `<run-dir>/core` to the checkout’s bundled Pi `dist/core` and seed `<run-dir>/home/.pi/agent/models.json` with synthetic models and a dummy key.
+
+| Send                               | Gates (in order)                    | Expect                                                                                                                                 |
+| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `measurement`                      | `wait`, `stream`, `tools`, `retry`  | Wait before output, First freezes, Executing during the confirmed tool, then the classified retry label. Calls update across attempts. |
+| `measurement-text`                 | `text-first`, `text-end`            | Wait grows before text; First freezes after the first delta. Later thinking and arguments do not reset First.                          |
+| `measurement-short`                | none                                | A short start/delta/end burst counts as one call, with no pending status signal after settlement.                                      |
+| `measurement-interrupt`, then Stop | optionally `interrupt-second` first | Cancellation clears active labels and does not record a completed call.                                                                |
 
 **Queued-message smoke.** The same fixture models Pi's input queue. Send `queue-run` for a long turn (streamed text, one running tool) that waits for `release-queue-run` in the fixture root or an abort. While it runs, a prompt with `streamingBehavior` is answered `queued`, `clear_queue` returns and empties the queue, and release delivers steering before the next reply and follow-ups once the run would stop. Drive keys with the bridge's [`press-enter-selector`](helpers-and-recipes.md#synthetic-enter-smoke) and `press-escape-selector`, and check `requests.jsonl` for `streamingBehavior`, `clear_queue` and `abort` order. Remove the gate file between scenarios.
 
 **Session Tree and fork smoke.** The same fixture answers `get_fork_messages` from its own session history: each persisted user message becomes one tree entry. Send a prompt, wait until it settles, then send `/fork`: the Session Tree opens with that message. Selecting it opens the fork confirmation for task-linked or guided Create sessions; ordinary sessions fork without that confirmation. The fixture is read-only. It refuses `fork` with `Read-only tree fixture cannot fork` and creates no branch, so smoke covers the picker and confirmation only; fork outcomes need tests or real Pi.
 
 Read native and accepted Redux numeric facts, inspect normal and constrained-width
-Session/Indicators captures (including activity Model wait), and record source and
+Session/Indicators captures (including the Model work timing), and record source and
 receipt identity plus limits. No live app data, provider calls or installed-app effects.
 
 **Quick replies smoke.** In the same fixture, `quick-reply-single` emits one
@@ -182,6 +184,16 @@ to allow normal completion. Each continuation must match the original fixture PI
 and history; the other session waits until its own host is restored. Inspect one
 original error in Session, retry details under Debug, and the visible `auth` control.
 
+For a task worker that is delivering, give the fixture a task with every
+`hitlGates` value false and an In progress checklist, create
+`workspace.parent/connection-task-run` and use **Start task** in Kanban. The driver
+holds the worker's first turn. Move the card with the run's `bin/pivan-harness`
+`kanban-transition <task> --phase delivery`, with `PIVAN_WORKSPACE_ROOT` set to the
+fixture, then create `workspace.parent/release-connection-task-run`. The turn ends
+with `WebSocket error`, `fetch failed: getaddrinfo ENOTFOUND chatgpt.com` and
+duplicate wake hints. Expect one automatic prompt with the same PID and history,
+and the card still in Review/PR / `Delivering`.
+
 Task authority, uncertain transport and races also use the connected native tests.
 Keep simulated lookup/path/provider facts distinct from actual DNS, OS wake and
 live providers. Capture and inspect using the common evidence recipe.
@@ -304,12 +316,16 @@ and check that Review is absent. Remove `hold-review-verdict` to let the reviewe
 append through the source helper; Review should appear without a reload. Remove
 `hold-review-reply` when finished inspecting it so Duty can close the reviewer.
 
-For failed CI use `--rpc-fixture duty-failed-ci` on the
-[Repair fixture's](git-ci-fixtures.md#deterministic-owning-remote-ci-repair)
-prepared workspace (`task_created_rpc_driver.py --prepare`); `E9999` lists the
-repository and so owns its failed runs. Its provider runs on real time and `provider.json` beside the
+For failed CI use `--source-harness --rpc-fixture duty-failed-ci` on a workspace
+from `tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare
+<new-scratch-root>` (its `scenario/ws`). The launcher seeds it: `E9999` lists the
+repository and so owns its failed runs. The provider and Pi transport are
+synthetic; monitor, native app, helper, catalog checks, local-bare-origin
+publication and the task Start are real. It proves nothing about real GitHub or a
+model's judgement. The provider runs on real time and `provider.json` beside the
 scenario selects the runs: a new `nightly` ID with a current `nightlyAt` is
 repaired and started, a new `ci` ID with a current `ciAt` is declined. Remote CI
 picks a change up at its next check, at most three minutes later. Change the
 provider after the first round to exercise a later failed-run notice in the same
-Duty session.
+Duty session. To repair a declined run, send the Duty tab
+`Repair run <id> anyway`.

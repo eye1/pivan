@@ -33,20 +33,6 @@ pub struct CallStatistics {
     pub session_path: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum OutputSubtype {
-    Text,
-    Arguments,
-    Thinking,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelOutput {
-    pub subtype: Option<OutputSubtype>,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FirstSummary {
@@ -98,7 +84,6 @@ impl From<&Summary> for CallSummary {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
-    pub model_output: ModelOutput,
     pub generation: u64,
     pub sequence: u64,
     pub attempt: u64,
@@ -120,9 +105,6 @@ pub struct MeasurementFlags {
 #[derive(Default)]
 pub struct Measurements {
     phase: Phase,
-    model_output: ModelOutput,
-    model_active: Option<(OutputSubtype, u64)>,
-    model_closed: Option<u64>,
     pub flags: MeasurementFlags,
     start: Option<u64>,
     attempt: u64,
@@ -138,56 +120,6 @@ pub struct Measurements {
 }
 
 impl Measurements {
-    pub fn model_start(&mut self, now: u64, kind: OutputSubtype, index: u64) {
-        if self.start.is_none() || now < self.latest_time {
-            return;
-        }
-        if self.model_active == Some((kind, index)) || self.model_closed.is_some_and(|i| index <= i)
-        {
-            return;
-        }
-        if self.model_active.is_some() {
-            return;
-        }
-        self.model_active = Some((kind, index));
-        self.latest_time = now;
-    }
-
-    pub fn model_delta(&mut self, now: u64, kind: OutputSubtype, index: u64) {
-        if self.start.is_some()
-            && now >= self.latest_time
-            && self.model_active == Some((kind, index))
-        {
-            self.model_output.subtype = Some(kind);
-            self.latest_time = now;
-        }
-    }
-
-    pub fn model_end(&mut self, now: u64, kind: OutputSubtype, index: u64) {
-        if self.model_active.is_none()
-            && self.model_closed == Some(index)
-            && now >= self.latest_time
-        {
-            return;
-        }
-        if now < self.latest_time || self.model_active != Some((kind, index)) {
-            return;
-        }
-        self.latest_time = now;
-        self.model_active = None;
-        self.model_closed = Some(index);
-        self.model_output.subtype = None;
-    }
-
-    pub fn model_thinking(&mut self, now: u64, nonempty: bool) {
-        self.latest_time = self.latest_time.max(now);
-        self.model_output.subtype = if self.start.is_some() && nonempty {
-            Some(OutputSubtype::Thinking)
-        } else {
-            None
-        };
-    }
-
     pub fn phase(&self) -> Phase {
         self.phase
     }
@@ -215,9 +147,6 @@ impl Measurements {
     }
 
     pub fn pause(&mut self, phase: Phase) {
-        self.model_active = None;
-        self.model_closed = None;
-        self.model_output.subtype = None;
         if self.start.is_some() {
             self.statistics.finish(Record {
                 key: self.attempt_key(),
@@ -316,7 +245,6 @@ impl Measurements {
 
     pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
-            model_output: self.model_output.clone(),
             generation: self.generation.max(1),
             sequence: self.sequence,
             attempt: self.attempt,

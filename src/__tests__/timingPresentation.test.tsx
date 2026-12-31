@@ -5,15 +5,14 @@ import {
   sampleTimingPresentation,
   timingPresentationKey,
 } from "../features/cockpit/domain/timingPresentation";
-import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
-import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
+import type { PiSessionTiming } from "../shared/piSessionTiming";
 import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
 
-const timing = (phase: PiSessionTiming["phase"] = "stream"): PiSessionTiming => ({
-  totals: { wait: 0, stream: 10000, tool: 0, idle: 0 },
+const timing = (phase: PiSessionTiming["phase"] = "model"): PiSessionTiming => ({
+  totals: { model: 10000, tool: 0, idle: 0 },
   phase,
   boundaryAt: 100000,
-  modelPhase: "stream",
+  modelPhase: "model",
   pendingIdle: null,
 });
 const range = (endMs = 100000) => ({
@@ -24,7 +23,7 @@ const range = (endMs = 100000) => ({
   endMs,
   activityCount: 2,
 });
-const value = (label = "Model stream") => screen.getByText(label).nextElementSibling?.textContent;
+const value = (label = "Model work") => screen.getByText(label).nextElementSibling?.textContent;
 const stats = (completed: number) => {
   const fixture = callStatisticsFixture();
   return {
@@ -74,7 +73,7 @@ describe("timing-only sampled presentation", () => {
     expect(value()).toBe("20s");
     advance(10000);
     expect(value()).toBe("30s");
-    expect(phase.totals.stream).toBe(10000);
+    expect(phase.totals.model).toBe(10000);
   });
 
   it("refreshes each completed LLM call inside a still-running phase, not duplicate sequence receipts", () => {
@@ -104,7 +103,7 @@ describe("timing-only sampled presentation", () => {
   it("extends routine deferral throughout focus and for 10s after dismissal; semantic refresh keeps it open", () => {
     const phase = timing();
     const view = render(<CockpitCallStatistics timing={phase} />);
-    const row = screen.getByText("Model stream").parentElement!;
+    const row = screen.getByText("Model work").parentElement!;
     fireEvent.focus(row);
     advance(30000);
     expect(value()).toBe("10s");
@@ -145,7 +144,7 @@ describe("timing-only sampled presentation", () => {
     const view = render(
       <CockpitCallStatistics timing={phase} timingPresentation={{ identity: "a" }} />,
     );
-    fireEvent.focus(screen.getByText("Model stream").parentElement!);
+    fireEvent.focus(screen.getByText("Model work").parentElement!);
     advance(1000);
     view.rerender(<CockpitCallStatistics timing={phase} timingPresentation={{ identity: "b" }} />);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -239,42 +238,81 @@ describe("timing-only sampled presentation", () => {
   });
 });
 
-describe("common-cutoff discrepancy", () => {
-  it.each(["stream", "tool"] as const)(
-    "reproduces sparse %s false drift without modifying Total or phase measurements",
-    (phase) => {
-      const t = { ...timing(phase), totals: { wait: 10000, stream: 0, tool: 0, idle: 0 } };
-      const input = { timing: t, elapsed: { ms: 10000, label: "10s" }, activityRange: range() };
-      expect(timingBreakdown(projectSessionTiming(t, 180000), 10000).mismatch).not.toBeNull();
-      const sample = sampleTimingPresentation(input, 180000);
-      expect(sample.totals?.[phase]).toBe(80000);
-      expect(sample.elapsed).toEqual(input.elapsed);
-      expect(sample.comparison).toEqual({ available: true, mismatch: null });
-      expect(t.totals[phase]).toBe(0);
-    },
-  );
+describe("Total and the discrepancy cutoff", () => {
+  it.each([
+    ["model", "Model work", "Tool execute"],
+    ["tool", "Tool execute", "Model work"],
+  ] as const)("advances Total and the silent %s segment together", (phase, growing, fixed) => {
+    const t = { ...timing(phase), totals: { model: 10000, tool: 10000, idle: 0, [phase]: 0 } };
+    render(
+      <CockpitCallStatistics
+        timing={t}
+        elapsed={{ ms: 14000, label: "14s" }}
+        timingPresentation={{ activityRange: { ...range(99000), startMs: 85000 } }}
+      />,
+    );
+    expect(value("Total")).toBe("15s");
+    advance(10000);
+    expect(value("Total")).toBe("25s");
+    expect(value(growing)).toBe("10s");
+    expect(value(fixed)).toBe("10s");
+    expect(value("Unknown")).toBe("5s");
+    expect(t.totals[phase]).toBe(0);
+  });
 
-  it("retains genuine comparable overruns during active work and after settlement", () => {
-    for (const phase of ["stream", "tool", null] as const) {
-      const t = { ...timing(phase), totals: { wait: 70000, stream: 0, tool: 0, idle: 0 } };
-      expect(
-        sampleTimingPresentation(
-          { timing: t, activityRange: range(), elapsed: { ms: 10000, label: "10s" } },
-          180000,
-        ).comparison.mismatch,
-      ).toContain("1m 00s (600.0%)");
+  it("returns to the recorded span on settlement and leaves Total and parts frozen", () => {
+    const elapsed = { ms: 10000, label: "10s" };
+    const activityRange = range();
+    const running = sampleTimingPresentation({ timing: timing(), activityRange, elapsed }, 130000);
+    expect(running.elapsed?.ms).toBe(40000);
+    const settled = { ...timing(null), totals: { model: 7000, tool: 3000, idle: 0 } };
+    for (const now of [130000, 180000]) {
+      const sample = sampleTimingPresentation({ timing: settled, activityRange, elapsed }, now);
+      expect(sample.elapsed).toBe(elapsed);
+      expect(sample.totals).toEqual(settled.totals);
+      expect(sample.comparison).toEqual({ available: true, mismatch: null });
     }
   });
 
-  it("does not invent past decomposition when activity cutoff precedes the current phase", () => {
+  it("times the first silent wait even with only one activity and no recorded Elapsed", () => {
+    const sample = sampleTimingPresentation(
+      { timing: timing(), activityRange: { ...range(), activityCount: 1, startMs: 100000 } },
+      120000,
+    );
+    expect(sample.elapsed).toEqual({ ms: 20000, label: "20s" });
+  });
+
+  it.each([
+    ["model", "66.7"],
+    ["tool", "66.7"],
+    [null, "600.0"],
+  ] as const)("retains genuine comparable overruns in phase %s", (phase, pct) => {
+    const t = { ...timing(phase), totals: { model: 70000, tool: 0, idle: 0 } };
+    const sample = sampleTimingPresentation(
+      { timing: t, activityRange: range(), elapsed: { ms: 10000, label: "10s" } },
+      180000,
+    );
+    expect(sample.comparison.mismatch).toContain(`1m 00s (${pct}%)`);
+  });
+
+  it("keeps a cut-off range frozen without inventing past phase decomposition", () => {
     const t = timing();
-    const input = { timing: t, activityRange: range(99000), elapsed: { ms: 9000, label: "9s" } };
+    const input = {
+      timing: t,
+      activityRange: { ...range(99000), stopMessageId: "cutoff" },
+      elapsed: { ms: 9000, label: "9s" },
+    };
+    expect(sampleTimingPresentation(input, 180000).elapsed).toBe(input.elapsed);
     expect(sampleTimingPresentation(input, 180000).comparison).toEqual({
       available: false,
       mismatch: null,
     });
     const sample = sampleTimingPresentation(
-      { ...input, activityRange: range(100000), elapsed: { ms: 10000, label: "10s" } },
+      {
+        ...input,
+        elapsed: { ms: 10000, label: "10s" },
+        activityRange: { ...range(), stopMessageId: "cutoff" },
+      },
       180000,
     );
     expect(sample.comparison.available).toBe(true);
@@ -291,8 +329,22 @@ describe("common-cutoff discrepancy", () => {
     );
   });
 
-  it("keeps invalid ranges incomparable and excludes open Idle and backwards clock projection", () => {
-    const t = timing("idle");
+  it("does not count an open operator wait or extend Total backwards", () => {
+    const elapsed = { ms: 10000, label: "10s" };
+    const activityRange = range();
+    for (const [phase, now] of [
+      ["idle", 180000],
+      ["model", 99000],
+    ] as const) {
+      const t = timing(phase);
+      const sample = sampleTimingPresentation({ timing: t, activityRange, elapsed }, now);
+      expect(sample.elapsed).toBe(elapsed);
+      expect(sample.totals).toEqual(t.totals);
+    }
+  });
+
+  it("keeps invalid and missing ranges incomparable", () => {
+    const t = timing("model");
     const sample = sampleTimingPresentation(
       { timing: t, activityRange: { ...range(), complete: false } },
       90000,

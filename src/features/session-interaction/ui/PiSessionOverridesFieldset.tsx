@@ -66,7 +66,6 @@ export const PiSessionOverridesFieldset = forwardRef<
     }
   }, [disabled]);
 
-  const modelHelpId = useId();
   const thinkingHelpId = useId();
 
   const selectedModel = useMemo(
@@ -104,12 +103,14 @@ export const PiSessionOverridesFieldset = forwardRef<
     [selectedModel, thinkingChoice],
   );
 
-  const fieldsetClassName = ["kanban-pushback-fields", "kanban-start-overrides", className]
-    .filter(Boolean)
-    .join(" ");
+  const fieldsetClassName = ["kanban-start-overrides", className].filter(Boolean).join(" ");
 
-  const unsetModelLabel = defaultModel ? `Default: ${formatPiModelLabel(defaultModel)}` : null;
-  const unsetThinkingLabel = defaultThinking ? `Default: ${defaultThinking}` : null;
+  const unsetModelLabel = `Default: ${defaultModel ? formatPiModelLabel(defaultModel) : "Pi chooses"}`;
+  const unsetThinkingLabel = `Default: ${defaultThinking || "Pi chooses"}`;
+  const modelLabel = selectedModel ? formatPiModelLabel(selectedModel) : unsetModelLabel;
+  const thinkingLabel =
+    (thinkingChoice || unsetThinkingLabel) +
+    (selectedModel && !thinkingPreview.exact ? " (unverified until launch)" : "");
 
   return (
     <fieldset className={fieldsetClassName} disabled={disabled}>
@@ -122,16 +123,10 @@ export const PiSessionOverridesFieldset = forwardRef<
             className="secondary-button compact-button"
             onClick={() => setModelPickerOpen(true)}
             disabled={disabled}
-            aria-label={
-              !selectedModel && unsetModelLabel
-                ? `Choose model override · ${unsetModelLabel}`
-                : "Choose model override"
-            }
-            aria-describedby={modelHelpId}
+            aria-label={`Choose model override · ${modelLabel}`}
+            title={modelLabel}
           >
-            {selectedModel
-              ? formatPiModelLabel(selectedModel)
-              : (unsetModelLabel ?? "Use Pi default/configured model")}
+            <span className="kanban-start-override-model-value">{modelLabel}</span>
           </button>
           {selectedModel ? (
             <button
@@ -147,9 +142,6 @@ export const PiSessionOverridesFieldset = forwardRef<
             </button>
           ) : null}
         </span>
-        <small id={modelHelpId}>
-          Optional per-run override. Leave unset to use the App Settings default or Pi default.
-        </small>
       </div>
       <div className="kanban-start-override-field">
         <span className="kanban-start-override-label">Thinking</span>
@@ -159,15 +151,10 @@ export const PiSessionOverridesFieldset = forwardRef<
             className="secondary-button compact-button"
             onClick={() => setThinkingPickerOpen(true)}
             disabled={disabled || thinkingLevels.length === 0}
-            aria-label={
-              !thinkingChoice && unsetThinkingLabel
-                ? `Choose thinking override · ${unsetThinkingLabel}`
-                : "Choose thinking override"
-            }
-            aria-describedby={thinkingHelpId}
+            aria-label={`Choose thinking override · ${thinkingLabel}`}
+            aria-describedby={selectedModel ? undefined : thinkingHelpId}
           >
-            {thinkingChoice || (unsetThinkingLabel ?? "Use Pi default/configured thinking")}
-            {selectedModel && !thinkingPreview.exact ? " (unverified until launch)" : ""}
+            {thinkingLabel}
           </button>
           {thinkingChoice ? (
             <button
@@ -180,19 +167,15 @@ export const PiSessionOverridesFieldset = forwardRef<
             </button>
           ) : null}
         </span>
-        <small id={thinkingHelpId}>
-          {selectedModel
-            ? thinkingPreview.exact
-              ? "Model-specific choices. Applied only to this session after the active model is verified; leave unset for Pi/App Settings default."
-              : "Unverified preferences: exact capabilities are unavailable. Checked after session start; unsupported choices use Pi default. Leave unset for Pi/App Settings default."
-            : "Choose a model override first, or leave thinking unset for Pi/App Settings default."}
-        </small>
+        {!selectedModel ? (
+          <small id={thinkingHelpId}>Choose a model to change thinking.</small>
+        ) : null}
       </div>
-      <p className="kanban-start-override-note" role="status">
-        {loadingChoices
-          ? "Loading Pi model/thinking choices…"
-          : "No override is selected by default; App Settings defaults still apply when unset."}
-      </p>
+      {loadingChoices ? (
+        <p className="kanban-start-override-note" role="status">
+          Loading Pi model/thinking choices…
+        </p>
+      ) : null}
       {selectedModel &&
       !models.some((model) => piModelValue(model) === piModelValue(selectedModel)) ? (
         <p className="kanban-start-override-warning">

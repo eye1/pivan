@@ -6,16 +6,10 @@ import { timingDisplay, TIMING_DISPLAY_MIN_MS } from "../domain/timingDisplay";
 
 const components = [
   {
-    key: "wait",
-    colorClass: "cockpit-timing-wait",
-    label: "Model wait",
-    hint: "Known model waits and observed thinking, including retries and compaction.",
-  },
-  {
-    key: "stream",
-    colorClass: "cockpit-timing-stream",
-    label: "Model stream",
-    hint: "Observed output excluding supported thinking; older unsplit coverage may remain.",
+    key: "model",
+    colorClass: "cockpit-timing-model",
+    label: "Model work",
+    hint: "Time the model had the turn, including thinking, retries and compaction.",
   },
   {
     key: "tool",
@@ -45,11 +39,9 @@ export function CockpitTimingBreakdown({
   comparison,
   identity,
   onInteractionChange,
-  partial = false,
   legendPercentages = true,
 }: {
   legendPercentages?: boolean;
-  partial?: boolean;
   totals: TimingComponents | null;
   elapsed?: PiSessionElapsed | null;
   comparison?: { available: boolean; mismatch: string | null };
@@ -166,9 +158,6 @@ export function CockpitTimingBreakdown({
       <div className="cockpit-timing-chart" tabIndex={0} aria-describedby={descriptionId}>
         <span id={descriptionId} className="cockpit-timing-description">
           {chartBasis} {shares ? "" : "No valid positive breakdown to draw."}
-          {partial
-            ? " Partial coverage: unsplit output cannot be separated into thinking, messages and arguments."
-            : ""}
           {comparison?.available === false
             ? " Discrepancy comparison unavailable: no common activity cutoff for this timing sample."
             : ""}
@@ -214,7 +203,7 @@ export function CockpitTimingBreakdown({
         </svg>
         <dl className="cockpit-timing-total">
           <div
-            title="Complete applicable session activity span, from first to last credible activity; not measured work."
+            title="Time since the first session activity, ending at the last activity or counting up to now while work is timed."
             tabIndex={0}
           >
             <dt>Total</dt>

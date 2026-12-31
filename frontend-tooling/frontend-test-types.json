@@ -186,9 +186,6 @@
     "src/__tests__/remoteCiFreshness.test.tsx": "dom",
     "src/__tests__/remoteCiIdleWork.test.tsx": "dom",
     "src/__tests__/remoteCiNamedLinks.test.tsx": "dom",
-    "src/__tests__/remoteCiProtectedRepair.test.tsx": "dom",
-    "src/__tests__/remoteCiRepairComposition.test.tsx": "dom",
-    "src/__tests__/remoteCiRepairTasks.test.tsx": "dom",
     "src/__tests__/renderingStatus.test.ts": "dom",
     "src/__tests__/repairDiagnosticPresentation.test.tsx": "dom",
     "src/__tests__/resumePreferences.test.ts": "node",
@@ -329,7 +326,7 @@
     "src/__tests__/KanbanStartFailure.test.tsx": 7859,
     "src/__tests__/KanbanStartPreference.test.tsx": 8373,
     "src/__tests__/KanbanStartTaskDialog.test.tsx": 9540,
-    "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 18464,
+    "src/__tests__/KanbanTaskDetailEvidence.test.tsx": 17134,
     "src/__tests__/KanbanVelocityDialog.test.tsx": 19206,
     "src/__tests__/LazyActivityDetails.test.tsx": 1296,
     "src/__tests__/MarkdownPreviewPane.test.tsx": 7311,
@@ -495,11 +492,11 @@
       "reason": "The Claude Code snapshot fixture carries the web search switch."
     },
     "src/__tests__/monitoringStory.test.tsx": 7792,
-    "src/__tests__/piResponseMeasurement.test.tsx": 16278,
+    "src/__tests__/piResponseMeasurement.test.tsx": 15414,
     "src/__tests__/piSessionCompactions.test.tsx": 4504,
     "src/__tests__/piSessionOperatorMessages.test.tsx": 4402,
     "src/__tests__/piSessionTiming.test.tsx": {
-      "bytes": 25959,
+      "bytes": 23680,
       "reason": "Keep the frozen idle display scenario visible as the display minimum changes."
     },
     "src/__tests__/piSessionUsage.test.tsx": 4308,
@@ -519,15 +516,6 @@
       "reason": "Settle jsdom's queued focus frame at both teardown points without draining application timers."
     },
     "src/__tests__/remoteCiNamedLinks.test.tsx": 12754,
-    "src/__tests__/remoteCiProtectedRepair.test.tsx": 9981,
-    "src/__tests__/remoteCiRepairComposition.test.tsx": {
-      "bytes": 4562,
-      "reason": "Proves normal Start receives fresh task gates and the exact key, the running marker follows the job, and the failure dialog is workspace-scoped and dismiss-only."
-    },
-    "src/__tests__/remoteCiRepairTasks.test.tsx": {
-      "bytes": 14459,
-      "reason": "Assert focus wrapping from the actual last enabled control independently of disclosure focus."
-    },
     "src/__tests__/selectedResumeInlineDiffStory.test.tsx": 6387,
     "src/__tests__/selectedResumeTaskStory.test.tsx": 16959,
     "src/__tests__/sessionThinkingIsolation.test.tsx": {
@@ -553,7 +541,10 @@
     "src/__tests__/taskGitInventory.test.tsx": 17005,
     "src/__tests__/taskGitReviewContinuity.test.tsx": 25551,
     "src/__tests__/taskHandoff.test.tsx": 8766,
-    "src/__tests__/timingPresentation.test.tsx": 10897,
+    "src/__tests__/timingPresentation.test.tsx": {
+      "bytes": 12506,
+      "reason": "Regressions for one-clock live Total, including the rendered tool/model refresh and frozen fallback cases."
+    },
     "src/__tests__/toolBoundaryGuardSetting.test.tsx": 10951,
     "src/__tests__/toolExecutionTimer.test.tsx": 8813,
     "src/__tests__/uiPrefsSelectors.test.ts": 2244,
@@ -566,8 +557,8 @@
     "src/__tests__/useClosedTaskPullRequests.test.tsx": 3957,
     "src/__tests__/useCommitAndPushAction.test.ts": 4121,
     "src/__tests__/useDevBridgeKeyboard.test.tsx": {
-      "bytes": 27019,
-      "reason": "Verify bounded synthetic chart-hover movement and hit-tested mouse presses alongside existing bridge interaction coverage."
+      "bytes": 27562,
+      "reason": "Verify bubbling MouseEvent hover and leave delivery alongside existing pointer and rejected-event coverage."
     },
     "src/__tests__/useDevBridgeMemoryExport.test.tsx": 5904,
     "src/__tests__/useDevBridgeQuit.test.tsx": 2222,
@@ -686,20 +677,13 @@
     },
     "src/__tests__/factories/memorySnapshot.ts": 1822,
     "src/__tests__/factories/mocks.ts": 1989,
-    "src/__tests__/factories/modelChoices.ts": {
-      "bytes": 1544,
-      "reason": "The Claude Code snapshot fixture carries the web search switch."
-    },
+    "src/__tests__/factories/modelChoices.ts": 1012,
     "src/__tests__/factories/piEventBridge.ts": {
       "bytes": 2687,
       "reason": "The fake bridge types the error event, for a worker lost to a read failure."
     },
     "src/__tests__/factories/piResponseMeasurement.ts": 1641,
     "src/__tests__/factories/piSessionShellMocks.ts": 1608,
-    "src/__tests__/factories/remoteCiRepair.ts": {
-      "bytes": 385,
-      "reason": "Shares the exact protected-run locator across the repair rule, flow and connected suites."
-    },
     "src/__tests__/factories/scenario.ts": 6450,
     "src/__tests__/factories/sessionEventAdapterHarness.ts": 7918,
     "src/__tests__/factories/settingsNative.ts": {

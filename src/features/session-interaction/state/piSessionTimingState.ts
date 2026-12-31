@@ -7,7 +7,6 @@ import {
   validTimingBaseline,
   validTimingTotals,
   type PiTimingTotals,
-  type PiStreamSubtype,
 } from "../../../shared/piSessionTiming";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
@@ -29,7 +28,6 @@ export function observeTiming(
   modelPhase?: PiSessionTiming["modelPhase"],
   at = Date.now(),
   idleBoundary?: PiIdleBoundary,
-  subtype?: PiStreamSubtype | null,
 ) {
   if (!session.isConnected) return;
   const model = modelPhase === undefined ? (session.sessionTiming?.modelPhase ?? null) : modelPhase;
@@ -38,13 +36,13 @@ export function observeTiming(
     : session.activeQuestion && session.isRunning
       ? "idle"
       : session.liveResponse?.compacting
-        ? "wait"
+        ? "model"
         : session.isRunning
           ? model
           : !session.error && (session.status === "idle" || session.status === "connected")
             ? "idle"
             : null;
-  const next = transitionSessionTiming(session.sessionTiming, phase, at, idleBoundary, subtype);
+  const next = transitionSessionTiming(session.sessionTiming, phase, at, idleBoundary);
   if (next && (next !== session.sessionTiming || next.modelPhase !== model))
     session.sessionTiming = { ...next, modelPhase: model };
 }
@@ -76,7 +74,6 @@ function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTiming
     durableRestored: baseline.durableRestored,
     durableCovered: baseline.durableRestored ? { ...baseline.totals } : undefined,
     phase: current?.phase ?? null,
-    streamSubtype: current?.streamSubtype ?? null,
     boundaryAt: at,
     modelPhase: current?.modelPhase ?? null,
     pendingIdle: matchingIdle ? { ...pending } : (current?.pendingIdle ?? null),
@@ -107,16 +104,8 @@ function receiveDurableTiming(
   if (!current) return;
   const merged = { ...current.totals };
   if (totals) {
-    for (const key of ["idle", "wait", "stream", "tool"] as const)
+    for (const key of ["idle", "model", "tool"] as const)
       merged[key] += Math.max(0, totals[key] - (current.durableCovered?.[key] ?? 0));
-    if (totals.split) {
-      merged.split = { ...(current.totals.split ?? { thinking: 0, text: 0, arguments: 0 }) };
-      for (const key of ["thinking", "text", "arguments"] as const)
-        merged.split[key] += Math.max(
-          0,
-          totals.split[key] - (current.durableCovered?.split?.[key] ?? 0),
-        );
-    }
     if (!validTimingTotals(merged)) return;
   }
   session.timingRestoreApplied = true;
@@ -167,7 +156,7 @@ export function observeQuestionStart(session: PiRpcSessionState, id: string) {
 }
 
 export function observeQuestionAnswer(session: PiRpcSessionState, id: string, matched: boolean) {
-  if (matched) observeTiming(session, "wait", Date.now(), { type: "complete", questionId: id });
+  if (matched) observeTiming(session, "model", Date.now(), { type: "complete", questionId: id });
   else if (session.sessionTiming)
     session.sessionTiming = transitionSessionTiming(
       session.sessionTiming,
@@ -185,27 +174,7 @@ function receiveTimingMeasurement(
   const previous = session?.responseMeasurement;
   receiveResponseMeasurement(state, action);
   if (!session || session.responseMeasurement === previous) return;
-  const measurement = session.responseMeasurement?.measurement;
-  if (measurement?.modelOutput) {
-    if (!session.sessionTiming) observeTiming(session);
-    if (!session.sessionTiming) return;
-    const subtype = measurement.modelOutput.subtype;
-    if (measurement.phase === "streaming" && subtype)
-      observeTiming(session, "stream", Date.now(), undefined, subtype);
-    else if (["waiting", "retrying", "compacting"].includes(measurement.phase))
-      observeTiming(session, "wait");
-    return;
-  }
-  if (
-    measurement?.phase === "streaming" &&
-    measurement.firstMs !== null &&
-    measurement.outputActive !== false
-  )
-    observeTiming(session, "stream");
-  else if (
-    measurement?.phase === "waiting" ||
-    measurement?.phase === "retrying" ||
-    measurement?.phase === "compacting"
-  )
-    observeTiming(session, "wait");
+  const phase = session.responseMeasurement?.measurement.phase;
+  if (phase === "waiting" || phase === "retrying" || phase === "compacting")
+    observeTiming(session, "model");
 }

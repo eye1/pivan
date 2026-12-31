@@ -36,7 +36,7 @@ pub(super) fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>,
             )
         })
         .map_err(|_e| "Invalid timing snapshot")?;
-    if saved.schema_version != 2
+    if saved.schema_version != 3
         || saved.identity != *identity
         || saved.revision == 0
         || saved.revision > MAX_SAFE

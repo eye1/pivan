@@ -64,7 +64,7 @@ def test_zero_job_packet_and_retained_owner_have_no_vacuous_job_repair(repair, i
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     selection = repair.inspect_protected(ws, locator(), query=no_jobs)["selection"]
     first = create(repair, ws, task, selection, query=no_jobs)
-    again = create(repair, ws, task, selection, "create-and-start", query=no_jobs)
+    again = create(repair, ws, task, selection, query=no_jobs)
     assert first["publication"]["state"] == "published", first
     assert first["taskPath"] == again["taskPath"] and again["start"]["state"] == "not-requested"
     created = Path(first["taskPath"])
@@ -130,21 +130,3 @@ def test_same_attempt_no_job_evidence_never_silently_broadens(repair, incident, 
     with pytest.raises(ValueError):
         create(repair, ws, task, selected, query=query)
     assert len(list(task.parent.glob("T*"))) == 1
-
-
-def test_recovery_after_publication_retains_task_and_refused_start(repair, incident):
-    ws, task, _ = incident
-    selection = repair.inspect_protected(ws, locator(), query=no_jobs)["selection"]
-    reads = []
-    def query(args):
-        value = no_jobs(args)
-        if args[1].endswith("/actions/runs/100"):
-            reads.append(1)
-            if len(reads) > 2:
-                value.update(run_attempt=3, status="completed", conclusion="success")
-        return value
-    result = create(repair, ws, task, selection, "create-and-start", query=query)
-    assert result["publication"]["state"] == "published" and result["start"]["state"] == "refused", result
-    assert "current attempt 3" in result["start"]["message"]
-    assert Path(result["taskPath"]).is_dir() and len(list(task.parent.glob("T*"))) == 2
-    assert not (Path(result["taskPath"]) / ".lock").exists()

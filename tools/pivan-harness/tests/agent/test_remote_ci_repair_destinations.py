@@ -75,19 +75,10 @@ def test_exact_slash_branch_with_multiple_bases(repair, incident):
     selected["branch"] = "release/x"
     result = repair.inspect_protected(ws, json.dumps(selected), query=query)
     assert len(result["epics"]) == 1
-    created = repair.create_protected(ws, str(task.parent), result["selection"], "create-and-start", query=query)
+    created = repair.create_protected(ws, str(task.parent), result["selection"], query=query)
     record = json.loads((ws / ".git/pivan-remote-ci-repairs" / (created["key"] + ".json")).read_text())
     assert record["destination"]["baseBranch"] == "release/x"
     assert created["publication"]["state"] == "published", created
-    assert created["start"]["state"] == "authorized", created
-    from pathlib import Path
-    config_path = Path(created["taskPath"]) / "kanban.json"
-    config = json.loads(config_path.read_text())
-    config["scheduler"] = {"runId": "fixture-release", "piSession": "kanban-task-fixture-release", "piSessionPath": str(ws / "worker.jsonl")}
-    config_path.write_text(json.dumps(config))
-    committed = repair.begin_start(ws, created["key"], created["taskPath"], "kanban-task-fixture-release", str(ws / "worker.jsonl"), query=query)
-    assert committed["status"] == "committed"
-    assert not (ws / "worker.jsonl").exists()
 
 
 def test_missing_catalog_is_uncertainty_not_no_owner(repair, incident):

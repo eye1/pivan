@@ -2,6 +2,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { AiSessionDefaults } from "../slices/uiPrefsSlice";
 import type { WorkspaceSummary } from "../../types";
+import { isEpicAssistantRole, type PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 
 export const selectClaudeCodeSubscription = (s: RootState) => s.uiPrefs.claudeCode;
 export const selectCleanupPreferences = (s: RootState) => s.uiPrefs.cleanup;
@@ -48,6 +49,15 @@ export function resolveRepairCleanupDefaults({ repairCleanup, planner }: AiSessi
     model: repairCleanup.model ?? planner.model,
     thinking: repairCleanup.thinking ?? planner.thinking,
   };
+}
+
+export function defaultsForFreshSession(
+  defaults: AiSessionDefaults,
+  identity?: PiSessionLaunchIdentity,
+  defaultGroup?: "repairCleanup",
+) {
+  if (defaultGroup === "repairCleanup") return resolveRepairCleanupDefaults(defaults);
+  return isEpicAssistantRole(identity?.role) ? defaults.epic : defaults.planner;
 }
 
 export const selectRepairCleanupDefaults = createSelector(

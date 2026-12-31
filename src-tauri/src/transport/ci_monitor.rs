@@ -1,7 +1,6 @@
 use crate::ci_monitor_ops::{self, CiMonitorSchedulerState};
 use crate::local_ci_history::LocalCiHistoryState;
 use crate::remote_ci_ops::{self, RemoteCiMonitorSchedulerState};
-use crate::{git_ops, workspace_ops};
 use pivan_domain::local_ci_history::LocalCiHistoryErrorRequest;
 use tauri::{AppHandle, State};
 
@@ -139,63 +138,6 @@ pub(crate) fn stop_ci_monitor_scheduler(
     state: State<CiMonitorSchedulerState>,
 ) -> Result<(), String> {
     ci_monitor_ops::stop_scheduler(&state)
-}
-
-#[tauri::command]
-pub(crate) async fn remote_ci_repair_task(
-    task_path: Option<String>,
-    request_id: Option<String>,
-    run_locator: Option<String>,
-    epic_path: Option<String>,
-    action: String,
-    selection: Option<String>,
-) -> Result<serde_json::Value, String> {
-    if task_path.is_some() || request_id.is_some() {
-        return Err(
-            "Task-bound/feature repair is retired; select a failed protected run in Remote CI"
-                .into(),
-        );
-    }
-    if !matches!(
-        action.as_str(),
-        "inspect" | "create-only" | "create-and-start"
-    ) {
-        return Err("Unsupported repair intent; no fallback or worker started".into());
-    }
-    if action != "inspect" && selection.as_ref().is_none_or(|value| value.is_empty()) {
-        return Err("inspect the complete failed run first".into());
-    }
-    let workspace = workspace_ops::current_workspace_root()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        match action.as_str() {
-            "inspect" if selection.is_none() && epic_path.is_none() => {
-                let payload = serde_json::json!({"runLocator": run_locator.ok_or("Select an exact protected run")?});
-                remote_ci_ops::inspect_repair(&workspace, &payload)
-            }
-            "create-only" | "create-and-start" if run_locator.is_none() => {
-                let payload = serde_json::json!({
-                    "epicPath": epic_path.ok_or("Choose an active owning epic")?,
-                    "action": action,
-                    "selection": selection.ok_or("inspect the complete failed run first")?,
-                });
-                let result = git_ops::create_remote_ci_repair(&workspace, &payload)?;
-                if action == "create-and-start" && result.pointer("/start/state").and_then(serde_json::Value::as_str) == Some("authorized") {
-                    if workspace_ops::current_workspace_root()? != workspace {
-                        return Err(
-                            "Repair task retained; workspace changed before native intent capture"
-                                .into(),
-                        );
-                    }
-                    crate::task_start::capture_repair(&workspace, &result)?;
-                }
-                crate::duty::trigger(crate::duty::Trigger::DecisionsChanged);
-                Ok(result)
-            }
-            _ => Err("Unsupported repair intent; no fallback or worker started".into()),
-        }
-    })
-    .await
-    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

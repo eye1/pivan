@@ -4,6 +4,7 @@ import {
   type TaskStarter,
 } from "../domain/runContract";
 import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
+import { taskEpicPath } from "../../../lib/piRpcShellContext";
 import {
   readBundledPromptTemplate,
   type BundledPromptTemplate,
@@ -43,6 +44,7 @@ function buildDispatcherPromptContext({
     taskSlug: task.slug,
     taskPath: task.path,
     taskStatePath: task.path,
+    epicPath: taskEpicPath(task.path) ?? "${PIVAN_EPIC_PATH}",
     runId,
     lane: formatKanbanLane(metadata?.currentLane),
     startedBy: startedBy

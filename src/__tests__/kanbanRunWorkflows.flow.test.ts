@@ -18,19 +18,21 @@ import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({
-  readBundledPromptTemplate: vi.fn(async (id: string) => ({
-    id,
-    path: `/fixture/${id}`,
-    relativePath: id,
-    content: (
-      {
-        "kanban-dispatcher":
-          "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}}{{startedBy}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}",
-        "task-reviewer": "{{taskId}} {{taskSlug}} {{taskPath}} {{requestBlock}}",
-        "task-friction": "{{taskId}} {{taskSlug}} {{taskPath}}",
-      } as Record<string, string>
-    )[id],
-  })),
+  readBundledPromptTemplate: vi.fn(async (id: string) => {
+    if (id === "kanban-dispatcher")
+      return (await import("./fixtures/bundledPrompts")).bundledPrompt(id);
+    return {
+      id,
+      path: `/fixture/${id}`,
+      relativePath: id,
+      content: (
+        {
+          "task-reviewer": "{{taskId}} {{taskSlug}} {{taskPath}} {{requestBlock}}",
+          "task-friction": "{{taskId}} {{taskSlug}} {{taskPath}}",
+        } as Record<string, string>
+      )[id],
+    };
+  }),
 }));
 
 function fixture(failure?: string) {
@@ -866,12 +868,11 @@ describe("Kanban Start/Resume application contracts", () => {
       expect(f.events.filter((e) => e === "input")).toHaveLength(1);
     },
   );
-  it("stops CI repair on the same refused-model path as board Start", async () => {
+  it("stops on a refused model before any thinking change or input", async () => {
     const f = fixture("setExplicitModel:1");
     await expect(
       f.workflow.start({
         task: f.task,
-        repairStartKey: "fixture-repair",
         sessionOverrides: { model: { provider: "requested", id: "model" }, thinkingLevel: "high" },
       }),
     ).rejects.toContain("set requested model");

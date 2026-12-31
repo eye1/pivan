@@ -1,4 +1,3 @@
-import { correctedTiming } from "../domain/activityTiming";
 import { useTimingPresentation } from "../hooks/useTimingPresentation";
 import type { TimingPresentationInput } from "../domain/timingPresentation";
 import type { NohupCalls } from "../domain/nohupCalls";
@@ -68,7 +67,6 @@ export function CockpitCallStatistics({
     elapsed,
   });
   const model = splitModel(currentModel);
-  const corrected = correctedTiming(sample.totals);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const answer = s?.answer;
@@ -169,9 +167,8 @@ export function CockpitCallStatistics({
           )}
         </div>
         <CockpitTimingBreakdown
-          totals={corrected.totals}
+          totals={sample.totals}
           legendPercentages={false}
-          partial={corrected.partial}
           elapsed={sample.elapsed}
           comparison={sample.comparison}
           identity={timingPresentation?.identity}

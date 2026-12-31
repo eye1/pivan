@@ -55,7 +55,7 @@ def test_any_failure_inventory_change_refuses_before_allocation(repair, incident
     assert list(task.parent.glob("T*")) == [task]
 
 
-def test_one_complete_packet_and_reordered_replay_without_start(repair, incident):
+def test_one_complete_packet_and_reordered_replay(repair, incident):
     ws, task, _ = incident
     selection = inspect(repair, ws, task, multiple)["selection"]
     result = create(repair, ws, task, selection, query=multiple)
@@ -66,7 +66,7 @@ def test_one_complete_packet_and_reordered_replay_without_start(repair, incident
     assert "each originally failed job" in (Path(result["taskPath"]) / "tech-spec.md").read_text()
     facts = json.loads(selection)
     facts["failures"].reverse()
-    replay = create(repair, ws, task, json.dumps(facts), "create-and-start", query=multiple)
+    replay = create(repair, ws, task, json.dumps(facts), query=multiple)
     assert replay["key"] == result["key"] and replay["start"]["state"] == "not-requested" and replay["replayed"]
     assert len(list(task.parent.glob("T*"))) == 2
     facts["failures"][0]["name"] = "changed after publication"
@@ -96,13 +96,8 @@ def test_legacy_cross_original_owner_refuses_without_rewrite_or_new_effect(repai
     with pytest.raises(ValueError):
         create(repair, ws, task, selection, query=multiple)
     assert path.read_bytes() == before and len(list(task.parent.glob("T*"))) == 1
-    with pytest.raises(AttributeError):
-        repair.create_task(ws, str(task), "old", json.dumps(legacy), "create-and-start")
     with pytest.raises(ValueError, match="retired"):
-        repair.create_protected(ws, str(task.parent), json.dumps(legacy), "create-and-start", query=multiple)
-    if scope != "unknown":
-        with pytest.raises(ValueError, match="retired"):
-            repair.begin_start(ws, key, "/retained/legacy", "rpc", "/retained/session", query=multiple)
+        repair.create_protected(ws, str(task.parent), json.dumps(legacy), query=multiple)
     assert path.read_bytes() == before
     assert list(task.parent.glob("T*")) == [task]
 

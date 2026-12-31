@@ -7,10 +7,11 @@ import { parsePiTaskHandoff } from "../features/session-interaction/domain/piMar
 
 vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 const template = bundledPrompt("kanban-dispatcher");
+const epicPath = "/fixture with spaces/epics/E9999-fixture";
 const task = makeTaskSummary({
   id: "T1484",
   slug: "literal {{taskId}}",
-  path: "/fixture with spaces/epics/E9999-fixture/T1484-prompt's-controls",
+  path: `${epicPath}/T1484-prompt's-controls`,
 });
 
 beforeEach(() => {
@@ -102,13 +103,25 @@ describe("dispatcher prompt structure and routing", () => {
         "The operator and dispatcher cannot distinguish this run from another run of the same ticket",
       ],
       [task.path, "File and CLI actions lose their exact task target"],
+      [`${task.path}/plan.md`, "The worker is not told where to find task intent and rationale"],
       [`${task.path}/tech-spec.md`, "The worker can execute without the task-specific contract"],
+      [`${epicPath}/epic.md`, "The worker is not given the exact epic policy path"],
+      [
+        `${epicPath}/repos.json`,
+        "The worker is not given the exact repository and CI settings path",
+      ],
+      [
+        "do not list the epic folder",
+        "Duty cannot identify new prompts for the post-release check",
+      ],
       [forbiddenAction, "The worker loses a saved action prohibition"],
       [stopCondition, "The worker loses a saved stop gate"],
       ["Review/PR gate:", "The worker may merge without the selected review gate"],
     ] as const;
     for (const [value, failure] of invariants) expect(prompt, failure).toContain(value);
-    expect(prompt).not.toMatch(/{{\s*(?:runId|taskPath|policySummary|hitlGateSummary)\s*}}/);
+    expect(prompt).not.toMatch(
+      /{{\s*(?:runId|taskPath|epicPath|policySummary|hitlGateSummary)\s*}}/,
+    );
 
     const heading = prompt.match(/`(## [^`\n]*<!-- pivan-task-handoff:[^`\n]* -->)`/)?.[1] ?? "";
     const marker = prompt.match(/`(<!-- pivan-needs-you[^`\n]* -->)`/)?.[1] ?? "";

@@ -18,7 +18,7 @@ const {
   durableTimingReceived,
 } = piRpcSlice.actions;
 afterEach(() => vi.restoreAllMocks());
-const totals = { idle: 100, wait: 200, stream: 300, tool: 400 };
+const totals = { idle: 100, model: 500, tool: 400 };
 function setup() {
   let now = 1000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -55,19 +55,13 @@ describe("durable timing recovery", () => {
     store.dispatch(textReceived({ sessionId: "a", delta: "new" }));
     at(3000);
     apply();
-    const expected = {
-      idle: 100,
-      wait: 1200,
-      stream: 1300,
-      tool: 400,
-      split: { thinking: 0, text: 1000, arguments: 0 },
-    };
+    const expected = { idle: 100, model: 2500, tool: 400 };
     expect(projectSessionTiming(timing(), 3000)).toEqual(expected);
     apply();
     expect(projectSessionTiming(timing(), 3000)).toEqual(expected);
     at(4000);
     store.dispatch(turnIdle("a"));
-    expect(timing().totals.stream).toBe(2300);
+    expect(timing().totals.model).toBe(3500);
     store.dispatch(sessionDisconnected("a"));
     expect(projectSessionTiming(timing(), 900000)?.idle).toBe(100);
   });
@@ -75,17 +69,17 @@ describe("durable timing recovery", () => {
     const { apply, timing } = setup();
     apply(totals, { sessionPath: "/foreign" });
     apply(totals, { connectionGeneration: 0 });
-    apply({ ...totals, wait: NaN });
-    expect(timing().totals.wait).toBe(0);
+    apply({ ...totals, model: NaN });
+    expect(timing().totals.model).toBe(0);
     apply();
-    expect(timing().totals.wait).toBe(200);
+    expect(timing().totals.model).toBe(500);
   });
   it("marks missing legacy coverage unavailable but accepts a later known measured zero", () => {
     const { apply, timing } = setup();
     apply(null);
     expect(timing().observed).toBe(false);
     const fresh = setup();
-    fresh.apply({ idle: 0, wait: 0, stream: 0, tool: 0 });
+    fresh.apply({ idle: 0, model: 0, tool: 0 });
     expect(fresh.timing().observed).toBe(true);
   });
   it("same-native capture carries already-covered totals without adding durable history twice", () => {
@@ -108,35 +102,35 @@ describe("durable timing recovery", () => {
         sessionId: "a",
         sessionPath: "/saved/a",
         connectionGeneration: 2,
-        totals: { ...totals, wait: 250 },
+        totals: { ...totals, model: 550 },
       }),
     );
-    expect(timing().totals).toEqual({ ...totals, wait: 250 });
+    expect(timing().totals).toEqual({ ...totals, model: 550 });
   });
 });
 
 describe("Unknown retained-Total remainder", () => {
   it("derives an honest residual and all-Unknown legacy without invented known zeros", () => {
-    expect(timingBreakdown({ idle: 0, wait: 200, stream: 300, tool: 0 }, 1000)).toMatchObject({
+    expect(timingBreakdown({ idle: 0, model: 500, tool: 0 }, 1000)).toMatchObject({
       unknown: 500,
-      shares: [0.2, 0.3, 0, 0, 0.5],
+      shares: [0.5, 0, 0, 0.5],
       mismatch: null,
     });
-    expect(timingBreakdown(null, 1000)).toMatchObject({ unknown: 1000, shares: [0, 0, 0, 0, 1] });
+    expect(timingBreakdown(null, 1000)).toMatchObject({ unknown: 1000, shares: [0, 0, 0, 1] });
   });
   it("keeps overrun values, suppresses invalid geometry and never invents Unknown from corrupt inputs", () => {
-    expect(timingBreakdown({ idle: 0, wait: 200000, stream: 0, tool: 0 }, 100000)).toMatchObject({
+    expect(timingBreakdown({ idle: 0, model: 200000, tool: 0 }, 100000)).toMatchObject({
       unknown: 0,
-      shares: [1, 0, 0, 0, 0],
+      shares: [1, 0, 0, 0],
       mismatch: expect.stringContaining("100.0%"),
     });
     for (const total of [undefined, -1, Infinity, NaN])
       expect(timingBreakdown(null, total).unknown).toBeNull();
-    expect(timingBreakdown({ ...totals, wait: NaN }, 1000)).toMatchObject({
+    expect(timingBreakdown({ ...totals, model: NaN }, 1000)).toMatchObject({
       unknown: null,
       shares: null,
     });
-    expect(timingBreakdown({ ...totals, wait: Number.MAX_SAFE_INTEGER }, 1000)).toMatchObject({
+    expect(timingBreakdown({ ...totals, model: Number.MAX_SAFE_INTEGER }, 1000)).toMatchObject({
       unknown: null,
       shares: null,
     });

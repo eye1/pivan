@@ -260,6 +260,7 @@ fn owner<'a>(
 #[derive(Debug, Default)]
 pub struct RunWork {
     pub items: BTreeMap<String, Vec<RunItem>>,
+    pub declined: BTreeMap<String, Vec<RunItem>>,
     pub unowned: BTreeSet<RunKey>,
     pub error: Option<String>,
 }
@@ -284,10 +285,15 @@ pub fn run_items(order: &[&str], facts: &RunFacts, runs: &[FailedRun], since_ms:
         let Some(fact) = facts.about(run) else {
             continue;
         };
-        if fact.declined.is_some() || fact.repair.as_ref().is_some_and(|repair| !repair.open) {
+        if fact.repair.as_ref().is_some_and(|repair| !repair.open) {
             continue;
         }
-        work.items.entry(epic.into()).or_default().push(RunItem {
+        let runs = if fact.declined.is_some() {
+            &mut work.declined
+        } else {
+            &mut work.items
+        };
+        runs.entry(epic.into()).or_default().push(RunItem {
             run: run.clone(),
             task: fact
                 .repair

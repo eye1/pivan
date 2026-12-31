@@ -50,7 +50,7 @@ function setup(remembered = false, openTabs?: DisplayedPiSessionTab[]) {
 const autostart = { name: "Autostart implementation" };
 const planning = () => within(screen.getByRole("group", { name: "Planning session overrides" }));
 async function choosePlanner() {
-  const button = planning().getByRole("button", { name: "Choose model override" });
+  const button = planning().getByRole("button", { name: /Choose model override/ });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
   fireEvent.click(screen.getByText("fixture/planner"));
@@ -77,7 +77,7 @@ describe("guided Create launch choices", () => {
     const defaults = store.getState().uiPrefs.aiSessionDefaults;
     fireEvent.click(await screen.findByRole("button", autostart));
     await choosePlanner();
-    fireEvent.click(planning().getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(planning().getByRole("button", { name: /Choose thinking override/ }));
     fireEvent.click(screen.getByText("low"));
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
@@ -90,9 +90,9 @@ describe("guided Create launch choices", () => {
 
   it.each([
     ["Release assistant", "assistant"],
-    ["Duty session", "duty"],
+    ["Duty", undefined],
   ])(
-    "offers Duty and only open assistants of the selected epic, then submits %s",
+    "offers Duty once and only open epic assistants of the selected epic, then submits %s",
     async (label, sessionId) => {
       const assistant = {
         sessionId: "assistant",
@@ -125,7 +125,6 @@ describe("guided Create launch choices", () => {
       expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
         "Duty",
         "Release assistant",
-        "Duty session",
       ]);
       fireEvent.click(screen.getByRole("option", { name: label }));
       expect(screen.getByRole("button", autostart)).toHaveAttribute("aria-pressed", "true");
@@ -138,10 +137,23 @@ describe("guided Create launch choices", () => {
     },
   );
 
+  it("asks for no owner when Duty is the only open assistant", () => {
+    setup(true, [
+      {
+        sessionId: "duty",
+        cockpitSessionId: 3,
+        displayRole: "duty",
+        groupId: "E0005",
+        label: "Duty session",
+      },
+    ]);
+    expect(screen.queryByRole("combobox", { name: "Looked after by" })).toBeNull();
+  });
+
   it("Escape dismisses the planning picker before the parent dialog", async () => {
     const { onCancel } = setup();
     await choosePlanner();
-    fireEvent.click(planning().getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(planning().getByRole("button", { name: /Choose thinking override/ }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: /Filter Choose .* thinking/ }), {
       key: "Escape",
     });

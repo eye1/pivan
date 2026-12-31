@@ -215,20 +215,18 @@ for existing local commits; another task stub is not a publication workaround.
 
 ### Deterministic repair formation
 
-The explicit Remote CI Repair UI uses narrow [app operations](../app-operations.md#deterministic-owning-remote-ci-repair),
-not a new agent command or guided LLM planner. It expands the complete ordinary
+[`duty repair`](../session-event-workflows.md#duty) uses narrow [app operations](../app-operations.md#remote-ci-repair-operations),
+not an agent task-creation command or guided LLM planner. It expands the complete ordinary
 packet at this same canonical reservation/publication boundary, classifies it as
 `fix` / `ci`, and validates it before exposure. Protected-run-v2 logical records bind canonical workspace,
 provider repository/numeric identity and run/positive attempt/whole-run scope across
-concurrent clicks, epic choices, pending publication and restart. An original task
+concurrent requests, epic choices, pending publication and restart. An original task
 receipt is neither required nor fabricated. Active epic/catalog/declared clone and
-saved-CI setup are explicit destination gates; old feature/task-bound creation and
-Start refuse. Complete immutable failure facts and conservative legacy/different-attempt
-overlap prevent new owners from bypassing uncertainty. Unknown allocation/Start cannot
-replay. Create-only remains Not started/no worker at the typed boundary; the current
-report UI offers one explicit Create and start gesture after epic choice, through
-ordinary native Start rather than synthetic guided provenance. Normal source setup/scratch/PR/CI/finalization bind the new task. Existing
-nonexclusive resources are not adopted. Matching app/helper/UI is required; source
+saved-CI setup are explicit destination gates; old feature/task-bound creation
+refuses. Complete immutable failure facts and conservative legacy/different-attempt
+overlap prevent new owners from bypassing uncertainty. Unknown allocation cannot
+replay. The new task is Not started with no worker and no synthetic guided provenance. Normal source setup/scratch/PR/CI/finalization bind the new task. Existing
+nonexclusive resources are not adopted. Matching app/helper is required; source
 merge performs no installed update, historical migration or live repair.
 
 ## Task creation index-lock recovery
