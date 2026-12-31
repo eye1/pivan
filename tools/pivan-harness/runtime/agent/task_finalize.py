@@ -383,6 +383,55 @@ def recorded_session_path(metadata: dict) -> object:
     return scheduler.get("piSessionPath") if isinstance(scheduler, dict) else None
 
 
+def finish_close_tails(ctx: FinalizeContext, result: FinalizeResult, pr_json: Path | None,
+                       recheck_close, *, cancel: bool) -> None:
+    if not cancel:
+        result.pending_tail = "PR measurement backstop"
+        backstop_change_size(ctx, result, recheck=recheck_close)
+        backstop_ci_time(ctx, result, recheck=recheck_close)
+        result.pending_tail = "remote-CI enrollment"
+        recheck_close()
+        if not register_base_remote_ci(ctx, pr_json, result):
+            if not result.next_action:
+                result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
+            return
+        result.completed_tails.append("remote-CI enrollment")
+    result.pending_tail = "INDEX sync" if cancel else "dependent summaries/unblock"
+    with task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND), task_completion.index_lock(
+            ctx.workspace, task=ctx.task_dir, purpose="task-finalize"):
+        recheck_close()
+        if not cancel:
+            if not unblock_dependents(ctx, result):
+                result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
+                return
+            result.completed_tails.append("dependent summaries/unblock")
+            result.pending_tail = "INDEX sync"
+        if not run_index_row_sync(ctx, result):
+            result.next_action = "Closure persisted; repair INDEX.md sync. Lock retained."
+            return
+        result.completed_tails.append("INDEX sync")
+    result.pending_tail = "lock release"
+    with kanban_writer(ctx.task_dir, wait=COMMAND), task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND):
+        recheck_close()
+        remove_lock(ctx, result)
+        result.completed_tails.append("lock release")
+        for variable, helper, complete in (() if cancel else COMPLETION_ACKNOWLEDGMENTS):
+            if not os.environ.get(variable):
+                continue
+            result.pending_tail = helper + " acknowledgment"
+            try:
+                complete(ctx.task_dir)
+                result.completed_tails.append(result.pending_tail)
+            except (OSError, ValueError, KeyError, TypeError):
+                result.blockers.append("Completion persisted; successor acknowledgment refused. No launch authorized by completion.")
+                result.next_action = "Inspect the retained acknowledgment/ownership result; do not restart the predecessor or repeat successful effects."
+                return
+        result.pending_tail = None
+        result.outcome = "finalized"
+        result.next_action = ("Cancellation persisted. Dependents, successors and PR monitoring were not changed."
+                              if cancel else "Lifecycle completion persisted. Independent worker, delivery, monitoring and retention obligations are unchanged.")
+
+
 def finalize(
     ctx: FinalizeContext,
     *,
@@ -426,7 +475,10 @@ def finalize(
                 if before["checklist.md"] != initial_checklist:
                     raise FinalizeError("Checklist changed during close admission; inspect the current lifecycle before retrying.")
                 if cancel and pr_json is not None:
-                    raise FinalizeError("Cancellation cannot enroll PR monitoring with --pr-json.")
+                    result.blockers.append("Cancellation cannot enroll PR monitoring with --pr-json.")
+                    result.next_action = "Omit --pr-json to finalize cancellation."
+                    result.pending_tail = None
+                    return result
                 actor = current_owner or resolve_current_owner(ctx, result)
                 if not prior:
                     result.accepted_by = actor
@@ -522,51 +574,7 @@ def finalize(
             elif task_completion.read_regular(ctx.task_dir / "kanban.json") is not None:
                 raise ValueError("Kanban appeared during close tail; lock release refused.")
 
-        if not cancel:
-            result.pending_tail = "PR measurement backstop"
-            backstop_change_size(ctx, result, recheck=recheck_close)
-            backstop_ci_time(ctx, result, recheck=recheck_close)
-            result.pending_tail = "remote-CI enrollment"
-            recheck_close()
-            if not register_base_remote_ci(ctx, pr_json, result):
-                if not result.next_action:
-                    result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
-                return result
-            result.completed_tails.append("remote-CI enrollment")
-        result.pending_tail = "INDEX sync" if cancel else "dependent summaries/unblock"
-        with task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND), task_completion.index_lock(
-                ctx.workspace, task=ctx.task_dir, purpose="task-finalize"):
-            recheck_close()
-            if not cancel:
-                if not unblock_dependents(ctx, result):
-                    result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
-                    return result
-                result.completed_tails.append("dependent summaries/unblock")
-                result.pending_tail = "INDEX sync"
-            if not run_index_row_sync(ctx, result):
-                result.next_action = "Closure persisted; repair INDEX.md sync. Lock retained."
-                return result
-            result.completed_tails.append("INDEX sync")
-        result.pending_tail = "lock release"
-        with kanban_writer(ctx.task_dir, wait=COMMAND), task_folder(ctx.task_dir, ctx.workspace, wait=COMMAND):
-            recheck_close()
-            remove_lock(ctx, result)
-            result.completed_tails.append("lock release")
-            for variable, helper, complete in (() if cancel else COMPLETION_ACKNOWLEDGMENTS):
-                if not os.environ.get(variable):
-                    continue
-                result.pending_tail = helper + " acknowledgment"
-                try:
-                    complete(ctx.task_dir)
-                    result.completed_tails.append(result.pending_tail)
-                except (OSError, ValueError, KeyError, TypeError):
-                    result.blockers.append("Completion persisted; successor acknowledgment refused. No launch authorized by completion.")
-                    result.next_action = "Inspect the retained acknowledgment/ownership result; do not restart the predecessor or repeat successful effects."
-                    return result
-            result.pending_tail = None
-            result.outcome = "finalized"
-            result.next_action = ("Cancellation persisted. Dependents, successors and PR monitoring were not changed."
-                                  if cancel else "Lifecycle completion persisted. Independent worker, delivery, monitoring and retention obligations are unchanged.")
+        finish_close_tails(ctx, result, pr_json, recheck_close, cancel=cancel)
     except (OSError, ValueError, KeyError, TypeError, FinalizeError) as error:
         if isinstance(error, task_completion.PersistedWriteError) and error.path == ctx.checklist_path:
             result.lifecycle_persisted = True
