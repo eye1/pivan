@@ -9,7 +9,7 @@ mod contracts {
     use std::time::Duration;
 
     struct Fixture {
-        root: PathBuf,
+        root: tempfile::TempDir,
         context: PathBuf,
         runtime: PathBuf,
         path: String,
@@ -17,29 +17,26 @@ mod contracts {
 
     impl Fixture {
         fn new() -> Self {
-            let root = std::env::temp_dir().join(format!(
-                "pivan python {} {}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            ));
-            fs::create_dir_all(root.join("ambient")).unwrap();
-            let runtime = root.join("managed python");
+            let root = tempfile::Builder::new()
+                .prefix("pivan python ")
+                .tempdir()
+                .unwrap();
+            let directory = root.path();
+            fs::create_dir(directory.join("ambient")).unwrap();
+            let runtime = directory.join("managed python");
             executable(
                 &runtime,
                 "if [ \"$1\" = -I ] && [ \"$2\" = -B ] && [ \"$3\" = -c ]; then echo 3.12.99; else printf 'managed:%s\\n' \"$*\"; fi\n",
             );
             executable(
-                &root.join("ambient/python3"),
+                &directory.join("ambient/python3"),
                 "echo ambient-called >&2; exit 89\n",
             );
-            executable(&root.join("ambient/node"), "echo original-node\n");
-            let context = root.join("session.sh");
+            executable(&directory.join("ambient/node"), "echo original-node\n");
+            let context = directory.join("session.sh");
             materialize(&context, &runtime.to_string_lossy()).unwrap();
             fs::write(&context, shell_context(&context)).unwrap();
-            let path = format!("{}:/usr/bin:/bin", root.join("ambient").display());
+            let path = format!("{}:/usr/bin:/bin", directory.join("ambient").display());
             Self {
                 root,
                 context,
@@ -54,15 +51,9 @@ mod contracts {
                 .env_remove("VIRTUAL_ENV")
                 .env("BASH_ENV", &self.context)
                 .env("PATH", &self.path)
-                .env("FIXTURE", &self.root)
+                .env("FIXTURE", self.root.path())
                 .output()
                 .unwrap()
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.root).unwrap();
         }
     }
 
@@ -99,8 +90,11 @@ mod contracts {
     #[test]
     fn activation_deactivation_explicit_interpreter_and_owned_helper() {
         let f = Fixture::new();
-        fs::create_dir_all(f.root.join("project env/bin")).unwrap();
-        executable(&f.root.join("project env/bin/python3"), "echo project\n");
+        fs::create_dir_all(f.root.path().join("project env/bin")).unwrap();
+        executable(
+            &f.root.path().join("project env/bin/python3"),
+            "echo project\n",
+        );
         let script = format!(
             r#"
 old_path=$PATH
@@ -146,7 +140,10 @@ python3 deactivated
                 passed(f.run("printf 'continue anyway'; node >/dev/null")),
                 "continue anyway"
             );
-            executable(&f.root.join("project-python"), "echo independent-project\n");
+            executable(
+                &f.root.path().join("project-python"),
+                "echo independent-project\n",
+            );
             assert_eq!(
                 passed(f.run("\"$FIXTURE/project-python\"")),
                 "independent-project\n"
@@ -163,7 +160,7 @@ python3 deactivated
     fn real_venv_activation_nested_bash_and_deactivation() {
         let f = Fixture::new();
         let python = std::env::var("PIVAN_HARNESS_PYTHON").unwrap_or_else(|_| "python3".into());
-        let project = f.root.join("real project env");
+        let project = f.root.path().join("real project env");
         passed(
             Command::new(python)
                 .args(["-m", "venv", "--without-pip"])
@@ -209,7 +206,7 @@ python3 deactivated
             &f.runtime,
             "if [ \"$1\" = -I ]; then echo 3.12.99; else exec \"$TEST_PYTHON\" \"$@\"; fi\n",
         );
-        let lock_path = f.root.join("lock");
+        let lock_path = f.root.path().join("lock");
         let lock = fs::File::create(&lock_path).unwrap();
         let mut child = Command::new(adapter_dir(&f.context).join("python3"))
             .args([
