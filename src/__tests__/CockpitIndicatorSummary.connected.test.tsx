@@ -67,17 +67,10 @@ it("samples timing without throttling accepted facts and wires call/tool complet
             receivedAt: 100000,
           },
           sessionTiming: {
-            totals: {
-              wait: 0,
-              stream: 10000,
-              tool: 0,
-              idle: 0,
-              split: { thinking: 0, text: 10000, arguments: 0 },
-            },
-            streamSubtype: "text",
-            phase: "stream",
+            totals: { model: 10000, tool: 0, idle: 0 },
+            phase: "model",
             boundaryAt: 100000,
-            modelPhase: "stream",
+            modelPhase: "model",
             pendingIdle: null,
           },
         },
@@ -86,7 +79,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
   });
   renderWithProviders(<TaskCockpitPane />, { store });
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  const streamValue = () => screen.getByText("Model stream").nextElementSibling?.textContent;
+  const modelValue = () => screen.getByText("Model work").nextElementSibling?.textContent;
   for (let i = 1; i <= 3; i++) {
     act(() => {
       vi.advanceTimersByTime(1000);
@@ -99,13 +92,13 @@ it("samples timing without throttling accepted facts and wires call/tool complet
         }),
       );
     });
-    expect(streamValue()).toBe("10s");
+    expect(modelValue()).toBe("10s");
   }
   expect(store.getState().piRpc.sessions["rpc-1"].activityRange?.endMs).toBe(103000);
   expect(store.getState().piRpc.sessions["rpc-1"].responseMeasurement?.measurement.sequence).toBe(
     4,
   );
-  fireEvent.focus(screen.getByText("Model stream").parentElement!);
+  fireEvent.focus(screen.getByText("Model work").parentElement!);
   act(() =>
     store.dispatch(
       responseMeasurementReceived({
@@ -118,7 +111,7 @@ it("samples timing without throttling accepted facts and wires call/tool complet
       }),
     ),
   );
-  expect(streamValue()).toBe("13s");
+  expect(modelValue()).toBe("13s");
   expect(screen.getByRole("tooltip")).toHaveTextContent("13s (100.0%)");
   act(() => {
     store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));

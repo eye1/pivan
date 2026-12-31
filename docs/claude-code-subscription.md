@@ -99,13 +99,6 @@ Pi continues to own conversation history, tools, approvals and compaction. The u
 
 Branches, earlier-message edits and setting/tool changes may require full-history replay, adding latency/quota. Complex tool schemas may be simplified. Disabling affects only subsequent processes, not existing workers/relay resources. Upstream/Pi own shutdown and cancellation. This integration is not Anthropic endorsement or a guarantee of present or future access, billing or availability.
 
-## Model stream measurements
-
-Model stream uses frontend-observed response timing. A replayed burst can be
-shorter than the two-second legend threshold; no slice is fabricated. Thinking
-and confirmed tool execution retain their own attribution. See [current-connection
-exclusive timing totals](response-measurements.md#current-connection-exclusive-timing-totals).
-
 ## Warning
 
 The following historical warning is preserved at the operator's request; it is not an independently verified current billing-policy claim.

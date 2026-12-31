@@ -40,19 +40,19 @@ provider timing.
 
 For an offline model picker, link `<run-dir>/core` to the checkout’s bundled Pi `dist/core` and seed `<run-dir>/home/.pi/agent/models.json` with synthetic models and a dummy key.
 
-| Send                               | Gates (in order)                    | Expect                                                                                                                                               |
-| ---------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `measurement`                      | `wait`, `stream`, `tools`, `retry`  | Wait before output, First freezes, Executing during the confirmed tool, then the classified retry label. Calls update across attempts.               |
-| `measurement-text`                 | `text-first`, `text-end`            | Wait grows before text; First freezes after the first delta. Later thinking and arguments have their own stream attribution without resetting First. |
-| `measurement-short`                | none                                | A short start/delta/end burst counts as one call, with no pending status signal after settlement.                                                    |
-| `measurement-interrupt`, then Stop | optionally `interrupt-second` first | Cancellation clears active labels and does not record a completed call.                                                                              |
+| Send                               | Gates (in order)                    | Expect                                                                                                                                 |
+| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `measurement`                      | `wait`, `stream`, `tools`, `retry`  | Wait before output, First freezes, Executing during the confirmed tool, then the classified retry label. Calls update across attempts. |
+| `measurement-text`                 | `text-first`, `text-end`            | Wait grows before text; First freezes after the first delta. Later thinking and arguments do not reset First.                          |
+| `measurement-short`                | none                                | A short start/delta/end burst counts as one call, with no pending status signal after settlement.                                      |
+| `measurement-interrupt`, then Stop | optionally `interrupt-second` first | Cancellation clears active labels and does not record a completed call.                                                                |
 
 **Queued-message smoke.** The same fixture models Pi's input queue. Send `queue-run` for a long turn (streamed text, one running tool) that waits for `release-queue-run` in the fixture root or an abort. While it runs, a prompt with `streamingBehavior` is answered `queued`, `clear_queue` returns and empties the queue, and release delivers steering before the next reply and follow-ups once the run would stop. Drive keys with the bridge's [`press-enter-selector`](helpers-and-recipes.md#synthetic-enter-smoke) and `press-escape-selector`, and check `requests.jsonl` for `streamingBehavior`, `clear_queue` and `abort` order. Remove the gate file between scenarios.
 
 **Session Tree and fork smoke.** The same fixture answers `get_fork_messages` from its own session history: each persisted user message becomes one tree entry. Send a prompt, wait until it settles, then send `/fork`: the Session Tree opens with that message. Selecting it opens the fork confirmation for task-linked or guided Create sessions; ordinary sessions fork without that confirmation. The fixture is read-only. It refuses `fork` with `Read-only tree fixture cannot fork` and creates no branch, so smoke covers the picker and confirmation only; fork outcomes need tests or real Pi.
 
 Read native and accepted Redux numeric facts, inspect normal and constrained-width
-Session/Indicators captures (including activity Model wait), and record source and
+Session/Indicators captures (including the Model work timing), and record source and
 receipt identity plus limits. No live app data, provider calls or installed-app effects.
 
 **Quick replies smoke.** In the same fixture, `quick-reply-single` emits one

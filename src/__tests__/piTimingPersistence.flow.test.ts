@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { projectSessionTiming } from "../shared/piSessionTiming";
 import {
   startSessionTimingPersistence,
   flushSessionTiming,
@@ -11,7 +12,7 @@ vi.mock("../services/sessionTiming", () => ({
   writeSessionTiming: vi.fn(),
 }));
 const a = piRpcSlice.actions;
-const saved = { idle: 10, wait: 20, stream: 30, tool: 40 };
+const saved = { idle: 10, model: 50, tool: 40 };
 let dispose: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -48,19 +49,15 @@ describe("timing persistence adapter", () => {
     vi.setSystemTime(2000);
     for (let i = 0; i < 100; i++) store.dispatch(a.textReceived({ sessionId: "a", delta: "x" }));
     await settle();
-    expect(store.getState().piRpc.sessions.a.sessionTiming?.totals.wait).toBe(1020);
+    expect(
+      projectSessionTiming(store.getState().piRpc.sessions.a.sessionTiming, Date.now())?.model,
+    ).toBe(1050);
     expect(readSessionTiming).toHaveBeenCalledTimes(1);
     expect(writeSessionTiming).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2000);
     expect(writeSessionTiming).toHaveBeenCalledTimes(1);
     const checkpoint = vi.mocked(writeSessionTiming).mock.calls[0][2];
-    expect(checkpoint.totals).toEqual({
-      idle: 10,
-      wait: 1020,
-      stream: 2030,
-      tool: 40,
-      split: { thinking: 0, text: 2000, arguments: 0 },
-    });
+    expect(checkpoint.totals).toEqual({ idle: 10, model: 3050, tool: 40 });
     for (let i = 0; i < 100; i++) store.dispatch(a.textReceived({ sessionId: "a", delta: "y" }));
     await vi.advanceTimersByTimeAsync(5000);
     expect(writeSessionTiming).toHaveBeenCalledTimes(1);
@@ -83,7 +80,7 @@ describe("timing persistence adapter", () => {
     await flush;
     expect(writeSessionTiming).toHaveBeenCalledTimes(1);
     expect(vi.mocked(writeSessionTiming).mock.calls[0][2].totals.idle).toBe(10);
-    expect(vi.mocked(writeSessionTiming).mock.calls[0][2].totals.wait).toBe(2020);
+    expect(vi.mocked(writeSessionTiming).mock.calls[0][2].totals.model).toBe(2050);
   });
   it("rejects late load publication after a path/connection replacement", async () => {
     let resolve!: (value: Awaited<ReturnType<typeof readSessionTiming>>) => void;
@@ -98,9 +95,9 @@ describe("timing persistence adapter", () => {
     store.dispatch(a.sessionConnecting("a"));
     store.dispatch(a.sessionConnected("a"));
     store.dispatch(a.sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/b" }));
-    resolve({ lease: "old", revision: 3, totals: { ...saved, wait: 9999 } });
+    resolve({ lease: "old", revision: 3, totals: { ...saved, model: 9999 } });
     await settle();
-    expect(store.getState().piRpc.sessions.a.sessionTiming?.totals.wait).toBe(20);
+    expect(store.getState().piRpc.sessions.a.sessionTiming?.totals.model).toBe(50);
     await vi.advanceTimersByTimeAsync(2000);
     expect(writeSessionTiming).not.toHaveBeenCalled();
   });

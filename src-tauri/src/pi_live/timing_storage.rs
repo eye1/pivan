@@ -66,7 +66,7 @@ fn prepare(
         .map_err(|_e| "Timing directory unavailable")?;
     let target = root.join(identity.filename());
     let bytes = serde_json::to_vec(&Envelope {
-        schema_version: 2,
+        schema_version: 3,
         identity,
         revision,
         totals,
@@ -168,20 +168,7 @@ pub(crate) fn write(
     if let Some(saved) = &saved {
         let old = &saved.totals;
         let new = &input.totals;
-        if [
-            new.idle - old.idle,
-            new.wait - old.wait,
-            new.stream - old.stream,
-            new.tool - old.tool,
-            new.split.as_ref().map_or(0.0, |s| s.thinking)
-                - old.split.as_ref().map_or(0.0, |s| s.thinking),
-            new.split.as_ref().map_or(0.0, |s| s.text) - old.split.as_ref().map_or(0.0, |s| s.text),
-            new.split.as_ref().map_or(0.0, |s| s.arguments)
-                - old.split.as_ref().map_or(0.0, |s| s.arguments),
-        ]
-        .iter()
-        .any(|delta| *delta < 0.0)
-        {
+        if new.idle < old.idle || new.model < old.model || new.tool < old.tool {
             return Err("Timing coverage cannot decrease".into());
         }
         if *new == *old {

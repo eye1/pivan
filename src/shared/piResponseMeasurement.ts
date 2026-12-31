@@ -27,14 +27,11 @@ export interface PiCallStatistics {
 }
 
 export interface PiResponseMeasurement {
-  modelOutput?: { subtype: "text" | "arguments" | "thinking" | null };
   generation?: number;
   sequence: number;
   attempt: number;
   phase: "idle" | "waiting" | "streaming" | "tools" | "retrying" | "compacting" | "unavailable";
   elapsedMs: number;
-  outputElapsedMs?: number;
-  outputActive?: boolean;
   firstMs: number | null;
   retryAttempt: number | null;
   retryDelayMs: number | null;
@@ -101,19 +98,6 @@ function validCallStatistics(value: PiCallStatistics): boolean {
   );
 }
 
-function validModelOutput(m: PiResponseMeasurement): boolean {
-  const output = m.modelOutput;
-  return (
-    output === undefined ||
-    Boolean(
-      output &&
-      m.generation &&
-      [null, "text", "arguments", "thinking"].includes(output.subtype) &&
-      (m.phase === "streaming" || output.subtype === null),
-    )
-  );
-}
-
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
   return Boolean(
     value &&
@@ -125,12 +109,7 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
     ["idle", "waiting", "streaming", "tools", "retrying", "compacting", "unavailable"].includes(
       value.phase,
     ) &&
-    validModelOutput(value) &&
     nonnegative(value.elapsedMs) &&
-    (value.outputElapsedMs === undefined ||
-      (nonnegative(value.outputElapsedMs) &&
-        value.outputElapsedMs <= value.elapsedMs &&
-        typeof value.outputActive === "boolean")) &&
     optionalNumber(value.firstMs) &&
     (value.firstMs === null || value.firstMs <= value.elapsedMs) &&
     optionalNumber(value.retryAttempt) &&
@@ -138,12 +117,6 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
     typeof value.rateLimited === "boolean" &&
     (value.callStatistics === undefined || validCallStatistics(value.callStatistics)),
   );
-}
-
-export function responseFirstMs(measurement: PiResponseMeasurement): number | null {
-  return measurement.modelOutput || measurement.outputElapsedMs !== undefined
-    ? measurement.firstMs
-    : null;
 }
 
 export function responseMeasurementLabels(observation: PiResponseObservation, now: number) {
@@ -154,13 +127,14 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
   const labels: Array<{ text: string; title: string; detail: string }> = [];
   if (m.phase === "waiting" || m.phase === "streaming") {
-    const first = responseFirstMs(m);
     labels.push({
       text:
-        first === null ? `Wait ${clockValid ? seconds(elapsed) : "—"}` : `First ${seconds(first)}`,
+        m.firstMs === null
+          ? `Wait ${clockValid ? seconds(elapsed) : "—"}`
+          : `First ${seconds(m.firstMs)}`,
       title: "Observed wait through thinking to first text or tool arguments.",
       detail:
-        "Native-observed time from turn_start to first nonempty text/tool-argument output, including thinking and request preparation; not provider-only latency. Older any-output measurements are unavailable.",
+        "Native-observed time from turn_start to first nonempty text/tool-argument output, including thinking and request preparation; not provider-only latency.",
     });
   } else if (m.phase === "compacting" || m.phase === "retrying") {
     const text =

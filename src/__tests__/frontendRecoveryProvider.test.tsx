@@ -372,10 +372,8 @@ describe("fresh document with the real provider and session event workflow", () 
     ).toBe(5);
     expect(store.getState().piRpc.sessions.survivor.sessionTiming?.totals).toEqual({
       idle: 0,
-      wait: 2000,
-      stream: 3000,
+      model: 5000,
       tool: 0,
-      split: { thinking: 0, text: 3000, arguments: 0 },
     });
     assertReadOnlyAttachment();
   });
@@ -515,7 +513,7 @@ describe("fresh document with the real provider and session event workflow", () 
     const session = store.getState().piRpc.sessions.survivor;
     expect(session.sessionCost).toBeNull();
     expect(session.sessionUsage).toBeNull();
-    expect(session.sessionTiming?.totals).toEqual({ idle: 0, wait: 0, stream: 0, tool: 0 });
+    expect(session.sessionTiming?.totals).toEqual({ idle: 0, model: 0, tool: 0 });
     expect(session.responseMeasurement?.measurement.callStatistics?.summary.calls).toBe(5);
     expect(
       session.activityLog.some(
