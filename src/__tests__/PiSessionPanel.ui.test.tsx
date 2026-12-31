@@ -310,6 +310,7 @@ describe("AI session panel presentation and mounted lifetimes", () => {
     const tab = openSessions().getByRole("tab", { selected: true });
     const statusText = () => document.querySelector(".pi-session.active .pi-status-text");
     const failure = actions.sessionError({ sessionId: sid, message: "failure" });
+    const endedNotice = "Session ended. Use Resume existing session.";
     for (const [action, label, placeholder] of [
       [null, "connecting", "Connecting..."],
       [failure, "error", "Connecting..."],
@@ -317,8 +318,8 @@ describe("AI session panel presentation and mounted lifetimes", () => {
       [actions.turnRunning(sid), "running", "Enter to queue · Option+Enter to steer"],
       [actions.turnIdle(sid), "idle", "Type a message for pi..."],
       [failure, "error", "Type a message for pi..."],
-      [actions.sessionDisconnected(sid), "ended", "Session ended"],
-      [failure, "ended", "Session ended"],
+      [actions.sessionDisconnected(sid), "ended", endedNotice],
+      [failure, "ended", endedNotice],
       [actions.sessionConnecting(sid), "connecting", "Connecting..."],
     ] as const) {
       if (action) act(() => store.dispatch(action));

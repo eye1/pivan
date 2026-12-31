@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { captureSessionLaunchFocus, userNavigated } from "../features/editor/state/tabsSlice";
 import { activatePinnedSession } from "../features/session-launch/application/pinnedSessionResume";
-import { findResumeSessionOpenNow } from "../features/session-launch/hooks/resumeSessionOpenNow";
+import {
+  findResumeSessionOpenNow,
+  isResumeSessionOpenNow,
+} from "../features/session-launch/hooks/resumeSessionOpenNow";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
@@ -74,6 +77,25 @@ describe("pinned resume", () => {
     await activate();
     expect(ports.select).toHaveBeenCalledExactlyOnceWith("open");
     expect(ports.resolvePath).not.toHaveBeenCalled();
+    expect(ports.start).not.toHaveBeenCalled();
+  });
+
+  it("prefers the live tab, and still selects an ended tab that is the only one", async () => {
+    const { activate, register, ports, store } = setup();
+    register();
+    store.dispatch(piRpcSlice.actions.sessionDisconnected("open"));
+    await activate();
+    expect(ports.select).toHaveBeenLastCalledWith("open");
+    expect(isResumeSessionOpenNow(store.getState(), [], pin.path)).toBe(false);
+
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 8, rpcSessionId: "resumed" }));
+    store.dispatch(piRpcSlice.actions.sessionConnecting("resumed"));
+    store.dispatch(
+      piRpcSlice.actions.sessionPathUpdated({ sessionId: "resumed", sessionPath: pin.path }),
+    );
+    await activate();
+    expect(ports.select).toHaveBeenLastCalledWith("resumed");
+    expect(isResumeSessionOpenNow(store.getState(), [], pin.path)).toBe(true);
     expect(ports.start).not.toHaveBeenCalled();
   });
 

@@ -25,6 +25,7 @@ interface SessionRuntimeFact {
   sessionId: string;
   path: string | null;
   status: string;
+  ended: boolean;
   taskPath: string | null;
   runId: string | null;
 }
@@ -42,6 +43,7 @@ function selectSessionRuntimeFacts(state: RootState): SessionRuntimeFact[] {
       sessionId: session.sessionId,
       path: session.activeSessionPath ?? null,
       status: session.isRestoringSession ? "connecting" : session.status,
+      ended: Boolean(session.ended),
       taskPath: context?.taskPath ?? null,
       runId: context?.runId ?? null,
     };
@@ -94,6 +96,7 @@ export function useOpenSessionRestore({ restoreTask, onSettled }: OpenSessionRes
         path: runtime?.path || tab.resumeSessionPath || null,
         role: sessionRestoreRole(tab),
         status: runtime?.status ?? "disconnected",
+        ended: runtime?.ended ?? false,
         taskPath: runtime?.taskPath ?? null,
         runId: runtime?.runId ?? null,
       };
