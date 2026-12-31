@@ -282,8 +282,10 @@ error discards pending Idle and is unmeasured until credible new facts.
 
 ## Activity range and saved timing
 
-Total and Session Elapsed share the complete applicable first-to-last credible activity
-span, independent of the bounded restored display history. Native history computes
+Session Elapsed uses the complete applicable first-to-last credible activity span,
+independent of the bounded restored display history. The timing donut uses that span
+as its baseline; its [live Total](#timing-donut-presentation) can run ahead of Elapsed.
+Native history computes
 its additive range before the <=400-entry tail in the existing read pass, respecting the
 selected branch and inclusive cutoff. Original wall-clock provenance excludes physical
 line-number fallbacks. Invalid/reversed or ambiguous ranges and legacy missing companions
@@ -334,7 +336,16 @@ It may include offline/unobserved intervals and is **not measured active work**.
 Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
 Invalid attempted known components or Total leave Unknown unavailable; known overruns
 are never shrunk to fit Total. Unknown is derived, not a live phase or saved value. Idle includes completed connected
-operator waits only; a pending wait never grows the Idle value or slice. The center keeps the reported Total and existing duration format.
+operator waits only; a pending wait never grows the Idle value or slice.
+
+While Model work or Tool execute counts, Total runs from the first credible activity
+through the same sampled time as the live part, provided the activity range is complete,
+has no fixed message cutoff, and the sample does not go backwards. A single recorded
+activity is enough for this live Total. Using one clock keeps Unknown at the uncovered
+time during a silent segment. Otherwise Total uses the recorded activity span: operator
+wait, an unknown phase, settlement and disconnect do not extend it. Settlement without
+later recorded activity can return Total to a smaller value than the last live sample.
+
 Each actual positive arc offers its category, duration and normalized percentage on hover;
 the corresponding focusable legend row offers the same disclosure and category meaning.
 Escape, blur and pointer leave dismiss it. Numeric changes update a valid disclosure in place,
@@ -349,15 +360,16 @@ are bounded by adjacent arc lengths so they do not erase tiny slices; a single 1
 has no artificial boundary.
 
 Only complete valid components and a positive valid Total can show the muted note.
-The discrepancy check compares phase coverage at the accepted activity range's exact end, not at the
-later UI clock. The cutoff must be at/after the current phase boundary and no later than
-the sample time, with a complete valid range agreeing with Total. If it predates that
-boundary, historical per-phase decomposition is unavailable: the accessible chart description
-explicitly marks comparison unavailable until comparable evidence arrives. The UI never
-invents an activity end, truncates measured totals or suppresses all running-session notes.
-Live slice values may continue past the activity cutoff; their geometry and Unknown still
-use the sampled full observations. The warning alone uses common-cutoff coverage. Frozen
-legacy direct consumers without range provenance retain their existing comparison.
+For live Total, the discrepancy check uses the same sample as Total and the parts;
+restored coverage can still overrun the activity span and trigger a note. Otherwise
+it compares coverage at the recorded range end, which must be at or after the current
+phase boundary and no later than the sample time, with a complete valid range agreeing
+with Total. If the end predates the phase boundary, the accessible chart description
+marks comparison unavailable rather than inferring historical coverage. With a fixed
+cutoff, live slices may still project beyond it; only the warning compares at the
+cutoff. Frozen legacy direct consumers without range provenance retain their existing
+comparison. The UI does not write the sampled time to the activity range or adjust
+measurements to fit the chart.
 Both `abs(model + tool + idle + unknown - total) >= 60_000` milliseconds AND
 `abs(model + tool + idle + unknown - total) / total > 0.02` must hold before display
 rounding. Under 60 seconds and exactly 2% or below hide it, in either
