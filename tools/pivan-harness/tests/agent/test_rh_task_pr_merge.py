@@ -51,7 +51,9 @@ if [[ $1 == api ]]; then
         esac
     fi
     case $2 in
-        */git/ref/heads/*) exec "$REAL_GIT" -C "$FIXTURE/remote.git" rev-parse "refs/heads/${2##*/git/ref/heads/}" ;;
+        */git/ref/heads/*)
+            tip=$("$REAL_GIT" -C "$FIXTURE/remote.git" rev-parse "refs/heads/${2##*/git/ref/heads/}") || exit 1
+            printf '{"object":{"sha":"%s"}}\n' "$tip"; exit 0 ;;
         */contents/*)
             file=${2#*/contents/}
             "$REAL_GIT" -C "$FIXTURE/remote.git" cat-file -e "${file#*=}:${file%%\?*}" 2>/dev/null && exit 0

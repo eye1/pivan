@@ -98,7 +98,9 @@ class Provider:
         assert endpoint.startswith(prefix + "/"), endpoint
         tail = endpoint[len(prefix):]
         path = tail.split("?", 1)[0]
-        if path == "/branches/" + self.pr["baseRefName"]:
+        if path == "/git/ref/heads/" + self.pr["baseRefName"]:
+            raw = dict(object=dict(sha=self.pr["headRefOid"]))
+        elif path == "/branches/" + self.pr["baseRefName"]:
             raw = dict(name=self.pr["baseRefName"], protected=self.protected)
         elif path.endswith("/protection"):
             raw = dict(url="https://api.github.com/fixture/protection", required_status_checks={
@@ -147,8 +149,6 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     def foreground(args, cwd, **kwargs):
         if args[0] != "gh":
             return actual_run([str(fixture.remote) if "fetch" in args and arg == "origin" else arg for arg in args], cwd, **kwargs)
-        if "/git/ref/heads/" in args[2]:
-            return SimpleNamespace(stdout=fixture.git(fixture.remote, "rev-parse", "main"), stderr="", returncode=0)
         if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
         calls.append(args)
         response = current

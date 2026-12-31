@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import signal
@@ -64,8 +65,11 @@ def fetch(repo, commit):
 
 
 def base_tip(repo, repository, base_name):
-    tip = io.run(["gh", "api", f"repos/{repository}/git/ref/heads/{base_name}", "--jq", ".object.sha"], repo,
-                 timeout=REMOTE_SECONDS).stdout.strip()
+    response = io.run(["gh", "api", f"repos/{repository}/git/ref/heads/{base_name}"], repo, timeout=REMOTE_SECONDS)
+    try:
+        tip = str(json.loads(response.stdout)["object"]["sha"])
+    except (ValueError, KeyError, TypeError):
+        tip = ""
     if not SHA.fullmatch(tip):
         raise Refusal(f"GitHub did not return the tip of {base_name}")
     return tip
