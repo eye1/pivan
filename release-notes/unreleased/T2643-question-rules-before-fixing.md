@@ -4,4 +4,4 @@ category: Changed
 release_note_required: true
 ---
 
-- T2643 — Coordinators and planners now check whether a rule should change before building a workaround. Reviewers use the same warning signs to catch missed cases.
+- T2643 — Coordinators, planners and reviewers use the same warning signs to spot workarounds. When several signs remain unanswered, planners ask you whether to keep, change or remove the rule before publishing.

@@ -37,15 +37,15 @@ Apply `task/SKILL.md` → Reusing loaded guidance to the shared baseline (`task/
 
 ## Challenge the approach before writing the plan
 
-Think long term: after this change, will the codebase be as easy to maintain and extend as today, or easier? That means clear boundaries and less to understand, not layers or options for needs nobody has yet.
+Will the change make the codebase at least as easy to maintain and extend? Prefer clear boundaries and less to understand over layers or options for needs nobody has.
 
 - **Code or AI?** Say which one decides what. If code would interpret prose or intent, stop and ask the operator unless they've already settled it. See `pragmatic-engineering` → `When to automate and when to keep AI judgment`.
 - **Smallest version?** Name the cheapest option that meets the request and keeps the codebase easy to extend, including no change. If you plan more, say what the extra buys.
-- **Cause or symptom?** Name the cause and its evidence. A longer timeout or a new exception is not a fix.
+- [Question the rule before fixing](../harness-skills/.agents/skills/task/task-create.md#question-the-rule-before-fixing) in `task/task-create.md`.
 - **Whole request?** Quote the operator's own words, and mark each exclusion as theirs or yours.
 - **Cheapest proof?** Say what must be proven and at which layer, not how many tests to write.
 
-Record the operator's quote, exclusions and choices in the existing sections of `plan.md`, with no new section. A trivial fix answers in a line or two. No separate form, report, checklist section or approval step.
+Record the operator's quote, exclusions and choices in the existing `plan.md` sections. A trivial fix takes a line or two. No separate form, report or checklist section.
 
 ## Ready to create
 
@@ -61,7 +61,7 @@ Do not create the task until each item is gathered, resolved or marked unavailab
 - If smoke needs credentials, ask once how to reference one by path or setting; type only on request. Pass by reference; never print, log, copy, commit or put secrets in fixtures or evidence.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
-Pass `--brief` with the known brief or a one-sentence outcome you write. Once ready, classify and publish the stub without separate approval (`task/task-create.md` → Create a new task, step 2).
+Pass `--brief` with the known brief or a one-sentence outcome. When ready and required decisions are settled, classify and publish the stub without separate approval (`task/task-create.md` → Create a new task, step 2).
 
 ## Writing the packet
 

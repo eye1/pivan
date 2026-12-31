@@ -35,7 +35,7 @@ Read only your flow: creation, [improvements](#where-improvements-belong), [chai
 
 ### Question the rule before fixing
 
-First name what went wrong for a person without naming the rule, check or tool that reported it. A block it caused is not itself harm. Watch for these signals:
+First name what went wrong for a person without naming the rule, check or tool that reported it. A block it caused is not itself harm. Name the cause, cite the evidence and show how the fix addresses it. Watch for these signals:
 
 - Without the rule, nobody would have been harmed.
 - The fix is much bigger than the harm or what the rule protects.
@@ -43,16 +43,16 @@ First name what went wrong for a person without naming the rule, check or tool t
 - A simpler way was ruled out without a reason or by someone other than the operator.
 - Each round adds limits or special cases rather than shrinking the fix.
 
-One signal raises a question; several point to reconsidering. Evidence or an informed operator choice can answer them. Limits set by a coordinator rather than the operator are open to challenge. If signals appear, name them and the simpler way before publishing.
+Name any signals and the simpler option. Answer each signal with evidence or an informed operator choice; a coordinator's limit can be challenged. If several signals remain unanswered, ask whether to keep, change or remove the rule. Wait for the operator's decision before publishing.
 
 ### Intent-first engineering formation
 
-Reason in proportion to the change; no form or new approval step:
+Use these steps in proportion to the change; no separate form:
 
 1. Name the user-visible change and workflow to preserve. Separate operator requirements, observed constraints and your proposals.
 2. Read relevant current code, data and docs within your read boundaries. For nontrivial behavior, find its owner and seam (inputs, outputs, dependencies, effects). Justify any new owner; new data alone needs no new lifecycle or platform.
 3. For consequential open choices in workflow, automation, policy, data meaning or architecture, offer options and a recommendation; wait for the operator before settling that scope. Defaults, silence or your own spec aren't acceptance. Reuse decisions unless new evidence shows a material gap.
-4. Finalize scope and detail in their owning files. Be brief for trivial work; delegate bounded technical choices to the coder. For deterministic sweeps, cleanups, audits and pattern migrations, use [area-scoped planning](#exhaustive-area-scoped-planning).
+4. Record the settled scope and details in the files that own them. Be brief for trivial work; leave bounded technical choices to the coder. For deterministic sweeps, cleanups, audits and pattern migrations, use [area-scoped planning](#exhaustive-area-scoped-planning).
 
 Use [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for speculative mechanisms and hidden policy, [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) for responsibility design, and [delivery-engineering](../delivery-engineering/SKILL.md#small-batch-planning-and-scope-alarms) for batch size and scope alarms.
 

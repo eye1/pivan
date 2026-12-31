@@ -1,6 +1,6 @@
 # Review merged work
 
-**Now that this exists, is it good, and does it belong?** You didn't plan or build it. Don't repeat the plan check or rerun the suite: passing tests don't prove it holds up in use.
+Answer for the operator: **now that this exists, is it good, and does it belong?** You didn't plan or build it. Don't repeat the plan check or rerun the suite: passing tests don't prove it holds up in use.
 
 **Judge the result first, the code second.** Large, well-tested, well-explained work can look right because you share its author's habits. Following the plan isn't a reason to keep it: the plan or decisions may be the mistake.
 
@@ -30,9 +30,9 @@ Look beyond the change. With this in place, what is now redundant, said twice or
 ### 3. Is it the simplest solid solution?
 
 - **Real cause:** before judging the fix, [question the rule and check the signals](task-create.md#question-the-rule-before-fixing). Did it fix the cause or only the symptom?
-- **Right tool:** code for facts, fixed procedures and safety; AI for meaning and judgment. Don't sort or interpret prose with rules, however small.
-- **Right size:** what can you delete, reuse or merge in code, tests or guides? Does it serve a need nobody has?
-- **Next change:** less to read and one obvious place to work, or more?
+- **Right tool:** code for facts, fixed procedures and safety; AI for meaning and judgment. Code that sorts or interprets prose with rules is a defect, however small.
+- **Right size:** what can you delete, reuse or merge in code, tests or guides? Is any part built for a need nobody has?
+- **Next change:** will the next session have less to read and one obvious place to work?
 
 ### 4. Does it hold up?
 
