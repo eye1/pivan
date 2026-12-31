@@ -147,6 +147,8 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     def foreground(args, cwd, **kwargs):
         if args[0] != "gh":
             return actual_run([str(fixture.remote) if "fetch" in args and arg == "origin" else arg for arg in args], cwd, **kwargs)
+        if "/git/ref/heads/" in args[2]:
+            return SimpleNamespace(stdout=fixture.git(fixture.remote, "rev-parse", "main"), stderr="", returncode=0)
         if args[1] == "api": return SimpleNamespace(stdout=json.dumps(provider.query(args[1:])), returncode=0)
         calls.append(args)
         response = current
@@ -530,7 +532,8 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
         {**fixture.recorded_pr, "state": "MERGED", "ci": "success"}
     ]
     assert len(fixture.merges()) == 1
-    assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))
+    git_queries = [arg for call in fixture.calls("gh") for arg in call["args"] if "/git/" in arg]
+    assert git_queries == ["repos/example/fixture/git/ref/heads/main"]
 
 
 @pytest.mark.parametrize("status,conclusion,state", [
