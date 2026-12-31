@@ -22,6 +22,7 @@ type CurrentCiRow = {
     url: string;
     verdict: Outcome["state"];
     declined?: string;
+    repair?: { taskId: string; taskPath: string };
   }>;
 };
 
@@ -129,16 +130,19 @@ function reportLinks(
         outcome.state,
         url,
       ]);
-      const declined =
+      const decision =
         outcome.state === "failed"
           ? decisions.find(
               (item) =>
                 item.repository === repository &&
                 item.runId === outcome.runId &&
                 item.attempt === outcome.attempt,
-            )?.reason
+            )
           : undefined;
-      return [{ name, url, outcome, identity, declined }];
+      const taskPath = decision?.repairTaskPath;
+      const taskId = taskPath?.match(/\/(T\d{4})-[^/]+$/)?.[1];
+      const repair = taskId && taskPath ? { taskId, taskPath } : undefined;
+      return [{ name, url, outcome, identity, declined: decision?.reason, repair }];
     });
   });
   links.sort(
@@ -182,7 +186,13 @@ function reportLinks(
         compareName(a.name, b.name) ||
         compareName(a.identity, b.identity),
     )
-    .map(({ label, url, verdict, declined }) => ({ label, url, verdict, declined }));
+    .map(({ label, url, verdict, declined, repair }) => ({
+      label,
+      url,
+      verdict,
+      declined,
+      repair,
+    }));
 }
 
 function reportRow(
@@ -226,8 +236,12 @@ function reportRow(
   };
 }
 
-const reportLinkText = (link: CurrentCiRow["runLinks"][number]) =>
-  `${link.label}: ${link.url}${link.declined ? ` · No repair needed: ${link.declined}` : ""}`;
+const reportLinkText = (link: CurrentCiRow["runLinks"][number]) => {
+  const detail = link.repair
+    ? `Repair: ${link.repair.taskId}`
+    : link.declined && `No repair needed: ${link.declined}`;
+  return `${link.label}: ${link.url}${detail ? ` · ${detail}` : ""}`;
+};
 
 export function describeRemoteCiIndicator({
   snapshot,

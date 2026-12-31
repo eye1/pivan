@@ -48,16 +48,17 @@ def incident(tmp_path, monkeypatch):
     return ws, task, remote
 
 
-def locator():
+def locator(*, run_id=100):
     return json.dumps({"scope": "protected-run-v2", "repository": "example/source", "repositoryId": 9,
-        "runId": 100, "attempt": 2, "headSha": "a" * 40, "branch": "main", "event": "schedule",
+        "runId": run_id, "attempt": 2, "headSha": "a" * 40, "branch": "main", "event": "schedule",
         "workflowId": 42, "workflowPath": ".github/workflows/ci.yaml", "workflowName": "CI"}, sort_keys=True)
 
 
-def provider(args):
+def provider(args, *, run_id=100):
     endpoint = args[1]
-    raw = {"id": 100, "run_attempt": 2, "repository": {"full_name": "example/source"},
-           "html_url": "https://github.com/example/source/actions/runs/100", "head_sha": "a" * 40,
+    run_url = f"https://github.com/example/source/actions/runs/{run_id}"
+    raw = {"id": run_id, "run_attempt": 2, "repository": {"full_name": "example/source"},
+           "html_url": run_url, "head_sha": "a" * 40,
            "head_branch": "main", "event": "schedule", "workflow_id": 42, "path": ".github/workflows/ci.yaml",
            "name": "CI", "status": "completed", "conclusion": "failure"}
     if endpoint == "repos/example/source":
@@ -67,9 +68,9 @@ def provider(args):
     if endpoint.endswith("/branches/main"):
         return {"name": "main", "protected": True, "commit": {"sha": "a" * 40}}
     if "/jobs?" in endpoint:
-        return {"total_count": 1, "jobs": [{"id": 700, "run_id": 100, "run_attempt": 2, "head_sha": "a" * 40,
+        return {"total_count": 1, "jobs": [{"id": 700, "run_id": run_id, "run_attempt": 2, "head_sha": "a" * 40,
             "head_branch": "main", "workflow_name": "CI", "name": "tests", "status": "completed", "conclusion": "failure",
-            "html_url": "https://github.com/example/source/actions/runs/100/job/700"}]}
+            "html_url": f"{run_url}/job/700"}]}
     if endpoint.endswith("/actions/workflows/42"):
         return {"id": 42, "path": ".github/workflows/ci.yaml", "name": "CI"}
     return raw

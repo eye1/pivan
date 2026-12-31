@@ -110,6 +110,56 @@ for line in sys.stdin:
             .filter(|value| value["type"] == "prompt")
             .collect()
     }
+    fn wake_by_delivery_then_disconnect(&self) {
+        let observe = |live: &mut recovery::LiveRecovery, value: Value| {
+            live.observe_with_measurement(value, 100, None);
+        };
+        {
+            let mut live = self.identity.lock().unwrap();
+            super::input(&mut live.connection);
+            observe(
+                &mut live,
+                json!({"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}),
+            );
+            observe(&mut live, json!({"type":"agent_settled"}));
+        }
+        crate::pi_rpc_ops::task_watch::deliver_for_test(
+            self.app
+                .state::<RpcGlobalState>()
+                .0
+                .lock()
+                .unwrap()
+                .get_mut("rpc-1")
+                .unwrap(),
+            pivan_domain::pi_live::task_watch::delivery::Queued::Notice("Worker ended".into()),
+        )
+        .unwrap();
+        let failed_at = u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
+        )
+        .unwrap()
+            + 1_000;
+        let mut live = self.identity.lock().unwrap();
+        observe(&mut live, json!({"type":"agent_start"}));
+        observe(
+            &mut live,
+            json!({"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"WebSocket error","timestamp":failed_at}}),
+        );
+        observe(&mut live, json!({"type":"agent_settled"}));
+        let waiting = live.connection.interrupted();
+        live.connection.policy.signal(false);
+        drop(live);
+        assert!(waiting, "the woken turn must wait");
+    }
+    fn automatic_prompts(&self) -> usize {
+        self.prompts()
+            .iter()
+            .filter(|prompt| prompt["message"] == AUTOMATIC_MESSAGE)
+            .count()
+    }
     fn change_controls(&self, mutate: impl FnOnce(&mut Value)) {
         let path = self.task.as_ref().unwrap().join("kanban.json");
         let mut value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -306,10 +356,37 @@ fn a_delivering_task_continues_exactly_once_after_duplicate_signals() {
 }
 
 #[test]
+fn a_settled_session_woken_by_a_delivery_continues_exactly_once() {
+    let _environment = crate::test_support::env_guard();
+    for task in [false, true] {
+        let fixture = Fixture::new(task, "inactive");
+        fixture.wake_by_delivery_then_disconnect();
+        for _ in 0..3 {
+            fixture
+                .identity
+                .lock()
+                .unwrap()
+                .connection
+                .policy
+                .signal(false);
+            fixture.sweep();
+        }
+        assert_eq!(fixture.prompts().len(), 2, "task={task}");
+        assert_eq!(fixture.automatic_prompts(), 1, "task={task}");
+    }
+}
+
+#[test]
 fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
     let _environment = crate::test_support::env_guard();
-    for case in ["stop", "pause", "gate", "done", "new-run", "waiting"] {
+    for (case, woken) in ["stop", "pause", "gate", "done", "new-run", "waiting"]
+        .into_iter()
+        .flat_map(|case| [(case, false), (case, true)])
+    {
         let fixture = Fixture::new(true, "inactive");
+        if woken {
+            fixture.wake_by_delivery_then_disconnect();
+        }
         fixture.change_controls(|value| match case {
             "stop" => value["scheduler"]["stopRequested"] = json!(true),
             "pause" => value["scheduler"]["pauseRequested"] = json!(true),
@@ -322,7 +399,7 @@ fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
             }
         });
         fixture.sweep();
-        assert!(fixture.prompts().is_empty(), "{case}");
+        assert_eq!(fixture.automatic_prompts(), 0, "{case} woken={woken}");
     }
 }
 

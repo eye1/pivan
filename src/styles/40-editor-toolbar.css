@@ -502,18 +502,29 @@ button.harness-divergence-indicator--repair:focus-visible {
   min-width: 0;
 }
 
-.remote-ci-declined {
+.remote-ci-run-decision {
   flex-basis: 100%;
 }
 
-.remote-ci-details a {
+.remote-ci-task-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.remote-ci-details a,
+.remote-ci-task-link {
   color: #8ab4ff;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .remote-ci-details a:hover,
-.remote-ci-details a:focus-visible {
+.remote-ci-details a:focus-visible,
+.remote-ci-task-link:hover,
+.remote-ci-task-link:focus-visible {
   color: #b7d0ff;
   outline: 1px solid currentColor;
   outline-offset: 2px;
