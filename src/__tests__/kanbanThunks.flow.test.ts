@@ -68,24 +68,13 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
-vi.mock("../services/promptTemplates", () => {
-  const contentFor = (id: string) => {
-    switch (id) {
-      case "kanban-dispatcher":
-        return "{{taskId}} {{taskSlug}} {{taskPath}} {{taskStatePath}} {{runId}} {{lane}}{{startedBy}} {{policySummary}} {{hitlGateSummary}} {{transitionCommand}} {{smokeAssetCommand}}";
-      default:
-        return "{{taskId}}";
-    }
-  };
-  return {
-    readBundledPromptTemplate: vi.fn(async (id: string) => ({
-      id,
-      relativePath: `.agents/prompts/${id}.md`,
-      path: `/ws/.agents/prompts/${id}.md`,
-      content: contentFor(id),
-    })),
-  };
-});
+vi.mock("../services/promptTemplates", () => ({
+  readBundledPromptTemplate: vi.fn(async (id: string) =>
+    id === "kanban-dispatcher"
+      ? (await import("./fixtures/bundledPrompts")).bundledPrompt(id)
+      : { id, relativePath: id, path: `/ws/${id}`, content: "{{taskId}}" },
+  ),
+}));
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: vi.fn(async (path: string) => {
