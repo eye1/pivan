@@ -4,7 +4,7 @@ use serde_json::to_value;
 #[test]
 fn empty_store_has_no_relations() {
     assert_eq!(
-        to_value(Watches::default().relations()).unwrap(),
+        to_value(Watches::default().relations(|_| None)).unwrap(),
         serde_json::json!({"creators": [], "tasks": []})
     );
 }
@@ -31,7 +31,7 @@ fn projects_sorted_delegations_and_the_union_of_task_links() {
         .unwrap();
 
     assert_eq!(
-        to_value(watches.relations()).unwrap(),
+        to_value(watches.relations(|task| (task == "c-task").then(|| "duty".into()))).unwrap(),
         serde_json::json!({
             "creators": [
                 {"transcript": "a-plan", "coordinator": "owner"},
@@ -40,7 +40,7 @@ fn projects_sorted_delegations_and_the_union_of_task_links() {
             "tasks": [
                 {"task": "a-task", "createdBy": "own-planner", "watchers": []},
                 {"task": "b-task", "createdBy": null, "watchers": ["z-watcher"]},
-                {"task": "c-task", "createdBy": "owner", "watchers": ["a-watcher", "owner"]}
+                {"task": "c-task", "createdBy": "owner", "watchers": ["a-watcher", "owner"], "dutyCoordinator": "duty"}
             ]
         })
     );
@@ -55,7 +55,7 @@ fn publishing_a_delegated_creator_without_watch_keeps_the_owner_only() {
     watches.bind_creator("planner", "task", "identity").unwrap();
 
     assert_eq!(
-        to_value(watches.relations()).unwrap(),
+        to_value(watches.relations(|_| None)).unwrap(),
         serde_json::json!({"creators": [], "tasks": [{"task": "task", "createdBy": "owner", "watchers": []}]})
     );
 }

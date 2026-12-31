@@ -4,4 +4,4 @@ category: Changed
 release_note_required: true
 ---
 
-- T2617 — When an ordinary session creates a ticket with Autostart, you now hear about it only from Duty once Duty has it, not from both. Epic assistants, and sessions that subscribed themselves, still get every report.
+- T2617 — When Duty takes an Autostart ticket from an ordinary session, only Duty reports on it and its tabs group under Duty in Open AI sessions. Both return to the creating session when Duty lets go. Epic assistants and sessions that subscribed themselves keep their reports and grouping.

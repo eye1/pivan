@@ -34,12 +34,12 @@ export function sessionTreeParents(
     const delegatedTo = child.transcript ? delegated.get(child.transcript) : undefined;
     const eligible = (tab: (typeof open)[number] | undefined) =>
       tab && tab.sessionId !== child.sessionId && (!child.task || tab.task !== child.task);
-    const creator = [delegatedTo, task?.createdBy]
+    const coordinator = [task?.dutyCoordinator, delegatedTo, task?.createdBy]
       .map((transcript) => (transcript ? byTranscript.get(transcript) : undefined))
       .find(eligible);
     const watchers = new Set(task?.watchers);
     const parent =
-      creator ??
+      coordinator ??
       open.find((tab) => tab.transcript && watchers.has(tab.transcript) && eligible(tab));
     if (parent) preferred.set(child.sessionId, parent.sessionId);
   }

@@ -1,6 +1,6 @@
-use super::store;
-use pivan_domain::pi_live::task_watch::{relations::SessionRelations, Watches};
-use std::{path::Path, sync::OnceLock};
+use super::{one_voice, store, PiRpcSessionHandle, Sessions};
+use pivan_domain::pi_live::task_watch::relations::SessionRelations;
+use std::{collections::HashMap, path::Path, sync::OnceLock};
 use tauri::{AppHandle, Emitter, Runtime};
 
 static NOTIFIER: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
@@ -23,13 +23,22 @@ pub(super) fn notify() {
     }
 }
 
-pub(crate) fn read(workspace: &Path) -> Result<SessionRelations, String> {
-    read_from(&store::path()?, workspace)
+pub(crate) fn read(workspace: &Path, sessions: &Sessions) -> Result<SessionRelations, String> {
+    let handles = sessions.lock().map_err(|error| error.to_string())?;
+    read_from(&store::path()?, workspace, &handles)
 }
 
-fn read_from(path: &Path, workspace: &Path) -> Result<SessionRelations, String> {
+pub(super) fn read_from(
+    path: &Path,
+    workspace: &Path,
+    handles: &HashMap<String, PiRpcSessionHandle>,
+) -> Result<SessionRelations, String> {
     let workspace = workspace.to_str().ok_or("Invalid workspace path")?;
-    store::read(path, workspace, Watches::relations)
+    store::read(path, workspace, |watches| {
+        watches.relations(|task| {
+            one_voice::handoff(handles, watches, workspace, task).map(|(_, duty)| duty.to_owned())
+        })
+    })
 }
 
 #[cfg(test)]

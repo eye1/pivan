@@ -162,7 +162,9 @@ impl WatchSession {
             }
         }
         self.identity_probe = None;
-        self.duty = None;
+        if self.duty.take().is_some() {
+            relations::notify();
+        }
         self.creator_request_id = None;
         self.turn = Turn::default();
         self.operator = operator::OperatorInput::default();
@@ -233,6 +235,9 @@ impl WatchSession {
 
 impl Drop for WatchSession {
     fn drop(&mut self) {
+        if self.duty.is_some() {
+            relations::notify();
+        }
         if self.beside_duty() {
             crate::duty::trigger(crate::duty::Trigger::AllEpics);
         }

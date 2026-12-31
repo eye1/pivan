@@ -20,10 +20,12 @@ struct TaskRelation {
     task: String,
     created_by: Option<String>,
     watchers: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duty_coordinator: Option<String>,
 }
 
 impl Watches {
-    pub fn relations(&self) -> SessionRelations {
+    pub fn relations(&self, duty_coordinator: impl Fn(&str) -> Option<String>) -> SessionRelations {
         let tasks: BTreeSet<_> = self
             .created_tasks
             .keys()
@@ -45,6 +47,7 @@ impl Watches {
                     task: task.clone(),
                     created_by: self.created_tasks.get(task).map(|(owner, _)| owner.clone()),
                     watchers: self.subscribers(task).cloned().collect(),
+                    duty_coordinator: duty_coordinator(task),
                 })
                 .collect(),
         }

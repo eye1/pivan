@@ -295,9 +295,11 @@ pub(crate) async fn pi_rpc_list_sessions_snapshot(
 
 #[tauri::command]
 pub(crate) async fn pi_rpc_session_relations(
+    state: State<'_, RpcGlobalState>,
 ) -> Result<pivan_domain::pi_live::task_watch::relations::SessionRelations, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        pi_rpc_ops::task_watch::relations::read(&current_workspace_root()?)
+    let sessions = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        pi_rpc_ops::task_watch::relations::read(&current_workspace_root()?, &sessions)
     })
     .await
     .map_err(|error| format!("Failed to load session relations: {error}"))?

@@ -1,6 +1,11 @@
 export interface PiRpcSessionRelations {
   creators: readonly { transcript: string; coordinator: string }[];
-  tasks: readonly { task: string; createdBy: string | null; watchers: readonly string[] }[];
+  tasks: readonly {
+    task: string;
+    createdBy: string | null;
+    watchers: readonly string[];
+    dutyCoordinator?: string;
+  }[];
 }
 
 export interface PiRpcStatusPayload {

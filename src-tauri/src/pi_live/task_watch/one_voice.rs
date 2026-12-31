@@ -1,5 +1,5 @@
 use super::{owns_conversation, store, Binding, PiRpcSessionHandle};
-use pivan_domain::pi_history::PiSessionDisplayType;
+use pivan_domain::{pi_history::PiSessionDisplayType, pi_live::task_watch::Watches};
 use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
@@ -13,19 +13,27 @@ pub(super) fn leave_to_duty(
     task: &str,
     subscribers: &mut BTreeSet<String>,
 ) -> Result<(), String> {
-    let creator = store::read(&binding.store, &binding.workspace, |w| {
-        let creator = w.unrequested_autostart_watcher(task)?;
-        handles
-            .values()
-            .filter(|handle| handle.task_watch.duty.is_some())
-            .filter_map(|handle| handle.task_watch.binding())
-            .any(|duty| duty.workspace == binding.workspace && w.contains(task, &duty.transcript))
-            .then(|| creator.to_owned())
-    })?;
-    if let Some(creator) = creator.filter(|creator| !is_assistant(handles, binding, creator)) {
-        subscribers.remove(&creator);
-    }
-    Ok(())
+    store::read(&binding.store, &binding.workspace, |watches| {
+        if let Some((creator, _)) = handoff(handles, watches, &binding.workspace, task) {
+            subscribers.remove(creator);
+        }
+    })
+}
+
+pub(super) fn handoff<'a, 'b>(
+    handles: &'a Handles,
+    watches: &'b Watches,
+    workspace: &str,
+    task: &str,
+) -> Option<(&'b str, &'a str)> {
+    let creator = watches.unrequested_autostart_watcher(task)?;
+    let duty = handles
+        .values()
+        .filter(|handle| handle.task_watch.duty.is_some())
+        .filter_map(|handle| handle.task_watch.binding())
+        .filter(|duty| duty.workspace == workspace && watches.contains(task, &duty.transcript))
+        .min_by_key(|duty| &duty.transcript)?;
+    (!is_assistant(handles, duty, creator)).then_some((creator, duty.transcript.as_str()))
 }
 
 fn is_assistant(handles: &Handles, binding: &Binding, transcript: &str) -> bool {
