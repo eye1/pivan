@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
+import { timingBreakdown } from "../shared/piTimingBreakdown";
 import { TIMING_DISPLAY_MIN_MS } from "../features/cockpit/domain/timingDisplay";
 import { formatSessionElapsedMs } from "../shared/piSessionStatus";
 import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
@@ -155,25 +155,22 @@ describe("Cockpit timing presentation", () => {
     ).toHaveLength(9);
     expect(widget.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
   });
-  it("omits provenance and samples the timing note without moving metrics", () => {
-    vi.useFakeTimers();
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  it("omits provenance and updates the timing note without moving metrics", () => {
     const statistics = callStatisticsFixture();
     const props = { statistics, compactionCount: 2, userMessageCount: 4 };
-    const timing = {
-      totals: { idle: 0, model: 100000, tool: 0 },
-      phase: null,
-      boundaryAt: 0,
-      modelPhase: null,
-      pendingIdle: null,
-    };
-    const view = render(
+    const draw = (ms: number) => (
       <CockpitCallStatistics
         {...props}
-        timing={timing}
-        elapsed={{ ms: 100000, label: "1m 40s" }}
-      />,
+        timingView={
+          <CockpitTimingBreakdown
+            totals={components(100000)}
+            elapsed={{ ms, label: formatSessionElapsedMs(ms) }}
+            legendPercentages={false}
+          />
+        }
+      />
     );
+    const view = render(draw(100000));
     const metrics = document.querySelector(".cockpit-call-statistics-metrics")!;
     const originalText = metrics.textContent;
     expect(metrics.children).toHaveLength(2);
@@ -183,23 +180,13 @@ describe("Cockpit timing presentation", () => {
     expect(metrics.querySelectorAll('[tabindex="0"]')).toHaveLength(6);
     const note = document.querySelector(".cockpit-timing-note")!;
     expect(note.textContent).toBe("");
-    view.rerender(
-      <CockpitCallStatistics {...props} timing={timing} elapsed={{ ms: 40000, label: "40s" }} />,
-    );
-    act(() => vi.advanceTimersByTime(10000));
+    view.rerender(draw(40000));
     expect(metrics.textContent).toBe(originalText);
     expect(screen.getByLabelText("Timing breakdown").querySelector(".cockpit-timing-note")).toBe(
       note,
     );
     expect(note).toHaveTextContent("1m 00s (150.0%)");
-    view.rerender(
-      <CockpitCallStatistics
-        {...props}
-        timing={timing}
-        elapsed={{ ms: 100000, label: "1m 40s" }}
-      />,
-    );
-    act(() => vi.advanceTimersByTime(10000));
+    view.rerender(draw(100000));
     expect(document.querySelector(".cockpit-timing-note")).toBe(note);
     expect(note.textContent).toBe("");
     view.rerender(
@@ -284,13 +271,9 @@ describe("Cockpit timing presentation", () => {
   it("draws a real Idle-only slice and keeps exactly one semantic Idle after moving it", () => {
     const view = render(
       <CockpitCallStatistics
-        timing={{
-          totals: components(0, 0, 5000),
-          phase: null,
-          boundaryAt: 0,
-          modelPhase: null,
-          pendingIdle: null,
-        }}
+        timingView={
+          <CockpitTimingBreakdown totals={components(0, 0, 5000)} legendPercentages={false} />
+        }
       />,
     );
     expect(screen.getAllByText("Operator wait")).toHaveLength(1);

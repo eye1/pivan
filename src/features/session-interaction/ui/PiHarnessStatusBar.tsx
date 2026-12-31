@@ -1,3 +1,5 @@
+import type { ComponentProps, Ref } from "react";
+import { useTimingPresentation } from "../hooks/useTimingPresentation";
 import {
   CONNECTION_RECOVERY_LABELS,
   MODEL_WAIT_LABEL,
@@ -9,7 +11,18 @@ import type { PiResponseObservation } from "../../../shared/piResponseMeasuremen
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
 import { ResponseMeasurementIndicators } from "./ResponseMeasurementIndicators";
 
+export function PiHarnessSessionStatusBar({
+  sessionId,
+  ...props
+}: Omit<ComponentProps<typeof PiHarnessStatusBar>, "elapsed" | "elementRef"> & {
+  sessionId: string;
+}) {
+  const { element, sample } = useTimingPresentation(sessionId);
+  return <PiHarnessStatusBar {...props} elementRef={element} elapsed={sample?.elapsed ?? null} />;
+}
+
 export function PiHarnessStatusBar({
+  elementRef,
   status,
   waitingForModel = false,
   connectionRecovery,
@@ -27,6 +40,7 @@ export function PiHarnessStatusBar({
   onOpenModelPicker,
   onOpenThinkingPicker,
 }: {
+  elementRef?: Ref<HTMLDivElement>;
   status: string;
   waitingForModel?: boolean;
   connectionRecovery?: PiConnectionRecoveryPhase;
@@ -51,7 +65,7 @@ export function PiHarnessStatusBar({
         ? "disconnected"
         : status;
   return (
-    <div className="pi-status-bar">
+    <div className="pi-status-bar" ref={elementRef}>
       <div className="pi-status-primary">
         <span className="pi-status-label">
           <span className={`pi-status-dot ${dot}`} aria-hidden="true" />

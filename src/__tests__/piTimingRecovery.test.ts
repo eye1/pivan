@@ -3,7 +3,7 @@ import { createTestStore } from "./factories/store";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { captureSessionTiming, projectSessionTiming } from "../shared/piSessionTiming";
-import { timingBreakdown } from "../features/cockpit/domain/timingBreakdown";
+import { timingBreakdown } from "../shared/piTimingBreakdown";
 
 const {
   sessionConnecting,

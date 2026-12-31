@@ -3,16 +3,12 @@ import { createPortal } from "react-dom";
 import { deriveNohupCalls } from "../domain/nohupCalls";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   formatBytes,
   type AiSessionContext,
   type ContextLoadSizeSummary,
 } from "../../../shared/aiSessionContext";
-import {
-  deriveSessionRangeElapsed,
-  type PiSessionStatusSnapshot,
-} from "../../../shared/piSessionStatus";
+import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import {
   deriveLargestFileReads,
   deriveLargestExactToolResults,
@@ -21,6 +17,7 @@ import {
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
+import { CockpitSessionTiming } from "./CockpitSessionTiming";
 import { CockpitWastedToolCallsWidget } from "./CockpitWastedToolCallsWidget";
 import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../../utils";
 
@@ -123,13 +120,10 @@ function longestToolCallsEmptyMessage(eligibleDurationCount: number, rowCount: n
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
   activityAvailable = true,
-  activityRange,
+  sessionId,
   piSessionStatusSnapshot,
   responseMeasurement,
   contextComposition,
-  timing,
-  timingIdentity,
-  timingBoundary,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
@@ -137,13 +131,10 @@ export function CockpitGeneralWidgets({
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   activityAvailable?: boolean;
-  activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
+  sessionId?: string | null;
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
   contextComposition?: import("../../../shared/contextComposition").ContextComposition | null;
-  timing?: PiSessionTiming | null;
-  timingIdentity?: string;
-  timingBoundary?: string;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -164,7 +155,6 @@ export function CockpitGeneralWidgets({
     [...readPaths, ...contextLoads.map((load) => load.path)],
     null,
   );
-  const sessionElapsed = deriveSessionRangeElapsed(activityRange);
   const hasFileReads = largestFileReads.completedReadCount > 0;
   const { sizedFileCount } = largestFileReads;
   const longestToolCallsShownLabel = shownCount(
@@ -189,14 +179,7 @@ export function CockpitGeneralWidgets({
         usage={piSessionStatusSnapshot.sessionUsage}
         compactionCount={piSessionStatusSnapshot.sessionCompactionCount}
         userMessageCount={piSessionStatusSnapshot.sessionUserMessageCount}
-        elapsed={sessionElapsed}
-        timing={timing}
-        timingPresentation={{
-          identity: timingIdentity,
-          boundary: timingBoundary,
-          activityRange,
-          measurement: responseMeasurement?.measurement,
-        }}
+        timingView={sessionId ? <CockpitSessionTiming sessionId={sessionId} /> : undefined}
         contextComposition={contextComposition}
         currentModel={piSessionStatusSnapshot.currentModel}
         currentThinkingLevel={piSessionStatusSnapshot.currentThinkingLevel}

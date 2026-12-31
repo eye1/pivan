@@ -4,6 +4,7 @@ import {
   deriveAiActivityBrowser,
 } from "../features/cockpit/domain/aiActivityBrowser";
 import { selectCockpitActivity } from "../features/cockpit/state/cockpitActivitySelectors";
+import { selectTimingPresentationInput } from "../features/session-interaction/state/piRpcSelectors";
 import { smokeContentState } from "../features/cockpit/domain/taskCockpitShell";
 import {
   sessionConnecting,
@@ -38,20 +39,16 @@ it("selects only the live RPC mapping, retaining absent-session defaults and the
     isLivePiRpcRunning: true,
   });
   expect(current.piRpcActivityLog).toBe(store.getState().piRpc.sessions.live.activityLog);
-  expect(current.timing).toBe(store.getState().piRpc.sessions.live.sessionTiming ?? null);
   store.dispatch(turnRunning("other"));
   expect(selectCockpitActivity(store.getState())).toEqual(current);
   store.dispatch(userLiveSessionChanged(2));
   expect(selectCockpitActivity(store.getState()).inspectionSessionPath).toBeNull();
-  expect(selectCockpitActivity(store.getState()).timingIdentity).not.toBe(current.timingIdentity);
   store.dispatch(userLiveSessionChanged(null));
   expect(selectCockpitActivity(store.getState())).toMatchObject({
     livePiRpcSessionId: null,
     inspectionSessionPath: null,
     inspectionActivityGeneration: 0,
     activityAvailable: false,
-    activityRange: null,
-    timing: null,
     responseMeasurement: null,
     piRpcActivityLog: [],
     isLivePiRpcRunning: false,
@@ -61,17 +58,18 @@ it("selects only the live RPC mapping, retaining absent-session defaults and the
 it("samples timing on a completed tool boundary or identity change, not on tool start", () => {
   const store = liveStore();
   store.dispatch(turnRunning("live"));
-  const before = selectCockpitActivity(store.getState());
+  const input = () => selectTimingPresentationInput(store.getState(), "live");
+  const before = input();
   store.dispatch(toolUseStarted({ sessionId: "live", id: "tool", name: "bash", input: {} }));
-  expect(selectCockpitActivity(store.getState()).timingBoundary).toBe(before.timingBoundary);
+  expect(input().boundary).toBe(before.boundary);
   store.dispatch(
     toolUseEnded({ sessionId: "live", toolUseId: "tool", content: "no", isError: true }),
   );
-  const after = selectCockpitActivity(store.getState());
-  expect(after.timingIdentity).toBe(before.timingIdentity);
-  expect(after.timingBoundary).not.toBe(before.timingBoundary);
+  const after = input();
+  expect(after.identity).toBe(before.identity);
+  expect(after.boundary).not.toBe(before.boundary);
   store.dispatch(sessionPathUpdated({ sessionId: "live", sessionPath: "/saved/b.jsonl" }));
-  expect(selectCockpitActivity(store.getState()).timingIdentity).not.toBe(after.timingIdentity);
+  expect(input().identity).not.toBe(after.identity);
 });
 
 it.each([
