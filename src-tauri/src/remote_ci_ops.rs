@@ -93,15 +93,6 @@ pub(crate) fn query_remote_ci_monitor_observation_cancellable(
     )
 }
 
-pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value, String> {
-    crate::app_operations::call(
-        workspace,
-        crate::app_operations::Operation::InspectRemoteCiRepair(payload),
-    )
-}
-
-#[cfg(test)]
-mod repair_tests;
 #[cfg(test)]
 mod tests;
 

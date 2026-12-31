@@ -67,7 +67,6 @@
         "src/App.css",
         "src/App.tsx",
         "src/app/EditorKanban.tsx",
-        "src/app/RemoteCiRepairFailureDialog.tsx",
         "src/app/appShortcutRules.ts",
         "src/app/devBridgeDemo.ts",
         "src/app/devBridgeDiagnostics.ts",
@@ -81,7 +80,6 @@
         "src/app/nativeEditMenuPublisher.ts",
         "src/app/nativeEditMenuRules.ts",
         "src/app/preserveDomSelection.ts",
-        "src/app/useRemoteCiRepair.ts",
         "src/app/frontendRecovery.ts",
         "src/app/recoveryIdentity.ts",
         "src/app/resetDisposableDevStorage.ts",
@@ -159,7 +157,6 @@
         "src/services/promptTemplates.ts",
         "src/services/builtInAssets.ts",
         "src/services/remoteCiMonitor.ts",
-        "src/services/remoteCiRepair.ts",
         "src/services/remoteCiDecisions.ts",
         "src/services/sourceBrowser.ts",
         "src/services/storageUsage.ts",
@@ -414,7 +411,6 @@
       "src/features/onboarding/ui/WorkspaceSetupWizard.tsx"
     ],
     "monitoring": [
-      "src/features/monitoring/application/remoteCiRepairLaunch.ts",
       "src/features/monitoring/hooks/useCiFailureMonitor.ts",
       "src/features/monitoring/hooks/useRemoteCiMonitor.ts",
       "src/features/monitoring/prompts/localHarnessCheckRepairPrompt.ts",
@@ -454,7 +450,7 @@
     "session-events": ["session-interaction", "git"],
     "workspace": ["editor", "session-launch"],
     "git": ["workspace", "editor"],
-    "monitoring": ["session-interaction"]
+    "monitoring": []
   },
   "pureShared": [
     "src/shared/contextComposition.ts",

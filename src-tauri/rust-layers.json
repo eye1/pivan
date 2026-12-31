@@ -130,7 +130,7 @@
     },
     {
       "path": "src/app_operations.rs",
-      "bytes": 26178,
+      "bytes": 25331,
       "reason": "Declare the saved session copies operation, its effect, reply check and larger batch input."
     },
     {

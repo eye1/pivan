@@ -44,7 +44,7 @@ def environment(run, workspace, live=False):
         (epic / "epic.md").write_text("# Test epic\n\n**Status:** ✅ Done\n")
     build_epic(workspace, "E7777-unrelated", title="Unrelated fixture epic", kind="ongoing", catalog=catalog("unrelated"))
     write_repo_catalog(epic, catalog())
-    task = build_task(epic / "T0001-original-failure", title="Observation reference", status="✅ Done", creator="Fixture",
+    build_task(epic / "T0001-original-failure", title="Observation reference", status="✅ Done", creator="Fixture",
                       created_at="2026-11-01T00:00:00Z", closed_at="2026-11-01T01:00:00Z",
                       goal="Reference the synthetic repository for observation only, without any receipt or repair association.",
                       items=(("x", "Retain repository observation reference."),), metadata=dict(
@@ -57,7 +57,6 @@ def environment(run, workspace, live=False):
                    creator="Fixture", created_at=instant(-3600), goal="Keep the synthetic repository monitored.",
                    items=((" ", "Stay open."),), metadata=dict(repositories=[repository_record("repair-fixture")]))
     (root / "provider.json").write_text(json.dumps(selection))
-    (root / "original-before.json").write_text(json.dumps({p.name: p.read_text() for p in task.iterdir()}))
     git(workspace, "add", "."); git(workspace, "commit", "-m", "Seed receipt-less isolated protected nightly"); git(workspace, "push", "origin", "HEAD:main")
 
 
@@ -122,13 +121,8 @@ def query(workspace, args, timeout=None):
         if path == prefix + f'/actions/workflows/{run["workflow_id"]}/runs':
             return {'total_count':1,'workflow_runs':[run]}
         if path == prefix + f"/actions/runs/{rid}/attempts/{run['run_attempt']}/jobs":
-            if rid == nightly_run:
-                if selected.get("inventory") == "unavailable":
-                    raise RuntimeError("Synthetic provider inventory unavailable")
-                if selected.get("inventory") == "oversize":
-                    return {"total_count": 1001, "jobs": []}
-                if selected.get("noJobs"):
-                    return {"total_count": 0, "jobs": []}
+            if rid == nightly_run and selected.get("noJobs"):
+                return {"total_count": 0, "jobs": []}
             return {"total_count": 3 if rid == nightly_run else 1, "jobs": [{"id": job, "run_id": rid, "run_attempt": run["run_attempt"],
                 "head_sha": sha, "head_branch": "main", "workflow_name": run["name"],
                 "name": "Required CI" if job == 703 else "Tests", "status": "completed", "conclusion": run["conclusion"],

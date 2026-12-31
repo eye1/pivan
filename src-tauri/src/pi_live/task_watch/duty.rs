@@ -420,7 +420,10 @@ pub(super) fn decide_run<R: Runtime>(
         active(&handles, sid)
     };
     let (workspace, epic) = current()?;
-    let (items, error) = runs::items(&workspace, &epic);
+    let (items, error) = match action {
+        RunAction::Repair => runs::repairable(&workspace, &epic),
+        RunAction::Decline(_) => runs::items(&workspace, &epic),
+    };
     let item = items
         .into_iter()
         .find(|item| item.run.run_id == run_id)
@@ -668,7 +671,6 @@ fn handle_trigger<R: Runtime>(app: &AppHandle<R>, state: &Sessions, trigger: Tri
         }
     };
     match trigger {
-        Trigger::DecisionsChanged => decisions_changed(app),
         Trigger::EpicWork { workspace, epic } => {
             run(&workspace, &epic, runs::items_or_report(&workspace, &epic));
         }

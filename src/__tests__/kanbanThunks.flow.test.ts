@@ -14,7 +14,6 @@ import {
 } from "./factories/index";
 import { refreshWorkspaceSummary } from "../features/workspace/state/workspaceThunks";
 import {
-  backgroundTaskJobActions,
   selectBackgroundTaskJobs,
 } from "../features/kanban/state/backgroundTaskJobsSlice";
 import {
@@ -273,34 +272,13 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
     const launch = store.dispatch(startKanbanSchedulerDispatcher({ task: task() }));
     expect(selectBackgroundTaskJobs(store.getState())).toMatchObject([
-      { id: launch.requestId, workspaceRoot: "/ws", kind: "start", label: "Starting T0207" },
+      { id: launch.requestId, workspaceRoot: "/ws", label: "Starting T0207" },
     ]);
     store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
     expect(selectBackgroundTaskJobs(store.getState())).toEqual([]);
     expect(store.getState().backgroundTaskJobs.jobs).toHaveLength(1);
     await launch.unwrap();
     expect(store.getState().backgroundTaskJobs.jobs).toEqual([]);
-  });
-
-  it("relabels the caller-owned repair job without creating or removing another slot", async () => {
-    const store = createTestStore();
-    store.dispatch(
-      backgroundTaskJobActions.added({
-        id: "repair",
-        workspaceRoot: "/ws",
-        kind: "repair",
-        label: "Creating CI repair · owner/repo",
-        startedAt: 0,
-      }),
-    );
-    const launch = store.dispatch(
-      startKanbanSchedulerDispatcher({ task: task(), backgroundRepairJobId: "repair" }),
-    );
-    expect(store.getState().backgroundTaskJobs.jobs).toMatchObject([
-      { id: "repair", label: "Starting T0207" },
-    ]);
-    await launch.unwrap();
-    expect(store.getState().backgroundTaskJobs.jobs).toHaveLength(1);
   });
 
   it("removes a start even when workflow cleanup throws past its normal rejection path", async () => {

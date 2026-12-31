@@ -1,7 +1,6 @@
 import type {
   BranchHealthSnapshot,
   ProtectedBranchCi,
-  ProtectedRepairRun,
   RemoteCiMonitorSnapshot,
   RemoteCiRunDecision,
 } from "../../../shared/monitoring";
@@ -22,7 +21,6 @@ type CurrentCiRow = {
     label: string;
     url: string;
     verdict: Outcome["state"];
-    repair?: ProtectedRepairRun;
     declined?: string;
   }>;
 };
@@ -79,8 +77,8 @@ type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
 function reportLinks(
   repository: string,
   observations: ProtectedBranchCi[],
-  repositoryId?: number | null,
-  aliases: string[] = [],
+  aliases: string[],
+  decisions: RemoteCiRunDecision[],
 ) {
   const links = observations.flatMap((row) => {
     const evidence = [...Object.values(row.failures), ...Object.values(row.outcomes ?? {})];
@@ -122,7 +120,6 @@ function reportLinks(
           : outcome.scope.startsWith("required:")
             ? "Required check"
             : "CI report");
-      const event = row.context?.event ?? "push";
       const identity = JSON.stringify([
         row.context?.ref ?? row.branch,
         outcome.scope,
@@ -132,38 +129,16 @@ function reportLinks(
         outcome.state,
         url,
       ]);
-      const workflow = evidence.find(
-        (candidate) =>
-          /^workflow:[1-9][0-9]*$/.test(candidate.scope) &&
-          candidate.runId === outcome.runId &&
-          candidate.attempt === outcome.attempt &&
-          candidate.revision === outcome.revision &&
-          candidate.path &&
-          candidate.name,
-      );
-      const repair: ProtectedRepairRun | undefined =
-        outcome.state === "failed" &&
-        repositoryId &&
-        outcome.runId &&
-        outcome.attempt &&
-        workflow &&
-        !row.detached &&
-        row.context?.pr == null
-          ? {
-              scope: "protected-run-v2",
-              repository,
-              repositoryId,
-              runId: outcome.runId,
-              attempt: outcome.attempt,
-              headSha: outcome.revision,
-              branch: row.context?.ref ?? row.branch,
-              event,
-              workflowId: Number(workflow.scope.slice("workflow:".length)),
-              workflowPath: workflow.path!,
-              workflowName: workflow.name!,
-            }
+      const declined =
+        outcome.state === "failed"
+          ? decisions.find(
+              (item) =>
+                item.repository === repository &&
+                item.runId === outcome.runId &&
+                item.attempt === outcome.attempt,
+            )?.reason
           : undefined;
-      return [{ name, url, event, outcome, identity, repair }];
+      return [{ name, url, outcome, identity, declined }];
     });
   });
   links.sort(
@@ -207,7 +182,7 @@ function reportLinks(
         compareName(a.name, b.name) ||
         compareName(a.identity, b.identity),
     )
-    .map(({ label, url, verdict, repair }) => ({ label, url, verdict, repair }));
+    .map(({ label, url, verdict, declined }) => ({ label, url, verdict, declined }));
 }
 
 function reportRow(
@@ -216,8 +191,8 @@ function reportRow(
   observations: ProtectedBranchCi[],
   unavailable: boolean,
   time: ReportTime,
-  repositoryId?: number | null,
   aliases: string[] = [],
+  decisions: RemoteCiRunDecision[] = [],
 ): CurrentCiRow {
   const failed = observations.some(
     (row) => row.state === "failed" || Object.keys(row.failures).length > 0,
@@ -240,7 +215,7 @@ function reportRow(
       ? [...times].sort((a, b) => a.instant! - b.instant! || compareName(a.value!, b.value!))[0]
           .value!
       : null;
-  const runLinks = reportLinks(repository, observations, repositoryId, aliases);
+  const runLinks = reportLinks(repository, observations, aliases, decisions);
   return {
     repository,
     branch,
@@ -253,21 +228,6 @@ function reportRow(
 
 const reportLinkText = (link: CurrentCiRow["runLinks"][number]) =>
   `${link.label}: ${link.url}${link.declined ? ` · No repair needed: ${link.declined}` : ""}`;
-
-function attachDecisions(rows: CurrentCiRow[], decisions: RemoteCiRunDecision[]) {
-  for (const link of rows.flatMap((row) => row.runLinks)) {
-    const run = link.repair;
-    const decision =
-      run &&
-      decisions.find(
-        (item) =>
-          item.repository === run.repository &&
-          item.runId === run.runId &&
-          item.attempt === run.attempt,
-      );
-    if (decision) link.declined = decision.reason;
-  }
-}
 
 export function describeRemoteCiIndicator({
   snapshot,
@@ -315,8 +275,8 @@ export function describeRemoteCiIndicator({
           observations,
           unavailable,
           time,
-          repo.providerId,
           repo.aliases,
+          decisions,
         ),
       );
   }
@@ -326,7 +286,6 @@ export function describeRemoteCiIndicator({
       compareName(a.repository, b.repository) ||
       compareName(a.branch ?? "", b.branch ?? ""),
   );
-  attachDecisions(rows, decisions);
   const attention = rows.filter((row) => row.severity === 0).length;
   const unavailable = Boolean(
     error ||

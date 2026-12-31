@@ -832,7 +832,7 @@ else:
         marker.write_text('# Disposable task-created smoke workspace\n')
         drivers = self.repo / 'tools/pivan-harness/tests/fixtures'
         drivers.mkdir(parents=True)
-        (drivers / 'task_ready_rpc_driver.py').write_text('print("fixture Pi")\n')
+        (drivers / 'duty_session_rpc_driver.py').write_text('print("fixture Pi")\n')
         (drivers / 'remote_ci_repair_app.py').write_text(
             'import pathlib, sys\n'
             'run = pathlib.Path(sys.argv[2])\n'
@@ -841,7 +841,7 @@ else:
             '(pathlib.Path(sys.argv[3]).parent.parent / "provider.json").write_text("{}")\n'
         )
         self.prepare_preflight_probe()
-        result = self.start(mode='git-preflight-pass', extra=('--task-path', str(task), '--source-harness', '--rpc-fixture', 'remote-ci-repair'))
+        result = self.start(mode='git-preflight-pass', extra=('--task-path', str(task), '--source-harness', '--rpc-fixture', 'duty-failed-ci'))
         run = disposable / 'one'
         self.runs.append(run)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -875,11 +875,11 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = launcher.read_receipt(run)
         self.assertTrue(receipt['sourceHarness'])
-        self.assertEqual(receipt['rpcFixture'], 'remote-ci-repair')
+        self.assertEqual(receipt['rpcFixture'], 'duty-failed-ci')
         self.assertEqual(receipt['gitPreflight']['status'], 'passed')
         self.assertEqual(len((run / 'git-calls.jsonl').read_text().splitlines()), 2)
         self.assertEqual(receipt['harness']['probe']['version'], 'pivan-harness 0.1.51')
-        self.assertIn('task_ready_rpc_driver.py', (run / 'bin/pi').read_text())
+        self.assertIn('duty_session_rpc_driver.py', (run / 'bin/pi').read_text())
         self.assertEqual(receipt['buildDir'], previous['buildDir'])
         self.assertEqual(Path(receipt['evidenceDir']), evidence.with_name('one-g2'))
         self.assertEqual(Path(receipt['previousReceipt']).read_bytes(), old_evidence['receipt.json'])

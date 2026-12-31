@@ -7,7 +7,6 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 #[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StartAuthority {
-    pub(crate) repair_start_key: Option<String>,
     pub(crate) successor_request_id: Option<String>,
     pub(crate) task_start_claim: Option<crate::task_start::StartClaim>,
     pub(crate) creator_claim: Option<crate::task_start::StartClaim>,
@@ -49,7 +48,6 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             authority: pi_rpc_ops::LaunchOriginInput {
                 successor_request_id: authority.successor_request_id.as_deref(),
                 task_start_claim: authority.task_start_claim.as_ref(),
-                repair_start_key: authority.repair_start_key.as_deref(),
                 creator_claim: authority.creator_claim.as_ref(),
             },
         },

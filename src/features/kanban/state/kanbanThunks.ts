@@ -195,32 +195,19 @@ function createRunCapabilities(
     formatError,
   };
 }
-export const startKanbanSchedulerDispatcher = createAsyncThunk<
-  void,
-  KanbanStartRequest & { backgroundRepairJobId?: string }
->(
+export const startKanbanSchedulerDispatcher = createAsyncThunk<void, KanbanStartRequest>(
   "kanban/startSchedulerDispatcher",
-  async (
-    { backgroundRepairJobId, ...input },
-    { dispatch, getState, rejectWithValue, requestId },
-  ) => {
+  async (input, { dispatch, getState, rejectWithValue, requestId }) => {
     const state = () => getState() as RootState;
-    const label = `Starting ${input.task.id}`;
-    if (backgroundRepairJobId) {
-      dispatch(backgroundTaskJobActions.relabeled({ id: backgroundRepairJobId, label }));
-    } else {
-      dispatch(
-        backgroundTaskJobActions.added({
-          id: requestId,
-          workspaceRoot:
-            state().workspace.summary?.root ??
-            input.task.path.replace(/\/epics\/[^/]+\/[^/]+$/, ""),
-          kind: "start",
-          label,
-          startedAt: performance.now(),
-        }),
-      );
-    }
+    dispatch(
+      backgroundTaskJobActions.added({
+        id: requestId,
+        workspaceRoot:
+          state().workspace.summary?.root ?? input.task.path.replace(/\/epics\/[^/]+\/[^/]+$/, ""),
+        label: `Starting ${input.task.id}`,
+        startedAt: performance.now(),
+      }),
+    );
     try {
       const stay = Boolean(
         input.taskStartClaim || input.successorRequestId || input.navigation?.stayInKanban,
@@ -233,7 +220,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       if (typeof error === "string") return rejectWithValue(error);
       throw error;
     } finally {
-      if (!backgroundRepairJobId) dispatch(backgroundTaskJobActions.removed(requestId));
+      dispatch(backgroundTaskJobActions.removed(requestId));
     }
   },
 );
@@ -245,7 +232,6 @@ export const startKanbanSideSession = createAsyncThunk<void, SideSessionInput>(
       backgroundTaskJobActions.added({
         id: requestId,
         workspaceRoot: state().workspace.summary?.root ?? "",
-        kind: "start",
         label: `Starting ${sideSessionDisplay[input.action].label.toLowerCase()} session for ${input.task.id}`,
         startedAt: performance.now(),
       }),

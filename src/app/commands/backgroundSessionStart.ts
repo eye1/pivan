@@ -11,7 +11,6 @@ export function startBackgroundSessionJob(
     backgroundTaskJobActions.added({
       id,
       workspaceRoot,
-      kind: "start",
       label,
       startedAt: Date.now(),
     }),
