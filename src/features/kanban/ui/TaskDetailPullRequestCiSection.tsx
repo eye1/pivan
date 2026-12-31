@@ -394,7 +394,10 @@ export function TaskDetailPullRequestCiSection({
             {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
           </p>
           {ciMonitorRecord.failingChecks.length ? (
-            <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
+            <ul
+              className="kanban-detail-list kanban-detail-bullet-list warning"
+              aria-label="Failing CI checks"
+            >
               {ciMonitorRecord.failingChecks.map((check) => (
                 <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
                   {check.detailsUrl ? (
@@ -410,7 +413,10 @@ export function TaskDetailPullRequestCiSection({
             </ul>
           ) : null}
           {ciMonitorRecord.pendingChecks.length ? (
-            <ul className="kanban-detail-list" aria-label="Pending CI checks">
+            <ul
+              className="kanban-detail-list kanban-detail-bullet-list"
+              aria-label="Pending CI checks"
+            >
               {ciMonitorRecord.pendingChecks.map((check) => (
                 <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
                   {check.detailsUrl && /^https?:\/\/[^/\s]/i.test(check.detailsUrl) ? (
@@ -439,7 +445,10 @@ export function TaskDetailPullRequestCiSection({
             launched by the task.
           </p>
           {remoteCi.activeRequests.length ? (
-            <ul className="kanban-detail-list compact" aria-label="Historical remote CI requests">
+            <ul
+              className="kanban-detail-list kanban-detail-bullet-list compact"
+              aria-label="Historical remote CI requests"
+            >
               {remoteCiRequestGroups(remoteCi).map((group) => {
                 const request = group[0];
                 const detail = remoteCiRequestDetail(request);
@@ -478,7 +487,10 @@ export function TaskDetailPullRequestCiSection({
           ) : null}
           <h4>Observed CI runs</h4>
           {remoteCi.runHistory.length ? (
-            <ul className="kanban-detail-list compact" aria-label="Remote CI run history">
+            <ul
+              className="kanban-detail-list kanban-detail-bullet-list compact"
+              aria-label="Remote CI run history"
+            >
               {remoteCiHistoryGroups(remoteCi.runHistory)
                 .slice(-5)
                 .map((group, index) => {

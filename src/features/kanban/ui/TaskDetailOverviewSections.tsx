@@ -139,7 +139,10 @@ export function TaskGeneralInfoSection({
       </DetailField>
       <TaskExecutionFields general={general} resumeSession={resumeSession} />
       {blockerItems.length > 0 ? (
-        <ul className="kanban-detail-list compact warning" aria-label="Current blockers and gates">
+        <ul
+          className="kanban-detail-list kanban-detail-bullet-list compact warning"
+          aria-label="Current blockers and gates"
+        >
           {blockerItems.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
@@ -151,7 +154,10 @@ export function TaskGeneralInfoSection({
             Engineering observations constrain their delivery actions, not authorized analysis or
             repair.
           </p>
-          <ul className="kanban-detail-list compact" aria-label="Engineering observations">
+          <ul
+            className="kanban-detail-list kanban-detail-bullet-list compact"
+            aria-label="Engineering observations"
+          >
             {general.observations.map(({ key, text }) => (
               <li key={key}>{text}</li>
             ))}

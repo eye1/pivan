@@ -6,7 +6,7 @@ function StoredTaskNotes({ notes }: { notes?: string[] }) {
   return (
     <>
       <p>Stored notes</p>
-      <ul className="kanban-detail-list" aria-label="Stored notes">
+      <ul className="kanban-detail-list kanban-detail-bullet-list" aria-label="Stored notes">
         {notes.map((note, index) => (
           <li key={`${index}:${note}`}>{note}</li>
         ))}
@@ -28,7 +28,7 @@ export function TaskDetailRawTransitions({
     <details className="kanban-detail-section kanban-advanced-controls">
       <summary>Raw transitions and warnings</summary>
       {transitions?.length ? (
-        <ul className="kanban-detail-list">
+        <ul className="kanban-detail-list kanban-detail-bullet-list">
           {transitions.map((transition, index) => {
             const laneChange =
               transition.fromLane && transition.toLane
@@ -47,7 +47,7 @@ export function TaskDetailRawTransitions({
         <p>No raw transition history yet.</p>
       )}
       {warnings?.length ? (
-        <ul className="kanban-detail-list warning">
+        <ul className="kanban-detail-list kanban-detail-bullet-list warning">
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
