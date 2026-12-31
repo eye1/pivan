@@ -1,64 +1,66 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
-import { useAppStore } from "../../../store/hooks";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  isPresentationActive,
+  subscribePresentationActivity,
+} from "../../../shared/rendering/presentationActivity";
+import { useAppSelector } from "../../../store/hooks";
+import { sampleTimingPresentation, timingPresentationKey } from "../domain/timingPresentation";
 import { selectTimingPresentationInput } from "../state/piRpcSelectors";
-import { createTimingPresentationClock } from "../state/timingPresentationClock";
 
-type Store = ReturnType<typeof useAppStore>;
-type Clock = ReturnType<typeof createTimingPresentationClock>;
-const sessionsByStore = new WeakMap<Store, Map<string, { clock: Clock; stop: () => void }>>();
-const noop = () => {};
+const TIMING_REFRESH_MS = 10_000;
 
-function observeSessionTiming(store: Store, id: string, node: HTMLElement, notify: () => void) {
-  let sessions = sessionsByStore.get(store);
-  if (!sessions) {
-    sessions = new Map();
-    sessionsByStore.set(store, sessions);
-  }
-  let entry = sessions.get(id);
-  if (!entry) {
-    let session = store.getState().piRpc.sessions[id];
-    const clock = createTimingPresentationClock(
-      selectTimingPresentationInput(store.getState(), id),
-    );
-    const stop = store.subscribe(() => {
-      const state = store.getState();
-      const next = state.piRpc.sessions[id];
-      if (next === session) return;
-      session = next;
-      clock.update(selectTimingPresentationInput(state, id));
-    });
-    entry = { clock, stop };
-    sessions.set(id, entry);
-  }
-  const { clock, stop } = entry;
-  const detach = clock.observe(node, notify);
-  return () => {
-    detach();
-    if (!clock.size) {
-      stop();
-      sessions.delete(id);
+export function useTimingPresentation<T extends HTMLElement = HTMLElement>(id: string) {
+  const input = useAppSelector((state) => selectTimingPresentationInput(state, id));
+  const element = useRef<T>(null);
+  const [sample, setSample] = useState(() => sampleTimingPresentation(input, Date.now()));
+  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
+  const presentationActive = useSyncExternalStore(
+    subscribePresentationActivity,
+    isPresentationActive,
+  );
+  const [interacting, setInteracting] = useState(false);
+  const nextAt = useRef(sample.sampledAt + TIMING_REFRESH_MS);
+  const wasVisible = useRef(visible);
+  const wasActive = useRef(presentationActive);
+  const onInteractionChange = useCallback((active: boolean) => {
+    nextAt.current = Date.now() + TIMING_REFRESH_MS;
+    setInteracting(active);
+  }, []);
+
+  useEffect(() => {
+    if (!element.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(element.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const key = timingPresentationKey(input);
+  const sampledKey = timingPresentationKey(sample.input);
+  useEffect(() => {
+    const revealed = (visible && !wasVisible.current) || (presentationActive && !wasActive.current);
+    wasVisible.current = visible;
+    wasActive.current = presentationActive;
+    if (!visible) return;
+    const publish = () => {
+      const now = Date.now();
+      nextAt.current = now + TIMING_REFRESH_MS;
+      setSample(sampleTimingPresentation(input, now));
+    };
+    if (key !== sampledKey || revealed) {
+      publish();
+      return;
     }
-  };
-}
+    if (!presentationActive || interacting) return;
+    const phase = input.timing?.phase;
+    if (!(phase && phase !== "idle") && input.timing === sample.input.timing) return;
+    const timer = setTimeout(
+      () => {
+        if (isPresentationActive()) publish();
+      },
+      Math.max(0, nextAt.current - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [input, key, sampledKey, sample, visible, presentationActive, interacting]);
 
-export function useTimingPresentation(id: string | null) {
-  const store = useAppStore();
-  const [node, element] = useState<HTMLElement | null>(null);
-  const subscribe = useCallback(
-    (notify: () => void) => (id && node ? observeSessionTiming(store, id, node, notify) : noop),
-    [id, node, store],
-  );
-  const clock = useCallback(
-    () => (id ? sessionsByStore.get(store)?.get(id)?.clock : undefined),
-    [id, store],
-  );
-  const getSnapshot = useCallback(() => clock()?.getSnapshot(), [clock]);
-  const sample = useSyncExternalStore(subscribe, getSnapshot);
-  const onInteractionChange = useCallback(
-    (held: boolean) => {
-      if (node) clock()?.setHeld(node, held);
-    },
-    [clock, node],
-  );
   return { element, sample, onInteractionChange };
 }

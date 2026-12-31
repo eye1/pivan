@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { Provider } from "react-redux";
 import { CockpitCallStatistics as CallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
-import { CockpitTimingBreakdown } from "../features/cockpit/ui/CockpitTimingBreakdown";
-import { createTimingPresentationClock } from "../features/session-interaction/state/timingPresentationClock";
+import { CockpitSessionTiming } from "../features/cockpit/ui/CockpitSessionTiming";
+import { piRpcSlice, sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
 import {
   sampleTimingPresentation,
   timingPresentationKey,
@@ -11,6 +11,7 @@ import {
 } from "../features/session-interaction/domain/timingPresentation";
 import type { PiSessionTiming } from "../shared/piSessionTiming";
 import { callStatisticsFixture, measurementFixture } from "./factories/piResponseMeasurement";
+import { createTestStore } from "./factories/store";
 
 const timing = (phase: PiSessionTiming["phase"] = "model"): PiSessionTiming => ({
   totals: { model: 10000, tool: 0, idle: 0 },
@@ -46,38 +47,29 @@ function CockpitCallStatistics({
   timingPresentation?: Omit<TimingPresentationInput, "timing">;
   cost?: number;
 }) {
-  const [clock] = useState(() => createTimingPresentationClock({ timing, ...timingPresentation }));
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  useLayoutEffect(
-    () => clock.update({ timing, ...timingPresentation }),
-    [clock, timing, timingPresentation],
-  );
-  const subscribe = useCallback(
-    (notify: () => void) => (node ? clock.observe(node, notify) : () => {}),
-    [clock, node],
-  );
-  const sample = useSyncExternalStore(subscribe, clock.getSnapshot);
-  const hold = useCallback(
-    (held: boolean) => {
-      if (node) clock.setHeld(node, held);
+  const id = "a";
+  const piRpc = piRpcSlice.reducer(undefined, sessionConnecting(id));
+  const { activityRange, identity, boundary, measurement } = timingPresentation ?? {};
+  const store = createTestStore({
+    piRpc: {
+      sessions: {
+        [id]: {
+          ...piRpc.sessions[id],
+          sessionTiming: timing,
+          activityRange: activityRange ?? undefined,
+          activeSessionPath: identity,
+          isRunning: Boolean(boundary),
+          responseMeasurement: measurement
+            ? { measurement, receivedAt: timing.boundaryAt }
+            : undefined,
+        },
+      },
     },
-    [clock, node],
-  );
+  });
   return (
-    <CallStatistics
-      cost={cost}
-      timingView={
-        <CockpitTimingBreakdown
-          elementRef={setNode}
-          totals={sample?.totals ?? null}
-          comparison={sample?.comparison}
-          elapsed={sample?.elapsed}
-          identity={sample?.input.identity}
-          onInteractionChange={hold}
-          legendPercentages={false}
-        />
-      }
-    />
+    <Provider store={store}>
+      <CallStatistics cost={cost} timingView={<CockpitSessionTiming sessionId={id} />} />
+    </Provider>
   );
 }
 
@@ -172,19 +164,21 @@ describe("timing-only sampled presentation", () => {
   });
 
   it("bridges pointer transfer into the portal and resumes a fresh cooldown on leave", () => {
-    render(<CockpitCallStatistics timing={timing()} />);
+    render(
+      <CockpitCallStatistics timing={timing()} timingPresentation={{ activityRange: range() }} />,
+    );
     const slice = document.querySelector(".cockpit-timing-slice")!;
     fireEvent.mouseEnter(slice);
     fireEvent.mouseLeave(slice);
     advance(100);
     fireEvent.mouseEnter(screen.getByRole("tooltip"));
     advance(20000);
-    expect(value()).toBe("10s");
+    expect(value("Total")).toBe("10s");
     fireEvent.mouseLeave(screen.getByRole("tooltip"));
     advance(9999);
-    expect(value()).toBe("10s");
+    expect(value("Total")).toBe("10s");
     advance(1);
-    expect(value()).toBe("40s");
+    expect(value("Total")).toBe("40s");
   });
 
   it("refreshes phase/tool/terminal boundaries and invalidates identical-number identity changes", () => {

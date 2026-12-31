@@ -6,11 +6,11 @@ export function CockpitSessionTiming({ sessionId }: { sessionId: string }) {
   return (
     <CockpitTimingBreakdown
       elementRef={element}
-      totals={sample?.totals ?? null}
+      totals={sample.totals}
       legendPercentages={false}
-      elapsed={sample?.elapsed}
-      comparison={sample?.comparison}
-      identity={sample?.input.identity}
+      elapsed={sample.elapsed}
+      comparison={sample.comparison}
+      identity={sample.input.identity}
       onInteractionChange={onInteractionChange}
     />
   );
