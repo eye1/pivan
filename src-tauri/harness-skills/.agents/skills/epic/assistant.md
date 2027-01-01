@@ -61,7 +61,7 @@ Use `pivan-harness task-create-session --input <JSON-file>` and its help. Supply
 - task worktree and pre-PR base sync expectations; inspect the primary with `git show origin/main:<path>`, never switch it;
 - how to report a blocker without stopping unrelated tasks.
 
-Read creator `session.idle` replies; a dialog task that chose you sends them from turn 1. Before publication use `pivan-harness task-message --creator <requestId> --stdin` with `Questionnaire answers:` lines `- <label> (<id>): <answer>`; don't resend `held` or refused. Leave material scope, unclear intent, safety and hard-to-undo choices to the operator. Submitted, claimed or unknown requests aren't published; reconcile first.
+Read creator `session.idle` replies; a dialog task that chose you sends them from turn 1. Before publication use `pivan-harness task-message --creator <requestId> --stdin` with `Questionnaire answers:` lines `- <label> (<id>): <answer>`; don't resend `held` or refused. Relay a planner's question about keeping, changing or removing a rule to the operator; don't answer it yourself. Leave material scope, unclear intent, safety and hard-to-undo choices to the operator. Submitted, claimed or unknown requests aren't published; reconcile first.
 
 Seek the most value within the goal with the [lightest mechanism](../pragmatic-engineering/SKILL.md#the-cheapest-mechanism-is-none): try no change, deletion or reuse first. Use code for repeatable procedures, prose for judgment; code must not guess intent. Push back on cosmetic scope, unrelated migrations and proposals against settled decisions. Separate an in-scope fallback from follow-ups if one item could stall all work.
 
@@ -71,7 +71,7 @@ Check the finalized plan before Start. A settled planner can stay open; a busy o
 
 ### Check the plan against the request
 
-Apply the [same signals](../task/task-create.md#question-the-rule-before-fixing). Look for narrowed work (a class turned into a list or unasked exclusions) and [code doing AI's job, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask what can go. Tell the operator about any accepted reduction and any unasked work, including your own ideas, before it's built. Correct it with the planner or early in the worker's run.
+Apply the [same signals](../task/task-create.md#question-the-rule-before-fixing). Look for scope narrowed to a fixed list or by exclusions the operator didn't make, and [code doing AI's job, or the reverse](../pragmatic-engineering/SKILL.md#when-to-automate-and-when-to-keep-ai-judgment). Ask what can be left out. Before building, tell the operator about any reduction you accept and any work they didn't ask for, including your own ideas. Correct the plan with the planner or early in the worker's run.
 
 ## Watch, nudge and escalate
 
